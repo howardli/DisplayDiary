@@ -24,9 +24,28 @@ describe("登录密码的哈希和校验", () => {
   });
 
   it("哈希缺失或格式不对时一律不通过，也不会抛错", async () => {
-    for (const stored of [undefined, "", "abc", "scrypt", "scrypt$a$b$c$d$e", "md5$1$2$3$4$5"]) {
+    const bad = [
+      undefined,
+      "",
+      "abc",
+      "scrypt",
+      "scrypt:a:b:c:d:e",
+      "md5:1:2:3:4:5",
+      // 盐和哈希里有不是十六进制的字符
+      "scrypt:16384:8:1:zz:00",
+      "scrypt:16384:8:1:00:zz",
+      // 少了最后一段
+      "scrypt:16384:8:1:00ff",
+    ];
+    for (const stored of bad) {
       expect(await verifyPassword("密码", stored), String(stored)).toBe(false);
     }
+  });
+
+  it("哈希里不含 $，放进 .env 不会被当成变量展开", async () => {
+    const hash = await hashPassword("密码");
+    expect(hash).not.toContain("$");
+    expect(hash).toMatch(/^scrypt:16384:8:1:[0-9a-f]{32}:[0-9a-f]{128}$/);
   });
 
   it("中文和表情符号的密码也能正确校验", async () => {

@@ -29,7 +29,7 @@ npm run db:migrate                # 建表
 npm run dev                       # 打开 http://localhost:3000
 ```
 
-注意哈希里带 `$`，在 `.env` 里必须用单引号包起来，否则 Docker Compose 会把 `$` 后面当成变量。
+忘记密码时，重新生成一个哈希替换 `.env` 里的 `APP_PASSWORD_HASH` 即可。
 
 ## 常用命令
 

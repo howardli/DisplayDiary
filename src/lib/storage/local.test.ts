@@ -1,0 +1,79 @@
+import fs from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createLocalStorage } from "./local";
+
+let root: string;
+
+beforeEach(async () => {
+  root = await mkdtemp(path.join(tmpdir(), "display-diary-storage-"));
+});
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+describe("本地文件存储", () => {
+  it("写入后能读出同样的内容，子目录会自动建出来", async () => {
+    const storage = createLocalStorage(root);
+    const data = Buffer.from("图片内容", "utf8");
+
+    await storage.put("abc/thumb.webp", data);
+
+    expect(await storage.get("abc/thumb.webp")).toEqual(data);
+  });
+
+  it("文件不存在时返回 null，而不是报错", async () => {
+    const storage = createLocalStorage(root);
+
+    expect(await storage.get("missing/file.jpg")).toBeNull();
+  });
+
+  it("删除不存在的文件不报错", async () => {
+    const storage = createLocalStorage(root);
+
+    await expect(storage.delete("missing/file.jpg")).resolves.toBeUndefined();
+  });
+
+  it("删除后文件确实没了", async () => {
+    const storage = createLocalStorage(root);
+    await storage.put("a/b.txt", Buffer.from("x"));
+
+    await storage.delete("a/b.txt");
+
+    expect(await storage.get("a/b.txt")).toBeNull();
+  });
+
+  it("同一份内容写入新值后读到的是新值", async () => {
+    const storage = createLocalStorage(root);
+    await storage.put("f.txt", Buffer.from("旧"));
+    await storage.put("f.txt", Buffer.from("新"));
+
+    expect((await storage.get("f.txt"))?.toString()).toBe("新");
+  });
+
+  it("拒绝写到根目录外面", async () => {
+    const storage = createLocalStorage(root);
+    const outside = path.join(root, "..", "escape.txt");
+
+    await expect(storage.put("../escape.txt", Buffer.from("x"))).rejects.toThrow(
+      "非法的存储路径",
+    );
+    await expect(storage.put(outside, Buffer.from("x"))).rejects.toThrow(
+      "非法的存储路径",
+    );
+    // 越界的写入一次都不能成功
+    await expect(
+      fs.stat(path.join(root, "..", "escape.txt")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("读和删同样不允许越界", async () => {
+    const storage = createLocalStorage(root);
+
+    await expect(storage.get("../../etc/passwd")).rejects.toThrow("非法的存储路径");
+    await expect(storage.delete("../x.txt")).rejects.toThrow("非法的存储路径");
+  });
+});

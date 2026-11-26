@@ -1,0 +1,22 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { SESSION_COOKIE } from "./lib/session";
+
+// 乐观检查：没有登录 cookie 就直接跳到登录页，省得先渲染一遍再跳。
+// 真正的校验在每个页面、服务器操作和接口里各自做，这里不负责。
+export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (pathname === "/login" || request.cookies.has(SESSION_COOKIE)) {
+    return NextResponse.next();
+  }
+
+  // 记下原本要去的页面，登录后跳回去。首页本身不用记。
+  const login = new URL("/login", request.nextUrl);
+  if (pathname !== "/") login.searchParams.set("next", pathname + request.nextUrl.search);
+  return NextResponse.redirect(login);
+}
+
+export const config = {
+  // 接口和图片由各自的处理器校验登录，静态资源不需要登录。
+  // 上传接口走这里的话，请求体会先被复制一份缓冲起来，所以必须排除。
+  matcher: ["/((?!api|_next|media|icon|manifest\\.webmanifest).*)"],
+};

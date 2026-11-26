@@ -8,6 +8,8 @@ const lanHostnames = Object.values(networkInterfaces())
   .map((address) => address.address);
 
 const nextConfig: NextConfig = {
+  // 端到端测试会另起一个开发服务器，用不同的构建目录，两个服务器互不干扰。
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   cacheComponents: true,
   partialPrefetching: true,
   allowedDevOrigins: lanHostnames,
