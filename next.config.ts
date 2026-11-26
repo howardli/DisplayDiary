@@ -1,9 +1,18 @@
 import type { NextConfig } from "next";
+import { networkInterfaces } from "node:os";
+
+// 本地开发时用手机经局域网访问，这些地址必须加进白名单，否则开发服务器会拒绝请求。
+const lanHostnames = Object.values(networkInterfaces())
+  .flatMap((addresses) => addresses ?? [])
+  .filter((address) => address.family === "IPv4" && !address.internal)
+  .map((address) => address.address);
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  allowedDevOrigins: lanHostnames,
+  // 这两个包带原生或 WASM 代码，不参与打包，直接在 Node 里加载。
+  serverExternalPackages: ["sharp", "heic-decode"],
   turbopack: {
     rules: {
       "*.css": {

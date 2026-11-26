@@ -1,0 +1,24 @@
+# 本地开发用的 PostgreSQL，数据存在 Docker 卷 displaydiary_pgdata 里。
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: displaydiary-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-displaydiary}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-displaydiary}
+      POSTGRES_DB: ${POSTGRES_DB:-displaydiary}
+    ports:
+      # 只绑定到本机。宿主机端口用 5433，因为 5432 已被本机其他项目占用。
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - displaydiary_pgdata:/var/lib/postgresql
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U displaydiary -d displaydiary"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  displaydiary_pgdata:

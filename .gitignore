@@ -39,3 +39,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 上传的图片等本地数据
+/data/
+
+# 编辑器和开发工具的本地状态
+/.zcode/
+
+# 测试产物
+/test-results/
+/playwright-report/
+/blob-report/
+
+# 保留环境变量示例
+!.env.example
