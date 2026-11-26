@@ -1,5 +1,5 @@
 // 生成应用图标：浏览器标签页上的、添加到主屏幕时用的。
-// 改了下面的图形之后重新运行：npm run make-icons
+// 改了下面的图形之后重新运行：npm run make:icons
 import sharp from "sharp";
 
 // 一面深色的墙，一条木质搁板，上面立着三件高矮不一的藏品。
@@ -21,6 +21,25 @@ function artwork(size, { padded = false, corners = "112" } = {}) {
   `;
 }
 
+async function png(size, options) {
+  return sharp(Buffer.from(artwork(size, options))).png().toBuffer();
+}
+
+// 把一张 PNG 包成 .ico 文件。浏览器会自动去找 /favicon.ico，所以需要这个格式。
+function ico(image, size) {
+  const header = Buffer.alloc(22);
+  header.writeUInt16LE(0, 0); // 保留
+  header.writeUInt16LE(1, 2); // 类型：图标
+  header.writeUInt16LE(1, 4); // 里面只有一张图
+  header.writeUInt8(size, 6); // 宽
+  header.writeUInt8(size, 7); // 高
+  header.writeUInt16LE(1, 10); // 图层数
+  header.writeUInt16LE(32, 12); // 每个像素的位数
+  header.writeUInt32LE(image.length, 14); // 图片数据的大小
+  header.writeUInt32LE(22, 18); // 图片数据从哪里开始
+  return Buffer.concat([header, image]);
+}
+
 const targets = [
   { file: "icon-192.png", size: 192 },
   { file: "icon-512.png", size: 512 },
@@ -30,6 +49,12 @@ const targets = [
 ];
 
 for (const target of targets) {
-  await sharp(Buffer.from(artwork(target.size, target))).png().toFile(`public/icons/${target.file}`);
+  await sharp(await png(target.size, target)).toFile(`public/icons/${target.file}`);
   console.log(`已生成 public/icons/${target.file}`);
 }
+
+await (await import("node:fs/promises")).writeFile(
+  "public/favicon.ico",
+  ico(await png(48, { corners: "0" }), 48),
+);
+console.log("已生成 public/favicon.ico");

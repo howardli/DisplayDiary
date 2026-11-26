@@ -19,6 +19,6 @@ export const config = {
   // 接口和图片由各自的处理器校验登录；脚本、样式、图标和应用清单不需要登录。
   // 上传接口走这里的话，请求体会先被复制一份缓冲起来，所以必须排除。
   matcher: [
-    "/((?!api|_next|media|icons/|icon|apple-touch-icon|manifest\\.webmanifest).*)",
+    "/((?!api|_next|media|icons/|icon|favicon\\.ico|apple-touch-icon|manifest\\.webmanifest).*)",
   ],
 };
