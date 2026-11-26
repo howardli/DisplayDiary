@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "./password";
 
 describe("登录密码的哈希和校验", () => {
+  // 只是测试用的数据，和任何真实的密码无关
+  const password = "sample-password-7Qxk";
+
   it("正确的密码能通过，错误的密码通不过", async () => {
-    const hash = await hashPassword("sample-password-7Qxk");
-    expect(await verifyPassword("sample-password-7Qxk", hash)).toBe(true);
+    const hash = await hashPassword(password);
+    expect(await verifyPassword(password, hash)).toBe(true);
     expect(await verifyPassword("sample-password-7Qxj", hash)).toBe(false);
     expect(await verifyPassword("", hash)).toBe(false);
   });
