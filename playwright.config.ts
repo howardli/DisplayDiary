@@ -17,9 +17,13 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: "list",
+  // 开发服务器第一次打开一个页面要现编译，会慢一些，所以等待的时间放宽
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   use: {
     baseURL,
     trace: "retain-on-failure",
+    actionTimeout: 15_000,
   },
   webServer: {
     // 先把测试数据库的表建好，再启动测试用的服务器。

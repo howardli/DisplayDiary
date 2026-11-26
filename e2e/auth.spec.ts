@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { expectSignedIn, expectSignedOut, login, logout } from "./helpers";
+import { expectSignedIn, expectSignedOut, login, logout, open } from "./helpers";
 
 const WRONG_PASSWORD = "definitely-wrong-password";
 
 test("没登录时访问首页会被带到登录页", async ({ page }) => {
-  await page.goto("/");
+  await open(page, "/");
 
   await expectSignedOut(page);
   await expect(page.getByRole("heading", { name: "陈列日记" })).toBeVisible();
@@ -12,7 +12,7 @@ test("没登录时访问首页会被带到登录页", async ({ page }) => {
 });
 
 test("密码不对时显示提示，还是进不去", async ({ page }) => {
-  await page.goto("/login");
+  await open(page, "/login");
   await page.getByLabel("密码").fill(WRONG_PASSWORD);
   await page.getByRole("button", { name: "登录" }).click();
 
@@ -20,7 +20,7 @@ test("密码不对时显示提示，还是进不去", async ({ page }) => {
   await expect(page.getByText("密码不对")).toBeVisible();
   await expectSignedOut(page);
 
-  await page.goto("/");
+  await open(page, "/");
   await expectSignedOut(page);
 });
 
@@ -39,7 +39,7 @@ test("已经登录时打开登录页会直接回到首页", async ({ page }) => 
   await login(page);
   await expect(page).toHaveURL(/\/$/);
 
-  await page.goto("/login");
+  await open(page, "/login");
   await expect(page).toHaveURL(/\/$/);
   await expectSignedIn(page);
 
@@ -47,7 +47,7 @@ test("已经登录时打开登录页会直接回到首页", async ({ page }) => 
 });
 
 test("首页不用记回跳地址", async ({ page }) => {
-  await page.goto("/?q=test");
+  await open(page, "/?q=test");
   await expect(page).toHaveURL(/\/login$/);
 
   await page.getByLabel("密码").fill("display-diary-e2e");
@@ -59,7 +59,7 @@ test("首页不用记回跳地址", async ({ page }) => {
 });
 
 test("登录后回到原本要去的页面", async ({ page }) => {
-  await page.goto("/items/new?category=game");
+  await open(page, "/items/new?category=game");
   await expect(page).toHaveURL(/\/login\?next=%2Fitems%2Fnew%3Fcategory%3Dgame$/);
 
   await page.getByLabel("密码").fill("display-diary-e2e");
@@ -72,7 +72,7 @@ test("登录后回到原本要去的页面", async ({ page }) => {
 });
 
 test("不接受指向别的网站的回跳地址", async ({ page }) => {
-  await page.goto("/login?next=https://example.com/evil");
+  await open(page, "/login?next=https://example.com/evil");
   await page.getByLabel("密码").fill("display-diary-e2e");
   await page.getByRole("button", { name: "登录" }).click();
 

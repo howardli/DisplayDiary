@@ -16,9 +16,12 @@ const fileKeys = {
   thumbKey: media.thumbKey,
 } as const;
 
-// 数据库里的行删掉之后再删文件。文件删失败只会留下没人引用的垃圾文件；
-// 反过来做的话，失败时会出现指向不存在文件的记录。
-async function deleteFilesOf(rows: FileKeys[]): Promise<void> {
+/**
+ * 删掉这些图片的文件。要在数据库里的记录删掉之后再调用：
+ * 文件删失败只会留下没人引用的垃圾文件，反过来做的话，
+ * 失败时会出现指向不存在文件的记录。
+ */
+export async function deleteMediaFiles(rows: FileKeys[]): Promise<void> {
   const storage = getStorage();
   const keys = rows.flatMap((row) => [
     row.originalKey,
@@ -115,7 +118,7 @@ export async function attachPhotos(
       .returning(fileKeys);
   });
 
-  await deleteFilesOf(stale);
+  await deleteMediaFiles(stale);
 }
 
 /**
@@ -151,14 +154,14 @@ export async function setEditionCover(
       .returning(fileKeys);
   });
 
-  await deleteFilesOf(stale);
+  await deleteMediaFiles(stale);
 }
 
 /** 删掉指定的图片记录和文件。 */
 export async function deleteMediaRows(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const rows = await db.delete(media).where(inArray(media.id, ids)).returning(fileKeys);
-  await deleteFilesOf(rows);
+  await deleteMediaFiles(rows);
 }
 
 /**
@@ -175,6 +178,6 @@ export async function deleteOrphanMedia(olderThanHours = 24): Promise<number> {
       ),
     )
     .returning(fileKeys);
-  await deleteFilesOf(rows);
+  await deleteMediaFiles(rows);
   return rows.length;
 }

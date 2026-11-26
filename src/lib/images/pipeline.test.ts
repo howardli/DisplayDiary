@@ -5,10 +5,10 @@ import path from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SIZE_LIMITS } from "./config";
 import {
   isHeic,
   processImage,
-  SIZE_LIMITS,
   storageKeys,
   UnsupportedImageError,
 } from "./pipeline";

@@ -1,4 +1,4 @@
-import type { ImageSize } from "@/lib/images/pipeline";
+import type { ImageSize } from "@/lib/images/config";
 
 /** 图片地址。读取时要登录，所以这个地址离开浏览器就打不开。 */
 export function mediaUrl(id: string, size: ImageSize): string {

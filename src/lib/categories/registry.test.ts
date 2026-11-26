@@ -100,13 +100,14 @@ describe("类别定义", () => {
 
   it("能放进筛选栏的字段都有候选项，手作/其他除外", () => {
     for (const category of CATEGORY_LIST) {
-      const fields = filterableFields(category);
+      const fields = filterableFields(category, "physical");
       if (category.id === "other") {
         expect(fields).toEqual([]);
         continue;
       }
       expect(fields.length, category.id).toBeGreaterThan(0);
-      for (const field of fields) {
+      for (const { layer, field } of fields) {
+        expect(["edition", "item"]).toContain(layer);
         expect(field.filterable).toBe(true);
         expect(field.options?.length).toBeGreaterThan(0);
       }

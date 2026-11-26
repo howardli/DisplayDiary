@@ -1,16 +1,6 @@
 import sharp, { type Sharp } from "sharp";
 import decodeHeic from "heic-decode";
-
-// 三档尺寸的最长边。手机照片一般不会超过原图这一档。
-export const SIZE_LIMITS = {
-  thumb: 320,
-  medium: 1280,
-  original: 4096,
-} as const;
-
-export type ImageSize = keyof typeof SIZE_LIMITS;
-
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+import { SIZE_LIMITS, type ImageSize } from "./config";
 
 // 超过 2 亿像素的图拒绝处理，免得把内存吃光。
 const MAX_INPUT_PIXELS = 200_000_000;

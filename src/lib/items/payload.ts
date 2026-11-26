@@ -94,8 +94,11 @@ export const itemPayloadSchema = z.object({
     )
     .max(MAX_PHOTOS, { error: `照片最多 ${MAX_PHOTOS} 张` }),
 
-  // 版本的官方封面，只有新建版本或编辑时才会带
-  editionCoverMediaId: z.uuid({ error: "封面编号不对" }).optional(),
+  // 版本的官方封面。数字版没有照片，用的就是它。选用已有版本时没传表示保持原样。
+  editionCoverMediaId: z.preprocess(
+    blankToUndefined,
+    z.uuid({ error: "封面编号不对" }).optional(),
+  ),
 });
 
 export type ItemPayload = z.output<typeof itemPayloadSchema>;

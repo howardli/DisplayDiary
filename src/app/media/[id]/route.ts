@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth";
-import type { ImageSize } from "@/lib/images/pipeline";
+import type { ImageSize } from "@/lib/images/config";
 import { getMediaRow } from "@/lib/media/queries";
 import { IMAGE_SIZES } from "@/lib/media/url";
 import { getStorage } from "@/lib/storage";

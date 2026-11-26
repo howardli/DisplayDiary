@@ -1,0 +1,149 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { mediaUrl } from "@/lib/media/url";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+
+export interface GalleryPhoto {
+  id: string;
+  width: number;
+  height: number;
+}
+
+interface PhotoGalleryProps {
+  photos: GalleryPhoto[];
+  // 没有照片时用的版本封面
+  fallback?: GalleryPhoto | null;
+  title: string;
+}
+
+const arrowClass =
+  "absolute top-1/2 -translate-y-1/2 rounded-full bg-black/60 p-2 text-white outline-none transition-colors hover:bg-black/80 focus-visible:ring-3 focus-visible:ring-white/60 disabled:opacity-30";
+
+/** 详情页的照片：一张大图，下面一排缩略图。点开大图可以一张张翻着看。 */
+export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
+  const shown = photos.length > 0 ? photos : fallback ? [fallback] : [];
+  const [index, setIndex] = useState(0);
+  const [open, setOpen] = useState(false);
+
+  // 换了藏品之后回到第一张。这是 React 文档里推荐的“根据上一次渲染的结果调整状态”的写法。
+  const ids = shown.map((photo) => photo.id).join(",");
+  const [shownIds, setShownIds] = useState(ids);
+  if (ids !== shownIds) {
+    setShownIds(ids);
+    setIndex(0);
+  }
+
+  const current = shown[index] ?? shown[0];
+  const step = (offset: number) =>
+    setIndex((previous) => (previous + offset + shown.length) % shown.length);
+
+  if (!current) {
+    return (
+      <div className="flex aspect-[4/3] items-center justify-center rounded-xl bg-muted/40 ring-1 ring-foreground/10">
+        <span className="text-4xl font-semibold text-muted-foreground/50 select-none">
+          {title.trim().charAt(0) || "？"}
+        </span>
+      </div>
+    );
+  }
+
+  const src = (size: "thumb" | "medium" | "original") => mediaUrl(current.id, size);
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <button
+        type="button"
+        aria-label="放大查看"
+        onClick={() => setOpen(true)}
+        className="group relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-muted/40 ring-1 ring-foreground/10 outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring/50 hover:shadow-lg lg:sticky lg:top-20"
+      >
+        <img
+          src={src("medium")}
+          srcSet={`${src("thumb")} 320w, ${src("medium")} 1280w, ${src("original")} ${current.width}w`}
+          sizes="(max-width: 1024px) 100vw, 50vw"
+          alt={title}
+          decoding="async"
+          className="max-h-full max-w-full object-contain p-2"
+        />
+      </button>
+
+      {shown.length > 1 && (
+        <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="全部照片">
+          {shown.map((photo, position) => (
+            <li key={photo.id}>
+              <button
+                type="button"
+                aria-label={`第 ${position + 1} 张`}
+                aria-pressed={position === index}
+                onClick={() => {
+                  setIndex(position);
+                  setOpen(true);
+                }}
+                className="aspect-square w-16 shrink-0 overflow-hidden rounded-lg ring-1 ring-foreground/10 outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:ring-2 aria-pressed:ring-primary"
+              >
+                <img
+                  src={mediaUrl(photo.id, "thumb")}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="size-full object-cover"
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          showCloseButton={false}
+          className="max-w-[min(96vw,1600px)] bg-black/95 p-0 text-white sm:max-w-[min(96vw,1600px)]"
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") step(-1);
+            if (event.key === "ArrowRight") step(1);
+          }}
+        >
+          <DialogTitle className="sr-only">{title}</DialogTitle>
+          <img
+            src={src("original")}
+            alt={`${title} 第 ${index + 1} 张`}
+            className="mx-auto max-h-[88vh] max-w-full object-contain"
+          />
+          {shown.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="上一张"
+                onClick={() => step(-1)}
+                className={`${arrowClass} left-3`}
+              >
+                <ChevronLeftIcon className="size-6" />
+              </button>
+              <button
+                type="button"
+                aria-label="下一张"
+                onClick={() => step(1)}
+                className={`${arrowClass} right-3`}
+              >
+                <ChevronRightIcon className="size-6" />
+              </button>
+              <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-sm tabular-nums">
+                {index + 1} / {shown.length}
+              </span>
+            </>
+          )}
+          <button
+            type="button"
+            aria-label="关闭"
+            onClick={() => setOpen(false)}
+            className="absolute top-3 right-3 rounded-full bg-black/60 p-2 text-white outline-none transition-colors hover:bg-black/80 focus-visible:ring-3 focus-visible:ring-white/60"
+          >
+            <XIcon className="size-5" />
+          </button>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

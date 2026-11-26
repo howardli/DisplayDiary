@@ -1,0 +1,307 @@
+// 保存藏品：新建或者修改。只能在服务器端使用。
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { editions, items, media, works, workRelations } from "@/db/schema";
+import { getCategory, isFormat, type Format } from "@/lib/categories/registry";
+import { mergeErrors, parseLayer, type Attributes } from "@/lib/categories/validation";
+import { attachPhotos, setEditionCover } from "@/lib/media/queries";
+import type { ItemPayload } from "./payload";
+
+export type SaveResult =
+  | { ok: true; id: string }
+  | { ok: false; error?: string; fieldErrors?: Record<string, string> };
+
+const fail = (error: string): SaveResult => ({ ok: false, error });
+
+// 现在所有作品都归默认空间所有。留空表示公共目录，留给社区阶段。
+const visibleToSpace = (spaceId: string) =>
+  sql`(${works.ownerSpaceId} = ${spaceId} or ${works.ownerSpaceId} is null)`;
+
+interface PhotoInput {
+  mediaId: string;
+  isCover: boolean;
+}
+
+interface Current {
+  itemId: string;
+  workId: string | null;
+  editionId: string | null;
+}
+
+/** 新建藏品时，作品和版本从哪里来。 */
+const NEW = "new"; // 新建作品和版本
+const EXISTING = "existing"; // 选用已有版本
+const UNDER_WORK = "underWork"; // 在已有作品下新增版本
+const EDIT = "edit"; // 修改
+
+/**
+ * 保存一个藏品。
+ *
+ * 新建时分三种情况，由表单传来的编号决定：
+ * - 带 editionId：选用已有版本，作品和版本的信息都不动。
+ * - 带 workId：在已有作品下新增一个版本。
+ * - 都没有：新建作品和版本。
+ *
+ * 带 id 时是修改：藏品、它的版本和作品都按提交的内容更新。
+ */
+export async function saveItem(
+  spaceId: string,
+  payload: ItemPayload,
+): Promise<SaveResult> {
+  const category = getCategory(payload.category);
+  if (!category) return fail("请选择类别");
+
+  // ---------- 修改时先读出原来的作品和版本 ----------
+  let current: Current | null = null;
+  if (payload.id) {
+    const [row] = await db
+      .select({ item: items, edition: editions, work: works })
+      .from(items)
+      .leftJoin(editions, eq(items.editionId, editions.id))
+      .leftJoin(works, eq(editions.workId, works.id))
+      .where(and(eq(items.id, payload.id), eq(items.spaceId, spaceId)))
+      .limit(1);
+    if (!row) return fail("找不到这个藏品，它可能已经被删除了");
+    if (row.item.category !== category.id) return fail("保存时不能更改类别");
+    current = {
+      itemId: row.item.id,
+      workId: row.work?.id ?? null,
+      editionId: row.edition?.id ?? null,
+    };
+  }
+
+  const mode = current
+    ? EDIT
+    : payload.editionId
+      ? EXISTING
+      : payload.workId
+        ? UNDER_WORK
+        : NEW;
+
+  // 事务里写入时要用的中间结果
+  let workId = current?.workId ?? null;
+  let editionId = current?.editionId ?? null;
+  let title = payload.title;
+  let format: Format | undefined;
+  let workAttributes: Attributes = {};
+  let editionAttributes: Attributes = {};
+  const fieldErrors: Record<string, string> = {};
+
+  // 选用了已有版本时，作品和版本都是现成的，不校验也不改写这两层。
+  // 在已有作品下新增版本时，作品是现成的，只处理版本。
+  const handlesEdition = category.hasEdition && mode !== EXISTING;
+  const handlesWork = category.hasEdition && (mode === NEW || mode === EDIT);
+
+  if (category.hasEdition) {
+    if (mode === EXISTING) {
+      const [row] = await db
+        .select({ edition: editions, work: works })
+        .from(editions)
+        .innerJoin(works, eq(editions.workId, works.id))
+        .where(and(eq(editions.id, payload.editionId!), visibleToSpace(spaceId)))
+        .limit(1);
+      if (!row) return fail("选中的版本不存在了，请刷新页面重试");
+      if (row.work.category !== category.id) {
+        return fail("选中的版本不属于这个类别");
+      }
+      workId = row.work.id;
+      editionId = row.edition.id;
+      title = row.work.title;
+      format = isFormat(row.edition.attributes.format)
+        ? row.edition.attributes.format
+        : undefined;
+    } else {
+      if (mode === UNDER_WORK) {
+        const [work] = await db
+          .select()
+          .from(works)
+          .where(and(eq(works.id, payload.workId!), visibleToSpace(spaceId)))
+          .limit(1);
+        if (!work) return fail("选中的作品不存在了，请刷新页面重试");
+        if (work.category !== category.id) {
+          return fail("选中的作品不属于这个类别");
+        }
+        // 标题跟着已有的作品走，版本等下新建
+        workId = work.id;
+        editionId = null;
+        title = work.title;
+      }
+
+      if (handlesWork) {
+        const workLayer = parseLayer(payload.work, category, "work");
+        if (workLayer.ok) workAttributes = workLayer.value;
+        else mergeErrors(fieldErrors, "work", workLayer.errors);
+      }
+
+      const editionLayer = parseLayer(payload.edition, category, "edition");
+      if (editionLayer.ok) editionAttributes = editionLayer.value;
+      else mergeErrors(fieldErrors, "edition", editionLayer.errors);
+      format = isFormat(editionAttributes.format) ? editionAttributes.format : undefined;
+      if (category.hasFormat && !format) {
+        fieldErrors["edition.format"] ??= "请选择实体还是数字";
+      }
+    }
+  }
+
+  // ---------- 藏品层 ----------
+  const itemLayer = parseLayer(payload.item, category, "item", format);
+  if (!itemLayer.ok) mergeErrors(fieldErrors, "item", itemLayer.errors);
+
+  // ---------- 关联作品 ----------
+  // 关联是作品的属性，只有在新建作品和修改作品时才按提交的清单改。
+  const relations = handlesWork ? (payload.relations ?? []) : [];
+  if (relations.length > 0) {
+    const ids = [...new Set(relations.map((relation) => relation.toWorkId))];
+    const found = await db
+      .select({ id: works.id })
+      .from(works)
+      .where(and(inArray(works.id, ids), visibleToSpace(spaceId)));
+    if (found.length !== ids.length) {
+      return fail("要关联的作品不存在了，请刷新页面重试");
+    }
+    if (workId && ids.includes(workId)) return fail("不能把作品关联到它自己");
+  }
+
+  // ---------- 照片 ----------
+  // 数字版没有照片，上传的图是版本的官方封面。
+  const digital = format === "digital";
+  let photos: PhotoInput[] = digital ? [] : payload.photos;
+  if (photos.length > 0 && photos.filter((photo) => photo.isCover).length !== 1) {
+    // 没指定主图，或者指定了不止一张，都用第一张
+    photos = photos.map((photo, index) => ({ ...photo, isCover: index === 0 }));
+  }
+  // 选用已有版本时，只有真的传了新封面才去改它，否则保持原样。
+  const coverMediaId =
+    digital && (payload.editionCoverMediaId || mode !== EXISTING)
+      ? (payload.editionCoverMediaId ?? null)
+      : undefined;
+
+  const mediaIds = photos.map((photo) => photo.mediaId);
+  if (coverMediaId) mediaIds.push(coverMediaId);
+  if ((await countOwnedMedia(spaceId, mediaIds, current)) !== new Set(mediaIds).size) {
+    return fail("有照片没有上传成功，请删掉它重新上传");
+  }
+
+  if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors };
+
+  // ---------- 写入 ----------
+  const itemId = current?.itemId ?? randomUUID();
+  await db.transaction(async (tx) => {
+    if (handlesWork) {
+      if (workId) {
+        await tx
+          .update(works)
+          .set({ title, attributes: workAttributes })
+          .where(eq(works.id, workId));
+        // 同一个作品下的其他藏品，标题跟着改
+        const sameWork = tx
+          .select({ id: editions.id })
+          .from(editions)
+          .where(eq(editions.workId, workId));
+        await tx
+          .update(items)
+          .set({ title })
+          .where(and(inArray(items.editionId, sameWork), ne(items.id, itemId)));
+      } else {
+        const [created] = await tx
+          .insert(works)
+          .values({
+            ownerSpaceId: spaceId,
+            title,
+            category: category.id,
+            attributes: workAttributes,
+          })
+          .returning({ id: works.id });
+        workId = created.id;
+      }
+
+      // 让这个作品指向别人的关系和提交的清单一致
+      await tx.delete(workRelations).where(eq(workRelations.fromWorkId, workId!));
+      if (relations.length > 0) {
+        await tx.insert(workRelations).values(
+          relations.map((relation) => ({
+            fromWorkId: workId!,
+            toWorkId: relation.toWorkId,
+            type: relation.type,
+          })),
+        );
+      }
+    }
+
+    if (handlesEdition) {
+      if (editionId) {
+        await tx
+          .update(editions)
+          .set({ attributes: editionAttributes })
+          .where(eq(editions.id, editionId));
+      } else {
+        const [created] = await tx
+          .insert(editions)
+          .values({ workId: workId!, ownerSpaceId: spaceId, attributes: editionAttributes })
+          .returning({ id: editions.id });
+        editionId = created.id;
+      }
+    }
+
+    const common = {
+      title,
+      acquiredAt: payload.acquiredAt ?? null,
+      price: payload.price ?? null,
+      currency: payload.currency ?? "CNY",
+      source: payload.source ?? null,
+      // 数字版没有存放位置
+      location: digital ? null : (payload.location ?? null),
+      notes: payload.notes ?? null,
+    };
+
+    if (current) {
+      await tx
+        .update(items)
+        .set({ ...common, editionId, attributes: itemLayer.ok ? itemLayer.value : {} })
+        .where(eq(items.id, current.itemId));
+    } else {
+      await tx.insert(items).values({
+        id: itemId,
+        spaceId,
+        category: category.id,
+        editionId,
+        attributes: itemLayer.ok ? itemLayer.value : {},
+        ...common,
+      });
+    }
+  });
+
+  // 图片要读写磁盘，放在事务提交之后
+  await attachPhotos(itemId, photos);
+  if (digital && editionId && coverMediaId !== undefined) {
+    await setEditionCover(editionId, coverMediaId);
+  }
+
+  return { ok: true, id: itemId };
+}
+
+/**
+ * 这些图片里有几个是可以用的：都在、都属于这个空间，而且没有被别的藏品或版本占用。
+ * 修改时，本来就属于这个藏品或这个版本的图片也算数。
+ */
+async function countOwnedMedia(spaceId: string, ids: string[], current: Current | null) {
+  if (ids.length === 0) return 0;
+  const rows = await db
+    .select({ id: media.id })
+    .from(media)
+    .where(
+      and(
+        inArray(media.id, ids),
+        eq(media.spaceId, spaceId),
+        current
+          ? or(isNull(media.itemId), eq(media.itemId, current.itemId))
+          : isNull(media.itemId),
+        current?.editionId
+          ? or(isNull(media.editionId), eq(media.editionId, current.editionId))
+          : isNull(media.editionId),
+      ),
+    );
+  return rows.length;
+}

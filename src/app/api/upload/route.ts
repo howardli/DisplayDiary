@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getSession } from "@/lib/auth";
+import { MAX_UPLOAD_BYTES } from "@/lib/images/config";
 import {
-  MAX_UPLOAD_BYTES,
   processImage,
   storageKeys,
   UnsupportedImageError,

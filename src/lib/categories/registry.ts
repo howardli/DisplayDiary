@@ -713,16 +713,30 @@ export function valueLabel(field: FieldDef, value: unknown): string {
   return field.options?.find((option) => option.value === text)?.label ?? text + unit;
 }
 
-/** 字段取值的显示文字，多选的用“、”连起来。 */
-export function fieldValueLabel(
-  field: FieldDef,
-  value: unknown,
-): string {
+/** 字段取值的显示文字，多选的每个取值算一项，空值不占位。 */
+export function valueLabels(field: FieldDef, value: unknown): string[] {
   const values = Array.isArray(value) ? value : [value];
   return values
     .map((item) => valueLabel(field, item))
-    .filter(Boolean)
-    .join("、");
+    .filter(Boolean);
+}
+
+/** 字段取值的显示文字，多选的用“、”连起来。 */
+export function fieldValueLabel(field: FieldDef, value: unknown): string {
+  return valueLabels(field, value).join("、");
+}
+
+/** 从 attributes 里按字段取出所有显示文字，字段不存在时返回空数组。 */
+export function attrLabels(
+  category: CategoryDef,
+  layer: Layer,
+  attributes: Record<string, unknown> | null | undefined,
+  key: string,
+  format?: Format,
+): string[] {
+  const field = findField(category, layer, key, format);
+  if (!field || !attributes) return [];
+  return valueLabels(field, attributes[key]);
 }
 
 /** 从 attributes 里按字段取显示文字，取不到返回空串。 */
@@ -738,15 +752,19 @@ export function attrLabel(
   return fieldValueLabel(field, attributes[key]);
 }
 
-/** 筛选栏里可以用的字段：类别相关的，加上形态。只收有候选项的字段。 */
-export function filterableFields(category: CategoryDef): FieldDef[] {
-  const edition = layerFields(category, "edition");
-  const item = Array.isArray(category.item)
-    ? category.item
-    : (category.item.physical ?? []);
-  return [...edition, ...item].filter(
-    (field) => field.filterable && field.options,
-  );
+/**
+ * 筛选栏里可以用的字段，加上形态。只收有候选项的字段。
+ * 区分形态的类别，藏品层的字段跟着形态走。
+ */
+export function filterableFields(
+  category: CategoryDef,
+  format?: Format,
+): { layer: "edition" | "item"; field: FieldDef }[] {
+  const pick = (layer: "edition" | "item") =>
+    layerFields(category, layer, format)
+      .filter((field) => field.filterable && field.options)
+      .map((field) => ({ layer, field }));
+  return [...pick("edition"), ...pick("item")];
 }
 
 /** 自定义的“名称 – 值”，没有类别字段可用的藏品用它补充信息。 */

@@ -11,11 +11,15 @@ export async function expectSignedOut(page: Page) {
   await expect(page.getByRole("button", { name: "登录" })).toBeVisible();
 }
 
-/** 登录，并确认回到了应用里。 */
+/** 登录，并确认回到了应用里。已经登录的话什么都不用做。 */
 export async function login(page: Page) {
-  await page.goto("/login");
-  await page.getByLabel("密码").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "登录" }).click();
+  await open(page, "/login");
+  // 已经登录时登录页会直接跳走，不会出现密码框
+  const password = page.getByLabel("密码");
+  if (await password.isVisible()) {
+    await password.fill(E2E_PASSWORD);
+    await page.getByRole("button", { name: "登录" }).click();
+  }
   await expectSignedIn(page);
 }
 
@@ -23,4 +27,16 @@ export async function login(page: Page) {
 export async function logout(page: Page) {
   await page.getByRole("button", { name: "退出登录" }).click();
   await expectSignedOut(page);
+}
+
+/**
+ * 打开一个页面，等浏览器接管完成再返回。
+ *
+ * 依赖请求数据的内容是先由服务器流式送来（放在一个隐藏的容器里），
+ * 等浏览器接管页面时再渲染一遍。接管之前页面里同时有两份，定位元素会撞车，
+ * 所以要等隐藏的那份被移除。
+ */
+export async function open(page: Page, path: string) {
+  await page.goto(path);
+  await expect(page.locator("[id^='S:']")).toHaveCount(0);
 }

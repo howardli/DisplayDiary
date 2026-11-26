@@ -1,0 +1,237 @@
+import { Fragment, Suspense } from "react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { PencilIcon } from "lucide-react";
+import { currencySymbol, fromMinorUnits } from "@/components/item-form/form-state";
+import { DeleteItemButton } from "@/components/delete-item-button";
+import { PageHeading } from "@/components/page-bits";
+import { PhotoGallery } from "@/components/photo-gallery";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { requireSession } from "@/lib/auth";
+import {
+  FORMAT_LABELS,
+  RELATION_TYPES,
+  attrLabels,
+  getCategory,
+  isFormat,
+  layerFields,
+  valueLabels,
+  type Format,
+  type Layer,
+} from "@/lib/categories/registry";
+import { buildUrl } from "@/lib/items/filters";
+import { getItemDetail, type ItemDetail } from "@/lib/items/queries";
+import { getDefaultSpaceId } from "@/lib/spaces";
+
+export const metadata: Metadata = {
+  title: "藏品详情",
+};
+
+export default function ItemPage({ params }: PageProps<"/items/[id]">) {
+  return (
+    <Suspense fallback={<DetailSkeleton />}>
+      <ItemContent params={params} />
+    </Suspense>
+  );
+}
+
+async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
+  // 先声明等真正的请求进来再往下走：预渲染阶段不读登录状态，也不查数据库。
+  await connection();
+  await requireSession();
+  const { id } = await params;
+  const detail = await getItemDetail(await getDefaultSpaceId(), id);
+  if (!detail) notFound();
+
+  const { item, work, edition } = detail;
+  const category = getCategory(item.category);
+  const format: Format | null = isFormat(edition?.attributes.format)
+    ? edition.attributes.format
+    : null;
+
+  return (
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-6 lg:flex-row lg:gap-10">
+      <div className="min-w-0 lg:w-1/2">
+        <PhotoGallery
+          photos={detail.photos}
+          fallback={detail.editionCover}
+          title={item.title}
+        />
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-6">
+        <PageHeading title={item.title} backHref="/">
+          <Button variant="outline" asChild>
+            <Link href={`/items/${item.id}/edit`}>
+              <PencilIcon />
+              编辑
+            </Link>
+          </Button>
+          <DeleteItemButton itemId={item.id} title={item.title} />
+        </PageHeading>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {format && (
+            <Badge variant={format === "digital" ? "secondary" : "outline"}>
+              {FORMAT_LABELS[format]}
+            </Badge>
+          )}
+          {category?.badges
+            .flatMap((key) => attrLabels(category, "edition", edition?.attributes, key))
+            .map((badge) => (
+              <Badge key={badge} variant="outline">
+                {badge}
+              </Badge>
+            ))}
+          {category && <Badge variant="ghost">{category.label}</Badge>}
+        </div>
+
+        {category && category.hasEdition && (
+          <>
+            <Facts title="作品" rows={layerRows(detail, "work")} />
+            <Facts title="版本" rows={layerRows(detail, "edition")} />
+          </>
+        )}
+        <Facts title="藏品" rows={layerRows(detail, "item")} />
+        <Facts title="自己补充的信息" rows={customRows(detail.item.attributes.custom)} />
+        <Facts title="入手和保管" rows={commonRows(detail)} />
+
+        {work && detail.outgoing.length + detail.incoming.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm font-semibold text-muted-foreground">相关作品</h2>
+            <ul className="flex flex-col gap-1.5 text-sm">
+              {detail.outgoing.map((relation) => (
+                <li key={`out-${relation.type}-${relation.workId}`}>
+                  {labelOf(relation.type, "label")}：
+                  <RelatedWork title={relation.title} />
+                </li>
+              ))}
+              {detail.incoming.map((relation) => (
+                <li key={`in-${relation.type}-${relation.workId}`}>
+                  {labelOf(relation.type, "inverseLabel")}：
+                  <RelatedWork title={relation.title} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {detail.editionUseCount > 1 && (
+          <p className="text-sm text-muted-foreground">
+            还有 {detail.editionUseCount - 1} 个藏品用的是同一个版本，
+            <Link
+              href={buildUrl("/", { q: item.title })}
+              className="ml-1 text-foreground underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              看一看
+            </Link>
+            。
+          </p>
+        )}
+      </div>
+    </main>
+  );
+}
+
+/** 某一层的字段里填了内容的那些。 */
+function layerRows(detail: ItemDetail, layer: Layer): [string, string][] {
+  const category = getCategory(detail.item.category);
+  if (!category) return [];
+  const format = isFormat(detail.edition?.attributes.format)
+    ? detail.edition.attributes.format
+    : undefined;
+  const attributes =
+    layer === "work"
+      ? detail.work?.attributes
+      : layer === "edition"
+        ? detail.edition?.attributes
+        : detail.item.attributes;
+  if (!attributes) return [];
+
+  return layerFields(category, layer, format).flatMap((field) => {
+    const values = valueLabels(field, attributes[field.key]).filter(Boolean);
+    return values.length > 0 ? [[field.label, values.join("、")] as [string, string]] : [];
+  });
+}
+
+// 自己补充的“名称 – 值”存在 custom 这个键里
+function customRows(value: unknown): [string, string][] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) =>
+    typeof entry === "object" && entry !== null &&
+    typeof entry.name === "string" && entry.name.trim() !== "" &&
+    typeof entry.value === "string"
+      ? [[entry.name, entry.value] as [string, string]]
+      : [],
+  );
+}
+
+function commonRows({ item }: ItemDetail): [string, string][] {
+  const rows: [string, string][] = [];
+  if (item.acquiredAt) rows.push(["入手日期", item.acquiredAt]);
+  if (item.price !== null) {
+    rows.push([
+      "价格",
+      `${currencySymbol(item.currency)} ${fromMinorUnits(item.price, item.currency)}`,
+    ]);
+  }
+  if (item.source) rows.push(["来源", item.source]);
+  if (item.location) rows.push(["存放位置", item.location]);
+  if (item.notes) rows.push(["备注", item.notes]);
+  return rows;
+}
+
+// 关系的文字取决于从哪一边看：在重制版那边，原作是“原作”；在原作那边，它是“重制版”。
+function labelOf(type: string, side: "label" | "inverseLabel") {
+  return RELATION_TYPES.find((relation) => relation.value === type)?.[side] ?? "相关作品";
+}
+
+// 关联的作品本身没有单独的页面，先跳到按标题搜索的结果
+function RelatedWork({ title }: { title: string }) {
+  return (
+    <Link
+      href={buildUrl("/", { q: title })}
+      className="rounded px-0.5 text-foreground underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      《{title}》
+    </Link>
+  );
+}
+
+/** 一组“名称：内容”。没有内容时整组不显示。 */
+function Facts({ title, rows }: { title: string; rows: [string, string][] }) {
+  if (rows.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-sm font-semibold text-muted-foreground">{title}</h2>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        {rows.map(([label, value]) => (
+          <Fragment key={label}>
+            <dt className="whitespace-nowrap text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <main
+      className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-6 lg:flex-row lg:gap-10"
+      aria-busy="true"
+    >
+      <Skeleton className="aspect-[4/3] w-full lg:w-1/2" />
+      <div className="flex flex-1 flex-col gap-6">
+        <Skeleton className="h-8 w-2/3" />
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-24 w-full" />
+      </div>
+    </main>
+  );
+}
