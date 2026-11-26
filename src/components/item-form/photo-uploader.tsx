@@ -31,7 +31,10 @@ interface PhotoUploaderProps {
   coverKey: string | null;
   onChange: (update: (previous: PhotoDraft[]) => PhotoDraft[]) => void;
   onCoverChange: (key: string | null) => void;
+  // 这一组的名字，给读屏软件用的
   label: string;
+  // 外面已经有标题时把它藏起来，免得同一个名字出现两遍
+  hideLabel?: boolean;
   hint?: string;
   // 最多几张。传 1 就是只要一张，再选图会替换掉原来的。
   max?: number;
@@ -46,6 +49,7 @@ export function PhotoUploader({
   onChange,
   onCoverChange,
   label,
+  hideLabel = false,
   hint,
   max = 50,
 }: PhotoUploaderProps) {
@@ -178,8 +182,8 @@ export function PhotoUploader({
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm leading-none font-medium">{label}</p>
+    <div role="group" aria-label={label} className="flex flex-col gap-3">
+      {!hideLabel && <p className="text-sm leading-none font-medium">{label}</p>}
 
       {photos.length > 0 && (
         <ul className="grid grid-cols-4 gap-3 sm:grid-cols-6">

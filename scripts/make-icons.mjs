@@ -1,0 +1,35 @@
+// 生成应用图标：浏览器标签页上的、添加到主屏幕时用的。
+// 改了下面的图形之后重新运行：npm run make-icons
+import sharp from "sharp";
+
+// 一面深色的墙，一条木质搁板，上面立着三件高矮不一的藏品。
+function artwork(size, { padded = false, corners = "112" } = {}) {
+  // 添加到主屏幕时系统可能会裁掉边缘，所以留出一圈空白
+  const scale = padded ? 0.78 : 1;
+  const offset = (512 - 512 * scale) / 2;
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">
+      <rect width="512" height="512" rx="${corners}" fill="#171717" />
+      <g transform="translate(${offset} ${offset}) scale(${scale})">
+        <rect x="124" y="150" width="92" height="200" rx="12" fill="#e5484d" />
+        <rect x="228" y="212" width="92" height="138" rx="12" fill="#f5d90a" />
+        <rect x="332" y="180" width="76" height="170" rx="12" fill="#30a46c" />
+        <rect x="96" y="348" width="320" height="24" rx="8" fill="#a07a52" />
+        <rect x="96" y="372" width="320" height="16" rx="8" fill="#000000" opacity="0.3" />
+      </g>
+    </svg>
+  `;
+}
+
+const targets = [
+  { file: "icon-192.png", size: 192 },
+  { file: "icon-512.png", size: 512 },
+  { file: "icon-maskable-512.png", size: 512, padded: true },
+  // 苹果设备不支持透明，而且会自己加圆角，所以做成完整的方块
+  { file: "apple-touch-icon.png", size: 180, corners: "0" },
+];
+
+for (const target of targets) {
+  await sharp(Buffer.from(artwork(target.size, target))).png().toFile(`public/icons/${target.file}`);
+  console.log(`已生成 public/icons/${target.file}`);
+}

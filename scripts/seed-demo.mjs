@@ -1,0 +1,289 @@
+// 往一个正在运行的应用里放一批示例藏品，用来看展示效果。
+// 走的是真实的录入界面，所以图片会经过正常的上传和处理。
+//
+// 用法：npm run seed:demo -- http://localhost:3000 "登录密码"
+//
+// 图片是代码生成的渐变色块，长宽比各不相同，用来看排版够用了。
+// 注意：它会往你指定的那个应用的数据里加十几条示例藏品，想清楚了再跑。
+import { chromium } from "@playwright/test";
+import {
+  CATEGORIES,
+  FORMAT_KEY,
+  FORMAT_LABELS,
+  layerFields,
+} from "../src/lib/categories/registry.ts";
+import { gradientPng } from "./lib/demo-images.mjs";
+
+const [base, password] = process.argv.slice(2);
+if (!base || !password) {
+  console.error('用法：npm run seed:demo -- http://localhost:3000 "登录密码"');
+  process.exit(2);
+}
+
+// 每张图的 [宽, 高, 渐变色, 选项]
+const PALETTES = {
+  teal: ["#0f766e", "#134e4a"],
+  indigo: ["#4338ca", "#1e1b4b"],
+  amber: ["#d97706", "#78350f"],
+  plum: ["#a21caf", "#4a044e"],
+  moss: ["#4d7c0f", "#1a2e05"],
+  slate: ["#475569", "#0f172a"],
+  rose: ["#be123c", "#4c0519"],
+};
+
+const image = (width, height, palette, options) => ({
+  name: `cover-${width}x${height}.png`,
+  mimeType: "image/png",
+  buffer: gradientPng(width, height, PALETTES[palette], options),
+});
+
+const DEMO_ITEMS = [
+  {
+    category: "game",
+    format: "physical",
+    title: "塞尔达传说 王国之泪",
+    work: { developer: "Nintendo", publisher: "Nintendo", firstReleaseYear: "2023" },
+    edition: { platform: ["switch"], editionName: "标准版", region: "hk-zh" },
+    item: { condition: "sealed", codesUnused: true, contents: "说明书、地图" },
+    common: { acquiredAt: "2023-05-12", price: "429", location: "书房 · 第二层" },
+    images: [
+      image(600, 1000, "moss"),
+      image(1200, 900, "teal"),
+      image(900, 1200, "slate"),
+    ],
+  },
+  {
+    category: "game",
+    format: "digital",
+    title: "赛博朋克 2077",
+    work: { developer: "CD PROJEKT RED", publisher: "CD PROJEKT RED", firstReleaseYear: "2020" },
+    edition: { platform: ["steam"], editionName: "终极版", storeId: "1091500" },
+    item: { store: "steam" },
+    common: { price: "199", acquiredAt: "2024-06-01" },
+    images: [image(600, 900, "amber")],
+  },
+  {
+    category: "music",
+    format: "physical",
+    title: "Random Access Memories",
+    work: { artist: "Daft Punk" },
+    edition: { mediaFormat: "lp", label: "Columbia", region: "us" },
+    item: { discCondition: "nm", sleeveCondition: "nm" },
+    common: { acquiredAt: "2024-03-02", price: "520", location: "客厅 · 黑胶架" },
+    images: [image(1000, 1000, "slate"), image(1200, 900, "indigo")],
+  },
+  {
+    category: "music",
+    format: "physical",
+    title: "范特西",
+    work: { artist: "周杰伦" },
+    edition: { mediaFormat: "cd", region: "tw" },
+    item: { discCondition: "vgplus" },
+    common: { price: "180" },
+    images: [image(1000, 1000, "indigo")],
+  },
+  {
+    category: "book",
+    format: "physical",
+    title: "三体",
+    work: { author: "刘慈欣" },
+    edition: { publisher: "重庆出版社", language: "zh-hans", publishYear: "2008", binding: "paperback" },
+    item: { condition: "very_good" },
+    common: { acquiredAt: "2019-10-05", price: "93", location: "书房 · 第三层" },
+    images: [image(600, 900, "rose")],
+  },
+  {
+    category: "book",
+    format: "physical",
+    title: "The Design of Everyday Things",
+    work: { author: "Don Norman", originalLanguage: "英文" },
+    edition: { publisher: "Basic Books", language: "en", binding: "hardcover" },
+    item: { condition: "like_new", signed: "yes" },
+    common: { price: "145" },
+    images: [image(620, 930, "teal")],
+  },
+  {
+    category: "figure",
+    title: "某角色 1/7 手办",
+    work: { character: "某角色", origin: "某部动画", series: "某系列" },
+    edition: { scale: "1/7", material: ["pvc", "abs"], releaseVersion: "first" },
+    item: { customized: "no", accessories: "complete", boxCondition: "minor" },
+    common: { acquiredAt: "2025-01-18", price: "1280", location: "展示柜 · 上层" },
+    images: [image(900, 1200, "plum"), image(1200, 900, "plum"), image(900, 1200, "rose")],
+  },
+  {
+    category: "toy",
+    title: "中世纪城堡积木",
+    work: { series: "Icons" },
+    edition: { productNo: "10305", releaseYear: "2022" },
+    item: { condition: "sealed", opened: false, accessories: "complete" },
+    common: { price: "3299" },
+    images: [image(1200, 900, "moss")],
+  },
+  {
+    category: "coin",
+    title: "乾隆通宝",
+    work: { era: "清", denomination: "当一文", mint: "宝泉局" },
+    edition: { variety: "普通流通", material: "bronze" },
+    item: { diameterMm: "24.1", weightG: "4.2", grade: "未评级" },
+    common: { acquiredAt: "2023-11-11", price: "35", location: "钱币册 · 第 3 页" },
+    images: [image(1000, 1000, "slate", { disc: "#b08d57", hole: "#3f3f46" })],
+  },
+  {
+    category: "medal",
+    title: "马拉松完赛纪念章",
+    work: { issuer: "某赛事组委会", level: "完赛" },
+    edition: { era: "2024" },
+    item: { material: "enamel", condition: "sealed", ribbon: "蓝色绶带" },
+    common: { acquiredAt: "2024-10-20" },
+    images: [image(900, 1200, "teal", { disc: "#e0b34a" })],
+  },
+  {
+    category: "other",
+    title: "手作木勺",
+    item: { madeOn: "2025-03-15", materials: "樟木" },
+    custom: [
+      { name: "表面处理", value: "胡桃油" },
+      { name: "长度", value: "18 厘米" },
+    ],
+    common: { notes: "第一把自己做完的勺子，铲削的地方还不太平。" },
+    images: [image(1200, 900, "amber"), image(900, 1200, "amber")],
+  },
+  // 故意不放图片，用来看没有封面时的样子
+  {
+    category: "book",
+    format: "physical",
+    title: "沙丘",
+    work: { author: "Frank Herbert" },
+    edition: { publisher: "读客文化", language: "zh-hans", binding: "paperback" },
+    item: { condition: "good" },
+    common: { acquiredAt: "2018-07-01", price: "59" },
+    images: [],
+  },
+];
+
+// 等浏览器接管完页面。服务器先送来的那份内容会藏在一个容器里，接管之后才被移除。
+const settle = (page) =>
+  page.waitForFunction(() => document.querySelectorAll("[id^='S:']").length === 0);
+
+const labelOf = (field, value) =>
+  field.options?.find((option) => option.value === value)?.label ?? value;
+
+// 多选字段是一个弹出来的列表，选项名可能和原生下拉框里的重名，所以限定到列表里。
+async function pickOption(page, field, value) {
+  await page.getByRole("button", { name: field.label, exact: true }).click();
+  const label = labelOf(field, value);
+  const item = page
+    .locator("[data-slot=command-item]")
+    .filter({ hasText: new RegExp(`^${label}$`) });
+  if ((await item.count()) === 0) {
+    // 不在候选项里，输入之后按回车添加
+    await page.getByPlaceholder("搜索，或者输入新选项").fill(label);
+    await page.keyboard.press("Enter");
+  } else {
+    await item.click();
+  }
+  await page.keyboard.press("Escape");
+}
+
+async function fillLayer(page, category, layer, values, format) {
+  for (const [key, raw] of Object.entries(values)) {
+    // 形态是在表单最上面单选的，不在字段里填
+    if (key === FORMAT_KEY) continue;
+    const field = layerFields(category, layer, format).find((candidate) => candidate.key === key);
+    if (!field) throw new Error(`${category.id} 的 ${layer} 层没有字段 ${key}`);
+    const value = Array.isArray(raw) ? raw : [raw];
+    if (field.kind === "multiselect") {
+      for (const item of value) await pickOption(page, field, item);
+    } else if (field.kind === "select" || field.kind === "boolean") {
+      await page.getByLabel(field.label, { exact: true }).selectOption(String(value[0]));
+    } else {
+      await page.getByLabel(field.label, { exact: true }).fill(String(value[0]));
+    }
+  }
+}
+
+async function addItem(page, item) {
+  const category = CATEGORIES[item.category];
+  await page.goto(`${base}/items/new`);
+  await settle(page);
+
+  await page.getByRole("radio", { name: category.label }).click();
+  if (item.format) {
+    await page.getByRole("radio", { name: FORMAT_LABELS[item.format] }).click();
+  }
+  await page.getByLabel(category.hasEdition ? "标题" : "名称", { exact: true }).fill(item.title);
+  // 点一下标题栏，让联想列表收起来，免得挡住下面的控件
+  await page.getByRole("heading", { name: "录入藏品" }).click();
+
+  if (category.hasEdition) {
+    await fillLayer(page, category, "work", item.work ?? {});
+    await fillLayer(page, category, "edition", item.edition ?? {});
+    await fillLayer(page, category, "item", item.item ?? {}, item.format);
+  } else {
+    await fillLayer(page, category, "item", item.item ?? {});
+  }
+
+  for (const [index, row] of (item.custom ?? []).entries()) {
+    await page.getByRole("button", { name: "添加一条" }).click();
+    await page.getByLabel(`第 ${index + 1} 条的名称`).fill(row.name);
+    await page.getByLabel(`第 ${index + 1} 条的内容`).fill(row.value);
+  }
+
+  const common = item.common ?? {};
+  for (const [label, key] of [
+    ["入手日期", "acquiredAt"],
+    ["价格", "price"],
+    ["存放位置", "location"],
+    ["来源", "source"],
+    ["备注", "notes"],
+  ]) {
+    if (common[key]) await page.getByLabel(label, { exact: true }).fill(common[key]);
+  }
+
+  if (item.images.length > 0) {
+    await page.locator("input[type=file]").setInputFiles(item.images);
+    // 等每一张都传完，预览换成服务器上的缩略图
+    await page.waitForFunction(() => {
+      const images = [...document.querySelectorAll("form ul li img")];
+      return images.length > 0 && images.every((img) => img.getAttribute("src")?.startsWith("/media/"));
+    }, null, { timeout: 60_000 });
+  }
+
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.waitForURL(/\/items\/[0-9a-f-]{36}$/);
+  await settle(page);
+}
+
+// 这个标题的藏品是不是已经录过了。重复运行这个脚本时，录过的会跳过。
+async function alreadyAdded(page, title) {
+  await page.goto(`${base}/?q=${encodeURIComponent(title)}`);
+  await settle(page);
+  return (await page.getByRole("link", { name: title, exact: true }).count()) > 0;
+}
+
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  page.setDefaultTimeout(30_000);
+
+  await page.goto(`${base}/login`);
+  await page.getByLabel("密码", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "登录" }).click();
+  await page.getByRole("button", { name: "退出登录" }).waitFor();
+
+  let added = 0;
+  for (const [index, item] of DEMO_ITEMS.entries()) {
+    const progress = `(${index + 1}/${DEMO_ITEMS.length})`;
+    if (await alreadyAdded(page, item.title)) {
+      console.log(`${progress} 已经有了，跳过：${item.title}`);
+      continue;
+    }
+    await addItem(page, item);
+    added += 1;
+    console.log(`${progress} 已录入：${item.title}`);
+  }
+  console.log(`完成，新录入 ${added} 件示例藏品。`);
+} finally {
+  await browser.close();
+}

@@ -129,3 +129,9 @@
     @apply font-sans;
     }
 }
+
+/* 必填项的标签后面画一个红色的星号。用样式画而不是写成文字，标签的文字才是干净的。 */
+[data-slot="label"][data-required="true"]::after {
+  content: " *";
+  color: var(--destructive);
+}

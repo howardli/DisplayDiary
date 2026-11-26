@@ -47,6 +47,9 @@ next-env.d.ts
 /data-test/
 /.next-e2e/
 
+# npm run screenshots 的输出
+/screenshots/
+
 # 编辑器和开发工具的本地状态
 /.zcode/
 

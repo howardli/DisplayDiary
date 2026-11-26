@@ -111,12 +111,8 @@ export function TitlePicker({
 
   return (
     <div className="relative flex flex-col gap-2">
-      <Label htmlFor={id}>
+      <Label htmlFor={id} data-required="true">
         {category.hasEdition ? "标题" : "名称"}
-        <span className="text-destructive" aria-hidden="true">
-          {" "}
-          *
-        </span>
       </Label>
       <Input
         id={id}

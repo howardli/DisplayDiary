@@ -393,6 +393,7 @@ export function ItemForm({
         <Section title="封面">
           <PhotoUploader
             label="版本封面"
+            hideLabel
             hint="数字版没有实物照片，这张图会显示在网格里。同一个版本的其他藏品也用它。"
             max={1}
             photos={form.editionCover ? [form.editionCover] : []}
@@ -410,6 +411,7 @@ export function ItemForm({
         <Section title="照片">
           <PhotoUploader
             label="照片"
+            hideLabel
             hint="可以拍很多角度。第一张是主图，之后可以换。支持 JPG、PNG、WebP，HEIC 可以直接拖进来。"
             photos={form.photos}
             coverKey={form.coverKey}

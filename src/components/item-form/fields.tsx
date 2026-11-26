@@ -112,14 +112,11 @@ export function FieldInput({ field, value, error, onChange }: FieldProps) {
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Label htmlFor={field.kind === "multiselect" ? undefined : id}>
+      <Label
+        htmlFor={field.kind === "multiselect" ? undefined : id}
+        data-required={field.required ? "true" : undefined}
+      >
         {field.label}
-        {field.required && (
-          <span className="text-destructive" aria-hidden="true">
-            {" "}
-            *
-          </span>
-        )}
       </Label>
       {control}
       {error && <p className="text-xs text-destructive">{error}</p>}
