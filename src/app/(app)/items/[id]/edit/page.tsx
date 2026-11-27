@@ -6,6 +6,7 @@ import { saveItemAction } from "@/app/items/actions";
 import { ItemForm } from "@/components/item-form/item-form";
 import { FormSkeleton, PageHeading } from "@/components/page-bits";
 import { requireSession } from "@/lib/auth";
+import { listAreas } from "@/lib/areas/queries";
 import { initialFromDetail } from "@/lib/items/form-initial";
 import { getItemDetail } from "@/lib/items/queries";
 import { getDefaultSpaceId } from "@/lib/spaces";
@@ -28,7 +29,10 @@ async function EditItemContent({ params }: { params: Promise<{ id: string }> }) 
   await connection();
   await requireSession();
   const { id } = await params;
-  const detail = await getItemDetail(await getDefaultSpaceId(), id);
+  const [detail, areas] = await Promise.all([
+    getItemDetail(await getDefaultSpaceId(), id),
+    listAreas(await getDefaultSpaceId()),
+  ]);
   if (!detail) notFound();
 
   return (
@@ -39,6 +43,7 @@ async function EditItemContent({ params }: { params: Promise<{ id: string }> }) 
       <ItemForm
         action={saveItemAction}
         initial={initialFromDetail(detail)}
+        areas={areas}
         cancelHref={`/items/${id}`}
         sharedEditionCount={detail.editionUseCount}
       />

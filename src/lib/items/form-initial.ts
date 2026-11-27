@@ -35,6 +35,7 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
       isCover: photo.isCover,
     })),
     editionCoverMediaId: detail.editionCover?.id,
+    areaId: detail.item.areaId ?? undefined,
     common: {
       acquiredAt: item.acquiredAt ?? "",
       price: item.price === null ? "" : fromMinorUnits(item.price, item.currency),

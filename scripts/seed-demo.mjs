@@ -1,9 +1,10 @@
 // 往一个正在运行的应用里放一批示例藏品，用来看展示效果。
 // 走的是真实的录入界面，所以图片会经过正常的上传和处理。
 //
-// 用法：npm run seed:demo -- http://localhost:3000 "登录密码"
+// 用法：npm run seed:demo -- http://localhost:3000 "登录密码" [--areas]
 //
 // 图片是代码生成的渐变色块，长宽比各不相同，用来看排版够用了。
+// 加上 --areas 会顺便建几个展示区，按类别把示例藏品分进去，用来看分区陈列的效果。
 // 注意：它会往你指定的那个应用的数据里加十几条示例藏品，想清楚了再跑。
 import { chromium } from "@playwright/test";
 import {
@@ -14,11 +15,21 @@ import {
 } from "../src/lib/categories/registry.ts";
 import { gradientPng } from "./lib/demo-images.mjs";
 
-const [base, password] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const withAreas = args.includes("--areas");
+const [base, password] = args.filter((arg) => arg !== "--areas");
 if (!base || !password) {
-  console.error('用法：npm run seed:demo -- http://localhost:3000 "登录密码"');
+  console.error('用法：npm run seed:demo -- http://localhost:3000 "登录密码" [--areas]');
   process.exit(2);
 }
+
+// --areas 时建的展示区。category 是顺便放进去的类别，不放的类别留在未归类。
+const DEMO_AREAS = [
+  { name: "唱片墙", category: "music" },
+  { name: "游戏架", category: "game" },
+  { name: "手办柜", category: "figure" },
+  { name: "书架", category: "book" },
+];
 
 // 每张图的 [宽, 高, 渐变色, 选项]
 const PALETTES = {
@@ -262,6 +273,23 @@ async function alreadyAdded(page, title) {
   return (await page.getByRole("link", { name: title, exact: true }).count()) > 0;
 }
 
+// 通过首页上的“新建展示区”建一个区，顺便把未归类里某个类别的藏品放进去。
+async function createArea(page, { name, category }) {
+  await page.goto(`${base}/`);
+  await settle(page);
+  if ((await page.getByRole("region", { name, exact: true }).count()) > 0) {
+    console.log(`已经有了，跳过：展示区“${name}”`);
+    return;
+  }
+  await page.getByRole("button", { name: "新建展示区" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("名字").fill(name);
+  await dialog.getByLabel("顺便放进一些藏品").selectOption(category);
+  await dialog.getByRole("button", { name: "新建" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  console.log(`已建展示区：${name}`);
+}
+
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
@@ -284,6 +312,10 @@ try {
     console.log(`${progress} 已录入：${item.title}`);
   }
   console.log(`完成，新录入 ${added} 件示例藏品。`);
+
+  if (withAreas) {
+    for (const area of DEMO_AREAS) await createArea(page, area);
+  }
 } finally {
   await browser.close();
 }

@@ -40,6 +40,11 @@ async function loadAllImages(page) {
   });
 }
 
+// 等某个元素真正出现。networkidle 之后偶尔还有一步接管要等。
+async function expectVisible(page, locator) {
+  await locator.first().waitFor({ state: "visible", timeout: 30000 });
+}
+
 async function shoot(page, name) {
   await loadAllImages(page);
   await page.screenshot({ path: `${outDir}/${name}.png`, fullPage: true });
@@ -77,6 +82,32 @@ try {
   await settle(page);
   await shoot(page, "desktop-form-dark");
 
+  // 整理模式：卡片带拖动手柄和“移到…”，区名旁有管理按钮
+  await page.goto(`${base}/`);
+  await settle(page);
+  await page.getByRole("button", { name: "整理", exact: true }).click();
+  await expectVisible(page, page.getByRole("button", { name: "拖动调整顺序" }).first());
+  await shoot(page, "desktop-arrange-dark");
+  await page.getByRole("button", { name: "完成整理" }).click();
+
+  // 新建展示区的弹窗
+  await page.getByRole("button", { name: "新建展示区" }).click();
+  await expectVisible(page, page.getByRole("dialog"));
+  // 弹窗和它后面的遮罩是淡入出来的，等动画播完再截
+  await page.evaluate(async () => {
+    const finite = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.playState === "running" &&
+          animation.effect.getTiming().iterations !== Infinity,
+      );
+    await Promise.all(finite.map((animation) => animation.finished));
+  });
+  await page.screenshot({ path: `${outDir}/desktop-new-area-dialog.png` });
+  console.log("已保存 desktop-new-area-dialog.png");
+  await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
+
   await page.goto(`${base}/`);
   await settle(page);
   await page.getByRole("button", { name: "切换深色和浅色" }).click();
@@ -107,6 +138,12 @@ try {
   await phone.goto(`${base}/shelf`);
   await settle(phone);
   await shoot(phone, "mobile-shelf");
+
+  await phone.goto(`${base}/`);
+  await settle(phone);
+  await phone.getByRole("button", { name: "整理", exact: true }).tap();
+  await expectVisible(phone, phone.getByRole("button", { name: "拖动调整顺序" }).first());
+  await shoot(phone, "mobile-arrange");
 
   await phone.goto(detailUrl);
   await settle(phone);

@@ -45,6 +45,8 @@ interface ItemFormProps {
   action: (state: SaveState, formData: FormData) => Promise<SaveState>;
   initial: FormInitial;
   cancelHref: string;
+  // 可以放进哪些展示区
+  areas: { id: string; name: string }[];
   // 编辑时，有几个藏品共用这个版本
   sharedEditionCount?: number;
 }
@@ -70,6 +72,7 @@ export function ItemForm({
   action,
   initial,
   cancelHref,
+  areas,
   sharedEditionCount = 0,
 }: ItemFormProps) {
   const [form, setForm] = useState<FormState>(() => toFormState(initial));
@@ -95,8 +98,13 @@ export function ItemForm({
 
   const changeCategory = (next: CategoryId) => {
     if (editing) return;
-    // 换了类别，字段全都不一样了，只留下标题和共通的信息
-    setForm((previous) => ({ ...emptyState(next), title: previous.title, common: previous.common }));
+    // 换了类别，字段全都不一样了，只留下标题、展示区和共通的信息
+    setForm((previous) => ({
+      ...emptyState(next),
+      title: previous.title,
+      areaId: previous.areaId,
+      common: previous.common,
+    }));
   };
 
   const changeFormat = (next: Format) => {
@@ -373,6 +381,24 @@ export function ItemForm({
               )}
             />
           )}
+          <Field
+            label="展示区"
+            error={errorFor("areaId")}
+            render={(id) => (
+              <NativeSelect
+                id={id}
+                value={form.areaId}
+                onChange={(event) => set({ areaId: event.target.value })}
+              >
+                <option value="">未归类</option>
+                {areas.map((area) => (
+                  <option key={area.id} value={area.id}>
+                    {area.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
+          />
           <Field
             label="备注"
             error={errorFor("notes")}

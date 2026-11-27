@@ -55,6 +55,8 @@ export interface FormState {
   coverKey: string | null;
   // 数字版的版本封面
   editionCover: PhotoDraft | null;
+  // 放进哪个展示区，空字符串表示还没归类
+  areaId: string;
   common: CommonValues;
 }
 
@@ -72,6 +74,8 @@ export interface FormInitial {
   relations: RelationDraft[];
   photos: { mediaId: string; isCover: boolean }[];
   editionCoverMediaId?: string;
+  // 现在所在的展示区，没归类时不填
+  areaId?: string;
   common: Partial<CommonValues>;
 }
 
@@ -112,6 +116,7 @@ export function emptyState(category: CategoryId): FormState {
     photos: [],
     coverKey: null,
     editionCover: null,
+    areaId: "",
     common: { ...EMPTY_COMMON },
   };
 }
@@ -184,7 +189,8 @@ export function toFormState(initial: FormInitial): FormState {
           previewUrl: mediaUrl(initial.editionCoverMediaId, "thumb"),
           status: "done",
         }
-      : null,
+        : null,
+    areaId: initial.areaId ?? "",
     common: { ...EMPTY_COMMON, ...initial.common },
   };
 }
@@ -260,6 +266,8 @@ export function buildPayload(state: FormState): ItemPayload {
     // 数字版没有存放位置
     location: digital ? undefined : common.location.trim() || undefined,
     notes: common.notes.trim() || undefined,
+    // 不传表示还没归类
+    areaId: state.areaId || undefined,
     photos: digital
       ? []
       : state.photos

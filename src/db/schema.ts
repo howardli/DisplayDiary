@@ -143,6 +143,30 @@ export const editions = pgTable(
 );
 
 /**
+ * 展示区：首页上的一个陈列区，比如“唱片区”“游戏区”。
+ * 哪些藏品放进哪个区、区里的先后顺序都由使用者自己定。
+ */
+export const areas = pgTable(
+  "areas",
+  {
+    id: id(),
+    spaceId: uuid("space_id")
+      .notNull()
+      .references(() => spaces.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // 展示区在首页上从上到下的顺序
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // 同一个空间里名字不能重复，不分大小写
+    uniqueIndex("areas_space_name_unique_idx").on(t.spaceId, sql`lower(${t.name})`),
+    index("areas_space_order_idx").on(t.spaceId, t.sortOrder),
+  ],
+);
+
+/**
  * 藏品：你手里那一份。editionId 为空表示非标品，比如手工作品。
  */
 export const items = pgTable(
@@ -159,6 +183,10 @@ export const items = pgTable(
       onDelete: "set null",
     }),
     attributes: attributes(),
+    // 属于哪个展示区。空表示还没归类。展示区被删除后藏品自动回到未归类。
+    areaId: uuid("area_id").references(() => areas.id, { onDelete: "set null" }),
+    // 在展示区里的位置，从 0 开始。没归类时这个值没有意义。
+    position: integer("position").notNull().default(0),
     // 以下为所有类别共通的信息。
     acquiredAt: date("acquired_at", { mode: "string" }),
     // 金额存最小货币单位的整数，比如分。
@@ -177,6 +205,7 @@ export const items = pgTable(
   (t) => [
     index("items_space_category_idx").on(t.spaceId, t.category),
     index("items_edition_idx").on(t.editionId),
+    index("items_area_position_idx").on(t.areaId, t.position),
     index("items_title_trgm_idx").using("gin", sql`${t.title} gin_trgm_ops`),
     index("items_attributes_gin_idx").using(
       "gin",
@@ -229,5 +258,6 @@ export type Space = typeof spaces.$inferSelect;
 export type Work = typeof works.$inferSelect;
 export type WorkRelation = typeof workRelations.$inferSelect;
 export type Edition = typeof editions.$inferSelect;
+export type Area = typeof areas.$inferSelect;
 export type Item = typeof items.$inferSelect;
 export type Media = typeof media.$inferSelect;

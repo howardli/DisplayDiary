@@ -88,6 +88,12 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
               </Badge>
             ))}
           {category && <Badge variant="ghost">{category.label}</Badge>}
+          {/* 放进了展示区的话，点一下回到首页上它所在的那个区 */}
+          {detail.area && (
+            <Badge asChild variant="secondary">
+              <Link href={`/#area-${detail.area.id}`}>{detail.area.name}</Link>
+            </Badge>
+          )}
         </div>
 
         {category && category.hasEdition && (

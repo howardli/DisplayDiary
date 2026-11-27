@@ -1,9 +1,14 @@
 import { connection } from "next/server";
+import { getDisplayBoard } from "@/lib/areas/queries";
 import { requireSession } from "@/lib/auth";
+import { CATEGORY_LIST } from "@/lib/categories/registry";
 import { parseFilters, type SearchParams } from "@/lib/items/filters";
 import { listItems } from "@/lib/items/queries";
+import type { ItemCard } from "@/lib/items/types";
 import { getDefaultSpaceId } from "@/lib/spaces";
+import { DisplayBoard, type BoardCard, type BoardSection } from "@/components/display-board/display-board";
 import { FilterBar } from "@/components/filter-bar";
+import { EmptyCollection, ItemCard as Card } from "@/components/item-card";
 import { ItemGrid } from "@/components/item-grid";
 import { ItemShelf } from "@/components/item-shelf";
 import { PageHeading, Pagination } from "@/components/page-bits";
@@ -23,26 +28,75 @@ export async function CollectionView({
 
   const params = await searchParams;
   const filters = parseFilters(params);
-  const page = await listItems(await getDefaultSpaceId(), filters);
+  const spaceId = await getDefaultSpaceId();
   const filtered = Boolean(
     filters.q || filters.category || filters.format || filters.attributes.length > 0,
   );
+  const title = view === "grid" ? "我的藏品" : "陈列架";
+
+  // ---------- 搜索或者筛选时：跨所有区的一个平铺列表 ----------
+  if (filtered) {
+    const page = await listItems(spaceId, filters);
+    return (
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6">
+        <PageHeading title={title} />
+        <FilterBar view={view} filters={filters} total={page.total} />
+        {view === "grid" ? (
+          <ItemGrid items={page.items} filtered />
+        ) : (
+          <ItemShelf items={page.items} filtered />
+        )}
+        <Pagination
+          basePath={view === "grid" ? "/" : "/shelf"}
+          params={params}
+          page={page.page}
+          pageCount={page.pageCount}
+        />
+      </main>
+    );
+  }
+
+  // ---------- 平时：按展示区依次显示 ----------
+  const board = await getDisplayBoard(spaceId, filters.sort);
+
+  // 一件藏品都没有、也没有展示区：显示“还没有藏品”
+  if (board.total === 0 && board.areas.length === 0) {
+    return (
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6">
+        <PageHeading title={title} />
+        <FilterBar view={view} filters={filters} total={0} />
+        <EmptyCollection filtered={false} createHref="/items/new" />
+      </main>
+    );
+  }
+
+  // 每张卡片准备两种样子：当前视图下的，以及网格样式的（整理时统一用网格）
+  const toBoardCard = (item: ItemCard): BoardCard => {
+    const tile = <Card item={item} />;
+    return {
+      id: item.id,
+      tile,
+      node: view === "shelf" ? <Card item={item} variant="shelf" /> : tile,
+    };
+  };
+
+  const sections: BoardSection[] = [
+    ...board.areas.map((area) => ({
+      id: area.id as string | null,
+      name: area.name,
+      cards: area.items.map(toBoardCard),
+    })),
+    // 未归类放在最后
+    { id: null, name: "未归类", cards: board.unassigned.map(toBoardCard) },
+  ];
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6">
-      <PageHeading title={view === "grid" ? "我的藏品" : "陈列架"} />
-      <FilterBar view={view} filters={filters} total={page.total} />
-      {view === "grid" ? (
-        <ItemGrid items={page.items} filtered={filtered} />
-      ) : (
-        <ItemShelf items={page.items} filtered={filtered} />
-      )}
-      <Pagination
-        basePath={view === "grid" ? "/" : "/shelf"}
-        params={params}
-        page={page.page}
-        pageCount={page.pageCount}
-      />
-    </main>
+    <DisplayBoard
+      view={view}
+      title={title}
+      sections={sections}
+      categories={CATEGORY_LIST.map((category) => ({ id: category.id, label: category.label }))}
+      toolbar={<FilterBar view={view} filters={filters} total={board.total} />}
+    />
   );
 }

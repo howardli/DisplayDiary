@@ -6,9 +6,11 @@ import { ItemForm } from "@/components/item-form/item-form";
 import { initialForNew } from "@/components/item-form/form-state";
 import { FormSkeleton, PageHeading } from "@/components/page-bits";
 import { requireSession } from "@/lib/auth";
+import { listAreas } from "@/lib/areas/queries";
 import { getCategory } from "@/lib/categories/registry";
 import type { SearchParams } from "@/lib/items/filters";
 import { deleteOrphanMedia } from "@/lib/media/queries";
+import { getDefaultSpaceId } from "@/lib/spaces";
 
 export const metadata: Metadata = {
   title: "录入藏品",
@@ -35,12 +37,19 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
   // 顺手清理上传了却没有保存的图片。等页面发出去之后再做，不拖慢打开的速度。
   after(() => deleteOrphanMedia());
 
+  const areas = await listAreas(await getDefaultSpaceId());
+
   return (
     <main className="px-4 py-6 sm:px-6">
       <div className="mx-auto w-full max-w-3xl">
         <PageHeading title="录入藏品" backHref="/" />
       </div>
-      <ItemForm action={saveItemAction} initial={initialForNew(category)} cancelHref="/" />
+      <ItemForm
+        action={saveItemAction}
+        initial={initialForNew(category)}
+        areas={areas}
+        cancelHref="/"
+      />
     </main>
   );
 }

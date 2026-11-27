@@ -38,5 +38,8 @@ export async function logout(page: Page) {
  */
 export async function open(page: Page, path: string) {
   await page.goto(path);
-  await expect(page.locator("[id^='S:']")).toHaveCount(0);
+  // S: 是服务器先送来的那份内容，B: 是等着被替换的占位。
+  await expect(page.locator("[id^='S:'], [id^='B:']")).toHaveCount(0);
+  // 内容有时要等浏览器接管之后才画出来，所以再等网络静下来（脚本都加载完了）。
+  await page.waitForLoadState("networkidle");
 }

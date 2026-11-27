@@ -4,9 +4,11 @@ import { and, asc, count, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
+  areas,
   editions,
   items,
   media,
+  type Area,
   type Edition,
   type Item,
   type Media,
@@ -28,6 +30,7 @@ import {
   type ItemCard,
   type ItemFilters,
   type ItemPage,
+  type SortKey,
 } from "./types";
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
@@ -41,7 +44,8 @@ const visibleToSpace = (spaceId: string) =>
 const contains = (column: AnyPgColumn, value: object) =>
   sql`${column} @> ${JSON.stringify(value)}::jsonb`;
 
-const cardColumns = {
+// 卡片需要的数据。展示区的页面也要用，所以导出。
+export const cardColumns = {
   id: items.id,
   title: items.title,
   category: items.category,
@@ -63,7 +67,7 @@ const cardColumns = {
   )`.as("photo_count"),
 };
 
-type CardRow = {
+export type CardRow = {
   id: string;
   title: string;
   category: string;
@@ -75,7 +79,7 @@ type CardRow = {
   photoCount: number;
 };
 
-function toCard(row: CardRow): ItemCard {
+export function toCard(row: CardRow): ItemCard {
   const category = getCategory(row.category);
   const attributes = row.editionAttributes;
   const format: Format | null = isFormat(attributes?.format)
@@ -101,6 +105,15 @@ function toCard(row: CardRow): ItemCard {
           .join(" · ")
       : "",
   };
+}
+
+/** 按排序方式排出先后。搜索结果和还没归类的藏品用这个，展示区里的顺序是手动排的。 */
+export function sortItems(sort: SortKey): SQL[] {
+  if (sort === "title") return [asc(items.title)];
+  if (sort === "acquired") {
+    return [sql`${items.acquiredAt} desc nulls last`, desc(items.createdAt)];
+  }
+  return [desc(items.createdAt)];
 }
 
 /** 一页藏品，按筛选条件和排序给出卡片需要的数据。 */
@@ -137,20 +150,13 @@ export async function listItems(
     where.push(sql`${items.editionId} = ${editions.id}`, ...editionWhere);
   }
 
-  const orderBy: SQL[] =
-    filters.sort === "title"
-      ? [asc(items.title)]
-      : filters.sort === "acquired"
-        ? [sql`${items.acquiredAt} desc nulls last`, desc(items.createdAt)]
-        : [desc(items.createdAt)];
-
   const [rows, totals] = await Promise.all([
     db
       .select(cardColumns)
       .from(items)
       .leftJoin(editions, eq(items.editionId, editions.id))
       .where(and(...where))
-      .orderBy(...orderBy)
+      .orderBy(...sortItems(filters.sort))
       .limit(PAGE_SIZE)
       .offset((filters.page - 1) * PAGE_SIZE),
     db
@@ -262,6 +268,8 @@ export interface ItemDetail {
   work: Work | null;
   photos: Media[];
   editionCover: Media | null;
+  // 放在哪个展示区里，没归类时是 null
+  area: Pick<Area, "id" | "name"> | null;
   // 这个作品指向别的作品的关系
   outgoing: WorkRelationView[];
   // 别的作品指向这个作品的关系
@@ -302,10 +310,17 @@ export async function getItemDetail(
       .where(eq(own, work.id));
   };
 
-  const [photos, editionCovers, outgoing, incoming, useCount] = await Promise.all([
+  const [photos, editionCovers, areaRows, outgoing, incoming, useCount] = await Promise.all([
     listPhotos(item.id),
     edition
       ? db.select().from(media).where(eq(media.editionId, edition.id)).limit(1)
+      : [],
+    item.areaId
+      ? db
+          .select({ id: areas.id, name: areas.name })
+          .from(areas)
+          .where(and(eq(areas.id, item.areaId), eq(areas.spaceId, spaceId)))
+          .limit(1)
       : [],
     relations("outgoing"),
     relations("incoming"),
@@ -320,6 +335,7 @@ export async function getItemDetail(
     work,
     photos,
     editionCover: editionCovers[0] ?? null,
+    area: areaRows[0] ?? null,
     outgoing,
     incoming,
     editionUseCount: useCount[0]?.total ?? 0,

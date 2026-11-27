@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { editions, items, media, works, workRelations } from "@/db/schema";
+import { areas, editions, items, media, works, workRelations } from "@/db/schema";
 import { getCategory, isFormat, type Format } from "@/lib/categories/registry";
 import { mergeErrors, parseLayer, type Attributes } from "@/lib/categories/validation";
 import { attachPhotos, setEditionCover } from "@/lib/media/queries";
@@ -28,6 +28,7 @@ interface Current {
   itemId: string;
   workId: string | null;
   editionId: string | null;
+  areaId: string | null;
 }
 
 /** 新建藏品时，作品和版本从哪里来。 */
@@ -69,6 +70,7 @@ export async function saveItem(
       itemId: row.item.id,
       workId: row.work?.id ?? null,
       editionId: row.edition?.id ?? null,
+      areaId: row.item.areaId,
     };
   }
 
@@ -186,6 +188,17 @@ export async function saveItem(
 
   if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors };
 
+  // ---------- 展示区 ----------
+  const areaId = payload.areaId ?? null;
+  if (areaId) {
+    const [area] = await db
+      .select({ id: areas.id })
+      .from(areas)
+      .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
+      .limit(1);
+    if (!area) return fail("选中的展示区不存在了，请刷新页面重试");
+  }
+
   // ---------- 写入 ----------
   const itemId = current?.itemId ?? randomUUID();
   await db.transaction(async (tx) => {
@@ -254,6 +267,7 @@ export async function saveItem(
       // 数字版没有存放位置
       location: digital ? null : (payload.location ?? null),
       notes: payload.notes ?? null,
+      areaId,
     };
 
     if (current) {
@@ -270,6 +284,17 @@ export async function saveItem(
         attributes: itemLayer.ok ? itemLayer.value : {},
         ...common,
       });
+    }
+
+    // 新放进一个展示区，或者换了一个：排到那个区的最后。展示区没变的话位置不动。
+    // SET 的左边不能带表名，所以直接写列名。
+    if (areaId && areaId !== current?.areaId) {
+      await tx.execute(sql`update ${items}
+        set ${sql.identifier(items.position.name)} = (
+          select coalesce(max(${items.position}), -1) + 1 from ${items}
+          where ${items.areaId} = ${areaId} and ${items.id} <> ${itemId}
+        )
+        where ${items.id} = ${itemId}`);
     }
   });
 
