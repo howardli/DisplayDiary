@@ -76,13 +76,15 @@ export const works = pgTable(
   "works",
   {
     id: id(),
-    // 归属的空间。留空表示公共目录，留给社区阶段。
+    // 归属的空间。留空表示公共目录：所有空间都能引用它，但没有哪个空间能改它或删它。
     ownerSpaceId: uuid("owner_space_id").references(() => spaces.id, {
       onDelete: "cascade",
     }),
     title: text("title").notNull(),
     category: text("category").notNull(),
     attributes: attributes(),
+    // 热度，比如豆瓣的评价人数、IGDB 的评分数。录入时联想用它把热门的排在前面。
+    popularity: integer("popularity"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -131,7 +133,7 @@ export const editions = pgTable(
     workId: uuid("work_id")
       .notNull()
       .references(() => works.id, { onDelete: "cascade" }),
-    // 含义同 works.owner_space_id。
+    // 归属的空间，含义同 works.owner_space_id。公共目录里的版本是在公共作品下新增的。
     ownerSpaceId: uuid("owner_space_id").references(() => spaces.id, {
       onDelete: "cascade",
     }),
@@ -215,20 +217,23 @@ export const items = pgTable(
 );
 
 /**
- * 图片：藏品照片或版本的官方封面。上传后先生成一行，保存藏品时再关联上去，
- * 所以 item_id 和 edition_id 可以同时为空（还没关联），但不能同时有值。
+ * 图片：藏品照片、版本的官方封面或作品的官方封面。上传后先生成一行，保存藏品时再关联上去，
+ * 所以三个归属可以同时为空（还没关联），但不能同时有多个。
  */
 export const media = pgTable(
   "media",
   {
     id: id(),
-    spaceId: uuid("space_id")
-      .notNull()
-      .references(() => spaces.id, { onDelete: "cascade" }),
+    // 归属的空间。公共目录里的封面不归任何空间，是空。
+    spaceId: uuid("space_id").references(() => spaces.id, {
+      onDelete: "cascade",
+    }),
     itemId: uuid("item_id").references(() => items.id, { onDelete: "cascade" }),
     editionId: uuid("edition_id").references(() => editions.id, {
       onDelete: "cascade",
     }),
+    // 作品的官方封面，比如 IGDB 的游戏封面。每个作品最多一张。
+    workId: uuid("work_id").references(() => works.id, { onDelete: "cascade" }),
     // 藏品的主图。每个藏品最多一张。
     isCover: boolean("is_cover").notNull().default(false),
     // 照片的显示顺序。
@@ -242,14 +247,56 @@ export const media = pgTable(
     mediumKey: text("medium_key").notNull(),
     thumbKey: text("thumb_key").notNull(),
     bytes: integer("bytes").notNull(),
+    // 从外部下载的封面记下来源地址，以后可以重新下载。自己上传的没有。
+    sourceUrl: text("source_url"),
     createdAt: createdAt(),
   },
   (t) => [
     index("media_item_idx").on(t.itemId),
     index("media_edition_idx").on(t.editionId),
+    index("media_work_idx").on(t.workId),
     check(
       "media_single_owner_check",
-      sql`${t.itemId} is null or ${t.editionId} is null`,
+      sql`num_nonnulls(${t.itemId}, ${t.editionId}, ${t.workId}) <= 1`,
+    ),
+  ],
+);
+
+/**
+ * 外部编号：公共目录里的作品或版本在外部数据库里的编号，比如 IGDB 的游戏编号、
+ * 豆瓣的条目编号、书的 ISBN。同一个来源的同一个编号只对应一个作品或版本，
+ * 所以重复导入时可以靠它认出已经导过的。
+ */
+export const externalIds = pgTable(
+  "external_ids",
+  {
+    id: id(),
+    // igdb | douban | isbn
+    source: text("source").notNull(),
+    externalId: text("external_id").notNull(),
+    workId: uuid("work_id").references(() => works.id, { onDelete: "cascade" }),
+    editionId: uuid("edition_id").references(() => editions.id, {
+      onDelete: "cascade",
+    }),
+    // 从外部拿到的资料里，表单字段放不下的部分。刷新和以后补字段时用。
+    raw: jsonb("raw")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    fetchedAt: timestamp("fetched_at", { mode: "date", withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("external_ids_source_external_unique_idx").on(
+      t.source,
+      t.externalId,
+    ),
+    index("external_ids_work_idx").on(t.workId),
+    index("external_ids_edition_idx").on(t.editionId),
+    check(
+      "external_ids_single_owner_check",
+      sql`num_nonnulls(${t.workId}, ${t.editionId}) = 1`,
     ),
   ],
 );
@@ -261,3 +308,4 @@ export type Edition = typeof editions.$inferSelect;
 export type Area = typeof areas.$inferSelect;
 export type Item = typeof items.$inferSelect;
 export type Media = typeof media.$inferSelect;
+export type ExternalId = typeof externalIds.$inferSelect;

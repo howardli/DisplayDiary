@@ -4,6 +4,8 @@ const port = 3100;
 const baseURL = `http://127.0.0.1:${port}`;
 
 // 以下几项只给测试用的服务器使用，和 .env 里的真实密码无关。
+const E2E_DATABASE_URL =
+  "postgres://displaydiary:displaydiary@127.0.0.1:5433/displaydiary_test";
 const E2E_PASSWORD = "display-diary-e2e";
 const E2E_PASSWORD_HASH =
   "scrypt:16384:8:1:aba1812e008fd51346ed4f5fc5e5a6ed:e9d4d93ab439db0f00cb1d8ada4cb85d411dec00d946587a3dac5768762dc5bbb3a326499fc296a6b64c3d27bbe454194dae97de2d735b1510293ef22b122ef5";
@@ -33,8 +35,7 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       // 独立的测试数据库和图片目录，不碰开发数据
-      DATABASE_URL:
-        "postgres://displaydiary:displaydiary@127.0.0.1:5433/displaydiary_test",
+      DATABASE_URL: E2E_DATABASE_URL,
       DATA_DIR: "data-test/media",
       NEXT_DIST_DIR: ".next-e2e",
       APP_PASSWORD_HASH: E2E_PASSWORD_HASH,
@@ -43,4 +44,4 @@ export default defineConfig({
   },
 });
 
-export { E2E_PASSWORD };
+export { E2E_DATABASE_URL, E2E_PASSWORD };

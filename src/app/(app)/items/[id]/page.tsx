@@ -58,7 +58,8 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
       <div className="min-w-0 lg:w-1/2">
         <PhotoGallery
           photos={detail.photos}
-          fallback={detail.editionCover}
+          // 没有照片时用版本的官方封面，版本没有再用作品的
+          fallback={detail.editionCover ?? detail.workCover}
           title={item.title}
         />
       </div>

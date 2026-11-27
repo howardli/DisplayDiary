@@ -1,4 +1,5 @@
-// 由 registry.ts 里的字段定义生成校验规则。表单和服务器共用同一份规则。
+// 由 registry.ts 里的字段定义生成校验规则。表单和服务器共用同一份规则，
+// 目录导入也用它来校验从外部拿到的字段。那个脚本要用 node 直接加载这个文件，所以下面的相对路径带着扩展名。
 
 import { z } from "zod";
 import {
@@ -9,7 +10,7 @@ import {
   type FieldDef,
   type Format,
   type Layer,
-} from "./registry";
+} from "./registry.ts";
 
 export type Attributes = Record<string, unknown>;
 

@@ -6,6 +6,7 @@ import { Loader2Icon } from "lucide-react";
 import { cn } from "cn";
 import { logout } from "@/app/login/actions";
 import type { SaveState } from "@/app/items/actions";
+import { mediaUrl } from "@/lib/media/url";
 import {
   CATEGORIES,
   CATEGORY_LIST,
@@ -82,9 +83,12 @@ export function ItemForm({
   const format = isFormat(form.edition.format) ? form.edition.format : undefined;
   const digital = format === "digital";
   const editing = form.mode === "edit";
-  // 选用了已有版本时，作品和版本都是现成的，不用再填
-  const showEdition = category.hasEdition && form.mode !== "existing";
-  const showWork = category.hasEdition && (form.mode === "new" || editing);
+  // 来自公共目录的作品和版本不归这个空间，只能引用，不能改
+  const sharedWork = editing && Boolean(initial.sharedWork);
+  const sharedEdition = editing && Boolean(initial.sharedEdition);
+  // 选用了已有版本，或者引用的是公共目录里的版本时，作品和版本都是现成的，不用再填
+  const showEdition = category.hasEdition && form.mode !== "existing" && !sharedEdition;
+  const showWork = category.hasEdition && (form.mode === "new" || (editing && !sharedWork));
 
   const set = (patch: Partial<FormState>) =>
     setForm((previous) => ({ ...previous, ...patch }));
@@ -131,7 +135,18 @@ export function ItemForm({
       edition: toFormValues(edition.editionAttributes),
       photos: [],
       coverKey: null,
-      editionCover: null,
+      // 来自公共目录的版本，封面只能看。先把目录里的封面拿出来显示
+      editionCover:
+        edition.shared && edition.coverMediaId
+          ? {
+              key: edition.coverMediaId,
+              name: "版本封面",
+              mediaId: edition.coverMediaId,
+              previewUrl: mediaUrl(edition.coverMediaId, "thumb"),
+              status: "done",
+            }
+          : null,
+      editionShared: edition.shared,
     });
 
   // 在已有作品下新增版本：作品是现成的，版本的字段重新填
@@ -146,6 +161,7 @@ export function ItemForm({
       photos: [],
       coverKey: null,
       editionCover: null,
+      editionShared: false,
     });
 
   // 改了标题之后，原来选中的版本就对不上了，改回“新建”，已经填的内容保留
@@ -155,6 +171,7 @@ export function ItemForm({
       mode: form.mode === "existing" || form.mode === "underWork" ? "new" : form.mode,
       editionId: undefined,
       workId: undefined,
+      editionShared: false,
     });
 
   const priceInvalid =
@@ -223,10 +240,17 @@ export function ItemForm({
         <TitlePicker
           category={category}
           value={form.title}
+          locked={sharedWork}
           onChange={changeTitle}
           onPickEdition={pickEdition}
           onPickWork={pickWork}
         />
+
+        {(sharedWork || sharedEdition) && (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            《{form.title}》来自公共目录，作品和版本的信息由目录统一维护，这里只能改藏品这一层。
+          </p>
+        )}
 
         {form.mode === "existing" && (
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-foreground/[0.04] py-3 pr-3 pl-5 text-sm">
@@ -415,7 +439,21 @@ export function ItemForm({
         </div>
       </Section>
 
-      {category.hasEdition && digital ? (
+      {category.hasEdition && digital && (sharedEdition || form.editionShared) ? (
+        // 公共目录里的版本的封面不能换，只能看
+        form.editionCover?.mediaId && (
+          <Section title="封面">
+            <img
+              src={mediaUrl(form.editionCover.mediaId, "medium")}
+              alt="版本封面"
+              className="h-56 w-auto rounded-2xl object-contain"
+            />
+            <p className="text-xs text-muted-foreground">
+              这是公共目录里的版本封面，不能在这里换。
+            </p>
+          </Section>
+        )
+      ) : category.hasEdition && digital ? (
         <Section title="封面">
           <PhotoUploader
             label="版本封面"

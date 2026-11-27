@@ -1,4 +1,5 @@
-import { createLocalStorage } from "./local";
+// 带上扩展名是因为目录导入的脚本要用 node 直接加载这个文件。
+import { createLocalStorage } from "./local.ts";
 
 export interface Storage {
   put(key: string, data: Buffer): Promise<void>;

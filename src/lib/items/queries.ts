@@ -35,9 +35,23 @@ import {
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
-// 现在所有作品都归默认空间所有。留空表示公共目录，留给社区阶段。
+// 归这个空间的作品，或者公共目录里的作品。公共目录不归任何空间，所有空间都能引用。
 const visibleToSpace = (spaceId: string) =>
   sql`(${works.ownerSpaceId} = ${spaceId} or ${works.ownerSpaceId} is null)`;
+const editionVisibleToSpace = (spaceId: string) =>
+  sql`(${editions.ownerSpaceId} = ${spaceId} or ${editions.ownerSpaceId} is null)`;
+
+// 版本的官方封面
+const editionCoverMediaId = sql<string | null>`(
+  select ${media.id} from ${media} where ${media.editionId} = ${editions.id}
+  limit 1
+)`.as("edition_cover_media_id");
+
+// 作品的官方封面，比如公共目录里从 IGDB 拿来的游戏封面。
+const workCoverMediaId = sql<string | null>`(
+  select ${media.id} from ${media} where ${media.workId} = ${editions.workId}
+  limit 1
+)`.as("work_cover_media_id");
 
 // 类别字段都存在 jsonb 里，统一用“包含”来判断：
 // 数组字段看是否包含这一项，单值字段看是否相等。
@@ -58,10 +72,8 @@ export const cardColumns = {
     order by ${media.isCover} desc, ${media.sortOrder} asc
     limit 1
   )`.as("cover_media_id"),
-  editionCoverMediaId: sql<string | null>`(
-    select ${media.id} from ${media} where ${media.editionId} = ${editions.id}
-    limit 1
-  )`.as("edition_cover_media_id"),
+  editionCoverMediaId,
+  workCoverMediaId,
   photoCount: sql<number>`(
     select count(*)::int from ${media} where ${media.itemId} = ${items.id}
   )`.as("photo_count"),
@@ -76,6 +88,7 @@ export type CardRow = {
   editionAttributes: Record<string, unknown> | null;
   coverMediaId: string | null;
   editionCoverMediaId: string | null;
+  workCoverMediaId: string | null;
   photoCount: number;
 };
 
@@ -91,8 +104,8 @@ export function toCard(row: CardRow): ItemCard {
     category: row.category as ItemCard["category"],
     createdAt: row.createdAt.toISOString(),
     acquiredAt: row.acquiredAt,
-    // 没有照片的藏品用版本的官方封面
-    coverMediaId: row.coverMediaId ?? row.editionCoverMediaId,
+    // 没有照片的藏品用版本的官方封面，版本没有再用作品的
+    coverMediaId: row.coverMediaId ?? row.editionCoverMediaId ?? row.workCoverMediaId,
     photoCount: row.photoCount,
     format,
     badges: category
@@ -183,6 +196,10 @@ export interface EditionLookup {
   workAttributes: Record<string, unknown>;
   // 已经有几个藏品用了这个版本
   itemCount: number;
+  // 版本的封面，版本没有时是作品的封面
+  coverMediaId: string | null;
+  // 来自公共目录，不归这个空间：只能引用，不能改，也不能换封面
+  shared: boolean;
 }
 
 /**
@@ -196,10 +213,14 @@ export async function lookupEditions(
   limit = 8,
 ): Promise<EditionLookup[]> {
   const title = query.trim().slice(0, 100);
-  const where = [visibleToSpace(spaceId), eq(works.category, categoryId)];
-  // 有搜索词时优先显示用得多的；没有时按录入时间倒序
+  const where = [
+    visibleToSpace(spaceId),
+    editionVisibleToSpace(spaceId),
+    eq(works.category, categoryId),
+  ];
+  // 有搜索词时优先显示用得多的，其次是热门的；没有时按录入时间倒序
   const orderBy: SQL[] = title
-    ? [sql`${itemCount} desc`, asc(works.title)]
+    ? [sql`${itemCount} desc`, sql`${works.popularity} desc nulls last`, asc(works.title)]
     : [desc(editions.createdAt)];
   if (title) where.push(ilike(works.title, `%${escapeLike(title)}%`));
 
@@ -211,6 +232,9 @@ export async function lookupEditions(
       workTitle: works.title,
       workAttributes: works.attributes,
       itemCount,
+      editionCoverMediaId,
+      workCoverMediaId,
+      ownerSpaceId: editions.ownerSpaceId,
     })
     .from(editions)
     .innerJoin(works, eq(editions.workId, works.id))
@@ -218,7 +242,16 @@ export async function lookupEditions(
     .orderBy(...orderBy)
     .limit(limit);
 
-  return rows.map((row) => ({ ...row, editionAttributes: row.editionAttributes ?? {}, workAttributes: row.workAttributes ?? {} }));
+  return rows.map((row) => ({
+    editionId: row.editionId,
+    editionAttributes: row.editionAttributes ?? {},
+    workId: row.workId,
+    workTitle: row.workTitle,
+    workAttributes: row.workAttributes ?? {},
+    itemCount: row.itemCount,
+    coverMediaId: row.editionCoverMediaId ?? row.workCoverMediaId,
+    shared: row.ownerSpaceId !== spaceId,
+  }));
 }
 
 // 有几个藏品在用这个版本。
@@ -230,9 +263,11 @@ export interface WorkLookup {
   workId: string;
   title: string;
   category: string;
+  // 作品的封面
+  coverMediaId: string | null;
 }
 
-/** 按标题找作品，用来选关联作品，或者在已有作品下新增版本。 */
+/** 按标题找作品，用来选关联作品，或者在已有作品下新增版本。热门的排在前面。 */
 export async function lookupWorks(
   spaceId: string,
   query: string,
@@ -249,10 +284,18 @@ export async function lookupWorks(
   if (excludeId) where.push(sql`${works.id} <> ${excludeId}`);
 
   return db
-    .select({ workId: works.id, title: works.title, category: works.category })
+    .select({
+      workId: works.id,
+      title: works.title,
+      category: works.category,
+      coverMediaId: sql<string | null>`(
+        select ${media.id} from ${media} where ${media.workId} = ${works.id}
+        limit 1
+      )`.as("cover_media_id"),
+    })
     .from(works)
     .where(and(...where))
-    .orderBy(asc(works.title))
+    .orderBy(sql`${works.popularity} desc nulls last`, asc(works.title))
     .limit(limit);
 }
 
@@ -268,6 +311,8 @@ export interface ItemDetail {
   work: Work | null;
   photos: Media[];
   editionCover: Media | null;
+  // 作品的官方封面，比如公共目录里的游戏封面。版本没有封面时用它
+  workCover: Media | null;
   // 放在哪个展示区里，没归类时是 null
   area: Pick<Area, "id" | "name"> | null;
   // 这个作品指向别的作品的关系
@@ -310,24 +355,28 @@ export async function getItemDetail(
       .where(eq(own, work.id));
   };
 
-  const [photos, editionCovers, areaRows, outgoing, incoming, useCount] = await Promise.all([
-    listPhotos(item.id),
-    edition
-      ? db.select().from(media).where(eq(media.editionId, edition.id)).limit(1)
-      : [],
-    item.areaId
-      ? db
-          .select({ id: areas.id, name: areas.name })
-          .from(areas)
-          .where(and(eq(areas.id, item.areaId), eq(areas.spaceId, spaceId)))
-          .limit(1)
-      : [],
-    relations("outgoing"),
-    relations("incoming"),
-    edition
-      ? db.select({ total: count() }).from(items).where(eq(items.editionId, edition.id))
-      : [],
-  ]);
+  const [photos, editionCovers, workCovers, areaRows, outgoing, incoming, useCount] =
+    await Promise.all([
+      listPhotos(item.id),
+      edition
+        ? db.select().from(media).where(eq(media.editionId, edition.id)).limit(1)
+        : [],
+      work
+        ? db.select().from(media).where(eq(media.workId, work.id)).limit(1)
+        : [],
+      item.areaId
+        ? db
+            .select({ id: areas.id, name: areas.name })
+            .from(areas)
+            .where(and(eq(areas.id, item.areaId), eq(areas.spaceId, spaceId)))
+            .limit(1)
+        : [],
+      relations("outgoing"),
+      relations("incoming"),
+      edition
+        ? db.select({ total: count() }).from(items).where(eq(items.editionId, edition.id))
+        : [],
+    ]);
 
   return {
     item,
@@ -335,6 +384,7 @@ export async function getItemDetail(
     work,
     photos,
     editionCover: editionCovers[0] ?? null,
+    workCover: workCovers[0] ?? null,
     area: areaRows[0] ?? null,
     outgoing,
     incoming,
@@ -344,6 +394,7 @@ export async function getItemDetail(
 
 /**
  * 删除藏品。它的版本没有别的藏品在用、作品也没有别的版本时，一并删掉。
+ * 来自公共目录的版本和作品不归这个空间，留着给别人引用。
  * 图片在数据库里是级联删除的，文件要等事务提交之后再删。
  */
 export async function deleteItem(spaceId: string, itemId: string): Promise<void> {
@@ -369,24 +420,28 @@ export async function deleteItem(spaceId: string, itemId: string): Promise<void>
         .where(eq(items.editionId, editionId));
       if ((using?.total ?? 0) > 0) return doomed;
 
+      // 只回收归这个空间的版本。公共目录里的版本不能删。
       const [edition] = await tx
         .select()
         .from(editions)
-        .where(eq(editions.id, editionId));
+        .where(and(eq(editions.id, editionId), eq(editions.ownerSpaceId, spaceId)))
+        .limit(1);
+      if (!edition) return doomed;
+
       doomed.push(
         ...(await tx.select().from(media).where(eq(media.editionId, editionId))),
       );
       await tx.delete(editions).where(eq(editions.id, editionId));
 
-      if (edition) {
-        const [left] = await tx
-          .select({ total: count() })
-          .from(editions)
-          .where(eq(editions.workId, edition.workId));
-        // 作品之间的关系会跟着作品一起级联删除
-        if ((left?.total ?? 0) === 0) {
-          await tx.delete(works).where(eq(works.id, edition.workId));
-        }
+      // 作品归这个空间、而且已经没有版本了才删。作品之间的关系会跟着作品一起级联删除。
+      const [left] = await tx
+        .select({ total: count() })
+        .from(editions)
+        .where(eq(editions.workId, edition.workId));
+      if ((left?.total ?? 0) === 0) {
+        await tx
+          .delete(works)
+          .where(and(eq(works.id, edition.workId), eq(works.ownerSpaceId, spaceId)));
       }
     }
 

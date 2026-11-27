@@ -15,9 +15,11 @@ export type SaveResult =
 
 const fail = (error: string): SaveResult => ({ ok: false, error });
 
-// 现在所有作品都归默认空间所有。留空表示公共目录，留给社区阶段。
+// 归这个空间的作品，或者公共目录里的作品。公共目录不归任何空间，所有空间都能引用。
 const visibleToSpace = (spaceId: string) =>
   sql`(${works.ownerSpaceId} = ${spaceId} or ${works.ownerSpaceId} is null)`;
+const editionVisibleToSpace = (spaceId: string) =>
+  sql`(${editions.ownerSpaceId} = ${spaceId} or ${editions.ownerSpaceId} is null)`;
 
 interface PhotoInput {
   mediaId: string;
@@ -27,7 +29,13 @@ interface PhotoInput {
 interface Current {
   itemId: string;
   workId: string | null;
+  workTitle: string | null;
   editionId: string | null;
+  // 版本层存的形态
+  editionFormat: Format | null;
+  // 作品和版本是不是归这个空间所有。公共目录里的不归，只能引用，不能改。
+  workOwned: boolean;
+  editionOwned: boolean;
   areaId: string | null;
 }
 
@@ -46,6 +54,7 @@ const EDIT = "edit"; // 修改
  * - 都没有：新建作品和版本。
  *
  * 带 id 时是修改：藏品、它的版本和作品都按提交的内容更新。
+ * 作品或版本要是来自公共目录（不归这个空间），就只能改藏品这一层，它们原样不动。
  */
 export async function saveItem(
   spaceId: string,
@@ -69,7 +78,13 @@ export async function saveItem(
     current = {
       itemId: row.item.id,
       workId: row.work?.id ?? null,
+      workTitle: row.work?.title ?? null,
       editionId: row.edition?.id ?? null,
+      editionFormat: isFormat(row.edition?.attributes.format)
+        ? row.edition.attributes.format
+        : null,
+      workOwned: row.work?.ownerSpaceId === spaceId,
+      editionOwned: row.edition?.ownerSpaceId === spaceId,
       areaId: row.item.areaId,
     };
   }
@@ -82,10 +97,16 @@ export async function saveItem(
         ? UNDER_WORK
         : NEW;
 
+  // 引用的是公共目录里的作品或版本时，它们是现成的，这个空间只能改藏品这一层：
+  // 不改它们，也不换版本的封面。藏品的展示标题跟着公共目录里的作品走。
+  const sharedWork = current?.workOwned === false;
+  let sharedEdition = current?.editionOwned === false;
+
   // 事务里写入时要用的中间结果
   let workId = current?.workId ?? null;
   let editionId = current?.editionId ?? null;
   let title = payload.title;
+  if (sharedWork && current?.workTitle) title = current.workTitle;
   let format: Format | undefined;
   let workAttributes: Attributes = {};
   let editionAttributes: Attributes = {};
@@ -93,8 +114,9 @@ export async function saveItem(
 
   // 选用了已有版本时，作品和版本都是现成的，不校验也不改写这两层。
   // 在已有作品下新增版本时，作品是现成的，只处理版本。
-  const handlesEdition = category.hasEdition && mode !== EXISTING;
-  const handlesWork = category.hasEdition && (mode === NEW || mode === EDIT);
+  // 引用公共目录里的作品或版本时也一样：它们不归这个空间，不能改。
+  const handlesEdition = category.hasEdition && mode !== EXISTING && !sharedEdition;
+  const handlesWork = category.hasEdition && (mode === NEW || (mode === EDIT && !sharedWork));
 
   if (category.hasEdition) {
     if (mode === EXISTING) {
@@ -102,7 +124,13 @@ export async function saveItem(
         .select({ edition: editions, work: works })
         .from(editions)
         .innerJoin(works, eq(editions.workId, works.id))
-        .where(and(eq(editions.id, payload.editionId!), visibleToSpace(spaceId)))
+        .where(
+          and(
+            eq(editions.id, payload.editionId!),
+            visibleToSpace(spaceId),
+            editionVisibleToSpace(spaceId),
+          ),
+        )
         .limit(1);
       if (!row) return fail("选中的版本不存在了，请刷新页面重试");
       if (row.work.category !== category.id) {
@@ -111,9 +139,14 @@ export async function saveItem(
       workId = row.work.id;
       editionId = row.edition.id;
       title = row.work.title;
+      // 选中的版本可能来自公共目录，那就不能动它的封面
+      sharedEdition = row.edition.ownerSpaceId !== spaceId;
       format = isFormat(row.edition.attributes.format)
         ? row.edition.attributes.format
         : undefined;
+    } else if (sharedEdition) {
+      // 引用的是公共目录里的版本：形态跟着库里已有的走，版本本身不动
+      format = current?.editionFormat ?? undefined;
     } else {
       if (mode === UNDER_WORK) {
         const [work] = await db
@@ -175,8 +208,9 @@ export async function saveItem(
     photos = photos.map((photo, index) => ({ ...photo, isCover: index === 0 }));
   }
   // 选用已有版本时，只有真的传了新封面才去改它，否则保持原样。
+  // 公共目录里的版本的封面不能换。
   const coverMediaId =
-    digital && (payload.editionCoverMediaId || mode !== EXISTING)
+    digital && !sharedEdition && (payload.editionCoverMediaId || mode !== EXISTING)
       ? (payload.editionCoverMediaId ?? null)
       : undefined;
 

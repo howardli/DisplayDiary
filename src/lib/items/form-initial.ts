@@ -35,6 +35,9 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
       isCover: photo.isCover,
     })),
     editionCoverMediaId: detail.editionCover?.id,
+    // 作品和版本来自公共目录时不归这个空间，表单里只能看，不能改
+    sharedWork: work !== null && work.ownerSpaceId === null,
+    sharedEdition: edition !== null && edition.ownerSpaceId === null,
     areaId: detail.item.areaId ?? undefined,
     common: {
       acquiredAt: item.acquiredAt ?? "",

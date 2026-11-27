@@ -15,6 +15,8 @@
     "db:migrate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/migrate.mts",
     "hash-password": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/hash-password.mts",
     "seed:demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-demo.mjs",
+    "catalog:books": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-books.mts",
+    "catalog:games": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-games.mts",
     "screenshots": "node scripts/screenshots.mjs",
     "make:icons": "node scripts/make-icons.mjs"
   },
@@ -48,6 +50,7 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "cheerio": "^1.2.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",

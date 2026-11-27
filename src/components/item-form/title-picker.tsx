@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { Loader2Icon, PlusIcon } from "lucide-react";
 import { attrLabel, attrLabels, type CategoryDef } from "@/lib/categories/registry";
 import type { Attributes } from "@/lib/categories/validation";
+import { mediaUrl } from "@/lib/media/url";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -14,18 +15,25 @@ export interface EditionSuggestion {
   editionAttributes: Attributes;
   workAttributes: Attributes;
   itemCount: number;
+  // 版本的封面，版本没有时是作品的封面
+  coverMediaId: string | null;
+  // 来自公共目录，不归这个空间：只能引用，不能改，也不能换封面
+  shared: boolean;
 }
 
 export interface WorkSuggestion {
   workId: string;
   title: string;
   category: string;
+  coverMediaId: string | null;
 }
 
 interface TitlePickerProps {
   category: CategoryDef;
   value: string;
   error?: string;
+  // true 时标题只读：它来自不能改的作品，比如公共目录里的
+  locked?: boolean;
   onChange: (title: string) => void;
   onPickEdition: (edition: EditionSuggestion) => void;
   onPickWork: (work: WorkSuggestion) => void;
@@ -40,6 +48,21 @@ function describe(category: CategoryDef, attributes: Attributes) {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** 联想列表里的小封面。没有封面的留一块同样大的空位，让书名对齐。 */
+function Thumb({ mediaId }: { mediaId: string | null }) {
+  return (
+    <span className="flex h-11 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-foreground/[0.05]">
+      {mediaId && (
+        <img
+          src={mediaUrl(mediaId, "thumb")}
+          alt=""
+          className="h-full w-full object-contain"
+        />
+      )}
+    </span>
+  );
 }
 
 async function lookup(
@@ -64,6 +87,7 @@ export function TitlePicker({
   category,
   value,
   error,
+  locked = false,
   onChange,
   onPickEdition,
   onPickWork,
@@ -77,7 +101,7 @@ export function TitlePicker({
     works: WorkSuggestion[];
   } | null>(null);
   const keyword = value.trim();
-  const lookupEnabled = keyword !== "" && category.hasEdition;
+  const lookupEnabled = !locked && keyword !== "" && category.hasEdition;
   const editions: EditionSuggestion[] = result?.keyword === keyword ? result.editions : [];
   const works: WorkSuggestion[] = result?.keyword === keyword ? result.works : [];
   // 还在等这个关键词的结果
@@ -122,6 +146,7 @@ export function TitlePicker({
         }
         autoComplete="off"
         required
+        readOnly={locked}
         aria-invalid={Boolean(error)}
         onChange={(event) => onChange(event.target.value)}
         onFocus={() => setFocused(true)}
@@ -152,13 +177,16 @@ export function TitlePicker({
                     event.preventDefault();
                     onPickEdition(edition);
                   }}
-                  className="flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+                  className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted"
                 >
-                  <span className="font-medium">{edition.workTitle}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {describe(category, edition.editionAttributes) || "已有版本"}
-                    {" · "}
-                    {edition.itemCount} 个藏品
+                  <Thumb mediaId={edition.coverMediaId} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="font-medium">{edition.workTitle}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {describe(category, edition.editionAttributes) || "已有版本"}
+                      {" · "}
+                      {edition.itemCount} 个藏品
+                    </span>
                   </span>
                 </button>
               </li>
@@ -175,7 +203,7 @@ export function TitlePicker({
                   }}
                   className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted"
                 >
-                  <PlusIcon className="size-4 shrink-0" />
+                  {work.coverMediaId ? <Thumb mediaId={work.coverMediaId} /> : <PlusIcon className="size-4 shrink-0" />}
                   在《{work.title}》下新增版本
                 </button>
               </li>

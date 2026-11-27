@@ -96,6 +96,8 @@ export async function attachPhotos(
           and(
             eq(media.id, photo.mediaId),
             isNull(media.editionId),
+            // 作品的官方封面不是上传上来的照片
+            isNull(media.workId),
             // 只接管没人要的，或者本来就是自己的照片
             sql`(${media.itemId} is null or ${media.itemId} = ${itemId})`,
           ),
@@ -138,6 +140,8 @@ export async function setEditionCover(
           and(
             eq(media.id, mediaId),
             isNull(media.itemId),
+            // 作品的官方封面不能拿来当版本的封面
+            isNull(media.workId),
             sql`(${media.editionId} is null or ${media.editionId} = ${editionId})`,
           ),
         );
@@ -165,7 +169,8 @@ export async function deleteMediaRows(ids: string[]): Promise<void> {
 }
 
 /**
- * 删掉上传了但一直没有关联到藏品或版本上的图片，返回清理的数量。
+ * 删掉上传了但一直没有关联到藏品、版本或作品上的图片，返回清理的数量。
+ * 公共目录里的封面挂在作品上，不算没人要的。
  */
 export async function deleteOrphanMedia(olderThanHours = 24): Promise<number> {
   const rows = await db
@@ -174,6 +179,7 @@ export async function deleteOrphanMedia(olderThanHours = 24): Promise<number> {
       and(
         isNull(media.itemId),
         isNull(media.editionId),
+        isNull(media.workId),
         sql`${media.createdAt} < now() - make_interval(hours => ${olderThanHours})`,
       ),
     )

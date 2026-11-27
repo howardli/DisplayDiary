@@ -1,6 +1,7 @@
 import sharp, { type Sharp } from "sharp";
 import decodeHeic from "heic-decode";
-import { SIZE_LIMITS, type ImageSize } from "./config";
+// 这个文件会被目录导入的脚本用 node 直接加载，所以相对路径要带上扩展名。
+import { SIZE_LIMITS, type ImageSize } from "./config.ts";
 
 // 超过 2 亿像素的图拒绝处理，免得把内存吃光。
 const MAX_INPUT_PIXELS = 200_000_000;
