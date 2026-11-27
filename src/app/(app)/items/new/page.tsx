@@ -40,8 +40,8 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
   const areas = await listAreas(await getDefaultSpaceId());
 
   return (
-    <main className="px-4 py-6 sm:px-6">
-      <div className="mx-auto w-full max-w-3xl">
+    <main className="px-4 py-8 sm:px-6">
+      <div className="mx-auto mb-9 w-full max-w-3xl">
         <PageHeading title="录入藏品" backHref="/" />
       </div>
       <ItemForm

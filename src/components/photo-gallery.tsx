@@ -19,7 +19,7 @@ interface PhotoGalleryProps {
 }
 
 const arrowClass =
-  "absolute top-1/2 -translate-y-1/2 rounded-full bg-black/60 p-2 text-white outline-none transition-colors hover:bg-black/80 focus-visible:ring-3 focus-visible:ring-white/60 disabled:opacity-30";
+  "absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-white/60 disabled:opacity-30";
 
 /** 详情页的照片：一张大图，下面一排缩略图。点开大图可以一张张翻着看。 */
 export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
@@ -41,8 +41,8 @@ export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
 
   if (!current) {
     return (
-      <div className="flex aspect-[4/3] items-center justify-center rounded-xl bg-muted/40 ring-1 ring-foreground/10">
-        <span className="text-4xl font-semibold text-muted-foreground/50 select-none">
+      <div className="flex aspect-[4/3] items-center justify-center rounded-3xl bg-foreground/[0.035]">
+        <span className="font-serif text-6xl text-muted-foreground/40 select-none">
           {title.trim().charAt(0) || "？"}
         </span>
       </div>
@@ -57,7 +57,7 @@ export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
         type="button"
         aria-label="放大查看"
         onClick={() => setOpen(true)}
-        className="group relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl bg-muted/40 ring-1 ring-foreground/10 outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring/50 hover:shadow-lg lg:sticky lg:top-20"
+        className="group relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-3xl bg-foreground/[0.035] outline-none transition-shadow duration-300 focus-visible:ring-3 focus-visible:ring-ring/50 hover:shadow-lg hover:shadow-black/15 lg:sticky lg:top-24"
       >
         <img
           src={src("medium")}
@@ -65,7 +65,7 @@ export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
           sizes="(max-width: 1024px) 100vw, 50vw"
           alt={title}
           decoding="async"
-          className="max-h-full max-w-full object-contain p-2"
+          className="max-h-full max-w-full object-contain p-3 transition-transform duration-500 ease-out group-hover:scale-[1.015]"
         />
       </button>
 
@@ -81,7 +81,7 @@ export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
                   setIndex(position);
                   setOpen(true);
                 }}
-                className="aspect-square w-16 shrink-0 overflow-hidden rounded-lg ring-1 ring-foreground/10 outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:ring-2 aria-pressed:ring-primary"
+                className="aspect-square w-16 shrink-0 overflow-hidden rounded-2xl ring-1 ring-foreground/10 outline-none transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:ring-2 aria-pressed:ring-gold"
               >
                 <img
                   src={mediaUrl(photo.id, "thumb")}
@@ -99,7 +99,7 @@ export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
-          className="max-w-[min(96vw,1600px)] bg-black/95 p-0 text-white sm:max-w-[min(96vw,1600px)]"
+          className="max-w-[min(96vw,1600px)] rounded-3xl bg-[oklch(0.14_0.012_55/0.97)] p-2 text-foreground sm:max-w-[min(96vw,1600px)]"
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft") step(-1);
             if (event.key === "ArrowRight") step(1);
@@ -138,7 +138,7 @@ export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
             type="button"
             aria-label="关闭"
             onClick={() => setOpen(false)}
-            className="absolute top-3 right-3 rounded-full bg-black/60 p-2 text-white outline-none transition-colors hover:bg-black/80 focus-visible:ring-3 focus-visible:ring-white/60"
+            className="absolute top-4 right-4 rounded-full bg-black/50 p-2 text-white outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-white/60"
           >
             <XIcon className="size-5" />
           </button>

@@ -134,7 +134,7 @@ export function TitlePicker({
         <ul
           role="listbox"
           aria-label="已经录过的版本和作品"
-          className="absolute top-full z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-lg bg-popover p-1 text-sm ring-1 ring-foreground/10"
+          className="absolute top-full z-20 mt-2 max-h-80 w-full overflow-y-auto rounded-2xl bg-popover p-1.5 text-sm shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-border"
         >
           {loading && (
             <li className="flex items-center gap-2 px-2 py-2 text-muted-foreground">

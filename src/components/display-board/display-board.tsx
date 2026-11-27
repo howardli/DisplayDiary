@@ -379,14 +379,14 @@ export function DisplayBoard({
     : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6">
+    <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8">
       <PageHeading title={title}>
         <NewAreaButton onClick={() => setDialog({ kind: "new" })} />
         {/* 整理的时候即使把展示区全删光了，也要留着这个按钮，不然退不出整理状态 */}
         {(hasAreas || arranging) && (
           // 还有改动没存完的时候先不让退出，否则会先闪回旧的顺序
           <Button
-            variant={arranging ? "default" : "outline"}
+            variant={arranging ? "default" : "ghost"}
             aria-pressed={arranging}
             disabled={arranging && saving}
             onClick={arranging ? stopArranging : startArranging}
@@ -404,7 +404,7 @@ export function DisplayBoard({
       {arranging && (
         <p
           role="status"
-          className="rounded-lg bg-muted/60 px-4 py-2.5 text-sm text-muted-foreground"
+          className="rounded-2xl bg-gold/10 px-5 py-3.5 text-sm leading-relaxed text-muted-foreground"
         >
           按住卡片上的手柄拖动可以调整顺序，也可以拖到别的区。“移到…”能快速归类。
           区名旁边的箭头调整区的上下位置。
@@ -420,7 +420,7 @@ export function DisplayBoard({
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
-          <div className="flex flex-col gap-12">
+          <div className="flex flex-col gap-14">
             {shown.map((section, index) => (
               <ArrangeSection
                 key={sectionKey(section.id)}
@@ -442,7 +442,7 @@ export function DisplayBoard({
             {activeCard && (
               <div
                 style={{ width: overlayWidth }}
-                className="rotate-1 rounded-xl bg-background/70 p-1 shadow-2xl ring-2 ring-ring backdrop-blur-sm"
+                className="rotate-1 rounded-3xl bg-background/85 p-1.5 shadow-2xl ring-1 ring-gold/60 backdrop-blur-sm"
               >
                 {activeCard.tile}
               </div>
@@ -450,7 +450,7 @@ export function DisplayBoard({
           </DragOverlay>
         </DndContext>
       ) : (
-        <div className="flex flex-col gap-12">
+        <div className="flex flex-col gap-14">
           {shown.map((section) => (
             <StaticSection
               key={sectionKey(section.id)}
@@ -527,12 +527,12 @@ function SectionNav({ sections }: { sections: BoardSection[] }) {
 
   return (
     <nav aria-label="展示区">
-      <ul className="flex gap-2 overflow-x-auto pb-1">
+      <ul className="flex flex-wrap gap-x-6 gap-y-1 font-serif text-[15px] tracking-wide">
         {links.map((section) => (
           <li key={sectionKey(section.id)}>
             <a
               href={`#${sectionKey(section.id)}`}
-              className="inline-block whitespace-nowrap rounded-full bg-muted px-3 py-1.5 text-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="rounded-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               {section.name}
             </a>
@@ -545,16 +545,18 @@ function SectionNav({ sections }: { sections: BoardSection[] }) {
 
 function SectionTitle({ name, count }: { name: string; count: number }) {
   return (
-    <h2 className="text-lg font-semibold">
+    <h2 className="flex items-baseline gap-3 font-serif text-2xl leading-tight font-medium tracking-wide">
       {name}
-      <span className="ml-2 text-sm font-normal text-muted-foreground">{count} 件</span>
+      <span className="font-sans text-[13px] font-normal tracking-normal text-muted-foreground tabular-nums">
+        {count} 件
+      </span>
     </h2>
   );
 }
 
 function EmptyHint({ children }: { children: ReactNode }) {
   return (
-    <p className="flex min-h-32 items-center justify-center rounded-xl border border-dashed border-input px-4 text-center text-sm text-muted-foreground">
+    <p className="flex min-h-32 items-center justify-center rounded-3xl bg-foreground/[0.03] px-6 text-center text-sm leading-relaxed text-muted-foreground">
       {children}
     </p>
   );
@@ -577,7 +579,7 @@ function StaticSection({
     <section
       id={sectionKey(section.id)}
       aria-label={showHeading ? section.name : undefined}
-      className="flex scroll-mt-24 flex-col gap-4"
+      className="flex scroll-mt-24 flex-col gap-5"
     >
       {showHeading && <SectionTitle name={section.name} count={section.cards.length} />}
 
@@ -633,7 +635,7 @@ function ArrangeSection({
       ref={setNodeRef}
       id={sectionKey(section.id)}
       aria-label={showHeading ? section.name : undefined}
-      className="flex scroll-mt-24 flex-col gap-4"
+      className="flex scroll-mt-24 flex-col gap-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         {showHeading ? (

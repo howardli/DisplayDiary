@@ -20,8 +20,12 @@ export function DeleteItemButton({ itemId, title }: { itemId: string; title: str
   const formId = `delete-${itemId}`;
   return (
     <AlertDialog>
+      {/* 平时是安静的文字，只有确认弹窗里的那个按钮才是红的 */}
       <AlertDialogTrigger asChild>
-        <Button variant="destructive">
+        <Button
+          variant="ghost"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/20"
+        >
           <Trash2Icon />
           删除
         </Button>

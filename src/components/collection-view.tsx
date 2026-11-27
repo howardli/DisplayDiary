@@ -38,7 +38,7 @@ export async function CollectionView({
   if (filtered) {
     const page = await listItems(spaceId, filters);
     return (
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6">
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8">
         <PageHeading title={title} />
         <FilterBar view={view} filters={filters} total={page.total} />
         {view === "grid" ? (
@@ -62,7 +62,7 @@ export async function CollectionView({
   // 一件藏品都没有、也没有展示区：显示“还没有藏品”
   if (board.total === 0 && board.areas.length === 0) {
     return (
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6">
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8">
         <PageHeading title={title} />
         <FilterBar view={view} filters={filters} total={0} />
         <EmptyCollection filtered={false} createHref="/items/new" />

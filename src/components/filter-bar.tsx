@@ -82,8 +82,8 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-48 flex-1">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="relative w-full sm:w-auto sm:max-w-sm sm:flex-1">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
             role="searchbox"
@@ -91,25 +91,26 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
             placeholder="搜索标题"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className="h-9 w-full rounded-lg border border-input bg-transparent pr-8 pl-8 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+            className="h-10 w-full rounded-full bg-foreground/[0.05] pr-10 pl-10 text-base outline-none transition-[box-shadow,background-color] placeholder:text-muted-foreground/80 focus-visible:bg-foreground/[0.07] focus-visible:ring-3 focus-visible:ring-ring/30 md:text-sm"
           />
           {pending ? (
-            <Loader2Icon className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+            <Loader2Icon className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
           ) : search !== "" ? (
             <button
               type="button"
               aria-label="清空搜索"
               onClick={() => setSearch("")}
-              className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground"
+              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full p-1.5 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <XIcon className="size-4" />
             </button>
           ) : null}
         </div>
 
+        {/* 类别和排序看起来就是两行文字，点开才选 */}
         <NativeSelect
+          quiet
           aria-label="类别"
-          className="w-32"
           value={filters.category ?? ""}
           onChange={(event) =>
             go(
@@ -127,8 +128,8 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
         </NativeSelect>
 
         <NativeSelect
+          quiet
           aria-label="排序"
-          className="w-28"
           value={filters.sort}
           onChange={(event) => go({ sort: event.target.value, page: null })}
         >
@@ -142,7 +143,7 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
         <div
           role="group"
           aria-label="视图"
-          className="inline-flex h-9 items-center rounded-lg border border-input p-0.5 dark:bg-input/30"
+          className="ml-auto inline-flex h-9 items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1"
         >
           {(
             [
@@ -157,9 +158,9 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
               aria-current={view === id ? "page" : undefined}
               title={label}
               className={cn(
-                "flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                "flex h-7 items-center gap-1.5 rounded-full px-2.5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50",
                 view === id
-                  ? "bg-primary text-primary-foreground"
+                  ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -170,33 +171,28 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">共 {total} 件</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+        <span className="text-[13px] text-muted-foreground tabular-nums">共 {total} 件</span>
 
         {showFormat && (
-          <>
-            <span className="text-muted-foreground/50" aria-hidden="true">
-              ·
-            </span>
-            <div role="group" aria-label="形态" className="inline-flex gap-1">
-              {(["", "physical", "digital"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={(filters.format ?? "") === value}
-                  onClick={() => go({ format: value || null, page: null })}
-                  className={cn(
-                    "h-7 rounded-full px-3 text-xs outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-                    (filters.format ?? "") === value
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {value === "" ? "全部形态" : FORMAT_LABELS[value as Format]}
-                </button>
-              ))}
-            </div>
-          </>
+          <div role="group" aria-label="形态" className="inline-flex items-center gap-0.5">
+            {(["", "physical", "digital"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={(filters.format ?? "") === value}
+                onClick={() => go({ format: value || null, page: null })}
+                className={cn(
+                  "h-7 rounded-full px-2.5 text-[13px] outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                  (filters.format ?? "") === value
+                    ? "bg-foreground/[0.08] font-medium text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {value === "" ? "全部形态" : FORMAT_LABELS[value as Format]}
+              </button>
+            ))}
+          </div>
         )}
 
         {fields.map(({ layer, field }) => {
@@ -204,8 +200,9 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
           return (
             <NativeSelect
               key={key}
+              quiet
               aria-label={field.label}
-              className="h-7 w-auto min-w-28 text-xs"
+              className="h-7 pl-2.5 pr-7 text-xs"
               value={params[key] ?? ""}
               onChange={(event) => go({ [key]: event.target.value || null, page: null })}
             >
@@ -220,17 +217,12 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
         })}
 
         {filtered && (
-          <>
-            <span className="text-muted-foreground/50" aria-hidden="true">
-              ·
-            </span>
-            <Link
-              href={buildUrl(path, {})}
-              className="rounded-full px-2 text-xs text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              清除筛选
-            </Link>
-          </>
+          <Link
+            href={buildUrl(path, {})}
+            className="rounded-full px-2.5 py-1 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            清除筛选
+          </Link>
         )}
       </div>
     </div>

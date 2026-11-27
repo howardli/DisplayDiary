@@ -54,7 +54,7 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
     : null;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-6 lg:flex-row lg:gap-10">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-8 sm:px-6 lg:flex-row lg:gap-14 lg:px-8">
       <div className="min-w-0 lg:w-1/2">
         <PhotoGallery
           photos={detail.photos}
@@ -63,9 +63,10 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
         />
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-6">
-        <PageHeading title={item.title} backHref="/">
-          <Button variant="outline" asChild>
+      <div className="flex min-w-0 flex-1 flex-col gap-8">
+        {/* 类别像一张小标签，放在标题上面 */}
+        <PageHeading title={item.title} backHref="/" kicker={category?.label}>
+          <Button variant="ghost" asChild>
             <Link href={`/items/${item.id}/edit`}>
               <PencilIcon />
               编辑
@@ -87,7 +88,6 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
                 {badge}
               </Badge>
             ))}
-          {category && <Badge variant="ghost">{category.label}</Badge>}
           {/* 放进了展示区的话，点一下回到首页上它所在的那个区 */}
           {detail.area && (
             <Badge asChild variant="secondary">
@@ -107,9 +107,9 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
         <Facts title="入手和保管" rows={commonRows(detail)} />
 
         {work && detail.outgoing.length + detail.incoming.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-semibold text-muted-foreground">相关作品</h2>
-            <ul className="flex flex-col gap-1.5 text-sm">
+          <section className="flex flex-col gap-3">
+            <h2 className="label-caps">相关作品</h2>
+            <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
               {detail.outgoing.map((relation) => (
                 <li key={`out-${relation.type}-${relation.workId}`}>
                   {labelOf(relation.type, "label")}：
@@ -127,11 +127,11 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
         )}
 
         {detail.editionUseCount > 1 && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             还有 {detail.editionUseCount - 1} 个藏品用的是同一个版本，
             <Link
               href={buildUrl("/", { q: item.title })}
-              className="ml-1 text-foreground underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="ml-1 rounded-lg text-foreground underline decoration-gold/60 underline-offset-4 outline-none transition-colors hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               看一看
             </Link>
@@ -164,7 +164,7 @@ function layerRows(detail: ItemDetail, layer: Layer): [string, string][] {
   });
 }
 
-// 自己补充的“名称 – 值”存在 custom 这个键里
+// 自己补充的"名称 – 值"存在 custom 这个键里
 function customRows(value: unknown): [string, string][] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry) =>
@@ -191,30 +191,30 @@ function commonRows({ item }: ItemDetail): [string, string][] {
   return rows;
 }
 
-// 关系的文字取决于从哪一边看：在重制版那边，原作是“原作”；在原作那边，它是“重制版”。
+// 关系的文字取决于从哪一边看：在重制版那边，原作是"原作"；在原作那边，它是"重制版"。
 function labelOf(type: string, side: "label" | "inverseLabel") {
   return RELATION_TYPES.find((relation) => relation.value === type)?.[side] ?? "相关作品";
 }
 
 // 关联的作品本身没有单独的页面，先跳到按标题搜索的结果
 function RelatedWork({ title }: { title: string }) {
-  return (
-    <Link
-      href={buildUrl("/", { q: title })}
-      className="rounded px-0.5 text-foreground underline underline-offset-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      《{title}》
-    </Link>
-  );
+    return (
+      <Link
+        href={buildUrl("/", { q: title })}
+        className="rounded-lg text-foreground underline decoration-gold/60 underline-offset-4 outline-none transition-colors hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        《{title}》
+      </Link>
+    );
 }
 
-/** 一组“名称：内容”。没有内容时整组不显示。 */
+/** 一组"名称：内容"。没有内容时整组不显示。 */
 function Facts({ title, rows }: { title: string; rows: [string, string][] }) {
   if (rows.length === 0) return null;
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold text-muted-foreground">{title}</h2>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+    <section className="flex flex-col gap-3">
+      <h2 className="label-caps">{title}</h2>
+      <dl className="grid grid-cols-[5.5em_1fr] gap-x-5 gap-y-2 text-sm leading-relaxed">
         {rows.map(([label, value]) => (
           <Fragment key={label}>
             <dt className="whitespace-nowrap text-muted-foreground">{label}</dt>
@@ -229,14 +229,14 @@ function Facts({ title, rows }: { title: string; rows: [string, string][] }) {
 function DetailSkeleton() {
   return (
     <main
-      className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-6 lg:flex-row lg:gap-10"
+      className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-8 sm:px-6 lg:flex-row lg:gap-14 lg:px-8"
       aria-busy="true"
     >
-      <Skeleton className="aspect-[4/3] w-full lg:w-1/2" />
-      <div className="flex flex-1 flex-col gap-6">
-        <Skeleton className="h-8 w-2/3" />
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-24 w-full" />
+      <Skeleton className="aspect-[4/3] w-full rounded-3xl lg:w-1/2" />
+      <div className="flex flex-1 flex-col gap-8">
+        <Skeleton className="h-9 w-2/3 rounded-lg" />
+        <Skeleton className="h-40 w-full rounded-xl" />
+        <Skeleton className="h-24 w-full rounded-xl" />
       </div>
     </main>
   );

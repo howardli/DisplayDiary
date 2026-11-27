@@ -25,13 +25,15 @@ async function login(page) {
 }
 
 // 图片是滚到跟前才加载的，所以先从头滚到底，再等它们都加载完。
+// 页面开了平滑滚动，这里一律直接跳，不然每一步都在等动画。
 async function loadAllImages(page) {
   await page.evaluate(async () => {
+    const jump = (y) => window.scrollTo({ top: y, left: 0, behavior: "instant" });
     for (let y = 0; y <= document.documentElement.scrollHeight; y += 400) {
-      window.scrollTo(0, y);
+      jump(y);
       await new Promise((resolve) => setTimeout(resolve, 120));
     }
-    window.scrollTo(0, 0);
+    jump(0);
     await Promise.all(
       [...document.images]
         .filter((img) => !img.complete)
@@ -44,6 +46,14 @@ async function loadAllImages(page) {
 async function expectVisible(page, locator) {
   await locator.first().waitFor({ state: "visible", timeout: 30000 });
 }
+
+// 等占位块换成真正的内容。页内跳转之后上一个页面还会藏在文档里，所以只等看得见的那个。
+const waitForContent = (page) =>
+  page
+    .locator("main:not([aria-busy]) h1")
+    .filter({ visible: true })
+    .first()
+    .waitFor({ state: "visible", timeout: 30000 });
 
 async function shoot(page, name) {
   await loadAllImages(page);
@@ -73,8 +83,12 @@ try {
   // 打开第一张带图的卡片看详情
   await page.goto(`${base}/`);
   await settle(page);
-  await page.getByRole("link").filter({ has: page.locator("img") }).first().click();
+  const firstCard = page.getByRole("link").filter({ has: page.locator("img") }).first();
+  const detailPath = await firstCard.getAttribute("href");
+  // 直接打开详情页的网址。在页面里点过去的话，内容是后送到的，容易截到占位块。
+  await page.goto(`${base}${detailPath}`);
   await settle(page);
+  await waitForContent(page);
   await shoot(page, "desktop-detail-dark");
   const detailUrl = page.url();
 
@@ -147,6 +161,7 @@ try {
 
   await phone.goto(detailUrl);
   await settle(phone);
+  await waitForContent(phone);
   await shoot(phone, "mobile-detail");
 
   await phone.goto(`${base}/items/new`);

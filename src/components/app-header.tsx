@@ -28,18 +28,19 @@ function ThemeToggle() {
 /** 每个页面顶上的导航条。这里不读登录状态，所以页面一开始就能画出来。 */
 export function AppHeader() {
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
-      <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-2 px-4">
+    // 不画分隔线，只用一层半透明的底色和虚化，内容从下面滑过时像隔着一层纱
+    <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-md">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-1 px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
-          className="text-lg font-semibold tracking-wide outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="mr-2 rounded-lg font-serif text-lg font-medium tracking-[0.25em] outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           陈列日记
         </Link>
 
         <div className="flex-1" />
 
-        <Button variant="ghost" asChild>
+        <Button variant="ghost" asChild className="-ml-1">
           <Link href="/items/new">
             <PlusIcon />
             <span className="hidden sm:inline">录入</span>

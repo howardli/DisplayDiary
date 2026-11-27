@@ -135,7 +135,7 @@ function WorkPicker({
 
   if (workId) {
     return (
-      <span className="inline-flex h-8 max-w-full items-center gap-1 rounded-lg bg-muted px-2.5 text-sm">
+      <span className="inline-flex h-8 max-w-full items-center gap-1 rounded-full bg-foreground/[0.06] px-3 text-sm">
         <span className="truncate">《{title}》</span>
         <button
           type="button"
@@ -165,7 +165,7 @@ function WorkPicker({
         <ul
           role="listbox"
           aria-label="匹配的作品"
-          className="absolute top-full z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg bg-popover p-1 text-sm ring-1 ring-foreground/10"
+          className="absolute top-full z-20 mt-2 max-h-60 w-full overflow-y-auto rounded-2xl bg-popover p-1.5 text-sm shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-border"
         >
           {matches.length === 0 && (
             <li className="px-2 py-2 text-muted-foreground">没有找到这个作品</li>
@@ -179,7 +179,7 @@ function WorkPicker({
                   onChange(work.workId, work.title);
                   setKeyword("");
                 }}
-                className="w-full rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+                className="w-full rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:bg-muted"
               >
                 {work.title}
               </button>

@@ -5,8 +5,12 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
-    /* 系统字体，中文优先用苹方、冬青黑体或微软雅黑 */
+    /* 标题用衬线字体，像书的封面和博物馆的标签。
+       中文用系统自带的宋体：苹果设备是“宋体-简”，安卓是思源宋体，Windows 退到中易宋体。 */
+    --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Songti SC",
+      "STSong", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+    --font-heading: var(--font-serif);
+    /* 正文用系统字体，中文优先用苹方、冬青黑体或微软雅黑 */
     --font-sans: ui-sans-serif, system-ui, -apple-system, "PingFang SC",
       "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
@@ -22,6 +26,7 @@
     --color-chart-3: var(--chart-3);
     --color-chart-2: var(--chart-2);
     --color-chart-1: var(--chart-1);
+    --color-gold: var(--gold);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -49,84 +54,144 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * 两套颜色都是暖的，不用纯黑纯白：
+ * 浅色像一张米色的纸，深色像夜里一间带咖啡色调的屋子。
+ * 金色（--gold）只用在少数几个地方：焦点、选中的项、整理时的提示。
+ */
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --background: oklch(0.977 0.011 85);
+    --foreground: oklch(0.27 0.025 50);
+    --card: oklch(0.99 0.007 85);
+    --card-foreground: oklch(0.27 0.025 50);
+    --popover: oklch(0.985 0.008 85);
+    --popover-foreground: oklch(0.27 0.025 50);
+    --primary: oklch(0.33 0.035 48);
+    --primary-foreground: oklch(0.975 0.012 85);
+    --secondary: oklch(0.935 0.016 78);
+    --secondary-foreground: oklch(0.33 0.035 48);
+    --muted: oklch(0.94 0.014 80);
+    --muted-foreground: oklch(0.5 0.028 55);
+    --accent: oklch(0.925 0.018 78);
+    --accent-foreground: oklch(0.27 0.025 50);
+    --destructive: oklch(0.55 0.19 28);
+    --border: oklch(0.35 0.04 50 / 12%);
+    --input: oklch(0.35 0.04 50 / 18%);
+    --ring: oklch(0.66 0.12 62);
+    --gold: oklch(0.58 0.12 60);
+    --chart-1: oklch(0.58 0.12 60);
+    --chart-2: oklch(0.5 0.09 40);
+    --chart-3: oklch(0.45 0.07 30);
+    --chart-4: oklch(0.4 0.06 20);
+    --chart-5: oklch(0.35 0.04 50);
+    --radius: 0.75rem;
+    --sidebar: oklch(0.955 0.012 82);
+    --sidebar-foreground: oklch(0.27 0.025 50);
+    --sidebar-primary: oklch(0.33 0.035 48);
+    --sidebar-primary-foreground: oklch(0.975 0.012 85);
+    --sidebar-accent: oklch(0.925 0.018 78);
+    --sidebar-accent-foreground: oklch(0.27 0.025 50);
+    --sidebar-border: oklch(0.35 0.04 50 / 12%);
+    --sidebar-ring: var(--ring);
+    /* 页面顶上的一团暖光，像灯光打在墙上 */
+    --glow: oklch(0.88 0.1 80 / 0.36);
+    /* 背景上那层很淡的纸纹 */
+    --grain: 0.16;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --background: oklch(0.168 0.012 55);
+    --foreground: oklch(0.93 0.014 80);
+    --card: oklch(0.225 0.016 55);
+    --card-foreground: oklch(0.93 0.014 80);
+    --popover: oklch(0.235 0.018 55);
+    --popover-foreground: oklch(0.93 0.014 80);
+    --primary: oklch(0.92 0.025 82);
+    --primary-foreground: oklch(0.22 0.03 52);
+    --secondary: oklch(0.28 0.02 58);
+    --secondary-foreground: oklch(0.93 0.014 80);
+    --muted: oklch(0.265 0.018 58);
+    --muted-foreground: oklch(0.71 0.022 68);
+    --accent: oklch(0.28 0.02 58);
+    --accent-foreground: oklch(0.93 0.014 80);
+    --destructive: oklch(0.7 0.16 30);
+    --border: oklch(0.9 0.03 80 / 9%);
+    --input: oklch(0.9 0.03 80 / 14%);
+    --ring: oklch(0.82 0.11 75);
+    --gold: oklch(0.82 0.11 75);
+    --chart-1: oklch(0.82 0.11 75);
+    --chart-2: oklch(0.71 0.022 68);
+    --chart-3: oklch(0.6 0.04 60);
+    --chart-4: oklch(0.5 0.035 58);
+    --chart-5: oklch(0.4 0.03 55);
+    --sidebar: oklch(0.225 0.016 55);
+    --sidebar-foreground: oklch(0.93 0.014 80);
+    --sidebar-primary: oklch(0.82 0.11 75);
+    --sidebar-primary-foreground: oklch(0.22 0.03 52);
+    --sidebar-accent: oklch(0.28 0.02 58);
+    --sidebar-accent-foreground: oklch(0.93 0.014 80);
+    --sidebar-border: oklch(0.9 0.03 80 / 9%);
+    --sidebar-ring: var(--ring);
+    --glow: oklch(0.78 0.1 70 / 0.12);
+    /* 深色底上纸纹再浓就发灰了 */
+    --grain: 0.12;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
     }
+
+  :root {
+    color-scheme: light;
+    }
+  .dark {
+    color-scheme: dark;
+    }
+
+  html {
+    @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+    }
+
   body {
     @apply bg-background text-foreground;
     }
-  html {
-    @apply font-sans;
+
+  /* 暖光和纸纹垫在所有内容的下面。放在 body 的伪元素上，滚动时它们停在原处。 */
+  body::before,
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    }
+
+  body::before {
+    background: radial-gradient(90rem 34rem at 50% -10rem, var(--glow), transparent 72%);
+    }
+
+  body::after {
+    opacity: var(--grain);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 220px 220px;
+    }
+
+  ::selection {
+    background: color-mix(in oklch, var(--gold) 32%, transparent);
+    }
+
+  /* 滚动条细一点、淡一点 */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+    }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+      }
     }
 }
 
@@ -134,4 +199,15 @@
 [data-slot="label"][data-required="true"]::after {
   content: " *";
   color: var(--destructive);
+}
+
+/*
+ * 小标题的样式：字距拉开的小字。表单的分组、详情页的每一组信息都用它，
+ * 写在这里免得每个地方各写一遍。
+ */
+@utility label-caps {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  color: var(--muted-foreground);
 }

@@ -197,7 +197,7 @@ export function PhotoUploader({
                 event.preventDefault();
                 dropOn(photo.key);
               }}
-              className="group relative aspect-square overflow-hidden rounded-lg bg-muted ring-1 ring-foreground/10"
+              className="group relative aspect-square overflow-hidden rounded-2xl bg-foreground/[0.04]"
             >
               <img
                 src={photo.previewUrl}
@@ -224,21 +224,23 @@ export function PhotoUploader({
                 aria-pressed={photo.key === coverKey}
                 disabled={photo.status !== "done"}
                 onClick={() => onCoverChange(photo.key)}
-                className="absolute top-1 left-1 rounded-full bg-black/60 p-1 text-white disabled:opacity-100 aria-pressed:bg-primary"
+                className="absolute top-1.5 left-1.5 rounded-full bg-black/50 p-1.5 text-white/85 outline-none transition-colors hover:text-white disabled:opacity-100 focus-visible:ring-3 focus-visible:ring-white/60 aria-pressed:bg-gold aria-pressed:text-[#2b2014]"
               >
-                <StarIcon className="size-3" />
+                <StarIcon
+                  className={cn("size-3", photo.key === coverKey && "fill-current")}
+                />
               </button>
 
               <button
                 type="button"
                 aria-label={`移除 ${photo.name}`}
                 onClick={() => remove(photo.key)}
-                className="absolute top-1 right-1 rounded-full bg-black/60 p-1 text-white"
+                className="absolute top-1.5 right-1.5 rounded-full bg-black/50 p-1.5 text-white/85 outline-none transition-colors hover:text-white focus-visible:ring-3 focus-visible:ring-white/60"
               >
                 <XIcon className="size-3" />
               </button>
 
-              <span className="absolute right-1 bottom-1 flex overflow-hidden rounded-md bg-black/60 text-white">
+              <span className="absolute right-1.5 bottom-1.5 flex overflow-hidden rounded-full bg-black/50 text-white/85">
                 <button
                   type="button"
                   aria-label={`${photo.name} 向前移`}
@@ -278,11 +280,11 @@ export function PhotoUploader({
           onDragLeave={() => setDraggingOver(false)}
           onDrop={onDropFiles}
           className={cn(
-            "flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed border-input px-4 py-6 text-center text-sm text-muted-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 hover:bg-muted/50",
-            draggingOver && "border-ring bg-muted/50",
+            "flex cursor-pointer flex-col items-center gap-1.5 rounded-3xl border border-dashed border-border px-4 py-9 text-center text-sm text-muted-foreground outline-none transition-[border-color,background-color] hover:border-foreground/25 hover:bg-foreground/[0.03] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+            draggingOver && "border-ring bg-foreground/[0.04]",
           )}
         >
-          <CameraIcon className="size-6" />
+          <CameraIcon className="mb-1 size-6 text-muted-foreground/70" />
           <span>点击拍照或选择图片</span>
           <span className="text-xs">也可以直接把图片拖到这里</span>
           <input

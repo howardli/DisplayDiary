@@ -11,11 +11,18 @@ export const metadata: Metadata = {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background p-6">
-      <div className="flex w-full max-w-sm flex-col gap-6 rounded-xl bg-card p-6 ring-1 ring-foreground/10">
-        <div className="flex flex-col gap-1 text-center">
-          <h1 className="text-2xl font-semibold tracking-wide">陈列日记</h1>
-          <p className="text-sm text-muted-foreground">陈列和管理你的藏品</p>
+    // 不用卡片框起来：名字直接放在这面暖色的墙上，像推门进到自己的屋子
+    <main className="flex min-h-dvh flex-col items-center justify-center px-6 py-16 text-center">
+      <div className="flex w-full max-w-xs flex-col gap-10">
+        <div className="flex flex-col items-center gap-4">
+          <span aria-hidden="true" className="h-px w-10 bg-gold/70" />
+          {/* 字距会在最后一个字后面多留一段，用缩进补回来，看起来才是居中的 */}
+          <h1 className="indent-[0.3em] font-serif text-4xl font-medium tracking-[0.3em]">
+            陈列日记
+          </h1>
+          <p className="text-[13px] tracking-[0.2em] text-muted-foreground">
+            把喜欢的物件，好好安放
+          </p>
         </div>
         {children}
       </div>

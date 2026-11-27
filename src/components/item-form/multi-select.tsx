@@ -5,6 +5,8 @@ import { ChevronDownIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { cn } from "cn";
 import type { FieldDef } from "@/lib/categories/registry";
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
+// 这个组件的参数也叫 field（字段的定义），所以样式换个名字引进来
+import { field as fieldClass } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 const labelOf = (field: FieldDef, value: string) =>
@@ -53,7 +55,10 @@ export function MultiSelect({
         <button
           type="button"
           aria-label={field.label}
-          className="flex h-8 w-full min-w-0 items-center gap-2 rounded-lg border border-input px-2.5 text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+          className={cn(
+            "flex h-10 w-full min-w-0 items-center gap-2 rounded-xl px-3.5 text-left text-base md:text-sm",
+            fieldClass,
+          )}
         >
           <span
             className={cn(

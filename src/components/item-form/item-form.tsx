@@ -164,12 +164,12 @@ export function ItemForm({
   const sessionExpired = result.error?.includes("登录状态已过期") ?? false;
 
   return (
-    <form action={formAction} className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-24">
+    <form action={formAction} className="mx-auto flex w-full max-w-3xl flex-col gap-10 pb-32">
       {/* 表单的全部内容以 JSON 的形式放在这一个字段里提交 */}
       <input type="hidden" name="payload" value={JSON.stringify(buildPayload(form))} />
 
       <Section title="类别">
-        <div role="radiogroup" aria-label="类别" className="grid grid-cols-4 gap-2">
+        <div role="radiogroup" aria-label="类别" className="flex flex-wrap gap-2">
           {CATEGORY_LIST.map((item) => (
             <button
               key={item.id}
@@ -179,10 +179,10 @@ export function ItemForm({
               disabled={editing}
               onClick={() => changeCategory(item.id)}
               className={cn(
-                "h-12 rounded-lg border text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60",
+                "h-9 rounded-full border px-4 text-sm transition-[background-color,border-color,color] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                 item.id === form.category
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-input hover:bg-muted dark:bg-input/30",
+                  ? "border-primary bg-primary text-primary-foreground disabled:opacity-100"
+                  : "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground disabled:opacity-50",
               )}
             >
               {item.label}
@@ -196,7 +196,7 @@ export function ItemForm({
           <div
             role="radiogroup"
             aria-label="形态"
-            className="inline-flex rounded-lg border border-input p-0.5 dark:bg-input/30"
+            className="inline-flex h-9 w-fit items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1"
           >
             {(["physical", "digital"] as const).map((value) => (
               <button
@@ -206,9 +206,9 @@ export function ItemForm({
                 aria-checked={format === value}
                 onClick={() => changeFormat(value)}
                 className={cn(
-                  "rounded-md px-5 py-1.5 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "h-7 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50",
                   format === value
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-background text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -229,7 +229,7 @@ export function ItemForm({
         />
 
         {form.mode === "existing" && (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-muted p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-foreground/[0.04] py-3 pr-3 pl-5 text-sm">
             <span className="min-w-0 flex-1">
               用的是已经录过的版本
               {editionSummary(category, form.edition) && (
@@ -247,7 +247,7 @@ export function ItemForm({
           </div>
         )}
         {form.mode === "underWork" && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             这是《{form.title}》下的新版本，下面的版本信息要重新填。
           </p>
         )}
@@ -290,9 +290,9 @@ export function ItemForm({
               errors={result.fieldErrors}
               onChange={(key, value) => setLayer("edition", key, value)}
             />
-          ) : (
-            <p className="text-sm text-muted-foreground">这个类别没有版本层的信息要填。</p>
-          )}
+            ) : (
+              <p className="text-sm leading-relaxed text-muted-foreground">这个类别没有版本层的信息要填。</p>
+            )}
         </Section>
       )}
 
@@ -313,7 +313,7 @@ export function ItemForm({
           />
         )}
 
-        <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
+        <div className="grid gap-x-6 gap-y-5 border-t border-border pt-6 sm:grid-cols-2">
           <Field
             label="入手日期"
             error={errorFor("acquiredAt")}
@@ -452,7 +452,7 @@ export function ItemForm({
       {result.error && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
+          className="flex flex-wrap items-center gap-3 rounded-2xl bg-destructive/10 p-4 text-sm text-destructive"
         >
           <span className="min-w-0 flex-1">{result.error}</span>
           {sessionExpired && (
@@ -465,9 +465,10 @@ export function ItemForm({
         </div>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-3xl items-center justify-end gap-3 px-4 py-3">
-          <span className="flex-1 text-sm text-muted-foreground">
+      {/* 保存和取消浮在页面底部，像一颗胶囊，不挡住表单 */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-10 flex justify-center px-4">
+        <div className="pointer-events-auto flex w-auto max-w-[min(100%,28rem)] items-center gap-2 rounded-full border border-border bg-popover/90 py-2 pr-2 pl-5 shadow-[0_18px_44px_-16px_rgba(0,0,0,0.55)] backdrop-blur-md">
+          <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
             {uploading ? "照片还在上传…" : Object.keys(result.fieldErrors ?? {}).length > 0 ? "有必填项没填好，请检查上面标红的字段" : ""}
           </span>
           <Button type="button" variant="ghost" asChild>
@@ -483,6 +484,7 @@ export function ItemForm({
   );
 }
 
+/** 表单的一组。左边是小标题，后面拖一条细线，不用方框也分得清。 */
 function Section({
   title,
   extra,
@@ -493,9 +495,10 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-4 rounded-xl bg-card p-5 ring-1 ring-foreground/10">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">{title}</h2>
+    <section className="flex flex-col gap-5">
+      <div className="flex items-center gap-4">
+        <h2 className="shrink-0 text-[13px] font-medium tracking-[0.2em]">{title}</h2>
+        <span aria-hidden="true" className="h-px flex-1 bg-border" />
         {extra}
       </div>
       {children}
@@ -548,7 +551,7 @@ function Fields({
     return <p className="text-sm text-muted-foreground">这一层没有要填的信息。</p>;
   }
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
       {fields.map((field) => (
         <FieldInput
           key={field.key}

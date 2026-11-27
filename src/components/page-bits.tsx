@@ -1,4 +1,6 @@
+import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
+import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buildUrl, type SearchParams } from "@/lib/items/filters";
 
@@ -16,7 +18,7 @@ export function Pagination({
   if (pageCount <= 1) return null;
 
   const linkClass =
-    "rounded-lg px-3 py-1.5 text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
+    "rounded-full px-3 py-1.5 text-sm outline-none transition-colors hover:bg-muted/70 focus-visible:ring-3 focus-visible:ring-ring/50";
   const mutedClass = "px-3 py-1.5 text-sm text-muted-foreground";
 
   return (
@@ -45,17 +47,17 @@ export function Pagination({
 /** 内容还在读取时显示的占位格子。 */
 export function ListSkeleton() {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6" aria-busy="true">
-      <div className="flex flex-wrap items-center gap-2">
-        <Skeleton className="h-9 min-w-48 flex-1" />
-        <Skeleton className="h-9 w-32" />
-        <Skeleton className="h-9 w-28" />
-        <Skeleton className="h-9 w-20" />
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8" aria-busy="true">
+      <Skeleton className="h-8 w-32 rounded-lg" />
+      <div className="flex flex-wrap items-center gap-3">
+        <Skeleton className="h-10 min-w-48 flex-1 rounded-full sm:max-w-sm" />
+        <Skeleton className="h-9 w-24 rounded-full" />
+        <Skeleton className="h-9 w-24 rounded-full" />
       </div>
-      <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
+      <div className="grid grid-cols-3 gap-x-3 gap-y-7 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
         {Array.from({ length: 14 }, (_, index) => (
-          <div key={index} className="flex flex-col gap-2">
-            <Skeleton className="aspect-[3/4] w-full rounded-lg" />
+          <div key={index} className="flex flex-col gap-2.5">
+            <Skeleton className="aspect-[3/4] w-full rounded-2xl" />
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-3 w-1/2" />
           </div>
@@ -69,10 +71,10 @@ export function ListSkeleton() {
 export function FormSkeleton() {
   return (
     <div
-      className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6"
+      className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6"
       aria-busy="true"
     >
-      <Skeleton className="h-8 w-40" />
+      <Skeleton className="h-8 w-40 rounded-lg" />
       <Skeleton className="h-36 w-full rounded-xl" />
       <Skeleton className="h-24 w-full rounded-xl" />
       <Skeleton className="h-64 w-full rounded-xl" />
@@ -80,31 +82,42 @@ export function FormSkeleton() {
   );
 }
 
-/** 页面顶上的返回、标题和操作按钮。 */
+/** 页面顶上的返回、标题和操作按钮。kicker 是标题上面的一行小字，比如藏品的类别。 */
 export function PageHeading({
   title,
   backHref,
+  kicker,
   children,
 }: {
   title: string;
   backHref?: string;
+  kicker?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
+    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="flex min-w-0 items-start gap-2">
         {backHref && (
           <Link
             href={backHref}
             aria-label="返回"
-            className="rounded-lg px-2 py-1 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            className={cn(
+              "-ml-2 shrink-0 rounded-full p-2 text-muted-foreground outline-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+              // 标题上面有小字时，箭头对齐到标题那一行
+              kicker ? "mt-[1.625rem]" : "mt-0.5 self-start",
+            )}
           >
-            ←
+            <ArrowLeftIcon className="size-4" />
           </Link>
         )}
-        <h1 className="truncate text-xl font-semibold">{title}</h1>
+        <div className="min-w-0">
+          {kicker && <p className="label-caps mb-2">{kicker}</p>}
+          <h1 className="truncate font-serif text-2xl leading-tight font-medium tracking-wide sm:text-[1.75rem]">
+            {title}
+          </h1>
+        </div>
       </div>
-      {children && <div className="flex items-center gap-2">{children}</div>}
+      {children && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}
     </div>
   );
 }

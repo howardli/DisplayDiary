@@ -21,14 +21,16 @@ export function LoginForm({
       <input type="hidden" name="next" value={next} />
 
       {!passwordConfigured && (
-        <p className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+        <p className="rounded-2xl bg-destructive/10 p-3 text-sm leading-relaxed text-destructive">
           还没有设置登录密码。请参照 README 生成密码哈希，填进 .env
           后重启。
         </p>
       )}
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor="password">密码</Label>
+        <Label htmlFor="password" className="justify-center text-muted-foreground">
+          密码
+        </Label>
         <Input
           id="password"
           name="password"
@@ -36,6 +38,7 @@ export function LoginForm({
           autoComplete="current-password"
           required
           autoFocus
+          className="rounded-full text-center tracking-[0.5em]"
         />
       </div>
 
@@ -45,7 +48,7 @@ export function LoginForm({
         </p>
       )}
 
-      <Button type="submit" disabled={pending || !passwordConfigured}>
+      <Button type="submit" size="lg" disabled={pending || !passwordConfigured} className="mt-2">
         {pending && <Loader2Icon className="animate-spin" />}
         登录
       </Button>

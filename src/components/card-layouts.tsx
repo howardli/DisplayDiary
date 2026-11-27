@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 /** 网格：等大的卡片排成整齐的格子。每个子元素是一个卡片的外壳（li）。 */
 export function TileGrid({ children }: { children: ReactNode }) {
   return (
-    <ul className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
+    <ul className="grid grid-cols-3 gap-x-3 gap-y-7 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
       {children}
     </ul>
   );
@@ -20,8 +20,8 @@ export function TileGrid({ children }: { children: ReactNode }) {
  */
 export function ShelfGrid({ children }: { children: ReactNode }) {
   return (
-    // 背景当成一面墙，搁板立在前面
-    <div className="perspective-[3200px] rounded-xl bg-gradient-to-b from-muted/50 to-transparent px-2 py-8">
+    // 背景当成一面墙，上面的光亮一些，搁板立在前面
+    <div className="perspective-[3200px] rounded-3xl bg-gradient-to-b from-foreground/[0.05] via-foreground/[0.02] to-transparent px-3 pt-10 pb-6">
       <div className="transform-3d rotate-x-4 origin-top">
         <ul className="grid grid-cols-3 gap-y-10 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
           {children}

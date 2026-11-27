@@ -38,13 +38,13 @@ function ArrangeControls({
         {...dragHandle.listeners}
         aria-label="拖动调整顺序"
         title="按住拖动可以调整顺序，也能拖到别的区"
-        className="flex h-8 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-md bg-muted text-muted-foreground outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing"
+        className="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground outline-none transition-colors select-none hover:bg-foreground/[0.1] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing"
       >
         <GripVerticalIcon className="size-4" />
       </button>
       <NativeSelect
         aria-label="移到…"
-        className="h-8 min-w-0 flex-1 text-xs"
+        className="h-8 min-w-0 flex-1 rounded-full px-3 text-xs"
         value=""
         onChange={(event) => {
           if (event.target.value) onMove(event.target.value);

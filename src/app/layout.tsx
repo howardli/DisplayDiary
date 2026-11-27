@@ -22,17 +22,18 @@ export const metadata: Metadata = {
   },
 };
 
-// 状态栏和地址栏的颜色跟着主题走
+// 状态栏和地址栏的颜色跟着主题走，和两种主题的背景色一致
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#18110e" },
+    { media: "(prefers-color-scheme: light)", color: "#f8f4ea" },
   ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="zh-CN" className="font-sans" suppressHydrationWarning>
+    // 样式里开了平滑滚动。在这里声明一下，Next 在页面切换时才会暂时把它关掉，否则跳到新页面时是滚上去的
+    <html lang="zh-CN" className="font-sans" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="min-h-dvh bg-background text-foreground antialiased">
         <ThemeProvider
           attribute="class"

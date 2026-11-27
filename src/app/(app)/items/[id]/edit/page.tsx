@@ -36,8 +36,8 @@ async function EditItemContent({ params }: { params: Promise<{ id: string }> }) 
   if (!detail) notFound();
 
   return (
-    <main className="px-4 py-6 sm:px-6">
-      <div className="mx-auto w-full max-w-3xl">
+    <main className="px-4 py-8 sm:px-6">
+      <div className="mx-auto mb-9 w-full max-w-3xl">
         <PageHeading title="编辑藏品" backHref={`/items/${id}`} />
       </div>
       <ItemForm

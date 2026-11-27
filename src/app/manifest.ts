@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     display: "standalone",
     // 和深色主题的背景色一致
-    background_color: "#0a0a0a",
-    theme_color: "#0a0a0a",
+    background_color: "#18110e",
+    theme_color: "#18110e",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
