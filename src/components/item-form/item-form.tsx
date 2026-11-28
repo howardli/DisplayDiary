@@ -1,41 +1,54 @@
 "use client";
 
-import { useActionState, useId, useState } from "react";
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Loader2Icon } from "lucide-react";
+import { CameraIcon, Loader2Icon } from "lucide-react";
 import { cn } from "cn";
+import { photoParam } from "@/lib/add/flow";
 import { logout } from "@/app/login/actions";
 import type { SaveState } from "@/app/items/actions";
 import { mediaUrl } from "@/lib/media/url";
 import {
+  FREE_CATEGORY_ID,
+  categoryChangeError,
+  templateOf,
+  type CategoryInfo,
+} from "@/lib/categories/model";
+import {
   CATEGORIES,
-  CATEGORY_LIST,
   FORMAT_KEY,
   FORMAT_LABELS,
+  attrLabel,
   attrLabels,
   layerFields,
   type CategoryDef,
-  type CategoryId,
   type Format,
   type Layer,
 } from "@/lib/categories/registry";
+import { buildUrl } from "@/lib/items/filters";
+import { suggestionsFor } from "@/lib/tags/suggestions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { CategoryPicker } from "./category-picker";
 import { CustomAttributesEditor, RelationEditor } from "./editors";
 import { FieldInput, NativeSelect, type FieldValue } from "./fields";
 import {
   buildPayload,
+  carryCode,
   CURRENCIES,
   emptyState,
   toFormState,
   toFormValues,
   toMinorUnits,
+  type FormEntry,
   type FormInitial,
+  type FormNotice,
   type FormState,
 } from "./form-state";
 import { PhotoUploader } from "./photo-uploader";
+import { TagInput } from "./tag-input";
 import {
   TitlePicker,
   type EditionSuggestion,
@@ -48,8 +61,19 @@ interface ItemFormProps {
   cancelHref: string;
   // 可以放进哪些展示区
   areas: { id: string; name: string }[];
+  // 这个空间能用的类别，连藏起来的也在里面
+  categories: CategoryInfo[];
+  // 正在用的标签，用得多的在前
+  usedTags: string[];
   // 编辑时，有几个藏品共用这个版本
   sharedEditionCount?: number;
+  // 从哪个入口进来的。拍照进来的，照片放在最上面、一进来就能拍
+  entry?: FormEntry;
+  // “保存并再来一个”回到哪里。不给就没有这个按钮
+  continueHref?: string;
+  continueLabel?: string;
+  // 表单顶上的一句提示，比如扫码之后说明了查到了什么、没查到怎么办
+  notice?: FormNotice;
 }
 
 const isFormat = (value: unknown): value is Format =>
@@ -59,36 +83,109 @@ const isFormat = (value: unknown): value is Format =>
 function editionSummary(category: CategoryDef, attributes: Record<string, unknown>) {
   return [
     ...category.badges.flatMap((key) => attrLabels(category, "edition", attributes, key)),
-    ...category.subtitle.map((key) => attrLabels(category, "edition", attributes, key)),
+    ...category.subtitle.map((key) => attrLabel(category, "edition", attributes, key)),
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
+/** 作品卡上标题下面的一行：作者或艺术家，再加上版本的关键信息。 */
+function identitySummary(
+  category: CategoryDef,
+  work: Record<string, unknown>,
+  edition: Record<string, unknown>,
+) {
+  return [
+    ...category.work
+      .filter((field) => field.kind === "text")
+      .map((field) => attrLabel(category, "work", work, field.key)),
+    ...category.badges.flatMap((key) => attrLabels(category, "edition", edition, key)),
+    ...category.subtitle.map((key) => attrLabel(category, "edition", edition, key)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** 照片下面的虚线框，点了才展开上传。 */
+function AddPhotosPrompt({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-3xl border border-dashed border-border px-4 py-9 text-center text-sm text-muted-foreground outline-none transition-[border-color,background-color] hover:border-foreground/25 hover:bg-foreground/[0.03] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      {children}
+    </button>
+  );
+}
+
 /**
  * 录入和编辑藏品共用的表单。
- * 类别决定有哪些字段，形态决定藏品层有哪些字段、收不收照片。
+ * 选了标品的类别就有作品和版本两层；不选就是自由添加，只要起个名字。
+ * 形态决定藏品层有哪些字段、收不收照片。
+ *
+ * 怎么排看是从哪儿进来的：
+ * - 拍照进来的，照片在最上面，一进来就能接着拍；
+ * - 搜到或者扫到了现成的东西，最上面是一张作品卡，目录里有的信息不用再填，照片先收着；
+ * - 手动来填的，从类别开始。
  */
 export function ItemForm({
   action,
   initial,
   cancelHref,
   areas,
+  categories,
+  usedTags,
   sharedEditionCount = 0,
+  entry = "manual",
+  continueHref,
+  continueLabel = "保存并再来一个",
+  notice,
 }: ItemFormProps) {
-  const [form, setForm] = useState<FormState>(() => toFormState(initial));
+  // 新建类别、改名之后清单会变，所以自己留一份
+  const [list, setList] = useState(categories);
+  const initialTemplate = templateOf(list.find((item) => item.id === initial.category));
+  const [form, setForm] = useState<FormState>(() => toFormState(initial, initialTemplate));
+  // 作品卡下面收着的照片，点了才展开
+  const [showPhotos, setShowPhotos] = useState(false);
   const [result, formAction, pending] = useActionState<SaveState, FormData>(action, {});
+  // 提交过、而且服务器没有把校验结果送回来，说明保存成功了。页面藏起来时把表单清干净
+  const submitted = useRef(false);
+  useEffect(() => {
+    submitted.current = false;
+  }, [result]);
+  useLayoutEffect(() => {
+    return () => {
+      if (!submitted.current) return;
+      submitted.current = false;
+      setForm(toFormState(initial, initialTemplate));
+      setList(categories);
+      setShowPhotos(false);
+    };
+    // 只在页面藏起来时跑一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const category = CATEGORIES[form.category];
+  // 选中的类别用的字段模板。没有选，或者类别已经不在了，就按自由添加处理
+  const selected = list.find((item) => item.id === form.category);
+  const category = templateOf(selected) ?? CATEGORIES[FREE_CATEGORY_ID];
+  // 自由添加：没有选标品的类别
+  const free = !category.hasEdition;
   const format = isFormat(form.edition.format) ? form.edition.format : undefined;
   const digital = format === "digital";
   const editing = form.mode === "edit";
   // 来自公共目录的作品和版本不归这个空间，只能引用，不能改
   const sharedWork = editing && Boolean(initial.sharedWork);
   const sharedEdition = editing && Boolean(initial.sharedEdition);
+  // 搜到或者扫到了现成的版本或作品：信息都是现成的，只要填自己这一份
+  const identified = form.mode === "existing" || form.mode === "underWork";
   // 选用了已有版本，或者引用的是公共目录里的版本时，作品和版本都是现成的，不用再填
   const showEdition = category.hasEdition && form.mode !== "existing" && !sharedEdition;
   const showWork = category.hasEdition && (form.mode === "new" || (editing && !sharedWork));
+  // 已经拍了照片，或者就是来拍照的：照片放在最上面。进表单时就定下来，不会因为后来加了照片忽然挪位置
+  const photosFirst = entry === "photo" || initial.photos.length > 0;
+  // 现成的东西带着封面时，自己的照片先收着
+  const coverKnown = identified && form.coverMediaId !== null;
 
   const set = (patch: Partial<FormState>) =>
     setForm((previous) => ({ ...previous, ...patch }));
@@ -100,15 +197,37 @@ export function ItemForm({
 
   // ---------- 几种会牵动多处内容的操作 ----------
 
-  const changeCategory = (next: CategoryId) => {
-    if (editing) return;
-    // 换了类别，字段全都不一样了，只留下标题、展示区和共通的信息
-    setForm((previous) => ({
-      ...emptyState(next),
-      title: previous.title,
-      areaId: previous.areaId,
-      common: previous.common,
-    }));
+  /** 换类别。null 是自由添加。 */
+  const changeCategory = (target: CategoryInfo | null) => {
+    const id = target?.id ?? FREE_CATEGORY_ID;
+    if (id === form.category) return;
+    // 刚新建的类别还没进清单，所以模板跟着类别一起传进来
+    const template = target ? templateOf(target) : undefined;
+
+    // 编辑时在字段相同的类别之间换，作品和版本都还能用，只改类别就行
+    if (editing && target && selected?.template === target.template) {
+      set({ category: id });
+      return;
+    }
+
+    setForm((previous) => {
+      // 其余的情况字段全都不一样了，只留下名字、照片、补充的信息、展示区、标签和共通的信息
+      const reset = {
+        ...emptyState(id, template),
+        id: previous.id,
+        // 编辑时换了类别也还是在这件藏品上改
+        mode: previous.mode === "edit" ? ("edit" as const) : ("new" as const),
+        title: previous.title,
+        photos: previous.photos,
+        coverKey: previous.coverKey,
+        custom: previous.custom,
+        areaId: previous.areaId,
+        tags: previous.tags,
+        common: previous.common,
+      };
+      // 扫到的条码挪到新类别该放的地方：标品的条码字段，或者自由添加的补充信息
+      return carryCode(previous, reset, templateOf(selected), template);
+    });
   };
 
   const changeFormat = (next: Format) => {
@@ -147,6 +266,12 @@ export function ItemForm({
             }
           : null,
       editionShared: edition.shared,
+      workShared: edition.workShared,
+      coverMediaId: edition.coverMediaId,
+      existingUse:
+        edition.itemCount > 0
+          ? { count: edition.itemCount, itemId: edition.latestItemId }
+          : null,
     });
 
   // 在已有作品下新增版本：作品是现成的，版本的字段重新填
@@ -156,12 +281,16 @@ export function ItemForm({
       workId: work.workId,
       title: work.title,
       edition: form.edition[FORMAT_KEY] ? { [FORMAT_KEY]: form.edition[FORMAT_KEY] } : {},
-      work: {},
+      // 作品的信息只用来显示，不能改
+      work: toFormValues(work.attributes),
       relations: [],
       photos: [],
       coverKey: null,
       editionCover: null,
       editionShared: false,
+      workShared: work.shared,
+      coverMediaId: work.coverMediaId,
+      existingUse: null,
     });
 
   // 改了标题之后，原来选中的版本就对不上了，改回“新建”，已经填的内容保留
@@ -172,7 +301,18 @@ export function ItemForm({
       editionId: undefined,
       workId: undefined,
       editionShared: false,
+      workShared: false,
+      coverMediaId: null,
+      existingUse: null,
     });
+
+  // 去别的页面找东西时，把已经传好的照片和名字带上，回来接着用
+  const uploadedIds = form.photos.flatMap((photo) =>
+    photo.status === "done" && photo.mediaId ? [photo.mediaId] : [],
+  );
+  const carry = { photos: photoParam(uploadedIds), q: form.title.trim() || undefined };
+  const searchHref = buildUrl("/add", carry);
+  const scanHref = buildUrl("/add/scan", carry);
 
   const priceInvalid =
     form.common.price.trim() !== "" &&
@@ -180,36 +320,259 @@ export function ItemForm({
   const uploading = form.photos.some((photo) => photo.status === "uploading");
   const sessionExpired = result.error?.includes("登录状态已过期") ?? false;
 
-  return (
-    <form action={formAction} className="mx-auto flex w-full max-w-3xl flex-col gap-10 pb-32">
-      {/* 表单的全部内容以 JSON 的形式放在这一个字段里提交 */}
-      <input type="hidden" name="payload" value={JSON.stringify(buildPayload(form))} />
+  const photoSection =
+    category.hasEdition && digital && (sharedEdition || form.editionShared) ? (
+      // 公共目录里的版本的封面不能换，只能看
+      form.editionCover?.mediaId && (
+        <Section key="photos" title="封面">
+          <img
+            src={mediaUrl(form.editionCover.mediaId, "medium")}
+            alt="版本封面"
+            className="h-56 w-auto rounded-2xl object-contain"
+          />
+          <p className="text-xs text-muted-foreground">
+            这是公共目录里的版本封面，不能在这里换。
+          </p>
+        </Section>
+      )
+    ) : category.hasEdition && digital ? (
+      <Section key="photos" title="封面">
+        <PhotoUploader
+          label="版本封面"
+          hideLabel
+          hint="数字版没有实物照片，这张图会显示在网格里。同一个版本的其他藏品也用它。"
+          max={1}
+          photos={form.editionCover ? [form.editionCover] : []}
+          coverKey={form.editionCover?.key ?? null}
+          onChange={(update) =>
+            setForm((previous) => ({
+              ...previous,
+              editionCover: update(previous.editionCover ? [previous.editionCover] : [])[0] ?? null,
+            }))
+          }
+          onCoverChange={() => {}}
+        />
+      </Section>
+    ) : coverKnown && !photosFirst && !showPhotos ? (
+      <Section key="photos" title="照片">
+        <AddPhotosPrompt onClick={() => setShowPhotos(true)}>
+          <CameraIcon className="mb-1 size-6 text-muted-foreground/70" />
+          <span>已经有封面了，要加自己的照片吗？</span>
+          <span className="text-xs">拍下你手里的这一份，之后随时能补</span>
+        </AddPhotosPrompt>
+      </Section>
+    ) : (
+      <Section key="photos" title="照片">
+        <PhotoUploader
+          label="照片"
+          hideLabel
+          hint="可以拍很多角度。第一张是主图，之后可以换。支持 JPG、PNG、WebP，HEIC 可以直接拖进来。"
+          photos={form.photos}
+          coverKey={form.coverKey}
+          onChange={(update) =>
+            setForm((previous) => ({ ...previous, photos: update(previous.photos) }))
+          }
+          onCoverChange={(coverKey) => set({ coverKey })}
+        />
+      </Section>
+    );
 
-      <Section title="类别">
-        <div role="radiogroup" aria-label="类别" className="flex flex-wrap gap-2">
-          {CATEGORY_LIST.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="radio"
-              aria-checked={item.id === form.category}
-              disabled={editing}
-              onClick={() => changeCategory(item.id)}
-              className={cn(
-                "h-9 rounded-full border px-4 text-sm transition-[background-color,border-color,color] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                item.id === form.category
-                  ? "border-primary bg-primary text-primary-foreground disabled:opacity-100"
-                  : "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground disabled:opacity-50",
-              )}
+  return (
+    <form
+      action={formAction}
+      onSubmit={() => {
+        submitted.current = true;
+      }}
+      className="mx-auto flex w-full max-w-3xl flex-col gap-10 pb-32"
+    >
+      {/* 表单的全部内容以 JSON 的形式放在这一个字段里提交 */}
+      <input type="hidden" name="payload" value={JSON.stringify(buildPayload(form, category))} />
+      {continueHref && <input type="hidden" name="continue" value={continueHref} />}
+
+      {notice && (
+        <p
+          role="status"
+          className="flex flex-wrap items-center gap-x-1.5 rounded-2xl bg-gold/10 px-4 py-3 text-sm leading-relaxed"
+        >
+          <span className="min-w-0 flex-1">
+            {notice.text}
+            {notice.href && " "}
+          </span>
+          {notice.href && (
+            <Link
+              href={notice.href}
+              className="rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              {item.label}
-            </button>
-          ))}
-        </div>
+              {notice.linkText ?? "看一看"}
+            </Link>
+          )}
+        </p>
+      )}
+
+      {/* 每一组都有自己的 key：照片在哪个入口进来时放的位置不一样，只按先后对的话别组会被当成同一组复用 */}
+      {photosFirst && photoSection}
+
+      {!identified && (
+        <Section key="category" title="类别">
+          <CategoryPicker
+            categories={list}
+            onCategoriesChange={setList}
+            value={free ? null : form.category}
+            onChange={changeCategory}
+            // 编辑时，记了作品和版本的标品只能换成字段相同的类别
+            blocked={
+              editing
+                ? (target) => categoryChangeError(selected, target, Boolean(form.editionId))
+                : undefined
+            }
+          />
+        </Section>
+      )}
+
+      <Section key="work" title={identified ? "作品" : category.hasEdition ? "作品" : "名称"}>
+        {identified ? (
+          <>
+            <div className="flex items-start gap-4 rounded-2xl bg-foreground/[0.04] p-4">
+              <span className="flex h-28 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-background">
+                {form.coverMediaId && (
+                  <img
+                    src={mediaUrl(form.coverMediaId, "thumb")}
+                    alt=""
+                    className="size-full object-contain"
+                  />
+                )}
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <p className="font-serif text-lg leading-snug font-medium">{form.title}</p>
+                {identitySummary(category, form.work, form.edition) && (
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {identitySummary(category, form.work, form.edition)}
+                  </p>
+                )}
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {form.workShared || form.editionShared
+                    ? "来自公共目录，作品和版本的信息由目录统一维护，这里只填你自己这一份。"
+                    : "已经录过的作品，下面的信息可以改。"}
+                </p>
+                <Link
+                  href={searchHref}
+                  className="self-start rounded text-xs text-muted-foreground underline decoration-gold/60 underline-offset-4 outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  不是它？重新搜
+                </Link>
+              </div>
+            </div>
+
+            {form.mode === "existing" && form.existingUse && form.existingUse.count > 0 && (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                你已经录过 {form.existingUse.count} 份这个版本
+                {form.existingUse.itemId && (
+                  <>
+                    {"，"}
+                    <Link
+                      href={`/items/${form.existingUse.itemId}`}
+                      className="rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                      看一看
+                    </Link>
+                  </>
+                )}
+                。再录一份也没关系，接着往下填。
+              </p>
+            )}
+
+            {form.mode === "existing" && (
+              <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-foreground/[0.04] py-3 pr-3 pl-5 text-sm">
+                <span className="min-w-0 flex-1">
+                  用的是已经录过的版本
+                  {editionSummary(category, form.edition) && (
+                    <>：<span className="text-muted-foreground">{editionSummary(category, form.edition)}</span></>
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    set({
+                      mode: "new",
+                      editionId: undefined,
+                      workId: undefined,
+                      workShared: false,
+                      coverMediaId: null,
+                      existingUse: null,
+                    })
+                  }
+                >
+                  改为新建版本
+                </Button>
+              </div>
+            )}
+            {form.mode === "underWork" && (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                这是《{form.title}》下的新版本，下面的版本信息要重新填。
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <TitlePicker
+              category={category}
+              value={form.title}
+              locked={sharedWork}
+              onChange={changeTitle}
+              onPickEdition={pickEdition}
+              onPickWork={pickWork}
+            />
+
+            {(sharedWork || sharedEdition) && (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                《{form.title}》来自公共目录，作品和版本的信息由目录统一维护，这里只能改藏品这一层。
+              </p>
+            )}
+
+            {free && !editing && (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                是书、唱片或者游戏？
+                <Link
+                  href={scanHref}
+                  className="ml-1 rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  扫一下条码
+                </Link>
+                ，或者
+                <Link
+                  href={searchHref}
+                  className="ml-1 rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  搜一下目录
+                </Link>
+                ，信息就不用自己填了。
+              </p>
+            )}
+
+            {showWork && category.work.length > 0 && (
+              <Fields
+                category={category}
+                layer="work"
+                values={form.work}
+                errors={result.fieldErrors}
+                onChange={(key, value) => setLayer("work", key, value)}
+              />
+            )}
+            {showWork && (
+              <RelationEditor
+                relations={form.relations}
+                onChange={(relations) => set({ relations })}
+                excludeWorkId={editing ? form.workId : undefined}
+              />
+            )}
+          </>
+        )}
       </Section>
 
       {category.hasFormat && (
-        <Section title="形态">
+        <Section key="format" title="形态">
           <div
             role="radiogroup"
             aria-label="形态"
@@ -233,69 +596,15 @@ export function ItemForm({
               </button>
             ))}
           </div>
+          {errorFor("edition.format") && (
+            <p className="text-xs text-destructive">{errorFor("edition.format")}</p>
+          )}
         </Section>
       )}
 
-      <Section title={category.hasEdition ? "作品" : "名称"}>
-        <TitlePicker
-          category={category}
-          value={form.title}
-          locked={sharedWork}
-          onChange={changeTitle}
-          onPickEdition={pickEdition}
-          onPickWork={pickWork}
-        />
-
-        {(sharedWork || sharedEdition) && (
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            《{form.title}》来自公共目录，作品和版本的信息由目录统一维护，这里只能改藏品这一层。
-          </p>
-        )}
-
-        {form.mode === "existing" && (
-          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-foreground/[0.04] py-3 pr-3 pl-5 text-sm">
-            <span className="min-w-0 flex-1">
-              用的是已经录过的版本
-              {editionSummary(category, form.edition) && (
-                <>：<span className="text-muted-foreground">{editionSummary(category, form.edition)}</span></>
-              )}
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => set({ mode: "new", editionId: undefined, workId: undefined })}
-            >
-              改为新建版本
-            </Button>
-          </div>
-        )}
-        {form.mode === "underWork" && (
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            这是《{form.title}》下的新版本，下面的版本信息要重新填。
-          </p>
-        )}
-
-        {showWork && category.work.length > 0 && (
-          <Fields
-            category={category}
-            layer="work"
-            values={form.work}
-            errors={result.fieldErrors}
-            onChange={(key, value) => setLayer("work", key, value)}
-          />
-        )}
-        {showWork && (
-          <RelationEditor
-            relations={form.relations}
-            onChange={(relations) => set({ relations })}
-            excludeWorkId={editing ? form.workId : undefined}
-          />
-        )}
-      </Section>
-
       {showEdition && (
         <Section
+          key="edition"
           title="版本"
           extra={
             editing && sharedEditionCount > 1 ? (
@@ -314,22 +623,40 @@ export function ItemForm({
               errors={result.fieldErrors}
               onChange={(key, value) => setLayer("edition", key, value)}
             />
-            ) : (
-              <p className="text-sm leading-relaxed text-muted-foreground">这个类别没有版本层的信息要填。</p>
-            )}
+          ) : (
+            <p className="text-sm leading-relaxed text-muted-foreground">这个类别没有版本层的信息要填。</p>
+          )}
         </Section>
       )}
 
-      <Section title="藏品">
-        <Fields
-          category={category}
-          layer="item"
-          values={form.item}
-          format={format}
-          errors={result.fieldErrors}
-          onChange={(key, value) => setLayer("item", key, value)}
-        />
-        {!category.hasEdition && (
+      <Section key="item" title="藏品">
+        {layerFields(category, "item", format).length > 0 && (
+          <Fields
+            category={category}
+            layer="item"
+            values={form.item}
+            format={format}
+            errors={result.fieldErrors}
+            onChange={(key, value) => setLayer("item", key, value)}
+          />
+        )}
+
+        {category.hasEdition ? (
+          // 标品有自己的字段，自己补充的信息先收着，想记别的再打开
+          <details className="group rounded-2xl border border-border px-4 py-3">
+            <summary className="cursor-pointer text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+              自己补充的信息
+              {form.custom.length > 0 && <span className="ml-2 text-xs">已写 {form.custom.length} 条</span>}
+            </summary>
+            <div className="mt-4">
+              <CustomAttributesEditor
+                rows={form.custom}
+                onChange={(custom) => set({ custom })}
+                errors={result.fieldErrors}
+              />
+            </div>
+          </details>
+        ) : (
           <CustomAttributesEditor
             rows={form.custom}
             onChange={(custom) => set({ custom })}
@@ -423,6 +750,15 @@ export function ItemForm({
               </NativeSelect>
             )}
           />
+          <div className="sm:col-span-2">
+            <TagInput
+              value={form.tags}
+              onChange={(tags) => set({ tags })}
+              used={usedTags}
+              suggestions={suggestionsFor(selected?.template, usedTags)}
+              error={errorFor("tags")}
+            />
+          </div>
           <Field
             label="备注"
             error={errorFor("notes")}
@@ -439,53 +775,7 @@ export function ItemForm({
         </div>
       </Section>
 
-      {category.hasEdition && digital && (sharedEdition || form.editionShared) ? (
-        // 公共目录里的版本的封面不能换，只能看
-        form.editionCover?.mediaId && (
-          <Section title="封面">
-            <img
-              src={mediaUrl(form.editionCover.mediaId, "medium")}
-              alt="版本封面"
-              className="h-56 w-auto rounded-2xl object-contain"
-            />
-            <p className="text-xs text-muted-foreground">
-              这是公共目录里的版本封面，不能在这里换。
-            </p>
-          </Section>
-        )
-      ) : category.hasEdition && digital ? (
-        <Section title="封面">
-          <PhotoUploader
-            label="版本封面"
-            hideLabel
-            hint="数字版没有实物照片，这张图会显示在网格里。同一个版本的其他藏品也用它。"
-            max={1}
-            photos={form.editionCover ? [form.editionCover] : []}
-            coverKey={form.editionCover?.key ?? null}
-            onChange={(update) =>
-              setForm((previous) => ({
-                ...previous,
-                editionCover: update(previous.editionCover ? [previous.editionCover] : [])[0] ?? null,
-              }))
-            }
-            onCoverChange={() => {}}
-          />
-        </Section>
-      ) : (
-        <Section title="照片">
-          <PhotoUploader
-            label="照片"
-            hideLabel
-            hint="可以拍很多角度。第一张是主图，之后可以换。支持 JPG、PNG、WebP，HEIC 可以直接拖进来。"
-            photos={form.photos}
-            coverKey={form.coverKey}
-            onChange={(update) =>
-              setForm((previous) => ({ ...previous, photos: update(previous.photos) }))
-            }
-            onCoverChange={(coverKey) => set({ coverKey })}
-          />
-        </Section>
-      )}
+      {!photosFirst && photoSection}
 
       {result.error && (
         <div
@@ -505,14 +795,31 @@ export function ItemForm({
 
       {/* 保存和取消浮在页面底部，像一颗胶囊，不挡住表单 */}
       <div className="pointer-events-none fixed inset-x-0 bottom-5 z-10 flex justify-center px-4">
-        <div className="pointer-events-auto flex w-auto max-w-[min(100%,28rem)] items-center gap-2 rounded-full border border-border bg-popover/90 py-2 pr-2 pl-5 shadow-[0_18px_44px_-16px_rgba(0,0,0,0.55)] backdrop-blur-md">
+        <div
+          className={cn(
+            "pointer-events-auto flex w-auto items-center gap-2 rounded-full border border-border bg-popover/90 py-2 pr-2 pl-5 shadow-[0_18px_44px_-16px_rgba(0,0,0,0.55)] backdrop-blur-md",
+            continueHref ? "max-w-[min(100%,36rem)]" : "max-w-[min(100%,28rem)]",
+          )}
+        >
           <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
             {uploading ? "照片还在上传…" : Object.keys(result.fieldErrors ?? {}).length > 0 ? "有必填项没填好，请检查上面标红的字段" : ""}
           </span>
-          <Button type="button" variant="ghost" asChild>
+          {continueHref && (
+            <Button
+              type="submit"
+              name="then"
+              value="again"
+              variant="outline"
+              className="shrink-0"
+              disabled={pending || uploading || priceInvalid}
+            >
+              {continueLabel}
+            </Button>
+          )}
+          <Button type="button" variant="ghost" asChild className="shrink-0">
             <Link href={cancelHref}>取消</Link>
           </Button>
-          <Button type="submit" disabled={pending || uploading || priceInvalid}>
+          <Button type="submit" className="shrink-0" disabled={pending || uploading || priceInvalid}>
             {pending && <Loader2Icon className="animate-spin" />}
             {editing ? "保存修改" : "保存"}
           </Button>
@@ -585,9 +892,6 @@ function Fields({
   onChange: (key: string, value: FieldValue) => void;
 }) {
   const fields = layerFields(category, layer, format).filter((field) => field.key !== FORMAT_KEY);
-  if (fields.length === 0) {
-    return <p className="text-sm text-muted-foreground">这一层没有要填的信息。</p>;
-  }
   return (
     <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
       {fields.map((field) => (

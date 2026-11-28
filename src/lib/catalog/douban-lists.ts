@@ -1,7 +1,5 @@
-// 解析豆瓣的豆列，也就是用户整理的清单。书单和片单是同一个模板：
-// 每一条带着条目链接、封面、评分、评价人数，还有几行说明
-// （书是作者、出版社、出版时间；电影是导演、主演、类型、国家、年份）。
-// 所以片单用不着再逐个打开条目页，那一页已经被豆瓣拦住了。
+// 解析豆瓣的豆列，也就是用户自己整理的书单。
+// 每一条带着条目链接、封面、评分、评价人数，还有几行说明（作者、出版社、出版时间）。
 // 这里只解析、不发请求，可以拿保存下来的页面来测。
 
 import * as cheerio from "cheerio";
@@ -18,7 +16,7 @@ export interface DoubanListItem {
   rating: number | null;
   // 评价人数
   votes: number | null;
-  // 说明区的几行，键是标签，比如“导演”“作者”，值是标签后面的文字
+  // 说明区的几行，键是标签，比如“作者”“出版社”，值是标签后面的文字
   facts: Record<string, string>;
 }
 
@@ -34,7 +32,7 @@ function toNumber(text: string | undefined): number | null {
   return Number.isNaN(value) ? null : value;
 }
 
-/** 豆列的第 start 条开始的那一页。sort=seq 是按收录的先后，书单和片单都是按评分从高到低收的。 */
+/** 豆列的第 start 条开始的那一页。sort=seq 是按收录的先后，书单是按评分从高到低收的。 */
 export function doulistPageUrl(id: string, start: number): string {
   return `https://www.douban.com/doulist/${id}/?start=${start}&sort=seq&playable=0&sub_type=`;
 }
@@ -96,8 +94,7 @@ export function parseDoulistPage(html: string): DoubanListItem[] {
 
 /**
  * 同名的几条只留评价人数最多的那个。
- * 同一部作品在清单里常常有好几个版本，评价的人最多的那一个多半是最常见的一版；
- * 对片单来说，这样也省得同一部电影导两遍。
+ * 同一本书在清单里常常有好几个版本，评价的人最多的那一个多半是最常见的一版。
  */
 export function keepMostRated<T extends { title: string; votes?: number | null }>(
   items: T[],

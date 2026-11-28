@@ -1,7 +1,8 @@
 // 录入表单提交给服务器的数据结构。表单（客户端）和保存逻辑（服务器）共用。
 
 import { z } from "zod";
-import { CATEGORY_IDS, RELATION_TYPE_IDS } from "@/lib/categories/registry";
+import { RELATION_TYPE_IDS } from "@/lib/categories/registry";
+import { MAX_TAGS, TAG_NAME_MAX } from "@/lib/tags/normalize";
 
 export const MAX_PHOTOS = 50;
 
@@ -42,7 +43,18 @@ export const itemPayloadSchema = z.object({
   // 编辑时带上要修改的藏品
   id: z.uuid({ error: "藏品编号不对" }).optional(),
 
-  category: z.enum(CATEGORY_IDS, { error: "请选择类别" }),
+  // 类别的编号。自由添加的是 other
+  category: z
+    .string({ error: "请选择类别" })
+    .trim()
+    .min(1, { error: "请选择类别" })
+    .max(64, { error: "类别的编号不对" }),
+
+  // 标签的名字。没传表示不改
+  tags: z
+    .array(z.string().trim().min(1).max(TAG_NAME_MAX))
+    .max(MAX_TAGS, { error: `标签最多 ${MAX_TAGS} 个` })
+    .optional(),
 
   // 有作品层时就是作品标题，否则是自己起的标题
   title: z.preprocess(

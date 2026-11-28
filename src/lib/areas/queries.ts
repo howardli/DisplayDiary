@@ -3,7 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, isNull, max, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { areas, editions, items, type Area } from "@/db/schema";
-import { getCategory } from "@/lib/categories/registry";
+import { findCategory } from "@/lib/categories/queries";
 import { cardColumns, sortItems, toCard } from "@/lib/items/queries";
 import type { ItemCard, SortKey } from "@/lib/items/types";
 import { insertAt } from "./order";
@@ -136,7 +136,7 @@ export async function createArea(
     .values({ spaceId, name, sortOrder: (last?.order ?? -1) + 1 })
     .returning({ id: areas.id });
 
-  if (fillWithCategory && getCategory(fillWithCategory)) {
+  if (fillWithCategory && (await findCategory(spaceId, fillWithCategory))) {
     // 按平时看到的顺序（最近录入的在前）放进去
     const moving = await db
       .select({ id: items.id })

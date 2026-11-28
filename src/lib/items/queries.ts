@@ -1,30 +1,37 @@
 // 藏品的查询和删除。只能在服务器端使用。
 import "server-only";
-import { and, asc, count, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   areas,
+  categories,
   editions,
+  itemTags,
   items,
   media,
+  tags,
   type Area,
   type Edition,
   type Item,
   type Media,
+  type Tag,
   type Work,
   works,
   workRelations,
 } from "@/db/schema";
+import { findCategory } from "@/lib/categories/queries";
+import type { CategoryInfo } from "@/lib/categories/model";
 import {
   attrLabel,
   attrLabels,
   findField,
-  getCategory,
+  getTemplate,
   isFormat,
   type Format,
 } from "@/lib/categories/registry";
 import { deleteMediaFiles, listPhotos } from "@/lib/media/queries";
+import { pruneUnusedTags, tagsForItem } from "@/lib/tags/queries";
 import {
   PAGE_SIZE,
   type ItemCard,
@@ -59,11 +66,17 @@ const editionCoverMediaId = coverId("edition_id", qualified(editions, "id")).as(
   "edition_cover_media_id",
 );
 
-// 作品的官方封面，比如公共目录里的游戏封面、电影海报、专辑封面。
+// 作品的官方封面，比如公共目录里的游戏封面、专辑封面。
 // 它用在连了版本表的查询里，作品编号从版本上取。
 const workCoverMediaId = coverId("work_id", qualified(editions, "work_id")).as(
   "work_cover_media_id",
 );
+
+// 藏品所在类别用的字段模板。每张卡片都要靠它算角标，用子查询省得再连一张表
+const categoryTemplate = sql<string>`(
+  select ${qualified(categories, "template")} from ${categories}
+  where ${qualified(categories, "id")} = ${qualified(items, "category")}
+)`.as("category_template");
 
 // 类别字段都存在 jsonb 里，统一用“包含”来判断：
 // 数组字段看是否包含这一项，单值字段看是否相等。
@@ -75,6 +88,7 @@ export const cardColumns = {
   id: items.id,
   title: items.title,
   category: items.category,
+  categoryTemplate,
   createdAt: items.createdAt,
   acquiredAt: items.acquiredAt,
   editionAttributes: editions.attributes,
@@ -95,6 +109,8 @@ export type CardRow = {
   id: string;
   title: string;
   category: string;
+  // 藏品所在类别用的字段模板。有藏品在用的类别不能删，所以总有值
+  categoryTemplate: string;
   createdAt: Date;
   acquiredAt: string | null;
   editionAttributes: Record<string, unknown> | null;
@@ -105,7 +121,7 @@ export type CardRow = {
 };
 
 export function toCard(row: CardRow): ItemCard {
-  const category = getCategory(row.category);
+  const category = getTemplate(row.categoryTemplate);
   const attributes = row.editionAttributes;
   const format: Format | null = isFormat(attributes?.format)
     ? attributes.format
@@ -113,7 +129,7 @@ export function toCard(row: CardRow): ItemCard {
   return {
     id: row.id,
     title: row.title,
-    category: row.category as ItemCard["category"],
+    category: row.category,
     createdAt: row.createdAt.toISOString(),
     acquiredAt: row.acquiredAt,
     // 没有照片的藏品用版本的官方封面，版本没有再用作品的
@@ -146,22 +162,31 @@ export async function listItems(
   spaceId: string,
   filters: ItemFilters,
 ): Promise<ItemPage> {
-  const category = getCategory(filters.category);
+  // 类别相关的筛选要按它用的字段模板来认
+  const template = filters.template ? getTemplate(filters.template) : undefined;
 
   const where: SQL[] = [eq(items.spaceId, spaceId)];
   // 版本层的筛选要连上版本表，所以单独收在一起。
   const editionWhere: SQL[] = [];
 
-  if (category) where.push(eq(items.category, category.id));
+  if (filters.category) where.push(eq(items.category, filters.category));
   if (filters.q) {
     where.push(ilike(items.title, `%${escapeLike(filters.q)}%`));
+  }
+  if (filters.tag) {
+    // 标签不分大小写
+    where.push(sql`exists (
+      select 1 from ${itemTags}
+      inner join ${tags} on ${tags.id} = ${itemTags.tagId}
+      where ${itemTags.itemId} = ${items.id} and lower(${tags.name}) = lower(${filters.tag})
+    )`);
   }
   if (filters.format) {
     editionWhere.push(contains(editions.attributes, { format: filters.format }));
   }
   for (const { layer, key, value } of filters.attributes) {
     // 只认这个类别里可以筛选的字段
-    const field = category && findField(category, layer, key, filters.format);
+    const field = template && findField(template, layer, key, filters.format);
     if (!field) continue;
     const expected = { [key]: field.kind === "multiselect" ? [value] : value };
     const condition =
@@ -206,36 +231,33 @@ export interface EditionLookup {
   workTitle: string;
   editionAttributes: Record<string, unknown>;
   workAttributes: Record<string, unknown>;
+  // 作品用的字段模板，比如 book、music
+  category: string;
   // 已经有几个藏品用了这个版本
   itemCount: number;
+  // 这个空间里最近一件用了这个版本的藏品
+  latestItemId: string | null;
   // 版本的封面，版本没有时是作品的封面
   coverMediaId: string | null;
   // 来自公共目录，不归这个空间：只能引用，不能改，也不能换封面
   shared: boolean;
+  // 作品来自公共目录
+  workShared: boolean;
 }
 
-/**
- * 按标题找已经录过的版本，录入时用来直接选用。
- * 没给标题时列出这个类别最近录过的。
- */
-export async function lookupEditions(
-  spaceId: string,
-  categoryId: string,
-  query: string,
-  limit = 8,
-): Promise<EditionLookup[]> {
-  const title = query.trim().slice(0, 100);
-  const where = [
-    visibleToSpace(spaceId),
-    editionVisibleToSpace(spaceId),
-    eq(works.category, categoryId),
-  ];
-  // 有搜索词时优先显示用得多的，其次是热门的；没有时按录入时间倒序
-  const orderBy: SQL[] = title
-    ? [sql`${itemCount} desc`, sql`${works.popularity} desc nulls last`, asc(works.title)]
-    : [desc(editions.createdAt)];
-  if (title) where.push(ilike(works.title, `%${escapeLike(title)}%`));
+// 版本的封面，版本没有时是作品的
+const lookupCover = sql<string | null>`coalesce(
+  ${coverId("edition_id", qualified(editions, "id"))},
+  ${coverId("work_id", qualified(editions, "work_id"))}
+)`.as("lookup_cover_media_id");
 
+// 录入表单和联想列表共用的查询：一个版本连同它的作品、封面和被引用的情况。
+async function editionRows(
+  spaceId: string,
+  where: SQL[],
+  orderBy: SQL[],
+  limit: number,
+): Promise<EditionLookup[]> {
   const rows = await db
     .select({
       editionId: editions.id,
@@ -243,10 +265,17 @@ export async function lookupEditions(
       workId: works.id,
       workTitle: works.title,
       workAttributes: works.attributes,
+      category: works.category,
       itemCount,
-      editionCoverMediaId,
-      workCoverMediaId,
-      ownerSpaceId: editions.ownerSpaceId,
+      latestItemId: sql<string | null>`(
+        select ${qualified(items, "id")} from ${items}
+        where ${items.editionId} = ${editions.id} and ${items.spaceId} = ${spaceId}
+        order by ${items.createdAt} desc
+        limit 1
+      )`,
+      coverMediaId: lookupCover,
+      workOwnerId: works.ownerSpaceId,
+      editionOwnerId: editions.ownerSpaceId,
     })
     .from(editions)
     .innerJoin(works, eq(editions.workId, works.id))
@@ -260,10 +289,52 @@ export async function lookupEditions(
     workId: row.workId,
     workTitle: row.workTitle,
     workAttributes: row.workAttributes ?? {},
+    category: row.category,
     itemCount: row.itemCount,
-    coverMediaId: row.editionCoverMediaId ?? row.workCoverMediaId,
-    shared: row.ownerSpaceId !== spaceId,
+    latestItemId: row.latestItemId,
+    coverMediaId: row.coverMediaId,
+    shared: row.editionOwnerId !== spaceId,
+    workShared: row.workOwnerId === null,
   }));
+}
+
+/**
+ * 按标题找已经录过的版本，录入时用来直接选用。
+ * templates 是字段模板：自己新建的类别和它借字段的标品共用同一批作品。
+ * 没给标题时列出最近录过的。
+ */
+export async function lookupEditions(
+  spaceId: string,
+  templates: readonly string[],
+  query: string,
+  limit = 8,
+): Promise<EditionLookup[]> {
+  const title = query.trim().slice(0, 100);
+  const where = [
+    visibleToSpace(spaceId),
+    editionVisibleToSpace(spaceId),
+    inArray(works.category, [...templates]),
+  ];
+  // 有搜索词时优先显示用得多的，其次是热门的；没有时按录入时间倒序
+  const orderBy: SQL[] = title
+    ? [sql`${itemCount} desc`, sql`${works.popularity} desc nulls last`, asc(works.title)]
+    : [desc(editions.createdAt)];
+  if (title) where.push(ilike(works.title, `%${escapeLike(title)}%`));
+  return editionRows(spaceId, where, orderBy, limit);
+}
+
+/** 按编号找一个可以选用的版本。从别处带着版本的编号过来时用，比如从添加页搜到了一个。 */
+export async function getEditionForForm(
+  spaceId: string,
+  editionId: string,
+): Promise<EditionLookup | null> {
+  const [row] = await editionRows(
+    spaceId,
+    [visibleToSpace(spaceId), editionVisibleToSpace(spaceId), eq(editions.id, editionId)],
+    [],
+    1,
+  );
+  return row ?? null;
 }
 
 // 有几个藏品在用这个版本。
@@ -274,17 +345,50 @@ const itemCount = sql<number>`(
 export interface WorkLookup {
   workId: string;
   title: string;
+  // 作品用的字段模板，比如 book、music
   category: string;
+  // 作品自己填的信息，比如艺术家、作者
+  attributes: Record<string, unknown>;
   // 作品的封面
   coverMediaId: string | null;
+  // 来自公共目录，不归这个空间：只能引用，不能改
+  shared: boolean;
 }
 
-/** 按标题找作品，用来选关联作品，或者在已有作品下新增版本。热门的排在前面。 */
+// 作品连同它的封面。这条查询只查作品一张表，所以封面的子查询要把两边的表名都写死
+const workCover = coverId("work_id", qualified(works, "id"));
+
+async function workRows(
+  spaceId: string,
+  where: SQL[],
+  orderBy: SQL[],
+  limit: number,
+): Promise<WorkLookup[]> {
+  const rows = await db
+    .select({
+      workId: works.id,
+      title: works.title,
+      category: works.category,
+      attributes: works.attributes,
+      coverMediaId: workCover.as("cover_media_id"),
+      shared: sql<boolean>`${works.ownerSpaceId} is null`.as("shared"),
+    })
+    .from(works)
+    .where(and(...where))
+    .orderBy(...orderBy)
+    .limit(limit);
+  return rows.map((row) => ({ ...row, attributes: row.attributes ?? {} }));
+}
+
+/**
+ * 按标题找作品，用来选关联作品，或者在已有作品下新增版本。热门的排在前面。
+ * templates 是字段模板，不给就在所有作品里找。
+ */
 export async function lookupWorks(
   spaceId: string,
   query: string,
-  { category, excludeId, limit = 8 }: {
-    category?: string;
+  { templates, excludeId, limit = 8 }: {
+    templates?: readonly string[];
     excludeId?: string;
     limit?: number;
   } = {},
@@ -292,21 +396,24 @@ export async function lookupWorks(
   const title = query.trim().slice(0, 100);
   const where: SQL[] = [visibleToSpace(spaceId)];
   if (title) where.push(ilike(works.title, `%${escapeLike(title)}%`));
-  if (category) where.push(eq(works.category, category));
+  if (templates?.length) where.push(inArray(works.category, [...templates]));
   if (excludeId) where.push(sql`${works.id} <> ${excludeId}`);
 
-  return db
-    .select({
-      workId: works.id,
-      title: works.title,
-      category: works.category,
-      // 这条查询只查作品一张表，所以封面的子查询要把两边的表名都写死
-      coverMediaId: coverId("work_id", qualified(works, "id")).as("cover_media_id"),
-    })
-    .from(works)
-    .where(and(...where))
-    .orderBy(sql`${works.popularity} desc nulls last`, asc(works.title))
-    .limit(limit);
+  return workRows(
+    spaceId,
+    where,
+    [sql`${works.popularity} desc nulls last`, asc(works.title)],
+    limit,
+  );
+}
+
+/** 按编号找一个可以选用的作品。从别处带着作品的编号过来时用，比如从添加页搜到了一个。 */
+export async function getWorkForForm(
+  spaceId: string,
+  workId: string,
+): Promise<WorkLookup | null> {
+  const [row] = await workRows(spaceId, [visibleToSpace(spaceId), eq(works.id, workId)], [], 1);
+  return row ?? null;
 }
 
 export interface WorkRelationView {
@@ -317,9 +424,12 @@ export interface WorkRelationView {
 
 export interface ItemDetail {
   item: Item;
+  // 所在的类别。万一它已经不在了（正常情况下删不掉有藏品的类别）就是 null
+  category: CategoryInfo | null;
   edition: Edition | null;
   work: Work | null;
   photos: Media[];
+  tags: Pick<Tag, "id" | "name">[];
   editionCover: Media | null;
   // 作品的官方封面，比如公共目录里的游戏封面。版本没有封面时用它
   workCover: Media | null;
@@ -365,8 +475,18 @@ export async function getItemDetail(
       .where(eq(own, work.id));
   };
 
-  const [photos, editionCovers, workCovers, areaRows, outgoing, incoming, useCount] =
-    await Promise.all([
+  const [
+    category,
+    photos,
+    editionCovers,
+    workCovers,
+    areaRows,
+    outgoing,
+    incoming,
+    useCount,
+    itemTagRows,
+  ] = await Promise.all([
+      findCategory(spaceId, item.category),
       listPhotos(item.id),
       edition
         ? db.select().from(media).where(eq(media.editionId, edition.id)).limit(1)
@@ -386,13 +506,17 @@ export async function getItemDetail(
       edition
         ? db.select({ total: count() }).from(items).where(eq(items.editionId, edition.id))
         : [],
+      tagsForItem(item.id),
     ]);
 
   return {
     item,
-    edition,
-    work,
+    category,
+    // 没有版本的藏品（自由添加的）这两层是空的
+    edition: edition ?? null,
+    work: work ?? null,
     photos,
+    tags: itemTagRows,
     editionCover: editionCovers[0] ?? null,
     workCover: workCovers[0] ?? null,
     area: areaRows[0] ?? null,
@@ -459,4 +583,6 @@ export async function deleteItem(spaceId: string, itemId: string): Promise<void>
   });
 
   await deleteMediaFiles(files);
+  // 标签跟着藏品一起没了，没有别的藏品在用的就删掉
+  await pruneUnusedTags(spaceId);
 }

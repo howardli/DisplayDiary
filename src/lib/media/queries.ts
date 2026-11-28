@@ -169,6 +169,28 @@ export async function deleteMediaRows(ids: string[]): Promise<void> {
 }
 
 /**
+ * 刚上传、还没有关联到任何东西的图片里，属于这个空间的那几个，按传进来的顺序。
+ * 从添加页拍了照片再进表单时用：照片的编号记在网址上，表单打开时再认一遍。
+ */
+export async function findPendingUploads(spaceId: string, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({ id: media.id })
+    .from(media)
+    .where(
+      and(
+        inArray(media.id, ids),
+        eq(media.spaceId, spaceId),
+        isNull(media.itemId),
+        isNull(media.editionId),
+        isNull(media.workId),
+      ),
+    );
+  const found = new Set(rows.map((row) => row.id));
+  return ids.filter((id) => found.has(id));
+}
+
+/**
  * 删掉上传了但一直没有关联到藏品、版本或作品上的图片，返回清理的数量。
  * 公共目录里的封面挂在作品上，不算没人要的。
  */

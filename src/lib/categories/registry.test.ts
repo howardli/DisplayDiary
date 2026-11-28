@@ -7,8 +7,10 @@ import {
   RELATION_TYPES,
   fieldValueLabel,
   filterableFields,
+  getTemplate,
   isFormat,
   layerFields,
+  STANDARD_TEMPLATE_IDS,
   valueLabel,
   type CategoryDef,
   type FieldDef,
@@ -43,12 +45,30 @@ describe("类别定义", () => {
     }
   });
 
-  it("只有手作/其他没有作品层和版本层", () => {
+  it("只有自由添加没有作品层和版本层", () => {
     for (const category of CATEGORY_LIST) {
       expect(category.hasEdition).toBe(category.id !== "other");
     }
     expect(layerFields(CATEGORIES.other, "work")).toEqual([]);
     expect(layerFields(CATEGORIES.other, "edition")).toEqual([]);
+    // 自由添加没有自己的字段，信息都在自己补充的那一份里
+    expect(layerFields(CATEGORIES.other, "item")).toEqual([]);
+  });
+
+  it("标品就是书、唱片、游戏，都能拿来新建类别", () => {
+    expect(CATEGORY_LIST.filter((category) => category.hasEdition).map((c) => c.id)).toEqual([
+      "book",
+      "music",
+      "game",
+    ]);
+    expect([...STANDARD_TEMPLATE_IDS]).toEqual(["book", "music", "game"]);
+  });
+
+  it("按名字找模板时，不认识的名字当作没有", () => {
+    expect(getTemplate("book")?.id).toBe("book");
+    expect(getTemplate("constructor")).toBeUndefined();
+    expect(getTemplate("")).toBeUndefined();
+    expect(getTemplate(undefined)).toBeUndefined();
   });
 
   it("每一层里的字段名不重复，标签不为空", () => {
@@ -98,7 +118,7 @@ describe("类别定义", () => {
     }
   });
 
-  it("能放进筛选栏的字段都有候选项，手作/其他除外", () => {
+  it("能放进筛选栏的字段都有候选项，自由添加除外", () => {
     for (const category of CATEGORY_LIST) {
       const fields = filterableFields(category, "physical");
       if (category.id === "other") {
@@ -140,11 +160,11 @@ describe("取值的显示文字", () => {
   });
 
   it("布尔值和带单位的数字", () => {
-    const weight = layerFields(CATEGORIES.coin, "item").find((f) => f.key === "weightG")!;
+    const unused = layerFields(CATEGORIES.game, "item", "physical").find((f) => f.key === "codesUnused")!;
+    expect(valueLabel(unused, true)).toBe("是");
+    expect(valueLabel(unused, false)).toBe("否");
+    const weight: FieldDef = { key: "weightG", label: "重量", kind: "number", unit: "g" };
     expect(valueLabel(weight, 3.7)).toBe("3.7 g");
-    const opened = layerFields(CATEGORIES.toy, "item").find((f) => f.key === "opened")!;
-    expect(valueLabel(opened, true)).toBe("是");
-    expect(valueLabel(opened, false)).toBe("否");
   });
 
   it("isFormat 只认实体和数字", () => {

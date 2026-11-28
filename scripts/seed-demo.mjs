@@ -24,11 +24,12 @@ if (!base || !password) {
 }
 
 // --areas 时建的展示区。category 是顺便放进去的类别，不放的类别留在未归类。
+// 只有标品才有类别，其余的都是自由添加（other）。
 const DEMO_AREAS = [
   { name: "唱片墙", category: "music" },
   { name: "游戏架", category: "game" },
-  { name: "手办柜", category: "figure" },
   { name: "书架", category: "book" },
+  { name: "杂物架", category: "other" },
 ];
 
 // 每张图的 [宽, 高, 渐变色, 选项]
@@ -113,47 +114,62 @@ const DEMO_ITEMS = [
     common: { price: "145" },
     images: [image(620, 930, "teal")],
   },
+  // 下面这些不是标品，自由添加：不选类别，信息都写在“自己补充的信息”里
   {
-    category: "figure",
+    category: "other",
     title: "某角色 1/7 手办",
-    work: { character: "某角色", origin: "某部动画", series: "某系列" },
-    edition: { scale: "1/7", material: ["pvc", "abs"], releaseVersion: "first" },
-    item: { customized: "no", accessories: "complete", boxCondition: "minor" },
+    custom: [
+      { name: "角色", value: "某角色" },
+      { name: "出处作品", value: "某部动画" },
+      { name: "比例", value: "1/7" },
+      { name: "材质", value: "PVC、ABS" },
+      { name: "盒况", value: "轻微压痕" },
+    ],
     common: { acquiredAt: "2025-01-18", price: "1280", location: "展示柜 · 上层" },
     images: [image(900, 1200, "plum"), image(1200, 900, "plum"), image(900, 1200, "rose")],
   },
   {
-    category: "toy",
+    category: "other",
     title: "中世纪城堡积木",
-    work: { series: "Icons" },
-    edition: { productNo: "10305", releaseYear: "2022" },
-    item: { condition: "sealed", opened: false, accessories: "complete" },
+    custom: [
+      { name: "系列", value: "Icons" },
+      { name: "产品编号", value: "10305" },
+      { name: "发售年份", value: "2022" },
+    ],
     common: { price: "3299" },
     images: [image(1200, 900, "moss")],
   },
   {
-    category: "coin",
+    category: "other",
     title: "乾隆通宝",
-    work: { era: "清", denomination: "当一文", mint: "宝泉局" },
-    edition: { variety: "普通流通", material: "bronze" },
-    item: { diameterMm: "24.1", weightG: "4.2", grade: "未评级" },
+    custom: [
+      { name: "朝代", value: "清" },
+      { name: "面额", value: "当一文" },
+      { name: "铸局", value: "宝泉局" },
+      { name: "直径", value: "24.1 mm" },
+      { name: "重量", value: "4.2 g" },
+    ],
     common: { acquiredAt: "2023-11-11", price: "35", location: "钱币册 · 第 3 页" },
     images: [image(1000, 1000, "slate", { disc: "#b08d57", hole: "#3f3f46" })],
   },
   {
-    category: "medal",
+    category: "other",
     title: "马拉松完赛纪念章",
-    work: { issuer: "某赛事组委会", level: "完赛" },
-    edition: { era: "2024" },
-    item: { material: "enamel", condition: "sealed", ribbon: "蓝色绶带" },
+    custom: [
+      { name: "授予机构", value: "某赛事组委会" },
+      { name: "年代", value: "2024" },
+      { name: "材质", value: "珐琅" },
+      { name: "绶带", value: "蓝色绶带" },
+    ],
     common: { acquiredAt: "2024-10-20" },
     images: [image(900, 1200, "teal", { disc: "#e0b34a" })],
   },
   {
     category: "other",
     title: "手作木勺",
-    item: { madeOn: "2025-03-15", materials: "樟木" },
     custom: [
+      { name: "制作日期", value: "2025-03-15" },
+      { name: "材料", value: "樟木" },
       { name: "表面处理", value: "胡桃油" },
       { name: "长度", value: "18 厘米" },
     ],
@@ -216,10 +232,12 @@ async function fillLayer(page, category, layer, values, format) {
 
 async function addItem(page, item) {
   const category = CATEGORIES[item.category];
+  const free = item.category === "other";
   await page.goto(`${base}/items/new`);
   await settle(page);
 
-  await page.getByRole("radio", { name: category.label }).click();
+  // 自由添加是默认的，不用选
+  if (!free) await page.getByRole("radio", { name: category.label }).click();
   if (item.format) {
     await page.getByRole("radio", { name: FORMAT_LABELS[item.format] }).click();
   }
@@ -231,8 +249,6 @@ async function addItem(page, item) {
     await fillLayer(page, category, "work", item.work ?? {});
     await fillLayer(page, category, "edition", item.edition ?? {});
     await fillLayer(page, category, "item", item.item ?? {}, item.format);
-  } else {
-    await fillLayer(page, category, "item", item.item ?? {});
   }
 
   for (const [index, row] of (item.custom ?? []).entries()) {

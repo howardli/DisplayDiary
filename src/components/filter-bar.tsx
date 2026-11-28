@@ -11,15 +11,16 @@ import {
   XIcon,
 } from "lucide-react";
 import { cn } from "cn";
+import type { CategoryInfo } from "@/lib/categories/model";
 import {
-  CATEGORY_LIST,
   FORMAT_LABELS,
   filterableFields,
-  getCategory,
+  getTemplate,
   type Format,
 } from "@/lib/categories/registry";
 import { buildUrl, changeUrl, type SearchParams } from "@/lib/items/filters";
 import { SORT_LABELS, type ItemFilters } from "@/lib/items/types";
+import type { UsedTag } from "@/lib/tags/queries";
 import { NativeSelect } from "@/components/item-form/fields";
 
 type Patch = Record<string, string | number | null>;
@@ -29,13 +30,16 @@ interface FilterBarProps {
   view: "grid" | "shelf";
   filters: ItemFilters;
   total: number;
+  // 这个空间能用的类别和正在用的标签
+  categories: Pick<CategoryInfo, "id" | "name">[];
+  tags: UsedTag[];
 }
 
 /**
  * 搜索和筛选。条件都记在网址上，改了条件就跳到新的网址，
  * 结果由服务器重新渲染，所以刷新和分享链接都能看到同样的内容。
  */
-export function FilterBar({ view, filters, total }: FilterBarProps) {
+export function FilterBar({ view, filters, total, categories, tags }: FilterBarProps) {
   const router = useRouter();
   const path = usePathname();
   const searchParams = useSearchParams();
@@ -43,7 +47,8 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
   const [search, setSearch] = useState(filters.q ?? "");
 
   const params: SearchParams = Object.fromEntries(searchParams.entries());
-  const category = getCategory(filters.category);
+  // 类别相关的筛选按它用的字段模板来显示
+  const template = filters.template ? getTemplate(filters.template) : undefined;
 
   const go = (patch: Patch, options?: { dropAttributeFilters?: boolean }) =>
     startTransition(() => {
@@ -74,10 +79,14 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
   const filtered =
     Boolean(filters.q) ||
     Boolean(filters.category) ||
+    Boolean(filters.tag) ||
     Boolean(filters.format) ||
     filters.attributes.length > 0;
-  const showFormat = !category || category.hasFormat;
-  const fields = category ? filterableFields(category, filters.format) : [];
+  const showFormat = !filters.category || template?.hasFormat;
+  const fields = template ? filterableFields(template, filters.format) : [];
+  // 选中的标签已经没有藏品在用了，比如刚才删掉了一件，也给它留一个选项
+  const missingTag =
+    filters.tag && !tags.some((tag) => tag.name === filters.tag) ? filters.tag : undefined;
 
   return (
     <div className="flex flex-col gap-3">
@@ -120,12 +129,29 @@ export function FilterBar({ view, filters, total }: FilterBarProps) {
           }
         >
           <option value="">全部类别</option>
-          {CATEGORY_LIST.map((item) => (
+          {categories.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.label}
+              {item.name}
             </option>
           ))}
         </NativeSelect>
+
+        {(tags.length > 0 || missingTag) && (
+          <NativeSelect
+            quiet
+            aria-label="标签"
+            value={filters.tag ?? ""}
+            onChange={(event) => go({ tag: event.target.value || null, page: null })}
+          >
+            <option value="">全部标签</option>
+            {missingTag && <option value={missingTag}>{missingTag}</option>}
+            {tags.map((tag) => (
+              <option key={tag.id} value={tag.name}>
+                {tag.name}（{tag.count}）
+              </option>
+            ))}
+          </NativeSelect>
+        )}
 
         <NativeSelect
           quiet

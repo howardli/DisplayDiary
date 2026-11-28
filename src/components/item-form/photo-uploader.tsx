@@ -10,7 +10,9 @@ import {
   XIcon,
 } from "lucide-react";
 import { cn } from "cn";
-import { MAX_UPLOAD_BYTES, UPLOAD_ACCEPT } from "@/lib/images/config";
+import { useCoarsePointer } from "@/components/use-coarse-pointer";
+import { UPLOAD_ACCEPT } from "@/lib/images/config";
+import { createDraft, uploadPhoto } from "./upload";
 
 /** 表单里的一张图。上传成功后才有服务器给的编号。 */
 export interface PhotoDraft {
@@ -40,9 +42,10 @@ interface PhotoUploaderProps {
   max?: number;
 }
 
-const newKey = () => Math.random().toString(36).slice(2);
-
-/** 拍照或者选图上传，可以调整顺序、指定主图。 */
+/**
+ * 拍照或者选图上传，可以调整顺序、指定主图。
+ * 手机上多一个“拍照”按钮，点了直接调起后置摄像头；电脑上没有摄像头可调，不显示。
+ */
 export function PhotoUploader({
   photos,
   coverKey,
@@ -54,6 +57,7 @@ export function PhotoUploader({
   max = 50,
 }: PhotoUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   // 照片一张接一张上传，先选的先传
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const [draggingOver, setDraggingOver] = useState(false);
@@ -64,6 +68,8 @@ export function PhotoUploader({
   useEffect(() => {
     coverRef.current = coverKey;
   }, [coverKey]);
+  // 手机上多一个直接调起摄像头的“拍照”按钮
+  const touch = useCoarsePointer();
 
   const patch = (key: string, changes: Partial<PhotoDraft>) =>
     onChange((previous) =>
@@ -74,19 +80,9 @@ export function PhotoUploader({
     queue.current = queue.current.then(async () => {
       try {
         if (!draft.file) throw new Error("读不到这个文件");
-        const form = new FormData();
-        form.set("file", draft.file);
-        const response = await fetch("/api/upload", { method: "POST", body: form });
-        const data = (await response.json().catch(() => ({}))) as {
-          id?: string;
-          url?: string;
-          error?: string;
-        };
-        if (!response.ok || !data.id || !data.url) {
-          throw new Error(data.error ?? `上传失败（${response.status}）`);
-        }
+        const { id, url } = await uploadPhoto(draft.file);
         URL.revokeObjectURL(draft.previewUrl);
-        patch(draft.key, { status: "done", mediaId: data.id, previewUrl: data.url });
+        patch(draft.key, { status: "done", mediaId: id, previewUrl: url });
         // 第一张传完的图默认当主图
         if (coverRef.current === null) onCoverChange(draft.key);
       } catch (error) {
@@ -105,24 +101,7 @@ export function PhotoUploader({
     const incoming = Array.from(files).slice(0, room);
     if (incoming.length === 0) return;
 
-    const drafts: PhotoDraft[] = incoming.map((file) =>
-      file.size > MAX_UPLOAD_BYTES
-        ? {
-            key: newKey(),
-            name: file.name,
-            file,
-            previewUrl: "",
-            status: "error",
-            error: "超过 25MB",
-          }
-        : {
-            key: newKey(),
-            name: file.name,
-            file,
-            previewUrl: URL.createObjectURL(file),
-            status: "uploading",
-          },
-    );
+    const drafts = incoming.map(createDraft);
 
     // 只留一张的话，新图替换掉原来的
     if (replace) for (const photo of photos) URL.revokeObjectURL(photo.previewUrl);
@@ -266,36 +245,67 @@ export function PhotoUploader({
       )}
 
       {photos.length < max && (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => inputRef.current?.click()}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") inputRef.current?.click();
-          }}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDraggingOver(true);
-          }}
-          onDragLeave={() => setDraggingOver(false)}
-          onDrop={onDropFiles}
-          className={cn(
-            "flex cursor-pointer flex-col items-center gap-1.5 rounded-3xl border border-dashed border-border px-4 py-9 text-center text-sm text-muted-foreground outline-none transition-[border-color,background-color] hover:border-foreground/25 hover:bg-foreground/[0.03] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-            draggingOver && "border-ring bg-foreground/[0.04]",
+        <div className="flex flex-col gap-3">
+          {/* 手机上点了直接调起后置摄像头，一次拍一张 */}
+          {touch && (
+            <button
+              type="button"
+              onClick={() => cameraRef.current?.click()}
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-medium text-primary-foreground outline-none transition-opacity hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <CameraIcon className="size-4" />
+              {photos.length === 0 ? "拍照" : "再拍一张"}
+            </button>
           )}
-        >
-          <CameraIcon className="mb-1 size-6 text-muted-foreground/70" />
-          <span>点击拍照或选择图片</span>
-          <span className="text-xs">也可以直接把图片拖到这里</span>
-          <input
-            ref={inputRef}
-            type="file"
-            accept={UPLOAD_ACCEPT}
-            multiple={max > 1}
-            className="sr-only"
-            onChange={onPick}
-          />
+
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => inputRef.current?.click()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") inputRef.current?.click();
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDraggingOver(true);
+            }}
+            onDragLeave={() => setDraggingOver(false)}
+            onDrop={onDropFiles}
+            className={cn(
+              "flex cursor-pointer flex-col items-center gap-1.5 rounded-3xl border border-dashed border-border px-4 py-9 text-center text-sm text-muted-foreground outline-none transition-[border-color,background-color] hover:border-foreground/25 hover:bg-foreground/[0.03] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+              draggingOver && "border-ring bg-foreground/[0.04]",
+            )}
+          >
+            {touch ? (
+              <span>从相册选，或者把图片拖到这里</span>
+            ) : (
+              <>
+                <span>点击拍照或选择图片</span>
+                <span className="text-xs">也可以直接把图片拖到这里</span>
+              </>
+            )}
+            <input
+              ref={inputRef}
+              type="file"
+              accept={UPLOAD_ACCEPT}
+              multiple={max > 1}
+              className="sr-only"
+              onChange={onPick}
+            />
+          </div>
         </div>
+      )}
+
+      {/* 摄像头专用的输入框：电脑上没有摄像头可调，不放它 */}
+      {touch && (
+        <input
+          ref={cameraRef}
+          type="file"
+          accept={UPLOAD_ACCEPT}
+          capture="environment"
+          className="sr-only"
+          onChange={onPick}
+        />
       )}
 
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

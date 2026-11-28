@@ -17,7 +17,6 @@
     "seed:demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-demo.mjs",
     "catalog:books": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-books.mts",
     "catalog:games": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-games.mts",
-    "catalog:movies": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-movies.mts",
     "catalog:music": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-music.mts",
     "screenshots": "node scripts/screenshots.mjs",
     "make:icons": "node scripts/make-icons.mjs"
@@ -26,6 +25,8 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "barcode-detector": "^3.2.5",
+    "cheerio": "^1.2.0",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "cn": "^0.5.2",
@@ -44,7 +45,8 @@
     "sharp": "^0.35.5",
     "sonner": "^2.0.8",
     "tw-animate-css": "^1.4.0",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zxing-wasm": "^3.1.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
@@ -52,7 +54,6 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "cheerio": "^1.2.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",

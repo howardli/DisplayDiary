@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { withSaved } from "@/lib/add/flow";
 import { getSession } from "@/lib/auth";
 import { deleteItem } from "@/lib/items/queries";
 import { itemPayloadSchema } from "@/lib/items/payload";
@@ -14,6 +15,7 @@ export interface SaveState {
 }
 
 // 表单把全部内容放在一个叫 payload 的字段里，内容是 JSON。
+// 点的是“保存并再来一个”时，还带着 then=again 和回来用的地址 continue。
 export async function saveItemAction(
   _previous: SaveState,
   formData: FormData,
@@ -36,6 +38,18 @@ export async function saveItemAction(
 
   const result = await saveItem(await getDefaultSpaceId(), parsed.data);
   if (!result.ok) return result;
+
+  // “保存并再来一个”：回到来时的入口，把刚存好的那一件带上，那边浮一条提示
+  const again = formData.get("then") === "again";
+  const continueTo = formData.get("continue");
+  if (
+    again &&
+    typeof continueTo === "string" &&
+    continueTo.startsWith("/") &&
+    !continueTo.startsWith("//")
+  ) {
+    redirect(withSaved(continueTo, result.id, parsed.data.title));
+  }
 
   redirect(`/items/${result.id}`);
 }

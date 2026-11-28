@@ -13,7 +13,6 @@ import { parseLayer } from "./validation";
 const requiredByCategory: Partial<Record<string, Partial<Record<Layer, string[]>>>> = {
   game: { edition: ["platform"] },
   music: { work: ["artist"], edition: ["mediaFormat"] },
-  movie: { edition: ["discFormat"] },
   book: { work: ["author"] },
 };
 
@@ -71,12 +70,13 @@ describe("按类别校验字段取值", () => {
     });
   }
 
-  it("手作/其他只有藏品层，作品层和版本层不收任何字段", () => {
+  it("自由添加只有藏品层，作品层和版本层不收任何字段", () => {
     const other = CATEGORIES.other;
     expect(parseLayer({ author: "x" }, other, "work")).toEqual({ ok: true, value: {} });
     expect(parseLayer({ format: "digital" }, other, "edition")).toEqual({ ok: true, value: {} });
-    const item = parseLayer({ materials: "银" }, other, "item");
-    expect(item).toEqual({ ok: true, value: { materials: "银" } });
+    // 自由添加没有自己的字段，信息都在自己补充的那一份里
+    const item = parseLayer({ madeOn: "2025-03-15" }, other, "item");
+    expect(item).toEqual({ ok: true, value: {} });
   });
 });
 
@@ -149,9 +149,10 @@ describe("取值的规范化", () => {
   });
 
   it("布尔字段只接受 true 和 false", () => {
-    const ok = parseLayer({ opened: false }, CATEGORIES.toy, "item");
-    expect(ok).toEqual({ ok: true, value: { opened: false } });
-    const bad = parseLayer({ opened: "否" }, CATEGORIES.toy, "item");
+    const game = CATEGORIES.game;
+    const ok = parseLayer({ codesUnused: false }, game, "item", "physical");
+    expect(ok).toEqual({ ok: true, value: { codesUnused: false } });
+    const bad = parseLayer({ codesUnused: "否" }, game, "item", "physical");
     expect(bad.ok).toBe(false);
   });
 
@@ -255,12 +256,26 @@ describe("自定义的名称和值", () => {
     expect(result.ok).toBe(false);
   });
 
-  it("其他类别不接受自定义信息", () => {
+  it("标品也可以补充模板里没有的信息", () => {
+    const rows = { [CUSTOM_KEY]: [{ name: "印数", value: "3000" }] };
     const result = parseLayer(
-      { [CUSTOM_KEY]: [{ name: "材质", value: "银" }] },
-      CATEGORIES.coin,
+      { condition: "sealed", ...rows },
+      CATEGORIES.book,
       "item",
+      "physical",
     );
-    expect(result).toEqual({ ok: true, value: {} });
+    expect(result).toEqual({
+      ok: true,
+      value: { condition: "sealed", ...rows },
+    });
+  });
+
+  it("作品层和版本层不收自己补充的信息", () => {
+    const rows = { [CUSTOM_KEY]: [{ name: "印数", value: "3000" }] };
+    expect(parseLayer({ format: "physical", ...rows }, CATEGORIES.book, "edition", "physical")).toEqual({
+      ok: true,
+      value: { format: "physical" },
+    });
+    expect(parseLayer(rows, CATEGORIES.game, "work")).toEqual({ ok: true, value: {} });
   });
 });

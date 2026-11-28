@@ -5,7 +5,8 @@ import type { CategoryId, Format } from "@/lib/categories/registry";
 export interface ItemCard {
   id: string;
   title: string;
-  category: CategoryId;
+  // 类别的编号
+  category: string;
   createdAt: string;
   acquiredAt: string | null;
   // 藏品的主图，没有照片时是版本的官方封面
@@ -34,7 +35,12 @@ export interface AttributeFilter {
 
 export interface ItemFilters {
   q?: string;
-  category?: CategoryId;
+  // 类别的编号
+  category?: string;
+  // 这个类别用的字段模板，筛类别相关的字段时要用
+  template?: CategoryId;
+  // 标签的名字，不分大小写
+  tag?: string;
   format?: Format;
   attributes: AttributeFilter[];
   sort: SortKey;

@@ -52,7 +52,9 @@ test("录入一个带三张照片的实体游戏", async ({ page }) => {
   await open(page, "/items/new");
   await expectSignedIn(page);
 
-  // 游戏和实体是默认选好的
+  // 表单一打开是自由添加，没有选类别；选了“游戏”之后实体是默认选好的
+  await expect(page.getByLabel("名称")).toBeVisible();
+  await page.getByRole("radio", { name: "游戏" }).click();
   await expect(page.getByRole("radio", { name: "游戏" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("radio", { name: "实体" })).toHaveAttribute("aria-checked", "true");
 
@@ -110,6 +112,7 @@ test("录入一个带三张照片的实体游戏", async ({ page }) => {
 
 test("同一个作品再录一个 Steam 数字版", async ({ page }) => {
   await open(page, "/items/new");
+  await page.getByRole("radio", { name: "游戏" }).click();
   await page.getByLabel("标题").fill(GAME);
 
   // 标题联想里能找到刚才的作品
@@ -147,6 +150,7 @@ test("同一个作品再录一个 Steam 数字版", async ({ page }) => {
 
 test("录入时可以选用已经录过的版本", async ({ page }) => {
   await open(page, "/items/new");
+  await page.getByRole("radio", { name: "游戏" }).click();
   await page.getByLabel("标题").fill(GAME);
   await page.getByRole("option", { name: /个藏品$/ }).first().click();
 
@@ -166,29 +170,31 @@ test("录入时可以选用已经录过的版本", async ({ page }) => {
 
 test("必填项没填时会指出来", async ({ page }) => {
   await open(page, "/items/new");
+  await page.getByRole("radio", { name: "游戏" }).click();
   await page.getByLabel("标题").fill(`${GAME} 缺平台`);
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page.getByText("平台是必填的")).toBeVisible();
   await expect(page).toHaveURL(/\/items\/new/);
 
-  // 标题空着的时候，浏览器自带的必填检查会直接拦住提交，不会发到服务器
+  // 名字空着的时候，浏览器自带的必填检查会直接拦住提交，不会发到服务器
   await open(page, "/items/new");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(/\/items\/new/);
   expect(
     await page
-      .getByLabel("标题")
+      .getByLabel("名称")
       .evaluate((element) => (element as HTMLInputElement).validity.valueMissing),
   ).toBe(true);
 });
 
-test("手作可以随意添加名称和值", async ({ page }) => {
+test("不是标品的东西自由添加：起个名字，随意写几条名称和值，打上标签", async ({ page }) => {
   const name = `木勺 ${run}`;
-  await open(page, "/items/new?category=other");
+  await open(page, "/items/new");
 
-  // 网址上带了类别，已经选好了
-  await expect(page.getByRole("radio", { name: "手作 / 其他" })).toHaveAttribute("aria-checked", "true");
+  // 没有选类别，只要起个名字
+  await expect(page.getByLabel("名称")).toBeVisible();
+  await expect(page.getByRole("radio", { name: "书籍" })).toHaveAttribute("aria-checked", "false");
   await page.getByLabel("名称").fill(name);
   await page.getByRole("button", { name: "添加一条" }).click();
   await page.getByLabel("第 1 条的名称").fill("材质");
@@ -199,6 +205,15 @@ test("手作可以随意添加名称和值", async ({ page }) => {
   await expect(page.getByText("价格要是数字")).toBeVisible();
   await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
 
+  // 标签回车分隔，输到一半就点走了也算一个
+  const tags = page.getByRole("textbox", { name: "标签" });
+  await tags.fill("手作");
+  await tags.press("Enter");
+  await tags.fill("最爱");
+  await page.getByLabel("备注").click();
+  await expect(tags).toHaveValue("");
+  await expect(page.getByRole("button", { name: "移除标签 手作" })).toBeVisible();
+
   await page.getByLabel("价格").fill("80");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
@@ -207,6 +222,9 @@ test("手作可以随意添加名称和值", async ({ page }) => {
   // 名称在左边一列，内容在右边一列
   await expect(page.locator("dl").filter({ hasText: "材质" })).toBeVisible();
   await expect(fact(page, "樟木")).toBeVisible();
+  // 自由添加的没有类别标签，但有刚才打的标签
+  await expect(page.getByRole("link", { name: "手作", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "最爱", exact: true })).toBeVisible();
   // 没有图片的藏品显示占位块，不是空白。页内跳转后上一个页面还会隐藏着，所以只看看得见的那个。
   const visible = page.locator("main").filter({ visible: true });
   await expect(visible).not.toContainText("undefined");
@@ -214,6 +232,15 @@ test("手作可以随意添加名称和值", async ({ page }) => {
 
   await open(page, "/");
   await expect(page.getByRole("link", { name })).toHaveCount(1);
+
+  // 点标签到首页，按标签筛选
+  await open(page, `/?tag=${encodeURIComponent("手作")}`);
+  await expect(page.getByRole("link", { name })).toHaveCount(1);
+  await expect(page.getByRole("combobox", { name: "标签" })).toHaveValue("手作");
+  await open(page, `/?tag=${encodeURIComponent("最爱")}`);
+  await expect(page.getByRole("link", { name })).toHaveCount(1);
+  await open(page, "/?tag=没有这个标签xyz");
+  await expect(page.getByText("没有符合条件的藏品")).toBeVisible();
 });
 
 test("搜索和筛选", async ({ page }) => {

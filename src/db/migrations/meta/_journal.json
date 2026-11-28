@@ -22,6 +22,20 @@
       "when": 1795798241249,
       "tag": "0002_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795847948759,
+      "tag": "0003_categories_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795853881093,
+      "tag": "0004_built_in_categories",
+      "breakpoints": true
     }
   ]
 }

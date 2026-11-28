@@ -1,11 +1,7 @@
 // 把网址上的查询参数和筛选条件互相转换。服务器页面和筛选栏共用。
-import {
-  CATEGORIES,
-  findField,
-  isFormat,
-  type CategoryId,
-  type Format,
-} from "@/lib/categories/registry";
+import type { CategoryInfo } from "@/lib/categories/model";
+import { findField, getTemplate, isFormat, type Format } from "@/lib/categories/registry";
+import { cleanTagName } from "@/lib/tags/normalize";
 import type {
   AttributeFilter,
   ItemFilters,
@@ -25,21 +21,21 @@ const first = (value: string | string[] | undefined) =>
 
 /**
  * 从网址的查询参数里读出筛选条件。
- * 写法的约定是：edition.字段名 和 item.字段名 表示类别相关字段的筛选。
- * 不认识的参数一律忽略。
+ * 写法的约定是：edition.字段名 和 item.字段名 表示类别相关字段的筛选，tag 是标签。
+ * 类别只认这个空间能用的那几个，不认识的参数一律忽略。
  */
-export function parseFilters(params: SearchParams): ItemFilters {
+export function parseFilters(
+  params: SearchParams,
+  categories: readonly Pick<CategoryInfo, "id" | "template">[],
+): ItemFilters {
   const q = first(params.q)?.trim().slice(0, 100) || undefined;
 
-  const categoryValue = first(params.category);
-  const category: CategoryId | undefined =
-    categoryValue && Object.hasOwn(CATEGORIES, categoryValue)
-      ? (categoryValue as CategoryId)
-      : undefined;
+  const category = categories.find((item) => item.id === first(params.category));
+  const template = category ? getTemplate(category.template) : undefined;
 
   const formatValue = first(params.format);
   const format: Format | undefined =
-    isFormat(formatValue) && (!category || CATEGORIES[category].hasFormat)
+    isFormat(formatValue) && (!category || template?.hasFormat)
       ? formatValue
       : undefined;
 
@@ -56,14 +52,14 @@ export function parseFilters(params: SearchParams): ItemFilters {
       : 1;
 
   const attributes: AttributeFilter[] = [];
-  if (category) {
+  if (category && template) {
     for (const layer of FILTER_LAYERS) {
       for (const [key, value] of Object.entries(params)) {
         if (!key.startsWith(`${layer}.`)) continue;
         const fieldKey = key.slice(layer.length + 1);
         const single = first(value)?.slice(0, 100);
         // 只认这个类别里可以筛选的字段
-        const field = findField(CATEGORIES[category], layer, fieldKey, format);
+        const field = findField(template, layer, fieldKey, format);
         if (field?.filterable && single) {
           attributes.push({ layer, key: fieldKey, value: single });
         }
@@ -71,7 +67,18 @@ export function parseFilters(params: SearchParams): ItemFilters {
     }
   }
 
-  return { q, category, format, attributes, sort, page };
+  const tag = cleanTagName(first(params.tag) ?? "") || undefined;
+
+  return {
+    q,
+    category: category?.id,
+    template: category?.template,
+    tag,
+    format,
+    attributes,
+    sort,
+    page,
+  };
 }
 
 /**

@@ -4,8 +4,16 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { areas, editions, items, media, works, workRelations } from "@/db/schema";
-import { getCategory, isFormat, type Format } from "@/lib/categories/registry";
+import {
+  categoryChangeError,
+  templateOf,
+  type CategoryInfo,
+} from "@/lib/categories/model";
+import { findCategory } from "@/lib/categories/queries";
+import { isFormat, type Format } from "@/lib/categories/registry";
 import { mergeErrors, parseLayer, type Attributes } from "@/lib/categories/validation";
+import { pruneUnusedTags, setItemTags } from "@/lib/tags/queries";
+import { normalizeTagNames } from "@/lib/tags/normalize";
 import { attachPhotos, setEditionCover } from "@/lib/media/queries";
 import type { ItemPayload } from "./payload";
 
@@ -28,6 +36,8 @@ interface PhotoInput {
 
 interface Current {
   itemId: string;
+  // 现在所在的类别。认不出来时是 null，比如类别已经被删掉了
+  category: CategoryInfo | null;
   workId: string | null;
   workTitle: string | null;
   editionId: string | null;
@@ -55,13 +65,20 @@ const EDIT = "edit"; // 修改
  *
  * 带 id 时是修改：藏品、它的版本和作品都按提交的内容更新。
  * 作品或版本要是来自公共目录（不归这个空间），就只能改藏品这一层，它们原样不动。
+ *
+ * 类别决定用哪套字段模板。自由添加的类别没有作品和版本，信息全记在藏品层。
  */
 export async function saveItem(
   spaceId: string,
   payload: ItemPayload,
 ): Promise<SaveResult> {
-  const category = getCategory(payload.category);
-  if (!category) return fail("请选择类别");
+  const target = await findCategory(spaceId, payload.category);
+  if (!target) return fail("请选择类别");
+  const category = templateOf(target);
+  if (!category) return fail("这个类别的字段已经不用了，请换一个类别");
+
+  // 标签没传表示不改
+  const tagNames = payload.tags === undefined ? null : normalizeTagNames(payload.tags);
 
   // ---------- 修改时先读出原来的作品和版本 ----------
   let current: Current | null = null;
@@ -74,9 +91,9 @@ export async function saveItem(
       .where(and(eq(items.id, payload.id), eq(items.spaceId, spaceId)))
       .limit(1);
     if (!row) return fail("找不到这个藏品，它可能已经被删除了");
-    if (row.item.category !== category.id) return fail("保存时不能更改类别");
     current = {
       itemId: row.item.id,
+      category: await findCategory(spaceId, row.item.category),
       workId: row.work?.id ?? null,
       workTitle: row.work?.title ?? null,
       editionId: row.edition?.id ?? null,
@@ -87,6 +104,13 @@ export async function saveItem(
       editionOwned: row.edition?.ownerSpaceId === spaceId,
       areaId: row.item.areaId,
     };
+    // 换类别有限制：记了作品和版本的标品只能换成字段相同的类别
+    const changeError = categoryChangeError(
+      current.category ?? undefined,
+      target,
+      current.editionId !== null,
+    );
+    if (changeError) return fail(changeError);
   }
 
   const mode = current
@@ -99,8 +123,9 @@ export async function saveItem(
 
   // 引用的是公共目录里的作品或版本时，它们是现成的，这个空间只能改藏品这一层：
   // 不改它们，也不换版本的封面。藏品的展示标题跟着公共目录里的作品走。
-  const sharedWork = current?.workOwned === false;
-  let sharedEdition = current?.editionOwned === false;
+  // 还没有作品和版本的藏品（比如自由添加的刚改成标品）不算引用，下面会新建。
+  const sharedWork = current?.workId ? !current.workOwned : false;
+  let sharedEdition = current?.editionId ? !current.editionOwned : false;
 
   // 事务里写入时要用的中间结果
   let workId = current?.workId ?? null;
@@ -133,6 +158,7 @@ export async function saveItem(
         )
         .limit(1);
       if (!row) return fail("选中的版本不存在了，请刷新页面重试");
+      // 藏品的类别可以是自己新建的，所以比的是它用的字段模板
       if (row.work.category !== category.id) {
         return fail("选中的版本不属于这个类别");
       }
@@ -257,6 +283,7 @@ export async function saveItem(
           .values({
             ownerSpaceId: spaceId,
             title,
+            // 作品认的是字段模板，这样“画册”里新建的书在“书籍”里也搜得到
             category: category.id,
             attributes: workAttributes,
           })
@@ -307,18 +334,25 @@ export async function saveItem(
     if (current) {
       await tx
         .update(items)
-        .set({ ...common, editionId, attributes: itemLayer.ok ? itemLayer.value : {} })
+        .set({
+          ...common,
+          category: target.id,
+          editionId,
+          attributes: itemLayer.ok ? itemLayer.value : {},
+        })
         .where(eq(items.id, current.itemId));
     } else {
       await tx.insert(items).values({
         id: itemId,
         spaceId,
-        category: category.id,
+        category: target.id,
         editionId,
         attributes: itemLayer.ok ? itemLayer.value : {},
         ...common,
       });
     }
+
+    if (tagNames) await setItemTags(tx, spaceId, itemId, tagNames);
 
     // 新放进一个展示区，或者换了一个：排到那个区的最后。展示区没变的话位置不动。
     // SET 的左边不能带表名，所以直接写列名。
@@ -337,6 +371,8 @@ export async function saveItem(
   if (digital && editionId && coverMediaId !== undefined) {
     await setEditionCover(editionId, coverMediaId);
   }
+  // 标签没有了藏品在用就删掉
+  if (tagNames) await pruneUnusedTags(spaceId);
 
   return { ok: true, id: itemId };
 }

@@ -9,7 +9,7 @@
 // 都可以加 --limit 50（本次最多新导入多少条）和 --no-covers（只写资料，不下载封面）。
 //
 // 流派页按“听过的人数”排序来取，不按评分：按评分排的话，排在前面的都是只有几百人评价的现场和 EP。
-// 取回来的还要过一道门槛（评分和评价人数，见 src/lib/catalog/douban-media.ts）。
+// 取回来的还要过一道门槛（评分和评价人数，见 src/lib/catalog/douban-music.ts）。
 // Top 250 和流派页上重复的唱片只导一次，名次和流派标签合在一起记。
 //
 // 可以重复运行：导过的只更新资料，封面有了就不动。
@@ -21,7 +21,7 @@ import {
   parseMusicListPage,
   toMusicWork,
   type DoubanMusic,
-} from "../src/lib/catalog/douban-media.ts";
+} from "../src/lib/catalog/douban-music.ts";
 import type { ImportOptions } from "../src/lib/catalog/store.ts";
 import { openDb, option } from "./lib/cli.mts";
 import {

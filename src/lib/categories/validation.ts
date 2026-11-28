@@ -4,7 +4,6 @@
 import { z } from "zod";
 import {
   CUSTOM_KEY,
-  allowsCustomAttributes,
   layerFields,
   type CategoryDef,
   type FieldDef,
@@ -120,18 +119,19 @@ function dropEmptyCustom(value: unknown) {
 
 /**
  * 某一层的字段取值规则。这一层里没有定义的键会被丢掉。
+ * 藏品层除了模板里的字段，还收一份自己补充的“名称 – 值”，什么藏品都可以加。
  */
 export function layerSchema(category: CategoryDef, layer: Layer, format?: Format) {
   const shape: Record<string, z.ZodType> = {};
   for (const field of layerFields(category, layer, format)) {
     shape[field.key] = fieldSchema(field);
   }
-  if (layer === "item" && allowsCustomAttributes(category)) {
+  if (layer === "item") {
     shape[CUSTOM_KEY] = z.preprocess(
       dropEmptyCustom,
       z
-        .array(customAttributeSchema, { error: "自定义信息的格式不对" })
-        .max(CUSTOM_MAX, { error: `自定义信息最多 ${CUSTOM_MAX} 条` })
+        .array(customAttributeSchema, { error: "自己补充的信息格式不对" })
+        .max(CUSTOM_MAX, { error: `自己补充的信息最多 ${CUSTOM_MAX} 条` })
         .optional(),
     );
   }

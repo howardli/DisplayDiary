@@ -41,7 +41,7 @@ export function AppHeader() {
         <div className="flex-1" />
 
         <Button variant="ghost" asChild className="-ml-1">
-          <Link href="/items/new">
+          <Link href="/add">
             <PlusIcon />
             <span className="hidden sm:inline">录入</span>
           </Link>

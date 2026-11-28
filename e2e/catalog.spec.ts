@@ -15,13 +15,10 @@ const BOOK = `目录测试书 ${stamp.toString(36)}`;
 const AUTHOR = `目录测试作者 ${stamp.toString(36)}`;
 const ALBUM = `目录测试专辑 ${stamp.toString(36)}`;
 const ALBUM_ARTIST = `目录测试歌手 ${stamp.toString(36)}`;
-const MOVIE = `目录测试电影 ${stamp.toString(36)}`;
-const MOVIE_DIRECTOR = `目录测试导演 ${stamp.toString(36)}`;
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
 let itemUrl = "";
 let albumUrl = "";
-let movieUrl = "";
 
 test.describe.configure({ mode: "serial" });
 
@@ -89,7 +86,7 @@ test.beforeAll(async () => {
     },
   ];
 
-  // 目录里的专辑和电影是作品，不是版本，各带一张封面
+  // 目录里的专辑是作品，不是版本，带一张封面。
   const album = {
     subjectId: `${stamp}3`,
     title: ALBUM,
@@ -97,18 +94,6 @@ test.beforeAll(async () => {
     coverUrl,
     rating: 9.2,
     votes: 500,
-  };
-  const movie = {
-    subjectId: `${stamp}4`,
-    title: MOVIE,
-    director: MOVIE_DIRECTOR,
-    originalTitle: "Catalog Test Movie",
-    year: 1999,
-    countries: ["美国"],
-    genres: ["剧情"],
-    coverUrl,
-    rating: 9,
-    votes: 300,
   };
 
   const dir = await mkdtemp(path.join(tmpdir(), "display-diary-catalog-"));
@@ -120,7 +105,6 @@ test.beforeAll(async () => {
     };
     await importFromFile("scripts/catalog-books.mts", await write("books.json", books));
     await importFromFile("scripts/catalog-music.mts", await write("music.json", [album]));
-    await importFromFile("scripts/catalog-movies.mts", await write("movies.json", [movie]));
   } finally {
     await rm(dir, { recursive: true, force: true });
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -248,26 +232,6 @@ test("录入唱片时能选到目录里的专辑，艺术家已经填好，卡�
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
 });
 
-test("录入电影时能选到目录里的电影，导演和年份已经填好", async ({ page }) => {
-  await open(page, "/items/new?category=movie");
-  await page.getByLabel("标题").fill(MOVIE);
-  await catalogWorkOption(page, MOVIE).click();
-
-  await expect(page.getByLabel("导演")).toHaveCount(0);
-  await page.getByLabel("介质").selectOption("blu-ray");
-  await page.getByLabel("存放位置").fill("书房 D 架");
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-
-  await expect(page).toHaveURL(ITEM_URL);
-  movieUrl = page.url();
-  await expect(page.getByRole("heading", { level: 1, name: MOVIE, exact: true })).toBeVisible();
-  await expect(page.locator("main img").first()).toHaveAttribute("src", /^\/media\//);
-  await expect(fact(page, MOVIE_DIRECTOR)).toBeVisible();
-  await expect(fact(page, "Catalog Test Movie")).toBeVisible();
-  await expect(fact(page, "1999")).toBeVisible();
-  await expect(fact(page, "剧情")).toBeVisible();
-});
-
 test("引用了目录里的作品时标题只读，作品的信息不显示，自己的版本照常能改", async ({
   page,
 }) => {
@@ -290,7 +254,7 @@ test("引用了目录里的作品时标题只读，作品的信息不显示，�
 });
 
 test("删掉藏品后，目录里的作品和封面还在", async ({ page }) => {
-  await open(page, movieUrl);
+  await open(page, albumUrl);
   const coverSrc = await page.locator("main img").first().getAttribute("src");
 
   await page.getByRole("button", { name: "删除" }).click();
@@ -298,12 +262,43 @@ test("删掉藏品后，目录里的作品和封面还在", async ({ page }) => 
   await expect(page).toHaveURL(/\/$/);
 
   // 目录里的作品还在，可以被别的藏品继续引用
-  await open(page, "/items/new?category=movie");
-  await page.getByLabel("标题").fill(MOVIE);
-  await expect(catalogWorkOption(page, MOVIE)).toBeVisible();
+  await open(page, "/items/new?category=music");
+  await page.getByLabel("标题").fill(ALBUM);
+  await expect(catalogWorkOption(page, ALBUM)).toBeVisible();
 
   // 目录里的封面没有跟着藏品被删掉
   expect(coverSrc).not.toBeNull();
   const image = await page.request.get(coverSrc ?? "");
   expect(image.status()).toBe(200);
+});
+
+test("自己新建的类别借标品的字段，也能搜到目录里的东西", async ({ page }) => {
+  const name = `画册 ${stamp.toString(36)}`;
+
+  await open(page, "/items/new");
+  await page.getByRole("button", { name: "新建类别" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("名字").fill(name);
+  await dialog.getByText("像书籍", { exact: true }).click();
+  await dialog.getByRole("button", { name: "新建" }).click();
+  await expect(dialog).toBeHidden();
+
+  // 新建的类别选好了，字段像书：要填作者，标题联想里也有目录里的书
+  await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByLabel("作者")).toBeVisible();
+  await page.getByLabel("标题").fill(BOOK);
+  await expect(catalogOption(page)).toHaveCount(2);
+
+  await page.getByLabel("标题").fill(`${name} 里的书`);
+  await page.getByLabel("作者").fill("某人");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+  await expect(fact(page, "某人")).toBeVisible();
+
+  // 筛选栏里有这个类别
+  await open(page, "/");
+  await page.getByRole("combobox", { name: "类别" }).selectOption({ label: name });
+  await expect(page.getByRole("link", { name: `${name} 里的书` })).toHaveCount(1);
 });

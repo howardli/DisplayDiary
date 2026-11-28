@@ -5,11 +5,13 @@ import { notFound } from "next/navigation";
 import { saveItemAction } from "@/app/items/actions";
 import { ItemForm } from "@/components/item-form/item-form";
 import { FormSkeleton, PageHeading } from "@/components/page-bits";
-import { requireSession } from "@/lib/auth";
 import { listAreas } from "@/lib/areas/queries";
+import { listAllCategories } from "@/lib/categories/queries";
+import { requireSession } from "@/lib/auth";
 import { initialFromDetail } from "@/lib/items/form-initial";
 import { getItemDetail } from "@/lib/items/queries";
 import { getDefaultSpaceId } from "@/lib/spaces";
+import { listUsedTags } from "@/lib/tags/queries";
 
 export const metadata: Metadata = {
   title: "编辑藏品",
@@ -29,9 +31,12 @@ async function EditItemContent({ params }: { params: Promise<{ id: string }> }) 
   await connection();
   await requireSession();
   const { id } = await params;
-  const [detail, areas] = await Promise.all([
-    getItemDetail(await getDefaultSpaceId(), id),
-    listAreas(await getDefaultSpaceId()),
+  const spaceId = await getDefaultSpaceId();
+  const [detail, areas, categories, tags] = await Promise.all([
+    getItemDetail(spaceId, id),
+    listAreas(spaceId),
+    listAllCategories(spaceId),
+    listUsedTags(spaceId),
   ]);
   if (!detail) notFound();
 
@@ -44,6 +49,8 @@ async function EditItemContent({ params }: { params: Promise<{ id: string }> }) 
         action={saveItemAction}
         initial={initialFromDetail(detail)}
         areas={areas}
+        categories={categories}
+        usedTags={tags.map((tag) => tag.name)}
         cancelHref={`/items/${id}`}
         sharedEditionCount={detail.editionUseCount}
       />

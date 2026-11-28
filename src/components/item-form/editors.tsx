@@ -196,11 +196,14 @@ function WorkPicker({
 interface CustomAttributesEditorProps {
   rows: CustomRow[];
   onChange: (next: CustomRow[]) => void;
-  // 错误信息的键是 custom.序号.name 这样的形式
+  // 错误信息的键是 item.custom.序号.name 这样的形式
   errors?: Record<string, string>;
 }
 
-/** 没有固定字段的藏品，用它可以随意添加“名称 – 值”。 */
+/**
+ * 自己补充的“名称 – 值”。自由添加的藏品主要靠它记信息，
+ * 标品也能加，用来记模板里没有的东西。
+ */
 export function CustomAttributesEditor({
   rows,
   onChange,
@@ -214,7 +217,7 @@ export function CustomAttributesEditor({
       <div className="flex flex-col gap-1">
         <p className="text-sm leading-none font-medium">更多信息</p>
         <p className="text-xs text-muted-foreground">
-          随便写，比如“材质：银”“制作日期：2025 年 3 月”。
+          随便写，比如“导演：诺兰”“材质：银”。
         </p>
       </div>
 
@@ -227,8 +230,8 @@ export function CustomAttributesEditor({
               value={row.name}
               onChange={(event) => update(index, { name: event.target.value })}
             />
-            {errors?.[`custom.${index}.name`] && (
-              <p className="text-xs text-destructive">{errors[`custom.${index}.name`]}</p>
+            {errors?.[`item.custom.${index}.name`] && (
+              <p className="text-xs text-destructive">{errors[`item.custom.${index}.name`]}</p>
             )}
           </div>
           <div className="flex flex-1 flex-col gap-1">
@@ -238,8 +241,8 @@ export function CustomAttributesEditor({
               value={row.value}
               onChange={(event) => update(index, { value: event.target.value })}
             />
-            {errors?.[`custom.${index}.value`] && (
-              <p className="text-xs text-destructive">{errors[`custom.${index}.value`]}</p>
+            {errors?.[`item.custom.${index}.value`] && (
+              <p className="text-xs text-destructive">{errors[`item.custom.${index}.value`]}</p>
             )}
           </div>
           <Button

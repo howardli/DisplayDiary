@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Loader2Icon, PlusIcon } from "lucide-react";
-import { attrLabel, attrLabels, type CategoryDef } from "@/lib/categories/registry";
+import { attrLabel, attrLabels, getTemplate, type CategoryDef } from "@/lib/categories/registry";
 import type { Attributes } from "@/lib/categories/validation";
 import { mediaUrl } from "@/lib/media/url";
 import { Input } from "@/components/ui/input";
@@ -14,29 +14,45 @@ export interface EditionSuggestion {
   workTitle: string;
   editionAttributes: Attributes;
   workAttributes: Attributes;
+  // 作品用的字段模板，比如 book、music
+  category: string;
   itemCount: number;
+  // 这个空间里最近一件用了这个版本的藏品
+  latestItemId: string | null;
   // 版本的封面，版本没有时是作品的封面
   coverMediaId: string | null;
   // 来自公共目录，不归这个空间：只能引用，不能改，也不能换封面
   shared: boolean;
+  // 作品来自公共目录
+  workShared: boolean;
 }
 
 export interface WorkSuggestion {
   workId: string;
   title: string;
+  // 作品用的字段模板
   category: string;
+  // 作品自己填的信息，比如艺术家、作者
+  attributes: Attributes;
   coverMediaId: string | null;
+  // 来自公共目录，不归这个空间：只能引用，不能改
+  shared: boolean;
 }
 
 interface TitlePickerProps {
-  category: CategoryDef;
+  // 在哪个类别里找。不给就在所有标品里找，每行标明是书、唱片还是游戏
+  category?: CategoryDef;
   value: string;
   error?: string;
   // true 时标题只读：它来自不能改的作品，比如公共目录里的
   locked?: boolean;
+  // 一打开就聚焦到输入框，但只在电脑上：手机上一聚焦就弹键盘，会挡住下面的东西
+  autoFocusOnDesktop?: boolean;
   onChange: (title: string) => void;
   onPickEdition: (edition: EditionSuggestion) => void;
   onPickWork: (work: WorkSuggestion) => void;
+  // 点“新建《关键词》”时调用。不给就只是把联想列表收起来
+  onCreateNew?: (keyword: string) => void;
 }
 
 /** 版本的简单说明，比如“PS5、Steam · 标准版”。 */
@@ -67,7 +83,7 @@ function Thumb({ mediaId }: { mediaId: string | null }) {
 
 async function lookup(
   kind: "editions" | "works",
-  query: { q: string; category: string },
+  query: { q: string; category?: string },
 ): Promise<EditionSuggestion[] | WorkSuggestion[]> {
   const params = new URLSearchParams({ kind, ...query });
   const response = await fetch(`/api/lookup?${params}`);
@@ -88,11 +104,14 @@ export function TitlePicker({
   value,
   error,
   locked = false,
+  autoFocusOnDesktop = false,
   onChange,
   onPickEdition,
   onPickWork,
+  onCreateNew,
 }: TitlePickerProps) {
   const id = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   // 查到的结果记着是按哪个关键词查的。关键词变了，旧的结果就不再显示。
   const [result, setResult] = useState<{
@@ -101,18 +120,24 @@ export function TitlePicker({
     works: WorkSuggestion[];
   } | null>(null);
   const keyword = value.trim();
-  const lookupEnabled = !locked && keyword !== "" && category.hasEdition;
+  const lookupEnabled = !locked && keyword !== "" && category?.hasEdition !== false;
   const editions: EditionSuggestion[] = result?.keyword === keyword ? result.editions : [];
   const works: WorkSuggestion[] = result?.keyword === keyword ? result.works : [];
   // 还在等这个关键词的结果
   const loading = lookupEnabled && result?.keyword !== keyword;
+
+  useEffect(() => {
+    if (!autoFocusOnDesktop || !window.matchMedia("(pointer: fine)").matches) return;
+    inputRef.current?.focus();
+  }, [autoFocusOnDesktop]);
 
   // 停下来 250 毫秒没有再输入才去查，免得每敲一个字都发一次请求
   useEffect(() => {
     if (!lookupEnabled) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const query = { q: keyword.slice(0, 100), category: category.id };
+      // 只在一个类别里找时带上它；类别编号就是字段模板的名字
+      const query = { q: keyword.slice(0, 100), ...(category ? { category: category.id } : {}) };
       const [foundEditions, foundWorks] = await Promise.all([
         lookup("editions", query),
         lookup("works", query),
@@ -132,17 +157,25 @@ export function TitlePicker({
 
   const showList = focused && lookupEnabled;
   const nothingFound = !loading && editions.length === 0 && works.length === 0;
+  // 跨类别找的时候，每行后面标明是哪一类
+  const kindOf = (template: string) => (category ? null : getTemplate(template)?.label);
+  const hasEditions = category?.hasEdition !== false;
 
   return (
     <div className="relative flex flex-col gap-2">
       <Label htmlFor={id} data-required="true">
-        {category.hasEdition ? "标题" : "名称"}
+        {hasEditions ? (category ? "标题" : "搜索") : "名称"}
       </Label>
       <Input
+        ref={inputRef}
         id={id}
         value={value}
         placeholder={
-          category.hasEdition ? "作品的名字，比如一款游戏、一张专辑" : "给它起个名字"
+          hasEditions
+            ? category
+              ? "作品的名字，比如一款游戏、一张专辑"
+              : "搜一本书、一张专辑、一款游戏…"
+            : "给它起个名字"
         }
         autoComplete="off"
         required
@@ -164,33 +197,41 @@ export function TitlePicker({
           {loading && (
             <li className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
               <Loader2Icon className="size-4 animate-spin" />
-              正在找已经录过的…
+              正在找…
             </li>
           )}
 
           {!loading &&
-            editions.map((edition) => (
-              <li key={edition.editionId} role="option" aria-selected={false}>
-                <button
-                  type="button"
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    onPickEdition(edition);
-                  }}
-                  className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted"
-                >
-                  <Thumb mediaId={edition.coverMediaId} />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="font-medium">{edition.workTitle}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {describe(category, edition.editionAttributes) || "已有版本"}
-                      {" · "}
-                      {edition.itemCount} 个藏品
+            editions.map((edition) => {
+              const template = getTemplate(edition.category);
+              return (
+                <li key={edition.editionId} role="option" aria-selected={false}>
+                  <button
+                    type="button"
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      onPickEdition(edition);
+                    }}
+                    className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+                  >
+                    <Thumb mediaId={edition.coverMediaId} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="font-medium">{edition.workTitle}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {(template && describe(template, edition.editionAttributes)) || "已有版本"}
+                        {" · "}
+                        {edition.itemCount} 个藏品
+                      </span>
                     </span>
-                  </span>
-                </button>
-              </li>
-            ))}
+                    {kindOf(edition.category) && (
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {kindOf(edition.category)}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
 
           {!loading &&
             works.map((work) => (
@@ -204,18 +245,24 @@ export function TitlePicker({
                   className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted"
                 >
                   {work.coverMediaId ? <Thumb mediaId={work.coverMediaId} /> : <PlusIcon className="size-4 shrink-0" />}
-                  在《{work.title}》下新增版本
+                  <span className="min-w-0 flex-1 truncate">在《{work.title}》下新增版本</span>
+                  {kindOf(work.category) && (
+                    <span className="shrink-0 text-xs">{kindOf(work.category)}</span>
+                  )}
                 </button>
               </li>
             ))}
 
-          {!loading && (
-            <li role="option" aria-selected={false}>
+          {!loading && hasEditions && (
+            // 贴在列表底下：结果再多，不用滚动也能新建
+            <li role="option" aria-selected={false} className="sticky bottom-0 bg-popover">
               <button
                 type="button"
                 onMouseDown={(event) => {
                   event.preventDefault();
-                  setFocused(false);
+                  // 跨类别找的时候，新建要换个地方填；在表单里只要把列表收起来
+                  if (onCreateNew) onCreateNew(keyword);
+                  else setFocused(false);
                 }}
                 className="flex w-full items-center gap-2 rounded-md border-t border-border px-2 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
               >

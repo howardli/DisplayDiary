@@ -1,13 +1,15 @@
 import {
   RELATION_TYPE_IDS,
-  type CategoryId,
   type RelationType,
 } from "@/lib/categories/registry";
 import {
   fromMinorUnits,
+  initialForNew,
   type FormInitial,
+  type FormNotice,
 } from "@/components/item-form/form-state";
-import type { ItemDetail } from "./queries";
+import { codeRow } from "@/lib/barcode/codes";
+import type { EditionLookup, ItemDetail, WorkLookup } from "./queries";
 
 const isRelationType = (value: string): value is RelationType =>
   (RELATION_TYPE_IDS as readonly string[]).includes(value);
@@ -17,7 +19,7 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
   const { item, work, edition } = detail;
   return {
     id: item.id,
-    category: item.category as CategoryId,
+    category: item.category,
     mode: "edit",
     title: item.title,
     editionId: edition?.id,
@@ -25,6 +27,7 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
     work: work?.attributes ?? {},
     edition: edition?.attributes ?? {},
     item: item.attributes,
+    tags: detail.tags.map((tag) => tag.name),
     relations: detail.outgoing.flatMap((relation) =>
       isRelationType(relation.type)
         ? [{ type: relation.type, toWorkId: relation.workId, toWorkTitle: relation.title }]
@@ -35,9 +38,11 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
       isCover: photo.isCover,
     })),
     editionCoverMediaId: detail.editionCover?.id,
+    // 作品卡上的封面：作品自己的
+    coverMediaId: detail.workCover?.id ?? detail.editionCover?.id ?? null,
     // 作品和版本来自公共目录时不归这个空间，表单里只能看，不能改
-    sharedWork: work !== null && work.ownerSpaceId === null,
-    sharedEdition: edition !== null && edition.ownerSpaceId === null,
+    sharedWork: work?.ownerSpaceId === null,
+    sharedEdition: edition?.ownerSpaceId === null,
     areaId: detail.item.areaId ?? undefined,
     common: {
       acquiredAt: item.acquiredAt ?? "",
@@ -46,6 +51,101 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
       source: item.source ?? "",
       location: item.location ?? "",
       notes: item.notes ?? "",
+    },
+  };
+}
+
+// 已经拍好的照片跟着网址过来，第一张当主图
+const pendingPhotos = (photoIds: string[]): FormInitial["photos"] =>
+  photoIds.map((mediaId, index) => ({ mediaId, isCover: index === 0 }));
+
+/**
+ * 从添加页搜到了一个现成的版本，带着它进表单：作品和版本都是现成的，只要填自己这一份。
+ * 内置类别的编号就是字段模板的名字，所以直接用它当类别。
+ */
+export function initialFromEdition(edition: EditionLookup, photoIds: string[] = []): FormInitial {
+  return {
+    category: edition.category,
+    mode: "existing",
+    title: edition.workTitle,
+    editionId: edition.editionId,
+    workId: edition.workId,
+    work: edition.workAttributes,
+    edition: edition.editionAttributes,
+    item: {},
+    tags: [],
+    relations: [],
+    photos: pendingPhotos(photoIds),
+    coverMediaId: edition.coverMediaId,
+    // 来自公共目录的版本，封面只能看
+    editionCoverMediaId: edition.shared ? (edition.coverMediaId ?? undefined) : undefined,
+    sharedWork: edition.workShared,
+    sharedEdition: edition.shared,
+    existingUse:
+      edition.itemCount > 0
+        ? { count: edition.itemCount, itemId: edition.latestItemId }
+        : undefined,
+    common: {},
+  };
+}
+
+/** 从添加页搜到了一个现成的作品，在它下面新增自己的版本。 */
+export function initialFromWork(work: WorkLookup, photoIds: string[] = []): FormInitial {
+  return {
+    category: work.category,
+    mode: "underWork",
+    title: work.title,
+    workId: work.workId,
+    // 作品的信息只用来显示，不能改
+    work: work.attributes,
+    edition: {},
+    item: {},
+    tags: [],
+    relations: [],
+    photos: pendingPhotos(photoIds),
+    coverMediaId: work.coverMediaId,
+    sharedWork: work.shared,
+    common: {},
+  };
+}
+
+/** 扫到了条码、可是没有现成的版本能用时，表单从哪儿开始、顶上提示一句什么。 */
+export interface CodeStart {
+  initial: FormInitial;
+  notice: FormNotice;
+}
+
+/**
+ * 扫到了条码，但没对上现成的版本：起一张空表单，把条码先记在藏品上。
+ * 是 ISBN 就从“书籍”开始填，ISBN 已经放在版本上；别的从自由添加开始，条码记在补充信息里，
+ * 之后选了唱片或者游戏，它会挪进“条码”一栏。
+ */
+export function initialFromCode(
+  code: string,
+  isbn: string | null,
+  // 没查到的原因：nowhere 问过了也没有；blocked 豆瓣拒绝了；skipped 没去问
+  why: "nowhere" | "blocked" | "skipped",
+  bookAvailable: boolean,
+  photoIds: string[] = [],
+): CodeStart {
+  const kept = "下次再扫到同一个码就能认出来。";
+  if (isbn && bookAvailable) {
+    return {
+      initial: { ...initialForNew("book", photoIds), edition: { format: "physical", isbn } },
+      notice: {
+        text:
+          why === "blocked"
+            ? "豆瓣暂时拒绝了访问，多半是刚才查得太多。过几个小时再扫一次就能认出来；现在可以先手动填，ISBN 已经记下了。"
+            : why === "skipped"
+              ? "目录里没有这个 ISBN，书名和作者要自己填。ISBN 已经记下了，" + kept
+              : "目录里没有这个 ISBN，豆瓣上也没找到。书名和作者要自己填，ISBN 已经记下了，" + kept,
+      },
+    };
+  }
+  return {
+    initial: { ...initialForNew(undefined, photoIds), item: { custom: [codeRow(code)] } },
+    notice: {
+      text: `没查到这个条码。是唱片或者游戏的话选一下类别，条码会放进“条码”一栏；别的就直接记在补充信息里。${kept}`,
     },
   };
 }

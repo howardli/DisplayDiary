@@ -1,5 +1,7 @@
 // 录入表单内部的数据结构，以及把表单内容变成提交数据的规则。
-import { CATEGORIES, type CategoryId, type RelationType } from "@/lib/categories/registry";
+import { barcodeField, CODE_ROW_NAME } from "@/lib/barcode/codes";
+import { FREE_CATEGORY_ID } from "@/lib/categories/model";
+import type { CategoryDef, RelationType } from "@/lib/categories/registry";
 import type { Attributes } from "@/lib/categories/validation";
 import type { ItemPayload } from "@/lib/items/payload";
 import { mediaUrl } from "@/lib/media/url";
@@ -14,6 +16,17 @@ import type { PhotoDraft } from "@/components/item-form/photo-uploader";
  * - edit：修改已有的藏品
  */
 export type FormMode = "new" | "existing" | "underWork" | "edit";
+
+/** 从哪个入口进到表单来的。 */
+export type FormEntry = "manual" | "photo" | "scan" | "search";
+
+/** 表单顶上的一句提示，比如扫码之后说明了查到了什么、没查到怎么办。 */
+export interface FormNotice {
+  text: string;
+  // 提示后面可以带一个链接
+  href?: string;
+  linkText?: string;
+}
 
 export interface RelationDraft {
   type: RelationType;
@@ -40,7 +53,8 @@ export interface CommonValues {
 
 export interface FormState {
   id?: string;
-  category: CategoryId;
+  // 类别的编号。自由添加的是 other
+  category: string;
   mode: FormMode;
   title: string;
   editionId?: string;
@@ -49,6 +63,8 @@ export interface FormState {
   edition: FormValues;
   item: FormValues;
   custom: CustomRow[];
+  // 标签的名字
+  tags: string[];
   relations: RelationDraft[];
   photos: PhotoDraft[];
   // 哪一张是主图
@@ -57,6 +73,12 @@ export interface FormState {
   editionCover: PhotoDraft | null;
   // 选中的已有版本来自公共目录：封面只能看，不能换
   editionShared: boolean;
+  // 选中的作品来自公共目录：它的信息只能看，不能改
+  workShared: boolean;
+  // 作品卡上的封面，是目录里的封面或者自己传的版本封面
+  coverMediaId: string | null;
+  // 选中的版本已经有几件藏品在用，最近的那件是哪个。没录过时是 null
+  existingUse: { count: number; itemId: string | null } | null;
   // 放进哪个展示区，空字符串表示还没归类
   areaId: string;
   common: CommonValues;
@@ -65,7 +87,7 @@ export interface FormState {
 // 页面（服务器组件）交给表单（浏览器组件）的初始数据，都是可以直接序列化的普通值。
 export interface FormInitial {
   id?: string;
-  category: CategoryId;
+  category: string;
   mode: FormMode;
   title: string;
   editionId?: string;
@@ -73,12 +95,17 @@ export interface FormInitial {
   work: Attributes;
   edition: Attributes;
   item: Attributes;
+  tags: string[];
   relations: RelationDraft[];
   photos: { mediaId: string; isCover: boolean }[];
   editionCoverMediaId?: string;
   // 编辑时：作品和版本来自公共目录，不归这个空间，只能引用不能改
   sharedWork?: boolean;
   sharedEdition?: boolean;
+  // 作品卡上的封面
+  coverMediaId?: string | null;
+  // 选中的版本已经录过几件，最近的那件是哪个
+  existingUse?: { count: number; itemId: string | null };
   // 现在所在的展示区，没归类时不填
   areaId?: string;
   common: Partial<CommonValues>;
@@ -93,7 +120,11 @@ const EMPTY_COMMON: CommonValues = {
   notes: "",
 };
 
-export function initialForNew(category: CategoryId): FormInitial {
+/** 新建一个藏品。没给类别就是自由添加。photoIds 是已经传好的照片，比如在添加页拍的。 */
+export function initialForNew(
+  category: string = FREE_CATEGORY_ID,
+  photoIds: string[] = [],
+): FormInitial {
   return {
     category,
     mode: "new",
@@ -101,27 +132,33 @@ export function initialForNew(category: CategoryId): FormInitial {
     work: {},
     edition: {},
     item: {},
+    tags: [],
     relations: [],
-    photos: [],
+    photos: photoIds.map((mediaId, index) => ({ mediaId, isCover: index === 0 })),
     common: {},
   };
 }
 
-export function emptyState(category: CategoryId): FormState {
+/** template 是这个类别用的字段模板，换类别后表单从它重新开始。 */
+export function emptyState(category: string, template?: CategoryDef): FormState {
   return {
     category,
     mode: "new",
     title: "",
     work: {},
     // 有实体和数字之分的类别，默认先选实体
-    edition: CATEGORIES[category].hasFormat ? { format: "physical" } : {},
+    edition: template?.hasFormat ? { format: "physical" } : {},
     item: {},
     custom: [],
+    tags: [],
     relations: [],
     photos: [],
     coverKey: null,
     editionCover: null,
     editionShared: false,
+    workShared: false,
+    coverMediaId: null,
+    existingUse: null,
     areaId: "",
     common: { ...EMPTY_COMMON },
   };
@@ -155,8 +192,8 @@ export function toFormValues(attributes: Attributes): FormValues {
   return values;
 }
 
-/** 从页面给的初始数据生成表单状态。 */
-export function toFormState(initial: FormInitial): FormState {
+/** 从页面给的初始数据生成表单状态。template 是这个类别用的字段模板。 */
+export function toFormState(initial: FormInitial, template?: CategoryDef): FormState {
   const photos: PhotoDraft[] = initial.photos.map((photo) => ({
     key: photo.mediaId,
     name: "已上传的照片",
@@ -177,13 +214,15 @@ export function toFormState(initial: FormInitial): FormState {
     workId: initial.workId,
     work: toFormValues(initial.work),
     edition: {
-      ...(CATEGORIES[initial.category].hasFormat && initial.mode === "new"
+      // 新建时（包括在已有作品下新增版本）有实体和数字之分的，默认先选实体
+      ...(template?.hasFormat && initial.mode !== "edit"
         ? { format: "physical" }
         : {}),
       ...toFormValues(initial.edition),
     },
     item: toFormValues(item),
     custom: readCustomRows(custom),
+    tags: [...initial.tags],
     relations: initial.relations.map((relation) => ({ ...relation })),
     photos,
     coverKey: cover?.mediaId ?? photos[0]?.key ?? null,
@@ -195,11 +234,40 @@ export function toFormState(initial: FormInitial): FormState {
           previewUrl: mediaUrl(initial.editionCoverMediaId, "thumb"),
           status: "done",
         }
-        : null,
+          : null,
     editionShared: Boolean(initial.sharedEdition),
+    workShared: Boolean(initial.sharedWork),
+    coverMediaId: initial.coverMediaId ?? null,
+    existingUse: initial.existingUse ?? null,
     areaId: initial.areaId ?? "",
     common: { ...EMPTY_COMMON, ...initial.common },
   };
+}
+
+/** 换类别时把扫到的条码带到新类别该放的地方。
+ * 标品有自己的条码字段（书的 ISBN、唱片的条码），自由添加记在“条码”那一行补充信息里。
+ * next 是换好类别之后的表单，这里只管把条码挪过去。
+ */
+export function carryCode(
+  previous: FormState,
+  next: FormState,
+  from?: CategoryDef,
+  to?: CategoryDef,
+): FormState {
+  const row = previous.custom.find((item) => item.name === CODE_ROW_NAME);
+  const fromField = barcodeField(from?.id);
+  const code =
+    row?.value.trim() ||
+    (fromField && typeof previous.edition[fromField] === "string"
+      ? previous.edition[fromField].trim()
+      : "");
+  if (!code) return next;
+
+  const rest = previous.custom.filter((item) => item !== row);
+  const toField = barcodeField(to?.id);
+  return toField
+    ? { ...next, edition: { ...next.edition, [toField]: code }, custom: rest }
+    : { ...next, custom: [{ name: CODE_ROW_NAME, value: code }, ...rest] };
 }
 
 // ---------- 金额 ----------
@@ -243,7 +311,7 @@ export function fromMinorUnits(minor: number, currency: string): string {
  * 规则和服务器上的相对应：数字版不收照片，上传的图当成版本的官方封面；
  * 选用已有版本时只带版本的编号；关联作品只跟作品走。
  */
-export function buildPayload(state: FormState): ItemPayload {
+export function buildPayload(state: FormState, template?: CategoryDef): ItemPayload {
   const digital = state.edition.format === "digital";
   const common = state.common;
   const price = toMinorUnits(common.price, common.currency);
@@ -254,6 +322,7 @@ export function buildPayload(state: FormState): ItemPayload {
   return {
     id: state.mode === "edit" ? state.id : undefined,
     category: state.category,
+    tags: state.tags,
     title: state.title.trim(),
     editionId: state.mode === "existing" ? state.editionId : undefined,
     workId: state.mode === "underWork" ? state.workId : undefined,
@@ -261,7 +330,7 @@ export function buildPayload(state: FormState): ItemPayload {
     edition: state.edition,
     item: custom.length > 0 ? { ...state.item, custom } : state.item,
     relations:
-      CATEGORIES[state.category].hasEdition && editsWork
+      template?.hasEdition && editsWork
         ? state.relations
             .filter((relation) => relation.toWorkId)
             .map(({ type, toWorkId }) => ({ type, toWorkId }))

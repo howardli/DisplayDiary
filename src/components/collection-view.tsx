@@ -1,11 +1,12 @@
 import { connection } from "next/server";
 import { getDisplayBoard } from "@/lib/areas/queries";
 import { requireSession } from "@/lib/auth";
-import { CATEGORY_LIST } from "@/lib/categories/registry";
+import { listCategories } from "@/lib/categories/queries";
 import { parseFilters, type SearchParams } from "@/lib/items/filters";
 import { listItems } from "@/lib/items/queries";
 import type { ItemCard } from "@/lib/items/types";
 import { getDefaultSpaceId } from "@/lib/spaces";
+import { listUsedTags } from "@/lib/tags/queries";
 import { DisplayBoard, type BoardCard, type BoardSection } from "@/components/display-board/display-board";
 import { FilterBar } from "@/components/filter-bar";
 import { EmptyCollection, ItemCard as Card } from "@/components/item-card";
@@ -26,13 +27,19 @@ export async function CollectionView({
   await connection();
   await requireSession();
 
-  const params = await searchParams;
-  const filters = parseFilters(params);
   const spaceId = await getDefaultSpaceId();
+  // 筛选条件里的类别和标签要对着这个空间能用的清单来认
+  const [categories, tags] = await Promise.all([
+    listCategories(spaceId),
+    listUsedTags(spaceId),
+  ]);
+  const params = await searchParams;
+  const filters = parseFilters(params, categories);
   const filtered = Boolean(
-    filters.q || filters.category || filters.format || filters.attributes.length > 0,
+    filters.q || filters.category || filters.tag || filters.format || filters.attributes.length > 0,
   );
   const title = view === "grid" ? "我的藏品" : "陈列架";
+  const options = { categories, tags };
 
   // ---------- 搜索或者筛选时：跨所有区的一个平铺列表 ----------
   if (filtered) {
@@ -40,7 +47,7 @@ export async function CollectionView({
     return (
       <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8">
         <PageHeading title={title} />
-        <FilterBar view={view} filters={filters} total={page.total} />
+        <FilterBar view={view} filters={filters} total={page.total} {...options} />
         {view === "grid" ? (
           <ItemGrid items={page.items} filtered />
         ) : (
@@ -64,8 +71,8 @@ export async function CollectionView({
     return (
       <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8">
         <PageHeading title={title} />
-        <FilterBar view={view} filters={filters} total={0} />
-        <EmptyCollection filtered={false} createHref="/items/new" />
+        <FilterBar view={view} filters={filters} total={0} {...options} />
+        <EmptyCollection filtered={false} createHref="/add" />
       </main>
     );
   }
@@ -95,8 +102,8 @@ export async function CollectionView({
       view={view}
       title={title}
       sections={sections}
-      categories={CATEGORY_LIST.map((category) => ({ id: category.id, label: category.label }))}
-      toolbar={<FilterBar view={view} filters={filters} total={board.total} />}
+      categories={categories.map((category) => ({ id: category.id, label: category.name }))}
+      toolbar={<FilterBar view={view} filters={filters} total={board.total} {...options} />}
     />
   );
 }

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { PencilIcon } from "lucide-react";
+import { PencilIcon, TagIcon } from "lucide-react";
 import { currencySymbol, fromMinorUnits } from "@/components/item-form/form-state";
 import { DeleteItemButton } from "@/components/delete-item-button";
 import { PageHeading } from "@/components/page-bits";
@@ -12,11 +12,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireSession } from "@/lib/auth";
+import { templateOf } from "@/lib/categories/model";
 import {
   FORMAT_LABELS,
   RELATION_TYPES,
   attrLabels,
-  getCategory,
   isFormat,
   layerFields,
   valueLabels,
@@ -48,7 +48,8 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
   if (!detail) notFound();
 
   const { item, work, edition } = detail;
-  const category = getCategory(item.category);
+  // 所在的类别用的字段模板。自由添加的没有
+  const category = detail.category ? templateOf(detail.category) : undefined;
   const format: Format | null = isFormat(edition?.attributes.format)
     ? edition.attributes.format
     : null;
@@ -65,8 +66,12 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-8">
-        {/* 类别像一张小标签，放在标题上面 */}
-        <PageHeading title={item.title} backHref="/" kicker={category?.label}>
+        {/* 类别像一张小标签，放在标题上面。自由添加的没有类别，就不放 */}
+        <PageHeading
+          title={item.title}
+          backHref="/"
+          kicker={category?.hasEdition ? detail.category?.name : undefined}
+        >
           <Button variant="ghost" asChild>
             <Link href={`/items/${item.id}/edit`}>
               <PencilIcon />
@@ -97,7 +102,19 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
           )}
         </div>
 
-        {category && category.hasEdition && (
+        {/* 点一下标签，到首页看打着同一个标签的藏品 */}
+        {detail.tags.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <TagIcon className="size-3.5 text-muted-foreground" aria-hidden />
+            {detail.tags.map((tag) => (
+              <Badge key={tag.id} asChild variant="secondary">
+                <Link href={buildUrl("/", { tag: tag.name })}>{tag.name}</Link>
+              </Badge>
+            ))}
+          </div>
+        )}
+
+        {category?.hasEdition && (
           <>
             <Facts title="作品" rows={layerRows(detail, "work")} />
             <Facts title="版本" rows={layerRows(detail, "edition")} />
@@ -146,7 +163,7 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
 
 /** 某一层的字段里填了内容的那些。 */
 function layerRows(detail: ItemDetail, layer: Layer): [string, string][] {
-  const category = getCategory(detail.item.category);
+  const category = detail.category ? templateOf(detail.category) : undefined;
   if (!category) return [];
   const format = isFormat(detail.edition?.attributes.format)
     ? detail.edition.attributes.format

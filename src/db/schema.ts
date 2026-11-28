@@ -70,6 +70,39 @@ export const spaceMembers = pgTable(
 );
 
 /**
+ * 类别：录入时可以选的分类，只有标品才有，比如书籍、唱片、游戏。自己也可以新建。
+ * template 是字段模板的名字，要填哪些字段见 src/lib/categories/registry.ts；作品认的也是它。
+ * 归属的空间留空的是内置的：所有空间都能用，但没有哪个空间能改它或删它。
+ * other 这一个表示“自由添加”：没有选类别的藏品都记在它下面。
+ */
+export const categories = pgTable(
+  "categories",
+  {
+    // 内置的用固定的短名，和字段模板同名；自己建的是随机编号
+    id: text("id").primaryKey(),
+    ownerSpaceId: uuid("owner_space_id").references(() => spaces.id, {
+      onDelete: "cascade",
+    }),
+    template: text("template").notNull(),
+    name: text("name").notNull(),
+    // 表单和筛选栏里的先后
+    sortOrder: integer("sort_order").notNull().default(0),
+    // 用不上的可以收起来。藏在里面的藏品不受影响
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // 同一个空间里名字不能重复，不分大小写
+    uniqueIndex("categories_space_name_unique_idx").on(
+      t.ownerSpaceId,
+      sql`lower(${t.name})`,
+    ),
+    index("categories_order_idx").on(t.sortOrder),
+  ],
+);
+
+/**
  * 作品：抽象的那个东西，比如一款游戏、一张专辑、一本书。
  */
 export const works = pgTable(
@@ -81,6 +114,7 @@ export const works = pgTable(
       onDelete: "cascade",
     }),
     title: text("title").notNull(),
+    // 字段模板的名字，比如 book、music、game。公共目录里的作品也按它归类
     category: text("category").notNull(),
     attributes: attributes(),
     // 热度，比如豆瓣的评价人数、IGDB 的评分数。录入时联想用它把热门的排在前面。
@@ -178,6 +212,7 @@ export const items = pgTable(
     spaceId: uuid("space_id")
       .notNull()
       .references(() => spaces.id, { onDelete: "cascade" }),
+    // 类别的编号，见 categories 表。自由添加的是 other
     category: text("category").notNull(),
     // 展示用的标题。有作品层时等于作品标题。
     title: text("title").notNull(),
@@ -213,6 +248,45 @@ export const items = pgTable(
       "gin",
       sql`${t.attributes} jsonb_path_ops`,
     ),
+  ],
+);
+
+/**
+ * 标签：随意打的标记，比如“已读”“常听”，什么藏品都能打。
+ * 同一个空间里名字不重复，不分大小写。没有藏品在用的标签会被删掉，所以这里只有正在用的。
+ */
+export const tags = pgTable(
+  "tags",
+  {
+    id: id(),
+    spaceId: uuid("space_id")
+      .notNull()
+      .references(() => spaces.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // 前面一列是空间，所以按空间列出全部标签也走这个索引
+    uniqueIndex("tags_space_name_unique_idx").on(t.spaceId, sql`lower(${t.name})`),
+  ],
+);
+
+/** 藏品和标签的对应关系。 */
+export const itemTags = pgTable(
+  "item_tags",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    tagId: uuid("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.itemId, t.tagId] }),
+    // 按标签找藏品、找还有没有藏品在用这个标签
+    index("item_tags_tag_idx").on(t.tagId),
   ],
 );
 
@@ -271,7 +345,7 @@ export const externalIds = pgTable(
   "external_ids",
   {
     id: id(),
-    // igdb | douban | isbn
+    // igdb | douban | douban-music | isbn
     source: text("source").notNull(),
     externalId: text("external_id").notNull(),
     workId: uuid("work_id").references(() => works.id, { onDelete: "cascade" }),
@@ -302,10 +376,13 @@ export const externalIds = pgTable(
 );
 
 export type Space = typeof spaces.$inferSelect;
+export type Category = typeof categories.$inferSelect;
 export type Work = typeof works.$inferSelect;
 export type WorkRelation = typeof workRelations.$inferSelect;
 export type Edition = typeof editions.$inferSelect;
 export type Area = typeof areas.$inferSelect;
 export type Item = typeof items.$inferSelect;
+export type Tag = typeof tags.$inferSelect;
+export type ItemTag = typeof itemTags.$inferSelect;
 export type Media = typeof media.$inferSelect;
 export type ExternalId = typeof externalIds.$inferSelect;
