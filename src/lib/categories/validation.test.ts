@@ -13,6 +13,7 @@ import { parseLayer } from "./validation";
 const requiredByCategory: Partial<Record<string, Partial<Record<Layer, string[]>>>> = {
   game: { edition: ["platform"] },
   music: { work: ["artist"], edition: ["mediaFormat"] },
+  movie: { edition: ["discFormat"] },
   book: { work: ["author"] },
 };
 
@@ -29,6 +30,7 @@ const SAMPLE_VALUES: Record<string, unknown> = {
   format: "physical",
   platform: ["ps5"],
   mediaFormat: "cd",
+  discFormat: "blu-ray",
 };
 
 describe("按类别校验字段取值", () => {

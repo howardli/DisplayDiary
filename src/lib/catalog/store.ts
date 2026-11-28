@@ -67,6 +67,20 @@ export async function findEdition(
   return row ?? null;
 }
 
+/** 这个外部编号指向的作品。 */
+export async function findWork(
+  db: Db,
+  source: string,
+  externalId: string,
+): Promise<{ workId: string } | null> {
+  const [row] = await db
+    .select({ workId: externalIds.workId })
+    .from(externalIds)
+    .where(and(eq(externalIds.source, source), eq(externalIds.externalId, externalId)))
+    .limit(1);
+  return row?.workId ? { workId: row.workId } : null;
+}
+
 /** 一个作品或版本现在的封面，没有时是 null。 */
 export async function findCoverId(db: Db, owner: CoverOwner): Promise<string | null> {
   const ownerWhere =
@@ -292,7 +306,10 @@ export async function importBook(
   };
 }
 
-/** 把一个外部来源的作品写进公共目录。之前导过的只更新资料，封面有了就不动。 */
+/**
+ * 把一个外部来源的作品写进公共目录。
+ * 之前导过的只更新资料，封面有了就不动；旧资料里这次没读到的部分，由 input.mergeRaw 决定留不留。
+ */
 export async function importWork(
   db: Db,
   input: CatalogWorkInput,
@@ -300,7 +317,11 @@ export async function importWork(
 ): Promise<ImportOutcome> {
   const { workId, created } = await db.transaction(async (tx) => {
     const [existing] = await tx
-      .select({ workId: externalIds.workId, id: externalIds.id })
+      .select({
+        workId: externalIds.workId,
+        id: externalIds.id,
+        raw: externalIds.raw,
+      })
       .from(externalIds)
       .where(
         and(
@@ -320,7 +341,10 @@ export async function importWork(
         .where(eq(works.id, existing.workId));
       await tx
         .update(externalIds)
-        .set({ raw: input.raw, fetchedAt: new Date() })
+        .set({
+          raw: input.mergeRaw ? input.mergeRaw(existing.raw ?? {}) : input.raw,
+          fetchedAt: new Date(),
+        })
         .where(eq(externalIds.id, existing.id));
       return { workId: existing.workId, created: false };
     }

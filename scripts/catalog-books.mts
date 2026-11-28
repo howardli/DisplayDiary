@@ -3,17 +3,14 @@
 // 用法：
 //   npm run catalog:books                                 Top 250
 //   npm run catalog:books -- --tag 小说,历史 --pages 5     每个标签取前几页，一页 20 条
+//   npm run catalog:books -- --doulist 45097500 --min-rating 9 --min-votes 5000
+//                                                        从豆瓣用户整理的高分书单里补经典，只留 9 分以上、5000 人以上评价的
 //   npm run catalog:books -- --subject 36892731            指定的条目
 //   npm run catalog:books -- --file books.json            从准备好的 JSON 导入，不访问豆瓣
 // 都可以加 --limit 50（本次最多新导入多少条）和 --no-covers（只写资料，不下载封面）。
 //
 // 可以重复运行：导过的条目会跳过，缺封面的会补上。
-// 豆瓣没有开放的接口，也不允许抓取，还可能封 IP，所以：
-//   - 页面请求一次只发一个，之间隔 4 到 6 秒；
-//   - 一旦发现被拦（状态码不对、被带到登录或验证页、页面上出现“异常请求”）就马上停。
-//     已导入的都在库里，过几个小时再运行会从停下的地方继续；
-//   - 请求里如实写明是哪个程序，不冒充浏览器。豆瓣因此拒绝的话就停下，不绕。
-import { randomInt } from "node:crypto";
+// 访问豆瓣的规矩（放慢速度、被拦就停、如实标明身份）写在 scripts/lib/douban-page.mts 里。
 import { readFile } from "node:fs/promises";
 import {
   parseListPage,
@@ -22,16 +19,30 @@ import {
   type DoubanListing,
 } from "../src/lib/catalog/douban.ts";
 import {
+  DOULIST_PAGE_SIZE,
+  doulistPageUrl,
+  keepMostRated,
+  parseDoulistPage,
+  parseDoulistTotal,
+  passesThreshold,
+} from "../src/lib/catalog/douban-lists.ts";
+import {
   findCoverId,
   findEdition,
   importBook,
   type ImportOptions,
 } from "../src/lib/catalog/store.ts";
-import { CATALOG_USER_AGENT } from "../src/lib/catalog/user-agent.ts";
 import { openDb, option } from "./lib/cli.mts";
+import {
+  BlockedError,
+  NotFoundError,
+  fetchPage,
+  pauseBetweenCovers,
+  reportBlocked,
+} from "./lib/douban-page.mts";
 
 const USAGE =
-  "用法：npm run catalog:books [-- --tag 小说,历史 --pages 5 | --subject <编号> | --file <json> | --limit <条数> | --no-covers]";
+  "用法：npm run catalog:books [-- --tag 小说,历史 --pages 5 | --doulist <编号> [--min-rating 9 --min-votes 5000] | --subject <编号> | --file <json> | --limit <条数> | --no-covers]";
 
 const subject = option("--subject");
 const file = option("--file");
@@ -39,13 +50,32 @@ const tags = option("--tag")
   ?.split(/[，,]/)
   .map((tag) => tag.trim())
   .filter(Boolean);
+const doulists = option("--doulist")
+  ?.split(/[，,]/)
+  .map((id) => id.trim())
+  .filter(Boolean);
 const pages = Number(option("--pages") ?? "3");
+// 门槛：评分和评价人数。是 0 就不管这一项，所以对 Top 250 和标签页没有影响
+const minRating = Number(option("--min-rating") ?? "0");
+const minVotes = Number(option("--min-votes") ?? "0");
 const limit = Number(option("--limit") ?? "0");
 const skipCover = process.argv.includes("--no-covers");
-if (Number.isNaN(pages) || pages < 1 || pages > 50 || Number.isNaN(limit) || limit < 0) {
+if (
+  Number.isNaN(pages) ||
+  pages < 1 ||
+  pages > 50 ||
+  Number.isNaN(minRating) ||
+  minRating < 0 ||
+  minRating > 10 ||
+  Number.isNaN(minVotes) ||
+  minVotes < 0 ||
+  Number.isNaN(limit) ||
+  limit < 0
+) {
   console.error(USAGE);
   process.exit(1);
 }
+const threshold = { minRating, minVotes };
 
 const options: ImportOptions = { skipCover, coverReferer: "https://book.douban.com/" };
 
@@ -64,40 +94,7 @@ const emptyBook: DoubanBook = {
   votes: null,
 };
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** 豆瓣把请求当成爬虫拦下来了。 */
-class BlockedError extends Error {}
-
-// 被拦时会被带到这些地址，或者页面上出现这些字样
-const BLOCKED_URL = /passport\/login|accounts\.douban\.com|sec\.douban\.com|\/misc\/sorry/i;
-const BLOCKED_TEXT = /异常请求|请输入验证码|请求过于频繁|操作频繁/;
-
-/** 取一个豆瓣页面。两次请求之间隔 4 到 6 秒，发现被拦就抛出 BlockedError。 */
-async function fetchPage(url: string): Promise<string> {
-  await sleep(randomInt(4000, 6000));
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": CATALOG_USER_AGENT,
-      "Accept-Language": "zh-CN,zh;q=0.9",
-    },
-    signal: AbortSignal.timeout(30_000),
-  });
-  const html = await response.text();
-  const landed = response.url || url;
-  if (
-    !response.ok ||
-    BLOCKED_URL.test(landed) ||
-    BLOCKED_TEXT.test(html.slice(0, 20000))
-  ) {
-    throw new BlockedError(
-      `豆瓣拒绝了请求（状态码 ${response.status}，最后停在 ${landed}），看起来是被限制访问了。`,
-    );
-  }
-  return html;
-}
-
-/** 榜单上的条目，按出现先后，重复的只留第一个。 */
+/** 候选的条目，重复的只留一个。 */
 async function collectListings(): Promise<DoubanListing[]> {
   const found = new Map<string, DoubanListing>();
   const add = (html: string) => {
@@ -110,6 +107,30 @@ async function collectListings(): Promise<DoubanListing[]> {
   };
 
   if (subject) return [{ subjectId: subject, title: "", coverUrl: null }];
+
+  if (doulists) {
+    for (const id of doulists) {
+      // 读到清单的末尾为止。页面上写着“全部(N)”，按它算；读不出来就一直读到空页
+      let total: number | null = null;
+      for (let start = 0; total === null || start < total; start += DOULIST_PAGE_SIZE) {
+        console.log(`读取书单 ${id} 的第 ${start / DOULIST_PAGE_SIZE + 1} 页…`);
+        const html = await fetchPage(doulistPageUrl(id, start));
+        const items = parseDoulistPage(html);
+        total ??= parseDoulistTotal(html);
+        // 这一页一条都读不出来，就是到头了（或者页面变了）
+        if (items.length === 0) break;
+        for (const item of items) found.set(item.subjectId, item);
+      }
+    }
+    // 同一本书的几个版本只留评价人数最多的；清单上的评分是收录时的，先按它筛一遍，
+    // 省得打开不要的条目页
+    const kept = keepMostRated([...found.values()]);
+    const passing = kept.filter((item) => passesThreshold(item, threshold));
+    console.log(
+      `书单上一共 ${found.size} 条，同名的只留评价人数最多的还剩 ${kept.length} 条，其中 ${kept.length - passing.length} 条在清单上的评分或评价人数不够门槛。`,
+    );
+    return passing;
+  }
 
   if (tags) {
     for (const tag of tags) {
@@ -132,7 +153,7 @@ async function collectListings(): Promise<DoubanListing[]> {
 
 const { db, close } = openDb();
 const started = Date.now();
-const tally = { created: 0, skipped: 0, noCover: 0, failed: 0 };
+const tally = { created: 0, skipped: 0, noCover: 0, failed: 0, below: 0, gone: 0 };
 
 /** 导入一条，记一笔。返回这条是不是新导入的。 */
 async function run(book: DoubanBook): Promise<boolean> {
@@ -146,9 +167,14 @@ async function run(book: DoubanBook): Promise<boolean> {
       tally.skipped++;
       if (outcome.coverAdded) console.log(`补上了封面：《${name}》`);
     }
-    if (!outcome.coverMediaId) {
+    // 这次没去找封面（--no-covers）的话，不用说没有封面
+    if (!outcome.coverMediaId && !skipCover) {
       tally.noCover++;
       console.warn(`没有封面：《${name}》`);
+    }
+    // 这一轮去找过封面（下到了一张，或者去找了没下到）：歇一会儿再要下一张
+    if (!skipCover && book.coverUrl && (outcome.coverAdded || !outcome.coverMediaId)) {
+      await pauseBetweenCovers();
     }
     return outcome.created;
   } catch (error) {
@@ -197,9 +223,18 @@ try {
         continue;
       }
 
-      const html = await fetchPage(
-        `https://book.douban.com/subject/${listing.subjectId}/`,
-      );
+      // 条目页可能已经不在了：清单是别人维护的，收进去的书后来被删掉很正常。跳过它接着做
+      let html: string;
+      try {
+        html = await fetchPage(`https://book.douban.com/subject/${listing.subjectId}/`);
+      } catch (error) {
+        if (!(error instanceof NotFoundError)) throw error;
+        tally.gone++;
+        console.warn(
+          `[${index + 1}/${listings.length}] 《${listing.title}》的条目页已经不在了，跳过`,
+        );
+        continue;
+      }
       const book = parseSubjectPage(html, listing.subjectId);
       if (!book) {
         tally.failed++;
@@ -210,18 +245,27 @@ try {
       }
       // 条目页上没有封面时，用榜单上的
       book.coverUrl ??= listing.coverUrl;
+      // 清单上的评分是收录时的，条目页上的是现在的，以现在的为准
+      if (!passesThreshold(book, threshold)) {
+        tally.below++;
+        console.log(
+          `[${index + 1}/${listings.length}] 《${listing.title}》现在 ${book.rating ?? "还没有评分"} 分、${book.votes ?? 0} 人评价，不够门槛，跳过`,
+        );
+        continue;
+      }
       if (await run(book)) count++;
     }
   }
 } catch (error) {
-  if (!(error instanceof BlockedError)) throw error;
-  console.error(`\n${error.message}`);
-  console.error("已导入的都在库里了。建议过几个小时再运行一次，会从停下的地方继续。");
-  process.exitCode = 1;
+  // 被拦，或者清单本身不存在了
+  if (!(error instanceof BlockedError || error instanceof NotFoundError)) throw error;
+  reportBlocked(error);
 } finally {
   const seconds = Math.round((Date.now() - started) / 1000);
+  const below = tally.below ? `，${tally.below} 条不够门槛` : "";
+  const gone = tally.gone ? `，${tally.gone} 条的条目页已经不在了` : "";
   console.log(
-    `\n新导入 ${tally.created} 条，已有 ${tally.skipped} 条，${tally.noCover} 条没有封面，${tally.failed} 条出错，用时 ${seconds} 秒。`,
+    `\n新导入 ${tally.created} 条，已有 ${tally.skipped} 条，${tally.noCover} 条没有封面，${tally.failed} 条出错${below}${gone}，用时 ${seconds} 秒。`,
   );
   await close();
 }

@@ -1,0 +1,66 @@
+// 把一串条目逐个写进公共目录，每导一个报一声，最后报总数。导入脚本共用。
+
+import type { CatalogWorkInput } from "../../src/lib/catalog/igdb.ts";
+import { importWork, type ImportOptions } from "../../src/lib/catalog/store.ts";
+import { pauseBetweenCovers } from "./douban-page.mts";
+
+// 和 scripts/lib/cli.mts 里 openDb 给回来的连接是同一个类型，这里只用到传进去这一步
+type Db = Parameters<typeof importWork>[0];
+
+export interface Tally {
+  created: number;
+  updated: number;
+  noCover: number;
+  failed: number;
+}
+
+/**
+ * 逐个导入。limit 大于 0 时，新导入的条数到了就停，后面的留到下次再运行。
+ * 导过的条目只更新资料，封面有了就不动。
+ */
+export async function importWorks<T>(
+  db: Db,
+  entries: T[],
+  toInput: (entry: T) => CatalogWorkInput,
+  options: ImportOptions,
+  limit = 0,
+): Promise<Tally> {
+  const tally: Tally = { created: 0, updated: 0, noCover: 0, failed: 0 };
+  for (const [index, entry] of entries.entries()) {
+    const label = `[${index + 1}/${entries.length}]`;
+    const input = toInput(entry);
+    try {
+      const outcome = await importWork(db, input, options);
+      if (outcome.created) {
+        tally.created++;
+        // 只在真的去找过封面时才说“没有封面”
+        const cover = outcome.coverMediaId || options.skipCover ? "" : "（豆瓣上没有封面）";
+        console.log(`${label} 已导入${cover}：《${input.title}》`);
+      } else {
+        tally.updated++;
+        if (outcome.coverAdded) console.log(`${label} 补上了封面：《${input.title}》`);
+      }
+      if (!outcome.coverMediaId) tally.noCover++;
+      // 这一轮去找过封面（下到了一张，或者去找了没下到）：歇一会儿再要下一张
+      const triedCover =
+        !options.skipCover && Boolean(input.coverUrl) && (outcome.coverAdded || !outcome.coverMediaId);
+      if (triedCover) await pauseBetweenCovers();
+      if (outcome.created && limit && tally.created >= limit) break;
+    } catch (error) {
+      // 资料已经写进库里了，多半是封面下载到一半出错。再运行一次会补上封面。
+      tally.failed++;
+      console.warn(
+        `${label} 《${input.title}》出了问题：`,
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
+  return tally;
+}
+
+/** 用人话报一下这次导得怎么样。skipCover 时不去找封面，就不报没有封面的数量。 */
+export function tallyLine(tally: Tally, unit: string, skipCover = false): string {
+  const { created, updated, noCover, failed } = tally;
+  const covers = skipCover ? "" : `，其中 ${noCover} ${unit}没有封面`;
+  return `\n新导入 ${created} ${unit}，更新 ${updated} ${unit}${covers}，${failed} ${unit}出错`;
+}

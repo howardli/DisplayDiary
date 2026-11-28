@@ -57,6 +57,7 @@ const FORMAT_FIELD: FieldDef = {
 export type CategoryId =
   | "game"
   | "music"
+  | "movie"
   | "book"
   | "figure"
   | "toy"
@@ -67,6 +68,7 @@ export type CategoryId =
 export const CATEGORY_IDS = [
   "game",
   "music",
+  "movie",
   "book",
   "figure",
   "toy",
@@ -180,24 +182,41 @@ const YES_NO: readonly Option[] = [
   { value: "no", label: "无" },
 ];
 
+const DISC_FORMATS: readonly Option[] = [
+  { value: "uhd", label: "4K UHD 蓝光" },
+  { value: "blu-ray", label: "蓝光" },
+  { value: "dvd", label: "DVD" },
+];
+
+const VIDEO_STORES: readonly Option[] = [
+  { value: "apple-tv", label: "Apple TV" },
+  { value: "prime-video", label: "Prime Video" },
+  { value: "tencent-video", label: "腾讯视频" },
+  { value: "iqiyi", label: "爱奇艺" },
+  { value: "youku", label: "优酷" },
+  { value: "bilibili", label: "哔哩哔哩" },
+];
+
 const ACCESSORIES: readonly Option[] = [
   { value: "complete", label: "齐全" },
   { value: "partial", label: "部分缺失" },
   { value: "missing", label: "全部缺失" },
 ];
 
-/** 数字形态的藏品都记这两个字段。 */
-const DIGITAL_ITEM_FIELDS: FieldDef[] = [
+/** 数字形态的藏品都记这两个字段。各家卖的数字版不一样，所以购买的商店按类别给候选项。 */
+const digitalItemFields = (stores: readonly Option[]): FieldDef[] => [
   {
     key: "store",
     label: "购买的商店",
     kind: "select",
-    options: DIGITAL_STORES,
+    options: stores,
     allowCustom: true,
     filterable: true,
   },
   { key: "account", label: "账号", kind: "text" },
 ];
+
+const DIGITAL_ITEM_FIELDS: FieldDef[] = digitalItemFields(DIGITAL_STORES);
 
 // ---------- 各类别的定义 ----------
 
@@ -336,6 +355,70 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
     },
     badges: ["mediaFormat"],
     subtitle: ["region", "pressing"],
+  },
+  movie: {
+    id: "movie",
+    label: "电影",
+    hasFormat: true,
+    hasEdition: true,
+    work: [
+      { key: "director", label: "导演", kind: "text" },
+      { key: "cast", label: "主演", kind: "text" },
+      { key: "originalTitle", label: "原名", kind: "text" },
+      { key: "releaseYear", label: "上映年份", kind: "number" },
+      { key: "country", label: "制片国家 / 地区", kind: "text" },
+      { key: "genre", label: "类型", kind: "text" },
+    ],
+    edition: [
+      {
+        key: "discFormat",
+        label: "介质",
+        kind: "select",
+        required: true,
+        filterable: true,
+        options: DISC_FORMATS,
+        allowCustom: true,
+      },
+      {
+        key: "editionName",
+        label: "版本名",
+        kind: "text",
+        placeholder: "如 导演剪辑版、铁盒版、标准收藏版",
+      },
+      {
+        key: "region",
+        label: "地区",
+        kind: "select",
+        options: REGIONS,
+        allowCustom: true,
+        filterable: true,
+      },
+      { key: "publisher", label: "发行商", kind: "text" },
+      { key: "releaseDate", label: "发行日期", kind: "date" },
+      { key: "barcode", label: "条码", kind: "text" },
+      {
+        key: "subjectId",
+        label: "条目编号",
+        kind: "text",
+        placeholder: "如 TMDB 或豆瓣的编号，以后用来自动补全",
+      },
+    ],
+    item: {
+      physical: [
+        {
+          key: "condition",
+          label: "成色",
+          kind: "select",
+          options: CONDITION_NEW_USED,
+          filterable: true,
+        },
+        { key: "codesUnused", label: "兑换码未使用", kind: "boolean" },
+        { key: "contents", label: "内含物", kind: "text", placeholder: "如 明信片、小册子" },
+      ],
+      digital: digitalItemFields(VIDEO_STORES),
+    },
+    badges: ["discFormat"],
+    subtitle: ["editionName", "region"],
   },
   book: {
     id: "book",

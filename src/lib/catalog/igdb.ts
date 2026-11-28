@@ -231,6 +231,8 @@ export interface CatalogWorkInput {
   coverUrl: string | null;
   // 表单字段放不下的资料，比如各平台的编号和原始的外文名
   raw: Record<string, unknown>;
+  // 之前导过时，用它把旧资料里这次没读到的部分留下来。不给就直接用新的覆盖
+  mergeRaw?: (previous: Record<string, unknown>) => Record<string, unknown>;
 }
 
 /** 一个 IGDB 游戏映射成游戏类别的一个作品。 */

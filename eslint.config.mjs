@@ -23,6 +23,8 @@ const eslintConfig = defineConfig([
     ".next-e2e/**",
     "test-results/**",
     "playwright-report/**",
+    // 开发工具的本地状态，和 .gitignore 里一样
+    ".zcode/**",
   ]),
 ]);
 

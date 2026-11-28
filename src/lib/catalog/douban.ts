@@ -5,11 +5,13 @@ import * as cheerio from "cheerio";
 import { CATEGORIES, FORMAT_KEY, findField } from "../categories/registry.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
 
-/** 榜单页上的一条，只有编号、书名和封面。 */
+/** 榜单页上的一条，只有编号、书名和封面。豆列（书单）上的还带着评分和评价人数。 */
 export interface DoubanListing {
   subjectId: string;
   title: string;
   coverUrl: string | null;
+  rating?: number | null;
+  votes?: number | null;
 }
 
 /** 一条豆瓣条目，也就是一个具体的版本。 */

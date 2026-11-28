@@ -1,7 +1,7 @@
 // 藏品的查询和删除。只能在服务器端使用。
 import "server-only";
 import { and, asc, count, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   areas,
@@ -41,17 +41,29 @@ const visibleToSpace = (spaceId: string) =>
 const editionVisibleToSpace = (spaceId: string) =>
   sql`(${editions.ownerSpaceId} = ${spaceId} or ${editions.ownerSpaceId} is null)`;
 
-// 版本的官方封面
-const editionCoverMediaId = sql<string | null>`(
-  select ${media.id} from ${media} where ${media.editionId} = ${editions.id}
-  limit 1
-)`.as("edition_cover_media_id");
+// 带表名的列。查询构造器只查一张表时不给列名加表名，连写在查询列表里的子查询也不加，
+// 所以子查询里“另一张表的列”要在这里把表名写死，否则条件会变成 media 自己的两列相比较，永远查不到封面。
+const qualified = (table: PgTable, column: string) =>
+  sql`${table}.${sql.identifier(column)}`;
 
-// 作品的官方封面，比如公共目录里从 IGDB 拿来的游戏封面。
-const workCoverMediaId = sql<string | null>`(
-  select ${media.id} from ${media} where ${media.workId} = ${editions.workId}
-  limit 1
-)`.as("work_cover_media_id");
+// 一张封面的编号：挂在某个版本上的，或者挂在某个作品上的。
+const coverId = (ownerColumn: "edition_id" | "work_id", ownerId: SQL) =>
+  sql<string | null>`(
+    select ${qualified(media, "id")} from ${media}
+    where ${qualified(media, ownerColumn)} = ${ownerId}
+    limit 1
+  )`;
+
+// 版本的官方封面
+const editionCoverMediaId = coverId("edition_id", qualified(editions, "id")).as(
+  "edition_cover_media_id",
+);
+
+// 作品的官方封面，比如公共目录里的游戏封面、电影海报、专辑封面。
+// 它用在连了版本表的查询里，作品编号从版本上取。
+const workCoverMediaId = coverId("work_id", qualified(editions, "work_id")).as(
+  "work_cover_media_id",
+);
 
 // 类别字段都存在 jsonb 里，统一用“包含”来判断：
 // 数组字段看是否包含这一项，单值字段看是否相等。
@@ -288,10 +300,8 @@ export async function lookupWorks(
       workId: works.id,
       title: works.title,
       category: works.category,
-      coverMediaId: sql<string | null>`(
-        select ${media.id} from ${media} where ${media.workId} = ${works.id}
-        limit 1
-      )`.as("cover_media_id"),
+      // 这条查询只查作品一张表，所以封面的子查询要把两边的表名都写死
+      coverMediaId: coverId("work_id", qualified(works, "id")).as("cover_media_id"),
     })
     .from(works)
     .where(and(...where))
