@@ -115,7 +115,14 @@ async function findPublicBookWork(
 // ---------- 封面 ----------
 
 /**
- * 下载一张封面。打不开或者太大时返回 null，网络错误照常抛出。
+ * 图片服务器拒绝了这张封面（403 或 418）。
+ * 这两个状态码是它防盗链、限流量时给的，不是这张图不存在；多半是下得太多，它开始限制了。
+ */
+export class CoverRefusedError extends Error {}
+
+/**
+ * 下载一张封面。图不存在、打不开或者太大时返回 null，网络错误照常抛出。
+ * 被图片服务器拒绝时抛出 CoverRefusedError，调用方好停下来，别一张接一张地再去要。
  */
 export async function downloadCover(
   url: string,
@@ -128,6 +135,9 @@ export async function downloadCover(
     },
     signal: AbortSignal.timeout(30_000),
   });
+  if (response.status === 403 || response.status === 418) {
+    throw new CoverRefusedError(`图片服务器拒绝了封面（${response.status}）：${url}`);
+  }
   if (!response.ok) return null;
   const data = Buffer.from(await response.arrayBuffer());
   return data.byteLength <= MAX_UPLOAD_BYTES && data.byteLength > 0 ? data : null;

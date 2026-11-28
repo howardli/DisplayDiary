@@ -30,6 +30,7 @@ import {
   findCoverId,
   findEdition,
   importBook,
+  CoverRefusedError,
   type ImportOptions,
 } from "../src/lib/catalog/store.ts";
 import { openDb, option } from "./lib/cli.mts";
@@ -178,9 +179,34 @@ async function run(book: DoubanBook): Promise<boolean> {
     }
     return outcome.created;
   } catch (error) {
+    // 被图片服务器拒绝不算这一条出错，交给外面数着
+    if (error instanceof CoverRefusedError) throw error;
     // 资料已经写进库里了，多半是封面下载到一半出错。再运行一次会补上封面。
     tally.failed++;
     console.warn(`《${name}》出了问题：`, error instanceof Error ? error.message : error);
+    return false;
+  }
+}
+
+// 图片服务器连着拒绝这么多张封面，就当它开始限制这台机器了，停下来
+const MAX_REFUSED_IN_A_ROW = 3;
+let refusedInARow = 0;
+
+/** 导入一条。封面被图片服务器拒绝时记一笔；连着几张都被拒，就是它开始限制了，停下来。 */
+async function importOne(book: DoubanBook): Promise<boolean> {
+  try {
+    const created = await run(book);
+    refusedInARow = 0;
+    return created;
+  } catch (error) {
+    if (!(error instanceof CoverRefusedError)) throw error;
+    tally.noCover++;
+    if (++refusedInARow >= MAX_REFUSED_IN_A_ROW) {
+      throw new BlockedError(
+        `图片服务器连着拒绝了 ${MAX_REFUSED_IN_A_ROW} 张封面（最后一张：${error.message}），看起来是被限制访问了。`,
+      );
+    }
+    console.warn(`封面没有下到：《${book.title}》`);
     return false;
   }
 }
@@ -195,7 +221,7 @@ try {
         console.warn("跳过一条：缺少 subjectId 或 title", row);
         continue;
       }
-      await run({ ...emptyBook, ...row, subjectId: String(row.subjectId) });
+      await importOne({ ...emptyBook, ...row, subjectId: String(row.subjectId) });
       if (limit && tally.created >= limit) break;
     }
   } else {
@@ -213,8 +239,8 @@ try {
       if (!existing && limit && count >= limit) break;
 
       if (existing && listing.coverUrl) {
-        // 导过但缺封面，比如上次中断在这里。榜单上有封面地址，不用再取页面
-        await run({
+        // 导过但缺封面，比如上次中断在这里、或者上次图片服务器不肯给。清单上有封面地址，不用再取页面
+        await importOne({
           ...emptyBook,
           subjectId: listing.subjectId,
           title: listing.title,
@@ -253,7 +279,7 @@ try {
         );
         continue;
       }
-      if (await run(book)) count++;
+      if (await importOne(book)) count++;
     }
   }
 } catch (error) {

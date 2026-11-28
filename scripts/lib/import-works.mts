@@ -1,8 +1,15 @@
 // 把一串条目逐个写进公共目录，每导一个报一声，最后报总数。导入脚本共用。
 
 import type { CatalogWorkInput } from "../../src/lib/catalog/igdb.ts";
-import { importWork, type ImportOptions } from "../../src/lib/catalog/store.ts";
-import { pauseBetweenCovers } from "./douban-page.mts";
+import {
+  CoverRefusedError,
+  importWork,
+  type ImportOptions,
+} from "../../src/lib/catalog/store.ts";
+import { BlockedError, pauseBetweenCovers } from "./douban-page.mts";
+
+// 图片服务器连着拒绝这么多张封面，就当它开始限制这台机器了，停下来
+const MAX_REFUSED_IN_A_ROW = 3;
 
 // 和 scripts/lib/cli.mts 里 openDb 给回来的连接是同一个类型，这里只用到传进去这一步
 type Db = Parameters<typeof importWork>[0];
@@ -26,11 +33,13 @@ export async function importWorks<T>(
   limit = 0,
 ): Promise<Tally> {
   const tally: Tally = { created: 0, updated: 0, noCover: 0, failed: 0 };
+  let refusedInARow = 0;
   for (const [index, entry] of entries.entries()) {
     const label = `[${index + 1}/${entries.length}]`;
     const input = toInput(entry);
     try {
       const outcome = await importWork(db, input, options);
+      refusedInARow = 0;
       if (outcome.created) {
         tally.created++;
         // 只在真的去找过封面时才说“没有封面”
@@ -47,7 +56,19 @@ export async function importWorks<T>(
       if (triedCover) await pauseBetweenCovers();
       if (outcome.created && limit && tally.created >= limit) break;
     } catch (error) {
-      // 资料已经写进库里了，多半是封面下载到一半出错。再运行一次会补上封面。
+      // 资料已经写进库里了，只是封面没有下到。连着几张都被图片服务器拒绝，
+      // 就是它开始限制这台机器了：停下来，别一张接一张地再去要
+      if (error instanceof CoverRefusedError) {
+        tally.noCover++;
+        if (++refusedInARow >= MAX_REFUSED_IN_A_ROW) {
+          throw new BlockedError(
+            `图片服务器连着拒绝了 ${MAX_REFUSED_IN_A_ROW} 张封面（最后一张：${error.message}），看起来是被限制访问了。`,
+          );
+        }
+        console.warn(`${label} 封面没有下到：《${input.title}》`);
+        continue;
+      }
+      // 其余的出错多半是封面下载到一半断了。再运行一次会补上封面。
       tally.failed++;
       console.warn(
         `${label} 《${input.title}》出了问题：`,
