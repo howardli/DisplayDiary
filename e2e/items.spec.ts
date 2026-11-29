@@ -115,8 +115,11 @@ test("同一个作品再录一个 Steam 数字版", async ({ page }) => {
   await page.getByRole("radio", { name: "游戏" }).click();
   await page.getByLabel("标题").fill(GAME);
 
-  // 标题联想里能找到刚才的作品
-  await page.getByRole("option", { name: `在《${GAME}》下新增版本` }).click();
+  // 标题联想里能找到刚才的作品。它现在只有一个版本，所以这一行就是那个版本；
+  // 想再录一个新版本，点进去之后按“自己填一个新版本”
+  await page.getByRole("option", { name: /1 个藏品$/ }).click();
+  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("Switch");
+  await page.getByRole("button", { name: "自己填一个新版本" }).click();
   await expect(page.getByText("下的新版本")).toBeVisible();
 
   await page.getByRole("radio", { name: "数字" }).click();
@@ -152,7 +155,13 @@ test("录入时可以选用已经录过的版本", async ({ page }) => {
   await open(page, "/items/new");
   await page.getByRole("radio", { name: "游戏" }).click();
   await page.getByLabel("标题").fill(GAME);
-  await page.getByRole("option", { name: /个藏品$/ }).first().click();
+
+  // 这个作品现在有两个版本：联想里只有一行，点进去在卡片里挑
+  await page.getByRole("option", { name: /2 个版本/ }).click();
+  const chooser = page.getByRole("group", { name: "版本" });
+  // 两个已录的版本，外加“自己填一个新版本”
+  await expect(chooser.getByRole("button")).toHaveCount(3);
+  await chooser.getByRole("button", { name: "Switch · 标准版 · 港中版" }).click();
 
   await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
   // 选了已有版本之后就不用再填版本的信息了

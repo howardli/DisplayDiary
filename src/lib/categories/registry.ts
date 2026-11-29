@@ -81,6 +81,11 @@ export interface CategoryDef {
   badges: string[];
   /** 卡片标题下方显示的版本层字段 */
   subtitle: string[];
+  /**
+   * 版本层的这几个字段最能说明“这个人习惯收什么样的”，给一个作品的版本排序时用，靠前的优先。
+   * 比如游戏先看平台、再看地区。没写的类别不按习惯排。
+   */
+  preference?: readonly string[];
 }
 
 // ---------- 各类别共用的候选项 ----------
@@ -192,6 +197,7 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
     label: "游戏",
     hasFormat: true,
     hasEdition: true,
+    preference: ["platform", "region"],
     work: [
       { key: "series", label: "系列", kind: "text" },
       { key: "developer", label: "开发商", kind: "text" },
@@ -258,6 +264,7 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
     label: "唱片",
     hasFormat: true,
     hasEdition: true,
+    preference: ["mediaFormat"],
     work: [{ key: "artist", label: "艺术家", kind: "text", required: true }],
     edition: [
       {

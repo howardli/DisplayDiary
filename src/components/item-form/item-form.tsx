@@ -48,12 +48,10 @@ import {
   type FormState,
 } from "./form-state";
 import { PhotoUploader } from "./photo-uploader";
+import type { EditionSuggestion, WorkSuggestion } from "./suggestions";
 import { TagInput } from "./tag-input";
-import {
-  TitlePicker,
-  type EditionSuggestion,
-  type WorkSuggestion,
-} from "./title-picker";
+import { TitlePicker } from "./title-picker";
+import { VersionPicker } from "./version-picker";
 
 interface ItemFormProps {
   action: (state: SaveState, formData: FormData) => Promise<SaveState>;
@@ -177,10 +175,14 @@ export function ItemForm({
   // 来自公共目录的作品和版本不归这个空间，只能引用，不能改
   const sharedWork = editing && Boolean(initial.sharedWork);
   const sharedEdition = editing && Boolean(initial.sharedEdition);
-  // 搜到或者扫到了现成的版本或作品：信息都是现成的，只要填自己这一份
-  const identified = form.mode === "existing" || form.mode === "underWork";
+  // 作品已经定下来了（选好了版本、正在挑版本，或者在它下面新增版本）：它的信息是现成的，不用再填
+  const identified =
+    form.mode === "existing" || form.mode === "pickVersion" || form.mode === "underWork";
+  // 正在挑是哪个版本：挑好之前，下面的部分先不显示
+  const choosing = form.mode === "pickVersion";
   // 选用了已有版本，或者引用的是公共目录里的版本时，作品和版本都是现成的，不用再填
-  const showEdition = category.hasEdition && form.mode !== "existing" && !sharedEdition;
+  const showEdition =
+    category.hasEdition && form.mode !== "existing" && !choosing && !sharedEdition;
   const showWork = category.hasEdition && (form.mode === "new" || (editing && !sharedWork));
   // 已经拍了照片，或者就是来拍照的：照片放在最上面。进表单时就定下来，不会因为后来加了照片忽然挪位置
   const photosFirst = entry === "photo" || initial.photos.length > 0;
@@ -267,6 +269,8 @@ export function ItemForm({
           : null,
       editionShared: edition.shared,
       workShared: edition.workShared,
+      versionCount: edition.siblings,
+      workCoverMediaId: edition.workCoverMediaId,
       coverMediaId: edition.coverMediaId,
       existingUse:
         edition.itemCount > 0
@@ -274,10 +278,10 @@ export function ItemForm({
           : null,
     });
 
-  // 在已有作品下新增版本：作品是现成的，版本的字段重新填
+  // 选中了一个作品：它有好几个版本时先挑是哪一个；只有一个或者一个都没有时，直接在它下面新增版本
   const pickWork = (work: WorkSuggestion) =>
     set({
-      mode: "underWork",
+      mode: work.editionCount > 1 ? "pickVersion" : "underWork",
       workId: work.workId,
       title: work.title,
       edition: form.edition[FORMAT_KEY] ? { [FORMAT_KEY]: form.edition[FORMAT_KEY] } : {},
@@ -289,19 +293,52 @@ export function ItemForm({
       editionCover: null,
       editionShared: false,
       workShared: work.shared,
+      versionCount: work.editionCount,
+      workCoverMediaId: work.coverMediaId,
       coverMediaId: work.coverMediaId,
       existingUse: null,
     });
 
-  // 改了标题之后，原来选中的版本就对不上了，改回“新建”，已经填的内容保留
+  // 在选中的作品下自己填一个新版本：版本的字段重新填，有实体和数字之分的默认先选实体
+  const newVersion = () =>
+    set({
+      mode: "underWork",
+      editionId: undefined,
+      edition: category.hasFormat ? { [FORMAT_KEY]: "physical" } : {},
+      editionCover: null,
+      editionShared: false,
+      existingUse: null,
+      coverMediaId: form.workCoverMediaId ?? form.coverMediaId,
+    });
+
+  // “换一个版本”：这个作品有好几个版本时回到挑版本的那一步；只有一个时，就等于自己填一个新版本
+  const pickAnother = () =>
+    form.versionCount > 1
+      ? set({
+          mode: "pickVersion",
+          editionId: undefined,
+          edition: {},
+          editionCover: null,
+          editionShared: false,
+          existingUse: null,
+          coverMediaId: form.workCoverMediaId ?? form.coverMediaId,
+        })
+      : newVersion();
+
+  // 改了标题之后，原来选中的作品和版本就对不上了，改回“新建”，已经填的内容保留
   const changeTitle = (title: string) =>
     set({
       title,
-      mode: form.mode === "existing" || form.mode === "underWork" ? "new" : form.mode,
+      mode:
+        form.mode === "existing" || form.mode === "pickVersion" || form.mode === "underWork"
+          ? "new"
+          : form.mode,
       editionId: undefined,
       workId: undefined,
       editionShared: false,
       workShared: false,
+      versionCount: 0,
+      workCoverMediaId: null,
       coverMediaId: null,
       existingUse: null,
     });
@@ -450,9 +487,13 @@ export function ItemForm({
                   </p>
                 )}
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  {form.workShared || form.editionShared
-                    ? "来自公共目录，作品和版本的信息由目录统一维护，这里只填你自己这一份。"
-                    : "已经录过的作品，下面的信息可以改。"}
+                  {choosing
+                    ? form.workShared
+                      ? "来自公共目录，它的版本由目录统一维护。"
+                      : "这是已经录过的作品，它的版本都可以直接用。"
+                    : form.workShared || form.editionShared
+                      ? "来自公共目录，作品和版本的信息由目录统一维护，这里只填你自己这一份。"
+                      : "已经录过的作品，下面的信息可以改。"}
                 </p>
                 <Link
                   href={searchHref}
@@ -481,6 +522,19 @@ export function ItemForm({
               </p>
             )}
 
+            {choosing && form.workId && (
+              <VersionPicker
+                // 换了作品就重新挂载，卡片的加载状态从头来
+                key={form.workId}
+                workId={form.workId}
+                category={category}
+                // 从添加页进来时页面已经把版本读好了；后来在表单里另选的作品没有
+                editions={initial.workId === form.workId ? initial.editions : undefined}
+                onPick={pickEdition}
+                onNew={newVersion}
+              />
+            )}
+
             {form.mode === "existing" && (
               <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-foreground/[0.04] py-3 pr-3 pl-5 text-sm">
                 <span className="min-w-0 flex-1">
@@ -489,22 +543,8 @@ export function ItemForm({
                     <>：<span className="text-muted-foreground">{editionSummary(category, form.edition)}</span></>
                   )}
                 </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    set({
-                      mode: "new",
-                      editionId: undefined,
-                      workId: undefined,
-                      workShared: false,
-                      coverMediaId: null,
-                      existingUse: null,
-                    })
-                  }
-                >
-                  改为新建版本
+                <Button type="button" size="sm" variant="outline" onClick={pickAnother}>
+                  {form.versionCount > 1 ? "换一个版本" : "自己填一个新版本"}
                 </Button>
               </div>
             )}
@@ -571,7 +611,7 @@ export function ItemForm({
         )}
       </Section>
 
-      {category.hasFormat && (
+      {category.hasFormat && !choosing && (
         <Section key="format" title="形态">
           <div
             role="radiogroup"
@@ -629,7 +669,7 @@ export function ItemForm({
         </Section>
       )}
 
-      <Section key="item" title="藏品">
+      <Section key="item" title="藏品" hidden={choosing}>
         {layerFields(category, "item", format).length > 0 && (
           <Fields
             category={category}
@@ -775,7 +815,7 @@ export function ItemForm({
         </div>
       </Section>
 
-      {!photosFirst && photoSection}
+      {!photosFirst && !choosing && photoSection}
 
       {result.error && (
         <div
@@ -802,9 +842,16 @@ export function ItemForm({
           )}
         >
           <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
-            {uploading ? "照片还在上传…" : Object.keys(result.fieldErrors ?? {}).length > 0 ? "有必填项没填好，请检查上面标红的字段" : ""}
+            {choosing
+              ? "先选一个版本"
+              : uploading
+                ? "照片还在上传…"
+                : Object.keys(result.fieldErrors ?? {}).length > 0
+                  ? "有必填项没填好，请检查上面标红的字段"
+                  : ""}
           </span>
-          {continueHref && (
+          {/* 还在挑版本时先收起来：它这时候是灰的，留着会把“先选一个版本”挤出屏幕 */}
+          {continueHref && !choosing && (
             <Button
               type="submit"
               name="then"
@@ -819,7 +866,11 @@ export function ItemForm({
           <Button type="button" variant="ghost" asChild className="shrink-0">
             <Link href={cancelHref}>取消</Link>
           </Button>
-          <Button type="submit" className="shrink-0" disabled={pending || uploading || priceInvalid}>
+          <Button
+            type="submit"
+            className="shrink-0"
+            disabled={pending || uploading || priceInvalid || choosing}
+          >
             {pending && <Loader2Icon className="animate-spin" />}
             {editing ? "保存修改" : "保存"}
           </Button>
@@ -829,16 +880,19 @@ export function ItemForm({
   );
 }
 
-/** 表单的一组。左边是小标题，后面拖一条细线，不用方框也分得清。 */
+/** 表单的一组。左边是小标题，后面拖一条细线，不用方框也分得清。hidden 的时候整组不显示。 */
 function Section({
   title,
   extra,
+  hidden = false,
   children,
 }: {
   title: string;
   extra?: React.ReactNode;
+  hidden?: boolean;
   children: React.ReactNode;
 }) {
+  if (hidden) return null;
   return (
     <section className="flex flex-col gap-5">
       <div className="flex items-center gap-4">

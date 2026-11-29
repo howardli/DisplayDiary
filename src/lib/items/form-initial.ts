@@ -77,6 +77,8 @@ export function initialFromEdition(edition: EditionLookup, photoIds: string[] = 
     relations: [],
     photos: pendingPhotos(photoIds),
     coverMediaId: edition.coverMediaId,
+    versionCount: edition.siblings,
+    workCoverMediaId: edition.workCoverMediaId,
     // 来自公共目录的版本，封面只能看
     editionCoverMediaId: edition.shared ? (edition.coverMediaId ?? undefined) : undefined,
     sharedWork: edition.workShared,
@@ -89,11 +91,20 @@ export function initialFromEdition(edition: EditionLookup, photoIds: string[] = 
   };
 }
 
-/** 从添加页搜到了一个现成的作品，在它下面新增自己的版本。 */
-export function initialFromWork(work: WorkLookup, photoIds: string[] = []): FormInitial {
+/**
+ * 从添加页搜到了一个现成的作品。它有好几个版本时，表单先让人挑是哪一个
+ * （editions 是排好序的，页面已经读好了，表单一出来就是卡片）；
+ * 只有一个版本、或者一个都没有时，直接在它下面新增自己的版本。
+ */
+export function initialFromWork(
+  work: WorkLookup,
+  photoIds: string[] = [],
+  editions: EditionLookup[] = [],
+): FormInitial {
+  const choosing = work.editionCount > 1;
   return {
     category: work.category,
-    mode: "underWork",
+    mode: choosing ? "pickVersion" : "underWork",
     title: work.title,
     workId: work.workId,
     // 作品的信息只用来显示，不能改
@@ -105,6 +116,9 @@ export function initialFromWork(work: WorkLookup, photoIds: string[] = []): Form
     photos: pendingPhotos(photoIds),
     coverMediaId: work.coverMediaId,
     sharedWork: work.shared,
+    versionCount: work.editionCount,
+    workCoverMediaId: work.coverMediaId,
+    editions,
     common: {},
   };
 }

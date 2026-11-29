@@ -1,0 +1,45 @@
+// 录入时搜到的作品和版本，从 /api/lookup 来的。联想列表、选版本的卡片和表单共用。
+
+import type { Attributes } from "@/lib/categories/validation";
+
+export interface EditionSuggestion {
+  editionId: string;
+  workId: string;
+  workTitle: string;
+  editionAttributes: Attributes;
+  workAttributes: Attributes;
+  // 作品用的字段模板，比如 book、music
+  category: string;
+  itemCount: number;
+  // 这个空间里最近一件用了这个版本的藏品
+  latestItemId: string | null;
+  // 版本的封面，版本没有时是作品的封面
+  coverMediaId: string | null;
+  // 它所属的作品一共有几个版本
+  siblings: number;
+  // 作品自己的封面
+  workCoverMediaId: string | null;
+  // 来自公共目录，不归这个空间：只能引用，不能改，也不能换封面
+  shared: boolean;
+  // 作品来自公共目录
+  workShared: boolean;
+}
+
+export interface WorkSuggestion {
+  workId: string;
+  title: string;
+  // 作品用的字段模板
+  category: string;
+  // 作品自己填的信息，比如艺术家、作者
+  attributes: Attributes;
+  // 作品的封面；作品没有时是它版本的封面
+  coverMediaId: string | null;
+  // 来自公共目录，不归这个空间：只能引用，不能改
+  shared: boolean;
+  // 这个空间里可以选的版本有几个
+  editionCount: number;
+  // 这个空间里有几件藏品用的是它的版本
+  itemCount: number;
+  // 只有一个版本时就是它：点一下直接选用
+  onlyEdition?: EditionSuggestion;
+}

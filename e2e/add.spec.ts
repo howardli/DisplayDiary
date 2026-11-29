@@ -222,7 +222,8 @@ test("填到一半想去目录里找，拍好的照片和名字都跟着走", as
   await expect(visible(page).getByText(/带着 1 张已经拍好的照片/)).toBeVisible();
   await expect(searchBox(page)).toHaveValue(ALBUM.slice(0, 6));
   await searchBox(page).fill(ALBUM);
-  await option(page, new RegExp(`在《${ALBUM}》下新增版本`)).click();
+  // 前面的用例已经给这张专辑录过一张 CD。只有一个版本的作品在联想里只占一行，就是那个版本，点一下直接选中
+  await option(page, new RegExp(`${ALBUM}.*1 个藏品`)).click();
 
   // 回到表单：作品是选中的那个，照片还在
   await expect(page).toHaveURL(/\/items\/new\?.*photos=[0-9a-f-]{36}/);

@@ -26,9 +26,14 @@ test.describe.configure({ mode: "serial" });
 const fact = (page: Page, value: string) =>
   page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
 
-// 公共目录里的版本在标题联想里的那一行
-const catalogOption = (page: Page) =>
-  page.getByRole("option", { name: /出版社 · \d{4} · \d+ 个藏品$/ });
+// 公共目录里的书在标题联想里的那一行：它在目录里有两个版本，联想里一个作品只占一行
+const catalogBookOption = (page: Page) =>
+  page.getByRole("option", { name: /2 个版本/ });
+
+// 进了表单之后“你手里的是哪一个？”里的版本卡片
+const versions = (page: Page) => page.getByRole("group", { name: "版本" });
+const version = (page: Page, text: string) =>
+  versions(page).getByRole("button", { name: new RegExp(text) });
 
 // 公共目录里的作品在标题联想里的那一行
 const catalogWorkOption = (page: Page, title: string) =>
@@ -125,12 +130,20 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   await open(page, "/items/new?category=book");
   await page.getByLabel("标题").fill(BOOK);
 
-  // 目录里的两个版本都在，带着封面。评价人数多的那个版本的作品排在前面。
-  await expect(catalogOption(page)).toHaveCount(2);
-  const option = catalogOption(page).filter({ hasText: "乙出版社" });
-  await expect(option.locator("img")).toHaveAttribute("src", /^\/media\//);
+  // 联想里这本书只有一行，点进去再挑是哪个版本
+  await expect(catalogBookOption(page)).toContainText("2 个版本");
+  await expect(catalogBookOption(page).locator("img")).toHaveAttribute("src", /^\/media\//);
+  await catalogBookOption(page).click();
 
-  await option.click();
+  // 目录里的两个版本各是一张卡片，都带着封面
+  await expect(version(page, "出版社")).toHaveCount(2);
+  const paperback = version(page, "乙出版社");
+  await expect(paperback).toHaveAttribute("aria-label", "平装 · 乙出版社 · 2008");
+  await expect(paperback.locator("img")).toHaveAttribute("src", /^\/media\//);
+  // 挑好之前还不能保存
+  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
+
+  await paperback.click();
   await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
   // 作者和出版社都是目录里的，不用自己填
   await expect(page.getByLabel("作者")).toHaveCount(0);
@@ -194,7 +207,8 @@ test("删掉藏品后，公共目录里的条目和封面还在", async ({ page 
   // 目录里的两个版本还在，可以被别的藏品继续引用
   await open(page, "/items/new?category=book");
   await page.getByLabel("标题").fill(BOOK);
-  await expect(catalogOption(page)).toHaveCount(2);
+  await catalogBookOption(page).click();
+  await expect(version(page, "出版社")).toHaveCount(2);
 
   // 目录里的封面没有跟着藏品被删掉
   expect(coverSrc).not.toBeNull();
@@ -287,7 +301,7 @@ test("自己新建的类别借标品的字段，也能搜到目录里的东西",
   await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByLabel("作者")).toBeVisible();
   await page.getByLabel("标题").fill(BOOK);
-  await expect(catalogOption(page)).toHaveCount(2);
+  await expect(catalogBookOption(page)).toContainText("2 个版本");
 
   await page.getByLabel("标题").fill(`${name} 里的书`);
   await page.getByLabel("作者").fill("某人");

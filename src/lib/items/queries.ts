@@ -1,7 +1,7 @@
 // 藏品的查询和删除。只能在服务器端使用。
 import "server-only";
-import { and, asc, count, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
-import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { alias, type AnyPgColumn, type PgTable } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
   areas,
@@ -28,10 +28,13 @@ import {
   findField,
   getTemplate,
   isFormat,
+  type CategoryDef,
+  type FieldDef,
   type Format,
 } from "@/lib/categories/registry";
 import { deleteMediaFiles, listPhotos } from "@/lib/media/queries";
 import { pruneUnusedTags, tagsForItem } from "@/lib/tags/queries";
+import { sortVersions, valuesOf, type Preference } from "@/lib/items/version-order";
 import {
   PAGE_SIZE,
   type ItemCard,
@@ -239,11 +242,28 @@ export interface EditionLookup {
   latestItemId: string | null;
   // 版本的封面，版本没有时是作品的封面
   coverMediaId: string | null;
+  // 它所属的作品一共有几个可以选的版本
+  siblings: number;
+  // 作品自己的封面，没有时是 null。回到“选版本”那一步时显示它
+  workCoverMediaId: string | null;
   // 来自公共目录，不归这个空间：只能引用，不能改，也不能换封面
   shared: boolean;
   // 作品来自公共目录
   workShared: boolean;
 }
+
+// 有几个藏品在用这个版本。
+const useCount = sql<number>`(
+  select count(*)::int from ${items} where ${items.editionId} = ${editions.id}
+)`;
+// 带上名字的那个，放在查询列表里
+const itemCount = useCount.as("item_count");
+
+// 同一张表再取一个别名，子查询里用它数“同一个作品下还有几个版本”。只能配合查询构造器用，直接拼进 sql 会只剩别名
+const siblingEditions = alias(editions, "siblings");
+
+// 一个作品最多读这么多个版本。实际用不到这么多，只是不让一次查询没有尽头
+const EDITIONS_PER_WORK = 200;
 
 // 版本的封面，版本没有时是作品的
 const lookupCover = sql<string | null>`coalesce(
@@ -274,6 +294,18 @@ async function editionRows(
         limit 1
       )`,
       coverMediaId: lookupCover,
+      workCoverMediaId: coverId("work_id", qualified(editions, "work_id")).as("work_cover_media_id"),
+      // 同一个作品下、这个空间能选的版本有几个。子查询里要再读一次 editions，所以给它起个别名
+      siblings: sql<number>`(${db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(siblingEditions)
+        .where(
+          and(
+            eq(siblingEditions.workId, editions.workId),
+            or(eq(siblingEditions.ownerSpaceId, spaceId), isNull(siblingEditions.ownerSpaceId)),
+          ),
+        )
+        .getSQL()})`.as("siblings"),
       workOwnerId: works.ownerSpaceId,
       editionOwnerId: editions.ownerSpaceId,
     })
@@ -293,61 +325,11 @@ async function editionRows(
     itemCount: row.itemCount,
     latestItemId: row.latestItemId,
     coverMediaId: row.coverMediaId,
+    siblings: row.siblings,
+    workCoverMediaId: row.workCoverMediaId,
     shared: row.editionOwnerId !== spaceId,
     workShared: row.workOwnerId === null,
   }));
-}
-
-// 按标题找版本时，一次列出最常用的这么多个作品的全部版本
-const WORKS_PER_SEARCH = 8;
-
-/**
- * 按标题找已经录过的版本，录入时用来直接选用。
- * templates 是字段模板：自己新建的类别和它借字段的标品共用同一批作品。
- *
- * 有标题时按作品来挑：先挑出最常用的几个作品（自己的藏品用得多的在前，其次是热门的），
- * 再把它们的版本全列出来，一共最多 limit 条。一个游戏在各个平台、各个地区各是一个版本，
- * 只列前几条的话，排在后面的平台就找不到了。
- * 没给标题时列出最近录过的。
- */
-export async function lookupEditions(
-  spaceId: string,
-  templates: readonly string[],
-  query: string,
-  limit = 30,
-): Promise<EditionLookup[]> {
-  const title = query.trim().slice(0, 100);
-  const visible = [
-    visibleToSpace(spaceId),
-    editionVisibleToSpace(spaceId),
-    inArray(works.category, [...templates]),
-  ];
-  if (!title) return editionRows(spaceId, visible, [desc(editions.createdAt)], Math.min(limit, 8));
-
-  // 每个作品被自己的藏品用了几次，算它用得最多的那个版本
-  const used = sql<number>`max(${useCount})`;
-  const ranked = await db
-    .select({ workId: editions.workId })
-    .from(editions)
-    .innerJoin(works, eq(editions.workId, works.id))
-    .where(and(...visible, ilike(works.title, `%${escapeLike(title)}%`)))
-    .groupBy(editions.workId, works.popularity, works.title)
-    .orderBy(sql`${used} desc`, sql`${works.popularity} desc nulls last`, asc(works.title))
-    .limit(WORKS_PER_SEARCH);
-  if (ranked.length === 0) return [];
-
-  // 这些作品的版本全拿出来，同一个作品的按录入先后排
-  const rank = new Map<string, number>(ranked.map((work, index) => [work.workId, index]));
-  const rows = await editionRows(
-    spaceId,
-    [...visible, inArray(editions.workId, [...rank.keys()])],
-    [asc(editions.createdAt)],
-    limit * WORKS_PER_SEARCH,
-  );
-  // 排在前面的作品的版本在前
-  return rows
-    .sort((a, b) => (rank.get(a.workId) ?? 0) - (rank.get(b.workId) ?? 0))
-    .slice(0, limit);
 }
 
 /** 按编号找一个可以选用的版本。从别处带着版本的编号过来时用，比如从添加页搜到了一个。 */
@@ -364,24 +346,28 @@ export async function getEditionForForm(
   return row ?? null;
 }
 
-// 有几个藏品在用这个版本。
-const useCount = sql<number>`(
-  select count(*)::int from ${items} where ${items.editionId} = ${editions.id}
-)`;
-// 带上名字的那个，放在查询列表里
-const itemCount = useCount.as("item_count");
-
-export interface WorkLookup {
+// 作品本身，不带版本的情况
+interface WorkBase {
   workId: string;
   title: string;
   // 作品用的字段模板，比如 book、music
   category: string;
   // 作品自己填的信息，比如艺术家、作者
   attributes: Record<string, unknown>;
-  // 作品的封面
+  // 作品自己的封面
   coverMediaId: string | null;
   // 来自公共目录，不归这个空间：只能引用，不能改
   shared: boolean;
+}
+
+/** 一个作品连同它版本的情况。录入时选它、选它的版本，都要看这些。 */
+export interface WorkLookup extends WorkBase {
+  // 这个空间里可以选的版本有几个
+  editionCount: number;
+  // 这个空间里有几件藏品用的是它的版本
+  itemCount: number;
+  // 只有一个版本时就是它：点一下直接选用
+  onlyEdition?: EditionLookup;
 }
 
 // 作品连同它的封面。这条查询只查作品一张表，所以封面的子查询要把两边的表名都写死
@@ -392,7 +378,7 @@ async function workRows(
   where: SQL[],
   orderBy: SQL[],
   limit: number,
-): Promise<WorkLookup[]> {
+): Promise<WorkBase[]> {
   const rows = await db
     .select({
       workId: works.id,
@@ -410,8 +396,48 @@ async function workRows(
 }
 
 /**
- * 按标题找作品，用来选关联作品，或者在已有作品下新增版本。热门的排在前面。
- * templates 是字段模板，不给就在所有作品里找。
+ * 这些作品连同它们的版本：数一数各有几个版本、几件藏品在用；只有一个版本时把它带上，点一下就能选。
+ * 顺序和给出的 workIds 一样。where 是挑作品的条件，比如这个空间能不能看到它。
+ */
+async function withEditions(
+  spaceId: string,
+  workIds: string[],
+  where: SQL[] = [],
+): Promise<WorkLookup[]> {
+  if (workIds.length === 0) return [];
+  const [rows, versions] = await Promise.all([
+    workRows(spaceId, [...where, inArray(works.id, workIds)], [], workIds.length),
+    editionRows(spaceId, [inArray(editions.workId, workIds)], [asc(editions.createdAt)], EDITIONS_PER_WORK),
+  ]);
+  const byId = new Map(rows.map((row) => [row.workId, row]));
+  const mine = new Map<string, EditionLookup[]>();
+  for (const version of versions) {
+    const list = mine.get(version.workId);
+    if (list) list.push(version);
+    else mine.set(version.workId, [version]);
+  }
+
+  return workIds.flatMap((workId): WorkLookup[] => {
+    const work = byId.get(workId);
+    if (!work) return [];
+    const list = mine.get(workId) ?? [];
+    return [
+      {
+        ...work,
+        editionCount: list.length,
+        itemCount: list.reduce((sum, version) => sum + version.itemCount, 0),
+        // 作品没有自己的封面时，用它版本的封面
+        coverMediaId: work.coverMediaId ?? list[0]?.coverMediaId ?? null,
+        onlyEdition: list.length === 1 ? list[0] : undefined,
+      },
+    ];
+  });
+}
+
+/**
+ * 按标题找作品，录入时用来选：只有一个版本的，点一下就选中它；有多个的，进表单再选是哪一个；
+ * 一个都没有的，在它下面新增版本。选关联作品时也用它。templates 是字段模板，不给就在所有作品里找。
+ * 自己的藏品用得多的作品在前，其次是热门的。
  */
 export async function lookupWorks(
   spaceId: string,
@@ -428,21 +454,74 @@ export async function lookupWorks(
   if (templates?.length) where.push(inArray(works.category, [...templates]));
   if (excludeId) where.push(sql`${works.id} <> ${excludeId}`);
 
-  return workRows(
+  // 用得多是指它的版本里被自己的藏品用得最多的那个
+  const used = sql<number>`coalesce(max(${useCount}), 0)`;
+  const ranked = await db
+    .select({ workId: works.id })
+    .from(works)
+    .leftJoin(editions, and(eq(editions.workId, works.id), editionVisibleToSpace(spaceId)))
+    .where(and(...where))
+    .groupBy(works.id, works.popularity, works.title)
+    .orderBy(sql`${used} desc`, sql`${works.popularity} desc nulls last`, asc(works.title))
+    .limit(limit);
+  return withEditions(
     spaceId,
-    where,
-    [sql`${works.popularity} desc nulls last`, asc(works.title)],
-    limit,
+    ranked.map((work) => work.workId),
   );
 }
 
-/** 按编号找一个可以选用的作品。从别处带着作品的编号过来时用，比如从添加页搜到了一个。 */
+/** 按编号找一个可以选用的作品，连同它有几个版本。从别处带着作品的编号过来时用，比如从添加页搜到了一个。 */
 export async function getWorkForForm(
   spaceId: string,
   workId: string,
 ): Promise<WorkLookup | null> {
-  const [row] = await workRows(spaceId, [visibleToSpace(spaceId), eq(works.id, workId)], [], 1);
+  const [row] = await withEditions(spaceId, [workId], [visibleToSpace(spaceId)]);
   return row ?? null;
+}
+
+/**
+ * 这个人平时收什么样的：各平台、各地区、各介质在这个空间的藏品里各出现过几次。
+ * 只看字段模板的 preference 里列的字段，见 registry.ts。
+ */
+async function editionPreferences(spaceId: string, category: CategoryDef): Promise<Preference[]> {
+  const fields = (category.preference ?? [])
+    .map((key) => findField(category, "edition", key))
+    .filter((field): field is FieldDef => Boolean(field));
+  if (fields.length === 0) return [];
+
+  // 这个人每一件藏品所在的版本
+  const rows = await db
+    .select({ attributes: editions.attributes })
+    .from(items)
+    .innerJoin(editions, eq(items.editionId, editions.id))
+    .where(eq(items.spaceId, spaceId));
+  return fields.map((field) => {
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      for (const value of valuesOf(field, row.attributes ?? {})) {
+        counts.set(value, (counts.get(value) ?? 0) + 1);
+      }
+    }
+    return { field, counts };
+  });
+}
+
+/**
+ * 一个作品在这个空间里可以选的全部版本，排好了序：先用过的，再按这个人平时收得多的，最后按录入的先后。
+ * 录入时“你手里的是哪一个”那一步用它。
+ */
+export async function lookupWorkEditions(spaceId: string, workId: string): Promise<EditionLookup[]> {
+  const rows = await editionRows(
+    spaceId,
+    [visibleToSpace(spaceId), editionVisibleToSpace(spaceId), eq(editions.workId, workId)],
+    [asc(editions.createdAt)],
+    EDITIONS_PER_WORK,
+  );
+  const [first] = rows;
+  if (!first) return [];
+  const category = getTemplate(first.category);
+  const preferences = category ? await editionPreferences(spaceId, category) : [];
+  return sortVersions(rows, preferences);
 }
 
 export interface WorkRelationView {

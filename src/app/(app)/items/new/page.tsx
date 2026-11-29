@@ -27,6 +27,7 @@ import type { SearchParams } from "@/lib/items/filters";
 import {
   getEditionForForm,
   getWorkForForm,
+  lookupWorkEditions,
 } from "@/lib/items/queries";
 import { deleteOrphanMedia, findPendingUploads } from "@/lib/media/queries";
 import { getDefaultSpaceId } from "@/lib/spaces";
@@ -132,7 +133,10 @@ async function NewItemBody({
   if (edition) {
     initial = initialFromEdition(edition, photoIds);
   } else if (work) {
-    initial = initialFromWork(work, photoIds);
+    // 它有好几个版本时，表单先让人挑是哪一个。列表在这里就读好，表单一出来就是卡片
+    const editions =
+      work.editionCount > 1 ? await lookupWorkEditions(spaceId, work.workId) : [];
+    initial = initialFromWork(work, photoIds, editions);
   } else if (resolved) {
     const { parsed, result } = resolved;
     if (scanned) {

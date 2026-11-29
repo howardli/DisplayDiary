@@ -174,3 +174,21 @@ describe("取值的显示文字", () => {
     expect(isFormat(undefined)).toBe(false);
   });
 });
+
+describe("给版本排序时要看的字段", () => {
+  it("每个类别写的都是版本层真实存在的字段，写错了这里会拦下来", () => {
+    for (const category of CATEGORY_LIST) {
+      const keys = layerFields(category, "edition").map((field) => field.key);
+      for (const key of category.preference ?? []) {
+        expect(keys, `${category.label} 的 ${key}`).toContain(key);
+      }
+    }
+  });
+
+  it("游戏先看平台再看地区，唱片看介质；书和自由添加不按习惯排", () => {
+    expect(CATEGORIES.game.preference).toEqual(["platform", "region"]);
+    expect(CATEGORIES.music.preference).toEqual(["mediaFormat"]);
+    expect(CATEGORIES.book.preference).toBeUndefined();
+    expect(CATEGORIES.other.preference).toBeUndefined();
+  });
+});

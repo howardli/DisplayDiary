@@ -5,6 +5,7 @@ import type { CategoryDef, RelationType } from "@/lib/categories/registry";
 import type { Attributes } from "@/lib/categories/validation";
 import type { ItemPayload } from "@/lib/items/payload";
 import { mediaUrl } from "@/lib/media/url";
+import type { EditionSuggestion } from "./suggestions";
 import type { FieldValue, FormValues } from "@/components/item-form/fields";
 import type { PhotoDraft } from "@/components/item-form/photo-uploader";
 
@@ -12,10 +13,11 @@ import type { PhotoDraft } from "@/components/item-form/photo-uploader";
  * 作品和版本从哪里来：
  * - new：新建作品和版本
  * - existing：选用已有版本
+ * - pickVersion：选中的作品有不止一个版本，先挑是哪一个
  * - underWork：在已有作品下新增版本
  * - edit：修改已有的藏品
  */
-export type FormMode = "new" | "existing" | "underWork" | "edit";
+export type FormMode = "new" | "existing" | "pickVersion" | "underWork" | "edit";
 
 /** 从哪个入口进到表单来的。 */
 export type FormEntry = "manual" | "photo" | "scan" | "search";
@@ -75,6 +77,10 @@ export interface FormState {
   editionShared: boolean;
   // 选中的作品来自公共目录：它的信息只能看，不能改
   workShared: boolean;
+  // 选中的作品一共有几个可以选的版本。“换一个版本”还是“自己填一个新版本”看它
+  versionCount: number;
+  // 选中的作品自己的封面。回到“选版本”那一步时显示它
+  workCoverMediaId: string | null;
   // 作品卡上的封面，是目录里的封面或者自己传的版本封面
   coverMediaId: string | null;
   // 选中的版本已经有几件藏品在用，最近的那件是哪个。没录过时是 null
@@ -106,6 +112,12 @@ export interface FormInitial {
   coverMediaId?: string | null;
   // 选中的版本已经录过几件，最近的那件是哪个
   existingUse?: { count: number; itemId: string | null };
+  // 选中的作品一共有几个可以选的版本
+  versionCount?: number;
+  // 作品自己的封面
+  workCoverMediaId?: string | null;
+  // 挑版本那一步的卡片。页面已经读好时直接给，表单就不用再去取
+  editions?: EditionSuggestion[];
   // 现在所在的展示区，没归类时不填
   areaId?: string;
   common: Partial<CommonValues>;
@@ -157,6 +169,8 @@ export function emptyState(category: string, template?: CategoryDef): FormState 
     editionCover: null,
     editionShared: false,
     workShared: false,
+    versionCount: 0,
+    workCoverMediaId: null,
     coverMediaId: null,
     existingUse: null,
     areaId: "",
@@ -237,6 +251,8 @@ export function toFormState(initial: FormInitial, template?: CategoryDef): FormS
           : null,
     editionShared: Boolean(initial.sharedEdition),
     workShared: Boolean(initial.sharedWork),
+    versionCount: initial.versionCount ?? 0,
+    workCoverMediaId: initial.workCoverMediaId ?? null,
     coverMediaId: initial.coverMediaId ?? null,
     existingUse: initial.existingUse ?? null,
     areaId: initial.areaId ?? "",
@@ -325,7 +341,9 @@ export function buildPayload(state: FormState, template?: CategoryDef): ItemPayl
     tags: state.tags,
     title: state.title.trim(),
     editionId: state.mode === "existing" ? state.editionId : undefined,
-    workId: state.mode === "underWork" ? state.workId : undefined,
+    // 还在挑版本时也带上作品的编号：这样服务器会当成“在它下面新增版本”去校验，
+    // 不会因为没选就新建出一个重复的作品
+    workId: state.mode === "underWork" || state.mode === "pickVersion" ? state.workId : undefined,
     work: state.work,
     edition: state.edition,
     item: custom.length > 0 ? { ...state.item, custom } : state.item,
