@@ -158,7 +158,7 @@ Wi-Fi 下的手机打开它。在浏览器的菜单里选“添加到主屏幕�
 | `npm run db:migrate` | 应用迁移 |
 | `npm run seed:demo -- <地址> "<密码>" [--areas]` | 放一批示例藏品进去，用来看展示效果；加 `--areas` 顺便建好几个展示区 |
 | `npm run catalog:books [-- --tag 小说,历史 --pages 5 \| --doulist <编号> [--min-rating 9 --min-votes 5000] \| --subject <编号> \| --file <json> \| --limit 50]` | 把豆瓣读书的热门书导进公共目录，默认是 Top 250；`--doulist` 从高分书单补经典 |
-| `npm run catalog:games -- (--platform "Nintendo Switch,Sony Playstation 5" \| --search "关键词" \| --top 3000 \| --refresh) [--min-ratings 50] [--types Released,Unlicensed] [--file <文件>] [--limit 50]` | 把 LaunchBox 游戏数据库里的游戏导进公共目录，一个平台上的一个地区是一个版本，数据放在 `launchbox/`。导哪些要说清楚；换了新的 `Metadata.zip` 之后用 `--refresh` 更新已经导过的 |
+| `npm run catalog:games -- (--platform "Nintendo Switch,Sony Playstation 5" \| --search "关键词" \| --top 3000 \| --names scripts/data/classic-games.txt \| --refresh) [--covered-only] [--min-ratings 50] [--types Released,Unlicensed] [--file <文件>] [--limit 50]` | 把 LaunchBox 游戏数据库里的游戏导进公共目录，一个平台上的一个地区是一个版本，数据放在 `launchbox/`。导哪些要说清楚；`--names` 按名单导；换了新的 `Metadata.zip` 之后用 `--refresh` 更新已经导过的 |
 | `npm run catalog:music [-- --tag 摇滚,民谣,爵士,古典 --pages 5 \| --file <json> \| --limit 50]` | 把豆瓣音乐 Top 250 导进公共目录；加 `--tag` 再加上这些流派里听过的人最多的唱片 |
 | `npm run screenshots -- <地址> "<密码>"` | 把几个主要页面截图保存到 `screenshots/` |
 | `npm run make:icons` | 重新生成应用图标 |
@@ -188,6 +188,10 @@ Wi-Fi 下的手机打开它。在浏览器的菜单里选“添加到主屏幕�
 
 封面上标的地区换成“地区”这个字段：有候选项的用候选项（北美是美版、日本是日版、欧洲是欧版），其余的自己起了名字（英版、德版、亚版……）。同一个条目在同一地区有几张封面时只留一张。默认只要正式发行（Released）的条目，ROM 改版、自制游戏、DLC 这些不要。带封面导入大约每个版本 3 秒；想先把资料导进来，可以加 `--no-covers`，以后再运行会补上封面。`--file` 可以换成别的文件：别的压缩包或 XML，或者准备好的 JSON。JSON 是一个数组，每项至少有 `databaseId`、`name`、`platform`，`covers` 里每项有 `region`，可以带 `url`。
 
+`--names <文件>` 按名单导：文件每行一个作品，照 LaunchBox 的原名写（大小写、标点不必一模一样），`[` 开头的分组标题和 `#` 开头的注释不算。LaunchBox 里一个作品在各个平台上的条目名字一样，所以按名字挑就把所有平台都带上了，一个作品的全部版本一起导；名单里数据里找不到的名字会列出来。`scripts/data/classic-games.txt` 是一份精选的名单：从一份五千多条的清单里挑出来的经典和流行作品，每个系列只收代表作，年货体育、网游手游、长尾模拟器、影视改编、冷门衍生作不收；同一个游戏的其它发行版本（年度版、重制版、Definitive Edition 这些）在 LaunchBox 里是另外的条目，紧跟在原版后面。想多要几款就在文件里加一行，想删就删掉那一行。
+
+`--covered-only` 只要有封面的：没封面的条目不导，有封面的条目里没图的那些地区也不要，目录里只留下有封面的版本。不加这个开关时，一张封面都没有的条目也会导进来一个没有封面的版本，这个平台照样能选。
+
 LaunchBox 没有公开的接口，也没有找到这个数据库的授权条款，不像 IGDB 那样写明了可以存下来给自己用。这是个人使用下的做法，要不要用自己决定。
 
 端到端测试用的是独立的测试数据库 `displaydiary_test`（数据库容器第一次启动时自动创建）和独立的图片目录 `data-test/`，不会碰开发数据。每次运行之前会把测试库清空（`e2e/global-setup.ts`）：各个用例只清自己建的东西，攒多了首页会越来越长。公共目录留着，导入脚本认得出导过的条目。
@@ -215,6 +219,7 @@ src/
 public/icons/           应用图标
 scripts/                迁移、密码哈希、示例数据、公共目录导入、截图等脚本
 scripts/lib/            脚本共用的小工具和示例图片
+scripts/data/           精选的游戏名单（catalog:games --names 用）
 docker/init/            数据库容器初始化时执行的脚本
 data/media/             上传的图片，不进仓库
 launchbox/              LaunchBox 游戏数据库的原始数据（Metadata.zip），不进仓库

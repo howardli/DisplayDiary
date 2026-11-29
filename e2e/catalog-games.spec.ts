@@ -102,13 +102,19 @@ async function startCoverServer() {
   };
 }
 
-/** 走真实的导入脚本，连的是测试数据库，不碰开发数据。交回它打印的话。 */
-async function importFromJson(rows: unknown[], flags: string[] = []) {
+/** 走真实的导入脚本，连的是测试数据库，不碰开发数据。交回它打印的话。names 是按名单导时用的名单，一行一个。 */
+async function importFromJson(rows: unknown[], flags: string[] = [], names?: string[]) {
   // 必须异步等它：封面所在的图片服务跑在这个进程里，同步等待的话它就没法应答了。
   const dir = await mkdtemp(path.join(tmpdir(), "display-diary-catalog-games-"));
   try {
     const file = path.join(dir, "games.json");
     await writeFile(file, JSON.stringify(rows));
+    const nameFlags: string[] = [];
+    if (names) {
+      const list = path.join(dir, "names.txt");
+      await writeFile(list, names.join("\n"));
+      nameFlags.push("--names", list);
+    }
     const { stdout } = await promisify(execFile)(
       process.execPath,
       [
@@ -117,6 +123,7 @@ async function importFromJson(rows: unknown[], flags: string[] = []) {
         "--file",
         file,
         ...flags,
+        ...nameFlags,
       ],
       {
         cwd: process.cwd(),
@@ -311,4 +318,58 @@ test("换了新的数据后刷新：变了资料或封面的更新，没变的�
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   await expect(fact(page, "2016-06-16")).toBeVisible();
+});
+
+test("按名单导：一个作品在所有平台上的条目都要，没封面的不导，不在名单上的不要", async ({
+  page,
+}) => {
+  if (!covers) throw new Error("封面的图片服务没有开起来");
+  const tag = stamp.toString(36);
+  const listed = `名单上的游戏 ${tag}`;
+  const bare = `名单上没封面的游戏 ${tag}`;
+  const unlisted = `名单外的游戏 ${tag}`;
+  const cover = { region: "Japan", url: `${covers.base}/jp.png` };
+  const output = await importFromJson(
+    [
+      {
+        databaseId: `${stamp}81`,
+        name: listed,
+        platform: "Nintendo Switch",
+        covers: [cover, { region: "North America", url: `${covers.base}/us.png` }],
+      },
+      // 同一个游戏在另一个平台上，没有封面
+      { databaseId: `${stamp}82`, name: listed, platform: "Sony Playstation 4", covers: [] },
+      { databaseId: `${stamp}83`, name: bare, platform: "Nintendo Switch", covers: [] },
+      { databaseId: `${stamp}84`, name: unlisted, platform: "Nintendo Switch", covers: [cover] },
+    ],
+    ["--covered-only"],
+    // 两头有空格、空行、注释和分组标题，都照样认；大小写也不必一模一样
+    ["# 精选名单", "[甲]", `  ${listed.toUpperCase()}  `, "", "# 没封面", bare],
+  );
+  // 名单上的两个游戏一共 3 个条目，其中没封面的 2 个不导；名单外的那个不看
+  expect(output).toContain("2 个条目没有封面，不导");
+  expect(output).toMatch(/选了 1 个条目：1 个作品、2 个版本。/);
+  expect(output).toMatch(/新导入 2 个版本，更新 0 个版本/);
+
+  const listbox = () => page.getByRole("listbox", { name: "已经录过的作品" });
+  await open(page, "/items/new?category=game");
+  const title = page.getByLabel("标题");
+
+  // 名单上的那个导进来了：Switch 的两个版本都在，没封面的 PS4 没有
+  await title.fill(listed);
+  const row = listbox().getByRole("option").filter({ hasText: "2 个版本" });
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(versionCards(page)).toHaveCount(2);
+  await expect(version(page, "Switch · 日版")).toBeVisible();
+  await expect(version(page, "Switch · 美版")).toBeVisible();
+  await expect(chooser(page).getByRole("button").filter({ hasText: "PS4" })).toHaveCount(0);
+
+  // 名单上但没封面的、不在名单上的，都没导进来，联想里只剩“新建”
+  for (const name of [bare, unlisted]) {
+    await open(page, "/items/new?category=game");
+    await title.fill(name);
+    await expect(listbox().getByRole("option", { name: `新建《${name}》` })).toBeVisible();
+    await expect(listbox().getByRole("option")).toHaveCount(1);
+  }
 });

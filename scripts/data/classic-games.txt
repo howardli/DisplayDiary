@@ -1,0 +1,772 @@
+# 经典与流行游戏的精选名单，给 `npm run catalog:games -- --names scripts/data/classic-games.txt` 用。
+# 每行一个作品，照 LaunchBox 的英文原名写；[方括号] 是分组标题，# 开头是注释，都不算。
+# 一个作品在所有平台、所有地区的版本都会导，所以每个作品只写一次。
+# 同一个游戏的其它发行版本（年度版、重制版、Definitive Edition 这些）在 LaunchBox 里是另外的条目，紧跟在原版后面。
+# 取舍：每个系列只收代表作；年货体育、网游手游、长尾模拟器、影视改编、冷门衍生作不收。
+
+
+[马力欧]
+
+Super Mario Bros.
+Super Mario Bros. 3
+Super Mario World
+Super Mario 64
+Super Mario Sunshine
+Super Mario Galaxy
+Super Mario Odyssey
+Super Mario 3D World
+Super Mario 3D World + Bowser's Fury
+New Super Mario Bros. Wii
+Super Mario Bros. Wonder
+Super Mario Maker 2
+Super Mario RPG
+Paper Mario: The Thousand-Year Door
+Super Paper Mario
+Mario & Luigi: Superstar Saga
+Mario & Luigi: Bowser's Inside Story
+Super Mario Kart
+Mario Kart 64
+Mario Kart: Double Dash!!
+Mario Kart Wii
+Mario Kart 8
+Mario Kart World
+Super Smash Bros. Melee
+Super Smash Bros. Ultimate
+Mario Party Superstars
+Super Mario Party Jamboree
+Wii Sports
+Wii Sports Resort
+Nintendo Switch Sports
+
+[塞尔达传说]
+
+The Legend of Zelda
+The Legend of Zelda: A Link to the Past
+The Legend of Zelda: Ocarina of Time
+The Legend of Zelda: Link's Awakening
+The Legend of Zelda: Majora's Mask
+The Legend of Zelda: The Wind Waker
+The Legend of Zelda: The Wind Waker HD
+The Legend of Zelda: Twilight Princess
+The Legend of Zelda: Twilight Princess HD
+The Legend of Zelda: Skyward Sword
+The Legend of Zelda: Skyward Sword HD
+The Legend of Zelda: Breath of the Wild
+The Legend of Zelda: Tears of the Kingdom
+The Legend of Zelda: A Link Between Worlds
+The Legend of Zelda: Echoes of Wisdom
+
+[宝可梦]
+
+Pokémon Red Version
+Pokémon Blue Version
+Pokémon Gold Version
+Pokémon Silver Version
+Pokémon Ruby Version
+Pokémon Sapphire Version
+Pokémon Diamond Version
+Pokémon Pearl Version
+Pokémon Black Version
+Pokémon White Version
+Pokémon X
+Pokémon Y
+Pokémon Sun
+Pokémon Moon
+Pokémon Sword
+Pokémon Shield
+Pokémon Scarlet
+Pokémon Violet
+Pokémon Emerald Version
+Pokémon Platinum Version
+Pokémon HeartGold Version
+Pokémon SoulSilver Version
+Pokémon Legends: Arceus
+Pokémon Legends: Z-A
+
+[星之卡比、密特罗德]
+
+Kirby's Adventure
+Kirby Super Star
+Kirby: Planet Robobot
+Kirby Star Allies
+Kirby and the Forgotten Land
+Metroid
+Super Metroid
+Metroid Fusion
+Metroid: Zero Mission
+Metroid Prime
+Metroid Prime Remastered
+Metroid Dread
+Metroid Prime 4: Beyond
+
+[任天堂其它]
+
+Animal Crossing: New Leaf
+Animal Crossing: New Horizons
+Pikmin
+Pikmin 3
+Pikmin 4
+Splatoon 2
+Splatoon 3
+Luigi's Mansion
+Luigi's Mansion 3
+Donkey Kong Country
+Donkey Kong Country 2: Diddy's Kong Quest
+Donkey Kong Country: Tropical Freeze
+Donkey Kong 64
+Super Mario World 2: Yoshi's Island
+Yoshi's Woolly World
+Yoshi's Crafted World
+WarioWare, Inc.: Mega Microgame$!
+Fire Emblem
+Fire Emblem: Radiant Dawn
+Fire Emblem Awakening
+Fire Emblem: Three Houses
+Fire Emblem Engage
+Xenoblade Chronicles
+Xenoblade Chronicles: Definitive Edition
+Xenoblade Chronicles 2
+Xenoblade Chronicles 3
+F-Zero GX
+Star Fox 64
+Golden Sun
+Golden Sun: The Lost Age
+EarthBound
+Advance Wars
+
+[PlayStation]
+
+God of War
+God of War HD
+God of War II
+God of War II HD
+God of War III
+God of War III: Remastered
+God of War Ragnarök
+Uncharted: Drake's Fortune
+Uncharted 2: Among Thieves
+Uncharted 3: Drake's Deception
+Uncharted 3: Drake's Deception: Game of the Year Edition
+Uncharted 3: Drake's Deception: Special Edition
+Uncharted 4: A Thief's End
+Uncharted: The Lost Legacy
+The Last of Us
+The Last of Us Remastered
+The Last of Us Part II
+The Last of Us Part II Remastered
+Ratchet & Clank
+Ratchet & Clank HD
+Ratchet & Clank: Up Your Arsenal
+Ratchet & Clank: Up Your Arsenal HD
+Ratchet & Clank: Rift Apart
+Jak and Daxter: The Precursor Legacy
+inFAMOUS
+inFAMOUS Second Son
+Horizon Zero Dawn
+Horizon Zero Dawn: Complete Edition
+Horizon: Zero Dawn: Remastered
+Horizon Forbidden West
+Horizon Forbidden West: Complete Edition
+Marvel's Spider-Man
+Marvel's Spider-Man Remastered
+Marvel's Spider-Man: Miles Morales
+Marvel's Spider-Man 2
+Bloodborne
+Demon's Souls
+Ico
+ICO HD
+Shadow of the Colossus
+The Last Guardian
+Ghost of Tsushima
+Until Dawn
+Detroit: Become Human
+Heavy Rain
+Days Gone
+Returnal
+Astro Bot
+Gran Turismo 3: A-Spec
+Gran Turismo 4
+Gran Turismo 7: The Real Driving Simulator
+LittleBigPlanet
+LittleBigPlanet: Game Of The Year Edition
+Killzone 2
+
+[Xbox 与 Rare]
+
+Halo: Combat Evolved
+Halo 2
+Halo 3
+Halo 3: Legendary Edition
+Halo: Reach
+Halo Reach: Legendary Edition
+Halo Infinite
+Gears of War
+Gears of War: Ultimate Edition
+Gears of War 2
+Gears of War 2: Game of the Year Edition
+Gears of War 3
+Forza Horizon 4
+Forza Horizon 4: Ultimate Edition
+Forza Horizon 5
+Forza Motorsport 4
+Fable
+Fable II
+Ori and the Blind Forest
+Ori and the Blind Forest: Definitive Edition
+Ori and the Will of the Wisps
+Banjo-Kazooie
+Conker's Bad Fur Day
+Perfect Dark
+GoldenEye 007
+
+[世嘉]
+
+Sonic the Hedgehog
+Sonic the Hedgehog 2
+Sonic the Hedgehog 3
+Sonic & Knuckles
+Sonic Mania
+Sonic Generations
+Sonic Adventure
+Sonic Adventure 2
+Shenmue
+Jet Set Radio
+Crazy Taxi
+Skies of Arcadia
+Streets of Rage 2
+NiGHTS into Dreams
+
+[日式 RPG]
+
+Final Fantasy
+Final Fantasy IV
+Final Fantasy V
+Final Fantasy VI
+Final Fantasy VII
+Final Fantasy VIII
+Final Fantasy VIII Remastered
+Final Fantasy IX
+Final Fantasy X
+Final Fantasy X HD Remaster
+Final Fantasy XII
+Final Fantasy XVI
+Final Fantasy XIII
+Final Fantasy XV
+Final Fantasy Tactics
+Final Fantasy VII Remake
+Final Fantasy VII Rebirth
+Dragon Quest
+Dragon Quest III: Soshite Densetsu e...
+Dragon Quest III HD-2D Remake
+Dragon Quest V: Hand of the Heavenly Bride
+Dragon Quest VIII: Journey of the Cursed King
+Dragon Quest IX: Sentinels of the Starry Skies
+Dragon Quest XI: Echoes of an Elusive Age
+Dragon Quest XI S: Echoes of an Elusive Age: Definitive Edition
+Shin Megami Tensei III: Nocturne
+Shin Megami Tensei III: Nocturne HD Remaster
+Persona 4 Golden
+Persona 5
+Persona 5 Royal
+Persona 3 Reload
+Shin Megami Tensei V
+Chrono Trigger
+Chrono Cross
+Kingdom Hearts
+Kingdom Hearts II
+Tales of Symphonia
+Tales of Symphonia Remastered
+Tales of Vesperia
+Tales of Vesperia: Definitive Edition
+Tales of Arise
+The Legend of Heroes: Trails in the Sky
+The Legend of Heroes: Trails from Zero
+The Legend of Heroes: Trails of Cold Steel
+Yakuza 0
+Yakuza Kiwami
+Yakuza: Like a Dragon
+Monster Hunter: World
+Monster Hunter Rise
+NieR:Automata
+Nioh
+Nioh: Complete Edition
+Dragon's Dogma: Dark Arisen
+Xenogears
+Star Ocean: The Second Story
+Secret of Mana
+Valkyria Chronicles
+Valkyria Chronicles Remastered
+Octopath Traveler
+Suikoden II
+13 Sentinels: Aegis Rim
+Bravely Default
+Atelier Ryza: Ever Darkness & the Secret Hideout
+
+[欧美 RPG 与魂系]
+
+The Witcher 3: Wild Hunt
+The Witcher III: Wild Hunt: Game of the Year Edition
+The Witcher III: Wild Hunt: Complete Edition
+The Witcher 3: Wild Hunt — Remastered
+Cyberpunk 2077
+Cyberpunk 2077: Ultimate Edition
+The Elder Scrolls III: Morrowind
+The Elder Scrolls III: Morrowind: Game of the Year Edition
+The Elder Scrolls IV: Oblivion
+The Elder Scrolls IV: Oblivion: Game of the Year Edition
+The Elder Scrolls IV: Oblivion Remastered
+The Elder Scrolls V: Skyrim
+The Elder Scrolls V: Skyrim Legendary Edition
+The Elder Scrolls V: Skyrim Special Edition
+The Elder Scrolls V: Skyrim: Anniversary Edition
+Fallout
+Fallout 3
+Fallout 3: Game of the Year Edition
+Fallout: New Vegas
+Fallout: New Vegas: Ultimate Edition
+Fallout 4
+Fallout 4: Game of the Year Edition
+Mass Effect
+Mass Effect: Legendary Edition
+Mass Effect 2
+Mass Effect 3
+Mass Effect 3: Special Edition
+Mass Effect 3: Legendary Edition
+Dragon Age: Origins
+Dragon Age: Origins: Ultimate Edition
+Baldur's Gate
+Baldur's Gate: Enhanced Edition
+Baldur's Gate II: Shadows of Amn
+Baldur's Gate III
+Divinity: Original Sin 2
+Divinity: Original Sin II: Definitive Edition
+Pathfinder: Wrath of the Righteous: Enhanced Edition
+Diablo
+Diablo II
+Diablo III
+Diablo IV
+Dark Souls
+Dark Souls: Remastered
+Dark Souls III
+Elden Ring
+Sekiro: Shadows Die Twice
+Armored Core VI: Fires of Rubicon
+Lies of P
+Planescape: Torment
+Planescape: Torment: Enhanced Edition
+Star Wars: Knights of the Old Republic
+Vampire: The Masquerade - Bloodlines
+Deus Ex
+Deus Ex: Game of the Year Edition
+Deus Ex Remastered
+Deus Ex: Human Revolution
+Kingdom Come: Deliverance
+Kingdom Come: Deliverance: Royal Edition
+
+[动作冒险]
+
+Grand Theft Auto III
+Grand Theft Auto: Vice City
+Grand Theft Auto: San Andreas
+Grand Theft Auto V
+Red Dead Redemption
+Red Dead Redemption: Game of the Year Edition
+Red Dead Redemption Remaster
+Red Dead Redemption 2
+Assassin's Creed II
+Assassin's Creed IV: Black Flag
+Assassin's Creed Origins
+Assassin's Creed: Origins Gold Edition
+Assassin's Creed Odyssey
+Assassin's Creed: Odyssey Ultimate Edition
+Assassin's Creed Valhalla
+Assassin's Creed: Valhalla Complete Edition
+Tomb Raider
+Tomb Raider: Definitive Edition
+Tomb Raider: Game of the Year Edition
+Tomb Raider (2013)
+Rise of the Tomb Raider
+Prince of Persia: The Sands of Time
+Batman: Arkham Asylum
+Batman: Arkham Asylum: Game of the Year Edition
+Batman: Arkham City
+Batman: Arkham City: Game of the Year Edition
+Batman: Arkham Knight
+Resident Evil
+Resident Evil HD Remaster
+Resident Evil 2
+Resident Evil 3: Nemesis
+Resident Evil 4
+Resident Evil 4 HD
+Resident Evil 7: Biohazard
+Resident Evil VII: Biohazard: Gold Edition
+Resident Evil Village
+Silent Hill
+Silent Hill HD Collection
+Silent Hill 2
+Silent Hill 3
+Metal Gear Solid
+Metal Gear Solid HD Collection
+Metal Gear Solid 2: Sons of Liberty
+Metal Gear Solid 2: Sons of Liberty HD Edition
+Metal Gear Solid 3: Snake Eater
+Metal Gear Solid 3: Snake Eater: HD Edition
+Metal Gear Solid V: The Phantom Pain
+Devil May Cry
+Devil May Cry HD Collection
+Devil May Cry 3: Special Edition
+Devil May Cry 5
+Devil May Cry 5: Special Edition
+Ninja Gaiden
+Bayonetta
+Bayonetta 2
+L.A. Noire
+Star Wars Jedi: Fallen Order
+Star Wars Jedi: Fallen Order Deluxe Edition
+Hogwarts Legacy
+A Plague Tale: Requiem
+Control
+Control: Ultimate Edition
+Alan Wake II
+Alan Wake II: Deluxe Edition
+Death Stranding
+Dishonored
+Dishonored: Game of the Year Edition
+Dishonored: Definitive Edition
+
+[射击]
+
+DOOM
+DOOM II
+DOOM (2016)
+DOOM Eternal
+Half-Life
+Half-Life 2
+Portal
+Portal 2
+BioShock
+BioShock: Remastered
+BioShock Infinite
+Borderlands 2
+Borderlands 2: Game of the Year Edition
+Borderlands 3
+Borderlands 3: Ultimate Edition
+Call of Duty 4: Modern Warfare
+Call of Duty 4: Modern Warfare Remastered
+Call of Duty: Modern Warfare 2
+Call of Duty: Black Ops II
+Battlefield 1942
+Battlefield 1942: Deluxe Edition
+Battlefield: Bad Company 2
+Battlefield: Bad Company 2: Ultimate Edition
+Battlefield 3
+Battlefield 3: Premium Edition
+Left 4 Dead 2
+Team Fortress 2
+Far Cry 3
+Metro: Last Light
+Metro: Last Light: Complete Edition
+Metro Exodus
+Metro Exodus: Gold Edition
+Metro Exodus: Complete Edition
+Tom Clancy's Splinter Cell: Chaos Theory
+Tom Clancy's Splinter Cell: Chaos Theory HD
+Hitman: Blood Money
+Wolfenstein: The New Order
+Titanfall 2
+Duke Nukem 3D
+S.T.A.L.K.E.R.: Shadow of Chernobyl
+Star Wars: Battlefront II
+
+[策略与战棋]
+
+Sid Meier's Civilization
+Sid Meier's Civilization V
+Sid Meier's Civilization V: Complete Edition
+Sid Meier's Civilization V: Gold Edition
+Sid Meier's Civilization VI
+Sid Meier's Civilization VII
+Age of Empires
+Age of Empires: Definitive Edition
+Age of Empires: Gold Edition
+Age of Empires II: The Age of Kings
+Age of Empires IV: Anniversary Edition
+Age of Mythology
+Age of Mythology: Gold Edition
+StarCraft
+StarCraft: Remastered
+StarCraft II: Wings of Liberty
+Warcraft III: Reign of Chaos
+Warcraft III: The Frozen Throne
+Command & Conquer: Red Alert
+Command & Conquer: Generals
+Command & Conquer: Red Alert 2
+Total War: Shogun 2
+Rome: Total War
+Total War: MEDIEVAL II: Definitive Edition
+Total War: EMPIRE: Definitive Edition
+Total War: Warhammer II
+Total War: Three Kingdoms
+Heroes of Might and Magic III
+Heroes of Might and Magic III: Complete
+Heroes of Might and Magic III: HD Edition
+XCOM: Enemy Unknown
+XCOM 2
+Company of Heroes
+Company of Heroes: Complete Edition
+Company of Heroes: Gold Edition
+Company of Heroes 2
+Hearts of Iron IV
+Europa Universalis IV
+Crusader Kings III
+Stellaris
+Tactics Ogre: Let Us Cling Together
+Tactics Ogre: Reborn
+Front Mission 3
+Triangle Strategy
+Warhammer 40,000: Dawn of War
+Warhammer 40,000: Dawn of War: Definitive Edition
+Warhammer 40,000: Dawn of War: Game of the Year Edition
+Into the Breach
+Frostpunk
+Stronghold Crusader
+Stronghold Crusader: Definitive Edition
+Stronghold Crusader HD
+
+[光荣与 Falcom]
+
+Romance of the Three Kingdoms XI
+Romance of the Three Kingdoms XIV
+ROMANCE OF THE THREE KINGDOMS 8 REMAKE
+Sangokushi Eiketsuden
+Taikou Risshiden V
+Nobunaga's Ambition: Sphere of Influence
+Nobunaga's Ambition: Awakening
+Nobunaga's Ambition: Awakening: Complete Edition
+Nobunaga no Yabou: Tenshouki
+Ys: Ancient Ys Vanished
+Ys: The Oath in Felghana
+Ys: Memories of Celceta
+Ys VIII: Lacrimosa of Dana
+Ys Origin
+
+[模拟经营]
+
+The Sims
+The Sims: Complete Collection
+The Sims: Deluxe Edition
+The Sims 4
+SimCity 4
+SimCity 4 Deluxe Edition
+Cities: Skylines
+RollerCoaster Tycoon 2
+Theme Hospital
+Two Point Hospital
+Anno 1404: Gold Edition
+Anno 1404: History Edition
+Anno 1800
+Dungeon Keeper: Gold Edition
+Dungeon Keeper 2
+RimWorld
+Dwarf Fortress
+Oxygen Not Included
+Factorio
+Dyson Sphere Program
+Stardew Valley
+Harvest Moon: Friends of Mineral Town
+Rune Factory 4
+
+[竞速与体育]
+
+Need for Speed: Most Wanted
+Need for Speed: Underground 2
+Need for Speed: Hot Pursuit
+Need for Speed: Hot Pursuit Remastered
+Burnout 3: Takedown
+Burnout Paradise
+Burnout Paradise Remastered
+R4: Ridge Racer Type 4
+CTR: Crash Team Racing
+Crash Team Racing: Nitro-Fueled
+Diddy Kong Racing
+Sonic & All-Stars Racing Transformed
+Rocket League
+Tony Hawk's Pro Skater 2
+Tony Hawk's Pro Skater 3
+SSX 3
+
+[格斗]
+
+Street Fighter II
+Super Street Fighter II Turbo
+Street Fighter III: 3rd Strike
+Street Fighter IV
+Street Fighter 6
+Tekken 3
+Tekken 7
+Tekken 7: Definitive Edition
+Tekken 8
+Mortal Kombat II
+Mortal Kombat
+Mortal Kombat 11
+The King of Fighters '98
+The King of Fighters '97
+The King of Fighters XV
+Guilty Gear Xrd REV 2
+Guilty Gear Strive
+Soulcalibur II
+Soulcalibur VI
+Dead or Alive 2
+Marvel vs. Capcom 2
+Virtua Fighter 2
+Samurai Shodown II
+Dragon Ball Z: Budokai Tenkaichi 3
+Dragon Ball FighterZ
+Garou: Mark of the Wolves
+
+[独立与平台跳跃]
+
+Hades II
+Hades
+Hollow Knight: Silksong
+Hollow Knight
+Celeste
+Cuphead
+Shovel Knight
+Super Meat Boy
+Braid
+Braid: Anniversary Edition
+Spelunky 2
+Balatro
+Hotline Miami
+Dead Cells
+Undertale
+FTL: Faster Than Light
+Slay the Spire
+The Binding of Isaac: Rebirth
+Darkest Dungeon
+Limbo
+Inside
+Little Nightmares
+Little Nightmares: Complete Edition
+Little Nightmares: Enhanced Edition: Complete Edition
+Little Nightmares Enhanced Edition
+Journey
+GRIS
+The Talos Principle
+The Talos Principle: Deluxe Edition
+The Witness
+Baba Is You
+The Stanley Parable: Ultra Deluxe
+Outer Wilds
+Return of the Obra Dinn
+Papers, Please
+Firewatch
+What Remains of Edith Finch
+Untitled Goose Game
+Rayman Legends
+Rayman Legends: Definitive Edition
+Katamari Damacy
+Tunic
+Death's Door
+It Takes Two
+Overcooked! 2
+Streets of Rage 4
+Streets of Rage 4 Anniversary Edition
+Teenage Mutant Ninja Turtles: Shredder's Revenge
+Katana ZERO
+Bloodstained: Ritual of the Night
+Psychonauts
+Psychonauts 2
+Minecraft
+Terraria
+No Man's Sky
+Valheim
+Subnautica
+Tetris Effect
+Plants vs. Zombies
+
+[恐怖与生存]
+
+Parasite Eve
+Dead Space
+Dead Space 2
+Alien: Isolation
+Outlast
+Amnesia: The Dark Descent
+SOMA
+The Evil Within
+Dead Rising
+Dead Rising 2
+Dying Light
+The Long Dark
+
+[冒险与文字冒险]
+
+The Secret of Monkey Island
+The Secret of Monkey Island: Special Edition
+Monkey Island 2: LeChuck's Revenge
+Monkey Island 2: LeChuck's Revenge: Special Edition
+Grim Fandango
+Grim Fandango: Remastered
+Maniac Mansion: Day of the Tentacle
+Machinarium
+The Longest Journey
+Indiana Jones and the Fate of Atlantis
+Myst
+Life Is Strange
+Life is Strange Remastered
+The Walking Dead
+The Walking Dead: Game of the Year Edition
+The Wolf Among Us
+The Wolf Among Us Remastered
+Phoenix Wright: Ace Attorney
+Professor Layton and the Curious Village
+Professor Layton and the Unwound Future
+Ghost Trick: Phantom Detective
+Danganronpa: Trigger Happy Havoc
+Danganronpa: Trigger Happy Havoc Anniversary Edition
+Zero Escape: The Nonary Games
+Steins;Gate
+
+[怀旧街机与老平台]
+
+Mega Man 2
+Mega Man X
+Mega Man X4
+Castlevania
+Castlevania III: Dracula's Curse
+Super Castlevania IV
+Castlevania: Symphony of the Night
+Castlevania: Aria of Sorrow
+Contra
+Metal Slug
+Metal Slug 3
+Pac-Man
+Galaga
+Space Invaders
+Donkey Kong
+Crash Bandicoot
+Crash Bandicoot 2: Cortex Strikes Back
+Crash Bandicoot: Warped
+Spyro the Dragon
+Spyro 2: Ripto's Rage!
+Spyro Reignited Trilogy
+DuckTales
+Ducktales Remastered
+Disney's Aladdin
+The Simpsons: Hit & Run
+
+# 库里还没有封面，暂时导不了的（有了封面再加进来）：
+#   Uncharted: Drake's Fortune Remastered
+#   Uncharted 2: Among Thieves Remastered
+#   Uncharted 3: Drake's Deception Remastered
+#   InFamous: Special Edition
+#   Days Gone: Remastered
+#   Phantasy Star IV: The End of the Millennium
+#   Mass Effect 2: Legendary Edition
+#   Pathfinder: Wrath of the Righteous
+#   Disco Elysium
+#   Devil May Cry 3
+#   Hitman: Blood Money HD
+#   Command & Conquer: Generals: Deluxe Edition

@@ -9,12 +9,14 @@
 //   npm run catalog:games -- --platform "Nintendo Switch,Sony Playstation 5"   只要这些平台上的
 //   npm run catalog:games -- --search "witcher"             名字里带这个关键词的
 //   npm run catalog:games -- --top 3000                     评分数最多的前 3000 个条目
+//   npm run catalog:games -- --names scripts/data/classic-games.txt   名单上的作品，每个作品在所有平台上的条目都要
 //
 //   换了新的 Metadata.zip 之后，更新已经导进来的游戏（不导新的游戏）：
 //   npm run catalog:games -- --refresh                      资料或封面变了才更新，没变的一点不动
 //
 // 都可以加 --limit 50（本次最多新导入多少个版本）和 --no-covers（只写资料，不下载封面）。
 // 挑着导的时候还可以加 --min-ratings 50（评分数至少这么多）和 --types Released,Unlicensed（要哪些类型，默认只要正式发行的）。
+// --covered-only 只要有封面的：没封面的条目不导，有封面的条目里没图的地区也不要。
 // --file 可以换成别的文件：.zip、.xml，或者准备好的 .json。
 //
 // 评分数是 LaunchBox 的社区给这个条目打分的人数，多的就是热门的。
@@ -52,8 +54,8 @@ import { BlockedError, reportBlocked } from "./lib/douban-page.mts";
 import { importWorks, tallyLine, type Tally } from "./lib/import-works.mts";
 
 const USAGE =
-  "用法：npm run catalog:games -- (--platform <平台,平台> | --search <关键词> | --top <条数> | --refresh)\n" +
-  "     [--min-ratings <评分数>] [--types Released,Unlicensed] [--file <文件>] [--limit <条数>] [--no-covers]";
+  "用法：npm run catalog:games -- (--platform <平台,平台> | --search <关键词> | --top <条数> | --names <名单> | --refresh)\n" +
+  "     [--min-ratings <评分数>] [--types Released,Unlicensed] [--file <文件>] [--limit <条数>] [--no-covers] [--covered-only]";
 
 // 数据库的原始文件就放在这里：默认读压缩包，以前解压出来的 XML 也认
 const DEFAULT_ZIP = "launchbox/Metadata.zip";
@@ -93,7 +95,11 @@ const list = (value: string | undefined) =>
     .filter(Boolean);
 
 const refresh = process.argv.includes("--refresh");
-const choosing = ["--platform", "--search", "--top"].filter((flag) => option(flag) !== undefined);
+const coveredOnly = process.argv.includes("--covered-only");
+const namesPath = option("--names");
+const choosing = ["--platform", "--search", "--top", "--names"].filter(
+  (flag) => option(flag) !== undefined,
+);
 const file = option("--file") ?? (existsSync(DEFAULT_ZIP) ? DEFAULT_ZIP : DEFAULT_XML);
 const top = Number(option("--top") ?? "0");
 const minRatings = Number(option("--min-ratings") ?? "0");
@@ -157,6 +163,19 @@ async function readGames(path: string): Promise<LaunchBoxEntry[]> {
   return parseLines(createReadStream(path, "utf8"));
 }
 
+/**
+ * 名单文件里的作品名：每行一个。[开头的分组标题、# 开头的注释和空行都不算。
+ * 名字大小写、标点不必和库里的一模一样，对得上“长相”就行（见 titleKey）。
+ */
+async function readNames(path: string): Promise<string[]> {
+  const names = (await readFile(path, "utf8"))
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("[") && !line.startsWith("#"));
+  if (names.length === 0) throw new Error(`${path} 里一个作品名都没有`);
+  return names;
+}
+
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -185,6 +204,10 @@ try {
   const known = refresh ? await importedEntries(db, SOURCE) : null;
   const imported = new Set(known?.editionIds.map((id) => id.slice(0, id.indexOf(":"))));
 
+  // 名单上要的作品。同一个作品在各个平台上的条目名字一样，所以按名字挑就把所有平台都带上了
+  const names = namesPath ? await readNames(namesPath) : null;
+  const named = names && new Set(names.map(titleKey));
+
   let picked: LaunchBoxEntry[];
   if (!known) {
     const wanted = all.filter(
@@ -193,6 +216,7 @@ try {
         !SKIPPED_PLATFORMS.includes(game.platform) &&
         game.ratingCount >= minRatings &&
         (!platforms || platforms.includes(game.platform.toLowerCase())) &&
+        (!named || named.has(titleKey(game.name))) &&
         (!search || game.name.toLowerCase().includes(search)),
     );
     // 评分数多的就是热门的，排在前面；只要前 top 个，0 表示不限制
@@ -200,6 +224,24 @@ try {
     picked = top > 0 ? wanted.slice(0, top) : wanted;
   } else {
     picked = all.filter((game) => imported.has(game.databaseId));
+  }
+
+  // 名单里写了、数据里却没有的名字，多半是写错了，说出来好改
+  if (names) {
+    const inData = new Set(all.map((game) => titleKey(game.name)));
+    const missing = names.filter((name) => !inData.has(titleKey(name)));
+    if (missing.length > 0)
+      console.log(`名单里有 ${missing.length} 个名字在数据里没找到：${missing.join("、")}`);
+  }
+
+  // 只要有封面的：没封面的条目整个不要，有封面的条目里没图的那些地区也不要
+  if (coveredOnly) {
+    const before = picked.length;
+    picked = picked.flatMap((game) => {
+      const covers = game.covers.filter((cover) => cover.url || cover.fileName);
+      return covers.length > 0 ? [{ ...game, covers }] : [];
+    });
+    if (before > picked.length) console.log(`${before - picked.length} 个条目没有封面，不导。`);
   }
 
   // 作品的编号在整份数据库里定，和这次选了哪些条目无关
