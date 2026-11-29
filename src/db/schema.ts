@@ -117,7 +117,7 @@ export const works = pgTable(
     // 字段模板的名字，比如 book、music、game。公共目录里的作品也按它归类
     category: text("category").notNull(),
     attributes: attributes(),
-    // 热度，比如豆瓣的评价人数、IGDB 的评分数。录入时联想用它把热门的排在前面。
+    // 热度，比如豆瓣的评价人数、LaunchBox 的评分数。录入时联想用它把热门的排在前面。
     popularity: integer("popularity"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -306,7 +306,7 @@ export const media = pgTable(
     editionId: uuid("edition_id").references(() => editions.id, {
       onDelete: "cascade",
     }),
-    // 作品的官方封面，比如 IGDB 的游戏封面。每个作品最多一张。
+    // 作品的官方封面，比如唱片的封面。每个作品最多一张。
     workId: uuid("work_id").references(() => works.id, { onDelete: "cascade" }),
     // 藏品的主图。每个藏品最多一张。
     isCover: boolean("is_cover").notNull().default(false),
@@ -337,15 +337,15 @@ export const media = pgTable(
 );
 
 /**
- * 外部编号：公共目录里的作品或版本在外部数据库里的编号，比如 IGDB 的游戏编号、
- * 豆瓣的条目编号、书的 ISBN。同一个来源的同一个编号只对应一个作品或版本，
+ * 外部编号：公共目录里的作品或版本在外部数据库里的编号，比如豆瓣的条目编号、
+ * 书的 ISBN。同一个来源的同一个编号只对应一个作品或版本，
  * 所以重复导入时可以靠它认出已经导过的。
  */
 export const externalIds = pgTable(
   "external_ids",
   {
     id: id(),
-    // igdb | douban | douban-music | isbn
+    // douban | douban-music | isbn | launchbox
     source: text("source").notNull(),
     externalId: text("external_id").notNull(),
     workId: uuid("work_id").references(() => works.id, { onDelete: "cascade" }),

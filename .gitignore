@@ -43,6 +43,9 @@ next-env.d.ts
 # 上传的图片等本地数据
 /data/
 
+# LaunchBox 游戏数据库的原始数据，从 gamesdb.launchbox-app.com/Metadata.zip 下载
+/launchbox/
+
 # 端到端测试用的图片目录和构建目录
 /data-test/
 /.next-e2e/

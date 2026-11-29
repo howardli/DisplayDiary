@@ -298,29 +298,56 @@ async function editionRows(
   }));
 }
 
+// 按标题找版本时，一次列出最常用的这么多个作品的全部版本
+const WORKS_PER_SEARCH = 8;
+
 /**
  * 按标题找已经录过的版本，录入时用来直接选用。
  * templates 是字段模板：自己新建的类别和它借字段的标品共用同一批作品。
+ *
+ * 有标题时按作品来挑：先挑出最常用的几个作品（自己的藏品用得多的在前，其次是热门的），
+ * 再把它们的版本全列出来，一共最多 limit 条。一个游戏在各个平台、各个地区各是一个版本，
+ * 只列前几条的话，排在后面的平台就找不到了。
  * 没给标题时列出最近录过的。
  */
 export async function lookupEditions(
   spaceId: string,
   templates: readonly string[],
   query: string,
-  limit = 8,
+  limit = 30,
 ): Promise<EditionLookup[]> {
   const title = query.trim().slice(0, 100);
-  const where = [
+  const visible = [
     visibleToSpace(spaceId),
     editionVisibleToSpace(spaceId),
     inArray(works.category, [...templates]),
   ];
-  // 有搜索词时优先显示用得多的，其次是热门的；没有时按录入时间倒序
-  const orderBy: SQL[] = title
-    ? [sql`${itemCount} desc`, sql`${works.popularity} desc nulls last`, asc(works.title)]
-    : [desc(editions.createdAt)];
-  if (title) where.push(ilike(works.title, `%${escapeLike(title)}%`));
-  return editionRows(spaceId, where, orderBy, limit);
+  if (!title) return editionRows(spaceId, visible, [desc(editions.createdAt)], Math.min(limit, 8));
+
+  // 每个作品被自己的藏品用了几次，算它用得最多的那个版本
+  const used = sql<number>`max(${useCount})`;
+  const ranked = await db
+    .select({ workId: editions.workId })
+    .from(editions)
+    .innerJoin(works, eq(editions.workId, works.id))
+    .where(and(...visible, ilike(works.title, `%${escapeLike(title)}%`)))
+    .groupBy(editions.workId, works.popularity, works.title)
+    .orderBy(sql`${used} desc`, sql`${works.popularity} desc nulls last`, asc(works.title))
+    .limit(WORKS_PER_SEARCH);
+  if (ranked.length === 0) return [];
+
+  // 这些作品的版本全拿出来，同一个作品的按录入先后排
+  const rank = new Map<string, number>(ranked.map((work, index) => [work.workId, index]));
+  const rows = await editionRows(
+    spaceId,
+    [...visible, inArray(editions.workId, [...rank.keys()])],
+    [asc(editions.createdAt)],
+    limit * WORKS_PER_SEARCH,
+  );
+  // 排在前面的作品的版本在前
+  return rows
+    .sort((a, b) => (rank.get(a.workId) ?? 0) - (rank.get(b.workId) ?? 0))
+    .slice(0, limit);
 }
 
 /** 按编号找一个可以选用的版本。从别处带着版本的编号过来时用，比如从添加页搜到了一个。 */
@@ -338,9 +365,11 @@ export async function getEditionForForm(
 }
 
 // 有几个藏品在用这个版本。
-const itemCount = sql<number>`(
+const useCount = sql<number>`(
   select count(*)::int from ${items} where ${items.editionId} = ${editions.id}
-)`.as("item_count");
+)`;
+// 带上名字的那个，放在查询列表里
+const itemCount = useCount.as("item_count");
 
 export interface WorkLookup {
   workId: string;

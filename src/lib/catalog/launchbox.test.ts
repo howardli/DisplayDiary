@@ -1,0 +1,351 @@
+import { describe, expect, it } from "vitest";
+import { FORMAT_KEY } from "../categories/registry.ts";
+import {
+  IMAGE_URL,
+  groupByTitle,
+  parseMetadata,
+  titleKey,
+  toEditions,
+  workIds,
+  type LaunchBoxEntry,
+} from "./launchbox.ts";
+
+// 从真实的 Metadata.xml 上裁下来的片段，只留了解析要用的部分。
+
+/** 把一段文字按行交出去，和逐行读文件一样。 */
+async function* lines(text: string) {
+  for (const line of text.split("\n")) yield line;
+}
+
+const parse = (games: string, images = "") =>
+  parseMetadata(
+    lines(
+      `<?xml version="1.0" standalone="yes"?>\n<LaunchBox>\n${games}${images}</LaunchBox>\n`,
+    ),
+  );
+
+const SNIPPET = `  <Game>
+    <Name>Pokémon Rouge</Name>
+    <ReleaseDate>1996-02-27T00:00:00+09:00</ReleaseDate>
+    <Overview>First line
+second line &amp; more
+&lt;end&gt;</Overview>
+    <ReleaseType>Released</ReleaseType>
+    <Cooperative>false</Cooperative>
+    <DatabaseID>161</DatabaseID>
+    <CommunityRating>4.775</CommunityRating>
+    <Platform>Nintendo Game &amp; Watch</Platform>
+    <CommunityRatingCount>1872</CommunityRatingCount>
+    <Genres />
+    <Developer>Nintendo</Developer>
+    <Publisher>Nintendo</Publisher>
+  </Game>
+  <Game>
+    <Name>3D Atlas</Name>
+    <ReleaseYear>1994</ReleaseYear>
+    <MaxPlayers>1</MaxPlayers>
+    <ReleaseType>Homebrew</ReleaseType>
+    <DatabaseID>219683</DatabaseID>
+    <CommunityRatingCount>0</CommunityRatingCount>
+    <Platform>3DO Interactive Multiplayer</Platform>
+    <SomethingNew>以后新加的字段</SomethingNew>
+  </Game>
+  <Game>
+    <Name>没有编号的条目</Name>
+    <Platform>Windows</Platform>
+  </Game>
+`;
+
+const IMAGES = `  <GameImage>
+    <DatabaseID>161</DatabaseID>
+    <FileName>06da83f4.jpg</FileName>
+    <Type>Screenshot - Gameplay</Type>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>161</DatabaseID>
+    <FileName>5b1327a6.jpg</FileName>
+    <Type>Box - Front</Type>
+    <Region>Japan</Region>
+    <CRC32>1</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>219683</DatabaseID>
+    <FileName>ced8d5ca.jpg</FileName>
+    <Type>Box - Front</Type>
+  </GameImage>
+`;
+
+describe("解析 Metadata.xml", () => {
+  it("一个 Game 是一个条目，没填的是 null，只读用得上的字段", async () => {
+    const entries = await parse(SNIPPET, IMAGES);
+
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({
+      databaseId: "161",
+      name: "Pokémon Rouge",
+      platform: "Nintendo Game & Watch",
+      releaseType: "Released",
+      // 带着时刻的只留日期
+      releaseDate: "1996-02-27",
+      releaseYear: null,
+      developer: "Nintendo",
+      publisher: "Nintendo",
+      genres: null,
+      cooperative: false,
+      rating: 4.775,
+      ratingCount: 1872,
+      maxPlayers: null,
+    });
+    expect(entries[1]).toMatchObject({
+      databaseId: "219683",
+      releaseDate: null,
+      releaseYear: 1994,
+      maxPlayers: 1,
+      rating: null,
+      ratingCount: 0,
+      cooperative: null,
+    });
+  });
+
+  it("跨行的简介读到闭合标签为止，里面的转义换回原来的字符", async () => {
+    const [entry] = await parse(SNIPPET, IMAGES);
+
+    expect(entry.overview).toBe("First line\nsecond line & more\n<end>");
+  });
+
+  it("只收 Box - Front 的封面，挂在各自的条目上；没标地区的就是 null", async () => {
+    const entries = await parse(SNIPPET, IMAGES);
+
+    expect(entries[0].covers).toEqual([{ fileName: "5b1327a6.jpg", region: "Japan" }]);
+    expect(entries[1].covers).toEqual([{ fileName: "ced8d5ca.jpg", region: null }]);
+  });
+});
+
+describe("归成作品", () => {
+  it("标题不分大小写、标点、空格和重音符号", () => {
+    expect(titleKey("Pokémon Rouge")).toBe(titleKey("pokemon rouge"));
+    expect(titleKey("Half-Life 2")).toBe(titleKey("Half Life 2"));
+    expect(titleKey("Super Mario Bros. 3")).not.toBe(titleKey("Super Mario Bros. 2"));
+  });
+
+  it("两个字母以上的罗马数字和阿拉伯数字算同一个，单个字母的不算", () => {
+    expect(titleKey("Final Fantasy VII")).toBe(titleKey("Final Fantasy 7"));
+    expect(titleKey("The Witcher III: Wild Hunt")).toBe(titleKey("The Witcher 3: Wild Hunt"));
+    expect(titleKey("Mega Man X")).not.toBe(titleKey("Mega Man 10"));
+    // 日文假名上的浊点不动
+    expect(titleKey("ゼルダの伝説")).not.toBe(titleKey("せルタの伝説"));
+  });
+
+  it("作品的编号取这个标题里最小的那个，和这次选没选它无关", () => {
+    const games = [
+      { databaseId: "900", name: "Doom" },
+      { databaseId: "12", name: "DOOM" },
+      { databaseId: "35284", name: "Doom" },
+      { databaseId: "7", name: "Something Else" },
+    ] as LaunchBoxEntry[];
+
+    const ids = workIds(games);
+
+    expect(ids.get(titleKey("Doom"))).toBe("12");
+    expect(ids.get(titleKey("Something Else"))).toBe("7");
+  });
+
+  it("同名的条目归到一组，评分数多的排在前面；组也按评分数从多到少排", () => {
+    const games = [
+      { databaseId: "1", name: "Zelda", ratingCount: 5 },
+      { databaseId: "2", name: "Aladdin", ratingCount: 50 },
+      { databaseId: "3", name: "zelda", ratingCount: 40 },
+      { databaseId: "4", name: "Aladdin", ratingCount: 50 },
+      { databaseId: "5", name: "Zelda", ratingCount: 40 },
+    ] as LaunchBoxEntry[];
+
+    const groups = groupByTitle(games);
+
+    expect(groups.map((group) => group.map((game) => game.databaseId))).toEqual([
+      ["2", "4"],
+      ["3", "5", "1"],
+    ]);
+  });
+});
+
+const entry = (game: Partial<LaunchBoxEntry>): LaunchBoxEntry => {
+  return {
+    databaseId: "1",
+    name: "Game",
+    platform: "Windows",
+    releaseType: "Released",
+    releaseDate: null,
+    releaseYear: null,
+    developer: null,
+    publisher: null,
+    genres: null,
+    esrb: null,
+    maxPlayers: null,
+    cooperative: null,
+    rating: null,
+    ratingCount: 0,
+    overview: null,
+    videoUrl: null,
+    wikipediaUrl: null,
+    steamAppId: null,
+    covers: [],
+    ...game,
+  };
+};
+
+describe("整理成版本", () => {
+  const gta = [
+    entry({
+      databaseId: "20952",
+      name: "Grand Theft Auto V",
+      platform: "Windows",
+      ratingCount: 829,
+      rating: 4.3,
+      releaseDate: "2015-04-14",
+      developer: "Rockstar North",
+      publisher: "Rockstar Games",
+      steamAppId: "271590",
+      covers: [
+        { fileName: "eu.jpg", region: "Europe" },
+        { fileName: "na.jpg", region: "North America" },
+        { fileName: "us.jpg", region: "United States" },
+      ],
+    }),
+    entry({
+      databaseId: "218978",
+      name: "Grand Theft Auto V",
+      platform: "Sony Playstation 5",
+      ratingCount: 15,
+      releaseYear: 2022,
+    }),
+  ];
+
+  it("一个平台上的一个地区是一个版本，各有各的封面；映射到同一个地区的只留一张", () => {
+    const editions = toEditions(gta, "13353");
+
+    expect(editions.map((edition) => edition.externalId)).toEqual([
+      "20952:us",
+      "20952:eu",
+      "218978:none",
+    ]);
+    // 北美排在美国前面，所以留的是北美那张
+    expect(editions.map((edition) => edition.coverUrl)).toEqual([
+      `${IMAGE_URL}/na.jpg`,
+      `${IMAGE_URL}/eu.jpg`,
+      null,
+    ]);
+  });
+
+  it("版本带着平台、地区、发行日期和形态，Steam 的编号放进商店标识", () => {
+    const [american, , playstation] = toEditions(gta, "13353");
+
+    expect(american.attributes).toEqual({
+      [FORMAT_KEY]: "physical",
+      platform: ["pc"],
+      region: "us",
+      releaseDate: "2015-04-14",
+      storeId: "271590",
+    });
+    // 一张封面都没有的条目也给一个版本，只是没有地区和封面，这个平台照样能选
+    expect(playstation.attributes).toEqual({ [FORMAT_KEY]: "physical", platform: ["ps5"] });
+  });
+
+  it("作品的信息取评分数最多的那个条目，每个版本都带着同一个作品", () => {
+    const editions = toEditions(gta, "13353");
+
+    expect(editions[0].work).toMatchObject({
+      category: "game",
+      title: "Grand Theft Auto V",
+      popularity: 829,
+      attributes: {
+        developer: "Rockstar North",
+        publisher: "Rockstar Games",
+        // 发行日期里取年份
+        firstReleaseYear: 2015,
+      },
+    });
+    expect(editions[1].work).toBe(editions[0].work);
+    expect(editions[1].workExternalId).toBe("13353");
+    expect(editions[0].work.raw).toMatchObject({
+      databaseIds: ["20952", "218978"],
+      platforms: ["Windows", "Sony Playstation 5"],
+    });
+    expect(editions[0].raw).toMatchObject({
+      region: "North America",
+      rating: 4.3,
+      ratingCount: 829,
+      steamAppId: "271590",
+    });
+  });
+
+  it("只有排在最前面的那个版本带着作品的封面", () => {
+    const editions = toEditions(gta, "13353");
+
+    expect(editions.map((edition) => edition.workCoverUrl)).toEqual([
+      `${IMAGE_URL}/na.jpg`,
+      null,
+      null,
+    ]);
+  });
+
+  it("评分数最多的条目一张封面都没有时，作品的封面用别的条目的", () => {
+    const editions = toEditions(
+      [
+        entry({ databaseId: "10", ratingCount: 100 }),
+        entry({
+          databaseId: "11",
+          platform: "Nintendo Switch",
+          ratingCount: 20,
+          covers: [{ fileName: "switch-jp.jpg", region: "Japan" }],
+        }),
+      ],
+      "10",
+    );
+
+    expect(editions[0]).toMatchObject({ coverUrl: null, workCoverUrl: `${IMAGE_URL}/switch-jp.jpg` });
+    expect(editions[1]).toMatchObject({ coverUrl: `${IMAGE_URL}/switch-jp.jpg`, workCoverUrl: null });
+  });
+
+  it("表里没有的平台和地区就用 LaunchBox 的名字；离自己近的地区排在前面", () => {
+    const editions = toEditions(
+      [
+        entry({
+          platform: "Sega Genesis",
+          covers: [
+            { fileName: "later.jpg", region: null },
+            { fileName: "middle.jpg", region: "Middle East" },
+            { fileName: "de.jpg", region: "Germany" },
+            { fileName: "jp.jpg", region: "Japan" },
+          ],
+        }),
+      ],
+      "1",
+    );
+
+    expect(editions.map((item) => item.externalId)).toEqual(["1:jp", "1:德版", "1:Middle East", "1:none"]);
+    expect(editions.map((item) => item.attributes.platform)).toEqual(
+      Array.from({ length: 4 }, () => ["Sega Genesis"]),
+    );
+    // 最后那个没标地区，就没有地区这一项
+    expect(editions[3].attributes.region).toBeUndefined();
+  });
+
+  it("只有没标地区的封面时，给出一个没有地区、有封面的版本", () => {
+    const [edition] = toEditions(
+      [entry({ covers: [{ fileName: "a.jpg", region: null }, { fileName: "b.jpg", region: null }] })],
+      "1",
+    );
+
+    expect(edition.externalId).toBe("1:none");
+    expect(edition.coverUrl).toBe(`${IMAGE_URL}/a.jpg`);
+  });
+
+  it("从 JSON 来的封面可以直接给地址", () => {
+    const [edition] = toEditions(
+      [entry({ covers: [{ fileName: null, region: "Japan", url: "http://127.0.0.1:1/cover.png" }] })],
+      "1",
+    );
+
+    expect(edition.coverUrl).toBe("http://127.0.0.1:1/cover.png");
+  });
+});

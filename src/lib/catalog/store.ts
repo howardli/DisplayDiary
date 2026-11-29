@@ -15,11 +15,12 @@ import {
   type Media,
 } from "../../db/schema.ts";
 import type * as schema from "../../db/schema.ts";
+import type { CategoryId } from "../categories/registry.ts";
+import type { Attributes } from "../categories/validation.ts";
 import { MAX_UPLOAD_BYTES } from "../images/config.ts";
 import { processImage, storageKeys } from "../images/pipeline.ts";
 import { getStorage, type Storage } from "../storage/index.ts";
 import { normalizeKey, toBookAttributes, type DoubanBook } from "./douban.ts";
-import type { CatalogWorkInput } from "./igdb.ts";
 import { CATALOG_USER_AGENT } from "./user-agent.ts";
 
 type Db = PostgresJsDatabase<typeof schema>;
@@ -40,6 +41,11 @@ export interface ImportOutcome {
   created: boolean;
   // true 表示这张封面是这次才下载的
   coverAdded: boolean;
+  // 这张封面是换掉原来那张的。只有 importEdition 会换封面，别的导入没给就是没有
+  replacedCover?: boolean;
+  // 这一条这次有没有东西变了（新建、资料变了、封面换了）。
+  // 只有 importEdition 做“没变就不动”，别的导入每次都写，没给就当是变了
+  changed?: boolean;
 }
 
 export interface ImportOptions {
@@ -48,6 +54,21 @@ export interface ImportOptions {
   // 下载封面时要带的 Referer，豆瓣的图不带它会拒绝
   coverReferer?: string;
   fetchImpl?: typeof fetch;
+}
+
+/** 准备写进公共目录的一个作品。 */
+export interface CatalogWorkInput {
+  category: CategoryId;
+  title: string;
+  attributes: Attributes;
+  popularity: number | null;
+  source: string;
+  externalId: string;
+  coverUrl: string | null;
+  // 表单字段放不下的资料，比如豆瓣的名次和评分
+  raw: Record<string, unknown>;
+  // 之前导过时，用它把旧资料里这次没读到的部分留下来。不给就直接用新的覆盖
+  mergeRaw?: (previous: Record<string, unknown>) => Record<string, unknown>;
 }
 
 // ---------- 查 ----------
@@ -81,16 +102,49 @@ export async function findWork(
   return row?.workId ? { workId: row.workId } : null;
 }
 
-/** 一个作品或版本现在的封面，没有时是 null。 */
-export async function findCoverId(db: Db, owner: CoverOwner): Promise<string | null> {
+/** 一个作品或版本现在的封面连同它的来源地址，没有时是 null。 */
+export async function findCover(
+  db: Db,
+  owner: CoverOwner,
+): Promise<{ id: string; sourceUrl: string | null } | null> {
   const ownerWhere =
     "workId" in owner ? eq(media.workId, owner.workId) : eq(media.editionId, owner.editionId);
   const [row] = await db
-    .select({ id: media.id })
+    .select({ id: media.id, sourceUrl: media.sourceUrl })
     .from(media)
     .where(ownerWhere)
     .limit(1);
-  return row?.id ?? null;
+  return row ?? null;
+}
+
+/** 一个作品或版本现在的封面，没有时是 null。 */
+export async function findCoverId(db: Db, owner: CoverOwner): Promise<string | null> {
+  return (await findCover(db, owner))?.id ?? null;
+}
+
+// 对象里值不是 undefined 的键。undefined 存不进数据库，比的时候也不算
+const storedKeys = (value: Record<string, unknown>) =>
+  Object.keys(value).filter((key) => value[key] !== undefined);
+
+/**
+ * 两份资料是不是一模一样。对象不看键的先后（数据库存过一遍后顺序会变），数组要看。
+ * 值是 undefined 的键当作没有：它们存不进数据库，要比的是存进去的样子。
+ */
+export function sameData(mine: unknown, theirs: unknown): boolean {
+  if (mine === theirs) return true;
+  if (Array.isArray(mine) && Array.isArray(theirs)) {
+    return mine.length === theirs.length && mine.every((item, index) => sameData(item, theirs[index]));
+  }
+  if (mine && theirs && typeof mine === "object" && typeof theirs === "object") {
+    const left = mine as Record<string, unknown>;
+    const right = theirs as Record<string, unknown>;
+    const keys = storedKeys(left);
+    return (
+      keys.length === storedKeys(right).length &&
+      keys.every((key) => Object.hasOwn(right, key) && sameData(left[key], right[key]))
+    );
+  }
+  return false;
 }
 
 /**
@@ -208,20 +262,28 @@ async function removeFiles(
   });
 }
 
-// 封面没有就补一张。下载或处理失败不算导入失败，交给调用方记一条警告。
+/**
+ * 封面没有就补一张。下载或处理失败不算导入失败，交给调用方记一条警告。
+ * replaceChanged：来源上的图换了（地址和当初下载的那张不一样）就重新下载，换掉原来的。
+ * 豆瓣的封面地址会变来变去，它的图片服务器又限流量，所以书的导入不开这个。
+ */
 async function ensureCover(
   db: Db,
   owner: CoverOwner,
   coverUrl: string | null,
   options: ImportOptions,
-): Promise<Pick<ImportOutcome, "coverMediaId" | "coverAdded">> {
-  if (options.skipCover || !coverUrl) return { coverMediaId: null, coverAdded: false };
-  const current = await findCoverId(db, owner);
-  if (current) return { coverMediaId: current, coverAdded: false };
+  replaceChanged = false,
+): Promise<Pick<ImportOutcome, "coverMediaId" | "coverAdded" | "replacedCover">> {
+  const kept = (coverMediaId: string | null) => ({ coverMediaId, coverAdded: false });
+  if (options.skipCover || !coverUrl) return kept(null);
+  const current = await findCover(db, owner);
+  // 已经有封面，而且不用管它换没换：不动
+  if (current && !(replaceChanged && current.sourceUrl !== coverUrl)) return kept(current.id);
   const data = await downloadCover(coverUrl, options);
-  if (!data) return { coverMediaId: null, coverAdded: false };
+  // 新的没下到：原来有的话留着原来的
+  if (!data) return kept(current?.id ?? null);
   const row = await storeCover(db, owner, data, coverUrl);
-  return { coverMediaId: row.id, coverAdded: true };
+  return { coverMediaId: row.id, coverAdded: true, replacedCover: current !== null };
 }
 
 // ---------- 写 ----------
@@ -388,4 +450,201 @@ export async function importWork(
     coverAdded: cover.coverAdded,
     created,
   };
+}
+
+/** 准备写进公共目录的一个版本，连同它属于的作品。 */
+export interface CatalogEditionInput {
+  source: string;
+  externalId: string;
+  attributes: Attributes;
+  coverUrl: string | null;
+  raw: Record<string, unknown>;
+  // 这个版本属于的作品，在同一个来源里的编号。目录里还没有这个作品时就新建
+  workExternalId: string;
+  work: {
+    category: CategoryId;
+    title: string;
+    attributes: Attributes;
+    popularity: number | null;
+    raw: Record<string, unknown>;
+  };
+  // 作品的封面。来源上换了图（地址变了）才换掉
+  workCoverUrl: string | null;
+}
+
+/**
+ * 把一个外部来源的版本写进公共目录，归到它的作品下。
+ * 作品按 workExternalId 认，版本按 externalId 认。之前导过的，资料和库里的一模一样就不动，变了才写回去；
+ * 封面也是：来源上还是原来那张就不动，换了图才重新下载（新的没下到就留着原来的）。
+ * 一个游戏在各个平台、各个地区的版本就是这么导进来的，见 src/lib/catalog/launchbox.ts。
+ */
+export async function importEdition(
+  db: Db,
+  input: CatalogEditionInput,
+  options: ImportOptions = {},
+): Promise<ImportOutcome> {
+  const { workId, editionId, created, changed } = await db.transaction(async (tx) => {
+    // 作品：导过就和手里的比一比，不一样才写；没导过就新建
+    const [known] = await tx
+      .select({ id: externalIds.id, workId: externalIds.workId, raw: externalIds.raw })
+      .from(externalIds)
+      .where(
+        and(
+          eq(externalIds.source, input.source),
+          eq(externalIds.externalId, input.workExternalId),
+        ),
+      )
+      .limit(1);
+    let workId = known?.workId ?? null;
+    let workChanged = true;
+    if (workId) {
+      const [work] = await tx
+        .select({
+          title: works.title,
+          attributes: works.attributes,
+          popularity: works.popularity,
+        })
+        .from(works)
+        .where(eq(works.id, workId))
+        .limit(1);
+      workChanged =
+        !work ||
+        work.title !== input.work.title ||
+        work.popularity !== input.work.popularity ||
+        !sameData(work.attributes, input.work.attributes) ||
+        !sameData(known.raw ?? {}, input.work.raw);
+      if (workChanged) {
+        await tx
+          .update(works)
+          .set({
+            title: input.work.title,
+            attributes: input.work.attributes,
+            popularity: input.work.popularity,
+          })
+          .where(eq(works.id, workId));
+        await tx
+          .update(externalIds)
+          .set({ raw: input.work.raw, fetchedAt: new Date() })
+          .where(eq(externalIds.id, known.id));
+      }
+    } else {
+      const [work] = await tx
+        .insert(works)
+        .values({
+          title: input.work.title,
+          category: input.work.category,
+          attributes: input.work.attributes,
+          popularity: input.work.popularity,
+        })
+        .returning({ id: works.id });
+      workId = work.id;
+      await tx
+        .insert(externalIds)
+        .values({
+          source: input.source,
+          externalId: input.workExternalId,
+          workId,
+          raw: input.work.raw,
+        })
+        .onConflictDoNothing();
+    }
+
+    // 版本：规矩同上
+    const [existing] = await tx
+      .select({
+        id: externalIds.id,
+        editionId: externalIds.editionId,
+        raw: externalIds.raw,
+        attributes: editions.attributes,
+      })
+      .from(externalIds)
+      .innerJoin(editions, eq(externalIds.editionId, editions.id))
+      .where(
+        and(
+          eq(externalIds.source, input.source),
+          eq(externalIds.externalId, input.externalId),
+        ),
+      )
+      .limit(1);
+    if (existing?.editionId) {
+      const same =
+        sameData(existing.attributes, input.attributes) && sameData(existing.raw ?? {}, input.raw);
+      if (!same) {
+        await tx
+          .update(editions)
+          .set({ attributes: input.attributes })
+          .where(eq(editions.id, existing.editionId));
+        await tx
+          .update(externalIds)
+          .set({ raw: input.raw, fetchedAt: new Date() })
+          .where(eq(externalIds.id, existing.id));
+      }
+      return {
+        workId,
+        editionId: existing.editionId,
+        created: false,
+        changed: workChanged || !same,
+      };
+    }
+    const [edition] = await tx
+      .insert(editions)
+      .values({ workId, attributes: input.attributes })
+      .returning({ id: editions.id });
+    await tx
+      .insert(externalIds)
+      .values({
+        source: input.source,
+        externalId: input.externalId,
+        editionId: edition.id,
+        raw: input.raw,
+      })
+      .onConflictDoNothing();
+    return { workId, editionId: edition.id, created: true, changed: true };
+  });
+
+  const cover = await ensureCover(db, { editionId }, input.coverUrl, options, true);
+  const workCover = input.workCoverUrl
+    ? await ensureCover(db, { workId }, input.workCoverUrl, options, true)
+    : null;
+  return {
+    workId,
+    editionId,
+    coverMediaId: cover.coverMediaId,
+    coverAdded: cover.coverAdded,
+    replacedCover: cover.replacedCover,
+    created,
+    changed: created || changed || cover.coverAdded || Boolean(workCover?.coverAdded),
+  };
+}
+
+/**
+ * 从某个来源导进来的东西：每个版本的外部编号，和每个条目属于哪个作品（条目编号 → 作品的外部编号）。
+ * 刷新已有条目时用：只看导过的这些，不去导新的游戏。
+ */
+export async function importedEntries(
+  db: Db,
+  source: string,
+): Promise<{ editionIds: string[]; workOf: Map<string, string> }> {
+  const rows = await db
+    .select({
+      externalId: externalIds.externalId,
+      workId: externalIds.workId,
+      editionId: externalIds.editionId,
+      raw: externalIds.raw,
+    })
+    .from(externalIds)
+    .where(eq(externalIds.source, source));
+  const editionIds: string[] = [];
+  const workOf = new Map<string, string>();
+  for (const row of rows) {
+    if (row.editionId) editionIds.push(row.externalId);
+    // 作品的原始资料里记着它名下所有的条目
+    const entries = row.workId ? row.raw?.databaseIds : undefined;
+    if (Array.isArray(entries)) {
+      for (const entry of entries) {
+        if (typeof entry === "string") workOf.set(entry, row.externalId);
+      }
+    }
+  }
+  return { editionIds, workOf };
 }

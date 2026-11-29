@@ -5,8 +5,8 @@
 import * as cheerio from "cheerio";
 import { CATEGORIES } from "../categories/registry.ts";
 import { subjectIdFromUrl, toLargeCover } from "./douban.ts";
-import type { CatalogWorkInput } from "./igdb.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
+import type { CatalogWorkInput } from "./store.ts";
 
 /** 豆瓣音乐 Top 250 或标签页上的一张唱片。 */
 export interface DoubanMusic {

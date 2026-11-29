@@ -22,7 +22,7 @@ import {
   toMusicWork,
   type DoubanMusic,
 } from "../src/lib/catalog/douban-music.ts";
-import type { ImportOptions } from "../src/lib/catalog/store.ts";
+import { importWork, type ImportOptions } from "../src/lib/catalog/store.ts";
 import { openDb, option } from "./lib/cli.mts";
 import {
   BlockedError,
@@ -102,7 +102,7 @@ try {
         },
       ];
     });
-    tally = await importWorks(db, music, toMusicWork, options, limit);
+    tally = await importWorks(db, music, toMusicWork, importWork, options, limit);
   } else {
     // 同一张唱片可能在 Top 250 和好几个流派页上都出现，合成一条
     const found = new Map<string, DoubanMusic>();
@@ -146,7 +146,7 @@ try {
     console.log(
       `一共 ${found.size} 张唱片：${tags?.length ? fromTags : "都来自 Top 250"}。开始逐个导入…`,
     );
-    tally = await importWorks(db, [...found.values()], toMusicWork, options, limit);
+    tally = await importWorks(db, [...found.values()], toMusicWork, importWork, options, limit);
   }
 } catch (error) {
   // 被拦，或者标签页不存在了
