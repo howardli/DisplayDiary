@@ -17,34 +17,40 @@ const GAME = `目录测试游戏 ${stamp.toString(36)}`;
 const DEVELOPER = `目录测试开发商 ${stamp.toString(36)}`;
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
-// 同一个游戏在 6 个平台上，每个平台有日版和美版两个地区的封面：一共 12 个版本。
+// 同一个游戏在 10 个平台上，一个平台一个版本。
 // 超过 8 个，所以选版本的地方会出一排筛选标签。
 const PLATFORMS = [
   ["Nintendo Switch", "Switch"],
   ["Sony Playstation 5", "PS5"],
   ["Sony Playstation 4", "PS4"],
+  ["Sony Playstation 3", "PS3"],
   ["Microsoft Xbox One", "Xbox One"],
+  ["Microsoft Xbox 360", "Xbox 360"],
   ["Windows", "PC"],
   ["Nintendo 3DS", "3DS"],
+  ["Nintendo Wii U", "Wii U"],
+  ["Sega Dreamcast", "Dreamcast"],
 ] as const;
+const VERSIONS = PLATFORMS.length;
 
-/** 一份 LaunchBox 数据：上面的那些条目。换了新的数据时在此基础上改。 */
+/**
+ * 一份 LaunchBox 数据：上面的那些条目。每个条目有日版、美版两张封面，
+ * 导入时一个平台只算一个版本，封面用日版那张（日本排在北美前面）。换了新的数据时在此基础上改。
+ */
 function games(base: string) {
-  return PLATFORMS.flatMap(([platform], index) => [
-    {
-      databaseId: `${stamp}${index}`,
-      name: GAME,
-      platform,
-      releaseDate: "2015-05-19",
-      developer: DEVELOPER,
-      publisher: "测试发行商",
-      ratingCount: 100 - index * 10,
-      covers: [
-        { region: "Japan", url: `${base}/jp.png` },
-        { region: "North America", url: `${base}/us.png` },
-      ],
-    },
-  ]);
+  return PLATFORMS.map(([platform], index) => ({
+    databaseId: `${stamp}${index}`,
+    name: GAME,
+    platform,
+    releaseDate: "2015-05-19",
+    developer: DEVELOPER,
+    publisher: "测试发行商",
+    ratingCount: 100 - index * 10,
+    covers: [
+      { region: "Japan", url: `${base}/${index}-jp.png` },
+      { region: "North America", url: `${base}/${index}-us.png` },
+    ],
+  }));
 }
 
 // 详情页里某一条信息的“内容”部分
@@ -52,12 +58,17 @@ const fact = (page: Page, value: string) =>
   page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
 
 /** 联想里这个游戏的那一行。一个作品只占一行，上面写着它有几个版本。（底下“新建”那一行也带着游戏名，所以按“个版本”认） */
-const workRow = (page: Page) => page.getByRole("option").filter({ hasText: "12 个版本" });
+const workRow = (page: Page) =>
+  page.getByRole("option").filter({ hasText: `${VERSIONS} 个版本` });
+
+/** 标题框底下的联想列表，一个作品一行，最底下是“新建”。 */
+const listbox = (page: Page) =>
+  page.getByRole("listbox", { name: "已经录过的作品" });
 
 /** 进了表单之后“你手里的是哪一个？”那一片。 */
 const chooser = (page: Page) => page.getByRole("group", { name: "版本" });
 
-/** 其中的一个版本，比如“Switch · 日版”。 */
+/** 其中的一个版本，比如“Switch”。 */
 const version = (page: Page, text: string) =>
   chooser(page).getByRole("button", { name: text, exact: true });
 
@@ -77,22 +88,24 @@ const thumbOf = async (page: Page, text: string) => {
 async function openChooser(page: Page) {
   await open(page, "/items/new?category=game");
   await page.getByLabel("标题").fill(GAME);
-  await expect(workRow(page)).toContainText("12 个版本");
+  await expect(workRow(page)).toContainText(`${VERSIONS} 个版本`);
   await workRow(page).click();
   await expect(chooser(page)).toBeVisible();
 }
 
 /**
- * 封面从本地的图片服务上拿，不访问外网。日版、美版、换了图的日版是三张不一样的图。
+ * 封面从本地的图片服务上拿，不访问外网。日版是红的，美版是蓝的，换了图的（文件名以 -jp2 结尾）是绿的。
  */
 async function startCoverServer() {
-  const colors: Record<string, Rgb> = {
-    "/jp.png": [200, 60, 60],
-    "/jp2.png": [60, 200, 60],
-  };
   const server: Server = createServer((request, response) => {
+    const file = request.url ?? "";
+    const color: Rgb = file.endsWith("-us.png")
+      ? [60, 60, 200]
+      : file.endsWith("-jp2.png")
+        ? [60, 200, 60]
+        : [200, 60, 60];
     response.writeHead(200, { "content-type": "image/png" });
-    response.end(solidPng(600, 900, colors[request.url ?? ""] ?? [60, 60, 200]));
+    response.end(solidPng(600, 900, color));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as { port: number };
@@ -158,31 +171,29 @@ test.afterEach(async ({ page }) => {
   if (await logoutButton.isVisible().catch(() => false)) await logout(page);
 });
 
-test("联想里一个作品只占一行；各个平台、各个地区的版本在表单里各是一张卡片，各有各的封面", async ({
+test("联想里一个作品只占一行；每个平台的版本在表单里各是一张卡片，各有各的封面", async ({
   page,
 }) => {
   await open(page, "/items/new?category=game");
   await page.getByLabel("标题").fill(GAME);
 
   // 联想里只有这个游戏的一行和底下的“新建”，不再一个版本一行（表单里的下拉框也有 option，所以只数联想列表）
-  const listbox = page.getByRole("listbox", { name: "已经录过的作品" });
-  await expect(workRow(page)).toContainText("12 个版本");
-  await expect(listbox.getByRole("option")).toHaveCount(2);
+  await expect(workRow(page)).toContainText(`${VERSIONS} 个版本`);
+  await expect(listbox(page).getByRole("option")).toHaveCount(2);
   await workRow(page).click();
 
-  // 12 个版本都是卡片，排在最后的 3DS 也在
-  await expect(versionCards(page)).toHaveCount(12);
+  // 每个平台都是卡片，排在最后的 Dreamcast 也在；卡片上只有平台，不分地区
+  await expect(versionCards(page)).toHaveCount(VERSIONS);
   for (const [, label] of PLATFORMS) {
-    await expect(version(page, `${label} · 日版`)).toBeVisible();
-    await expect(version(page, `${label} · 美版`)).toBeVisible();
+    await expect(version(page, label)).toBeVisible();
   }
 
-  // 日版和美版的封面不是同一张
-  const japanese = await thumbOf(page, "Switch · 日版");
-  const american = await thumbOf(page, "Switch · 美版");
-  expect(japanese).toMatch(/^\/media\//);
-  expect(american).toMatch(/^\/media\//);
-  expect(japanese).not.toBe(american);
+  // 各个平台的封面不是同一张
+  const handheld = await thumbOf(page, "Switch");
+  const playstation = await thumbOf(page, "PS5");
+  expect(handheld).toMatch(/^\/media\//);
+  expect(playstation).toMatch(/^\/media\//);
+  expect(handheld).not.toBe(playstation);
 
   // 挑好之前不能保存；也可以不挑，自己填一个新版本
   await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
@@ -192,20 +203,19 @@ test("联想里一个作品只占一行；各个平台、各个地区的版本�
 test("版本多的时候上面有一排标签，点一下只看那个平台", async ({ page }) => {
   await openChooser(page);
 
-  // 全部，加上 6 个平台
+  // 全部，加上每个平台一个
   const filters = page.getByRole("radiogroup", { name: "筛选版本" });
-  await expect(filters.getByRole("radio")).toHaveCount(7);
+  await expect(filters.getByRole("radio")).toHaveCount(VERSIONS + 1);
   await filters.getByRole("radio", { name: "Switch" }).click();
-  await expect(versionCards(page)).toHaveCount(2);
-  await expect(version(page, "Switch · 日版")).toBeVisible();
-  await expect(version(page, "Switch · 美版")).toBeVisible();
-  await expect(version(page, "PS5 · 日版")).toHaveCount(0);
+  await expect(versionCards(page)).toHaveCount(1);
+  await expect(version(page, "Switch")).toBeVisible();
+  await expect(version(page, "PS5")).toHaveCount(0);
 
   await filters.getByRole("radio", { name: "全部" }).click();
-  await expect(versionCards(page)).toHaveCount(12);
+  await expect(versionCards(page)).toHaveCount(VERSIONS);
 });
 
-test("选中哪个版本，平台、地区和封面就都是那个版本的", async ({ page }) => {
+test("选中哪个版本，平台和封面就都是那个版本的", async ({ page }) => {
   /** 选一个版本存下来，回到它的详情页。 */
   const save = async (text: string) => {
     await openChooser(page);
@@ -216,40 +226,38 @@ test("选中哪个版本，平台、地区和封面就都是那个版本的", as
     await expect(page.getByRole("heading", { level: 1, name: GAME, exact: true })).toBeVisible();
   };
 
-  await save("Switch · 日版");
-  // 开发商、平台、地区、发行日期和形态都是目录里的，不用自己填
+  await save("Switch");
+  // 开发商、平台、发行日期和形态都是目录里的，不用自己填；目录里的版本不分地区
   await expect(fact(page, DEVELOPER)).toBeVisible();
   await expect(fact(page, "Switch")).toBeVisible();
-  await expect(fact(page, "日版")).toBeVisible();
   await expect(fact(page, "2015-05-19")).toBeVisible();
   await expect(fact(page, "实体")).toBeVisible();
   await expect(coverSrc(page)).toHaveAttribute("src", /^\/media\//);
-  const japaneseCover = await coverSrc(page).getAttribute("src");
+  const handheldCover = await coverSrc(page).getAttribute("src");
 
-  // 换一个平台、一个地区，是另一个版本，封面也不一样
-  await save("Xbox One · 美版");
+  // 换一个平台，是另一个版本，封面也不一样
+  await save("Xbox One");
   await expect(fact(page, "Xbox One")).toBeVisible();
-  await expect(fact(page, "美版")).toBeVisible();
-  await expect(fact(page, "日版")).toHaveCount(0);
+  await expect(fact(page, "Switch")).toHaveCount(0);
   await expect(coverSrc(page)).toHaveAttribute("src", /^\/media\//);
-  expect(await coverSrc(page).getAttribute("src")).not.toBe(japaneseCover);
+  expect(await coverSrc(page).getAttribute("src")).not.toBe(handheldCover);
 });
 
 test("选好了还能换一个版本；用过的版本排在卡片最前面", async ({ page }) => {
   await openChooser(page);
-  await version(page, "Switch · 日版").click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("Switch · 日版");
+  await version(page, "Switch").click();
+  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("Switch");
 
   // 选错了可以换：回到卡片，换一个
   await page.getByRole("button", { name: "换一个版本" }).click();
-  await expect(versionCards(page)).toHaveCount(12);
-  await version(page, "PS5 · 美版").click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PS5 · 美版");
+  await expect(versionCards(page)).toHaveCount(VERSIONS);
+  await version(page, "PS5").click();
+  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PS5");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
 
-  // 再录两个：PS5 的日版和 Switch 的日版
-  for (const text of ["PS5 · 日版", "Switch · 日版"]) {
+  // 再录两个：Xbox One 的和 Switch 的
+  for (const text of ["Xbox One", "Switch"]) {
     await openChooser(page);
     await version(page, text).click();
     await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -265,17 +273,16 @@ test("选好了还能换一个版本；用过的版本排在卡片最前面", as
   expect(used).toEqual([...used.filter(Boolean), ...used.filter((recorded) => !recorded)]);
   // 这一个用例里录了三个
   expect(used.filter(Boolean).length).toBeGreaterThanOrEqual(3);
-  await expect(versionCards(page)).toHaveCount(12);
+  await expect(versionCards(page)).toHaveCount(VERSIONS);
 });
 
 test("换了新的数据后刷新：变了资料或封面的更新，没变的原样不动", async ({ page }) => {
   // 先记下刷新前的样子
   await openChooser(page);
-  const japaneseBefore = await thumbOf(page, "Switch · 日版");
-  const americanBefore = await thumbOf(page, "Switch · 美版");
-  const playstationBefore = await thumbOf(page, "PS5 · 日版");
+  const handheldBefore = await thumbOf(page, "Switch");
+  const playstationBefore = await thumbOf(page, "PS5");
 
-  // 新的一份数据：Switch 上换了日版的封面、改了发行日期，别的条目都没变。
+  // 新的一份数据：Switch 上换了封面的图、改了发行日期，别的条目都没变。
   // 多出来的那一个条目是新的游戏，刷新不去导它。
   if (!covers) throw new Error("封面的图片服务没有开起来");
   const [switchVersion, ...rest] = games(covers.base);
@@ -286,8 +293,8 @@ test("换了新的数据后刷新：变了资料或封面的更新，没变的�
         ...switchVersion,
         releaseDate: "2016-06-16",
         covers: [
-          { region: "Japan", url: `${covers.base}/jp2.png` },
-          { region: "North America", url: `${covers.base}/us.png` },
+          { region: "Japan", url: `${covers.base}/0-jp2.png` },
+          { region: "North America", url: `${covers.base}/0-us.png` },
         ],
       },
       ...rest,
@@ -295,26 +302,27 @@ test("换了新的数据后刷新：变了资料或封面的更新，没变的�
         databaseId: `${stamp}99`,
         name: `刷新时新出现的游戏 ${stamp.toString(36)}`,
         platform: "Nintendo Switch",
-        covers: [{ region: "Japan", url: `${covers.base}/jp.png` }],
+        covers: [{ region: "Japan", url: `${covers.base}/99-jp.png` }],
       },
     ],
     ["--refresh"],
   );
-  // 变了的只有 Switch 的两个版本，其余 10 个没动；新出现的那个游戏不导
-  expect(output).toMatch(/新导入 0 个版本，更新 2 个版本，10 个版本没有变化/);
+  // 变了的只有 Switch 的那一个版本，其余的没动；新出现的那个游戏不导
+  expect(output).toMatch(
+    new RegExp(`新导入 0 个版本，更新 1 个版本，${VERSIONS - 1} 个版本没有变化`),
+  );
   // 重新下载的只有换了图的那一张
   expect(output.match(/换上了新的封面/g)).toHaveLength(1);
 
   await openChooser(page);
-  // 换了图的日版重新下载了，地址变了；没变的两个原样不动
-  expect(await thumbOf(page, "Switch · 日版")).not.toBe(japaneseBefore);
-  expect(await thumbOf(page, "Switch · 美版")).toBe(americanBefore);
-  expect(await thumbOf(page, "PS5 · 日版")).toBe(playstationBefore);
+  // 换了图的重新下载了，地址变了；没变的那个原样不动
+  expect(await thumbOf(page, "Switch")).not.toBe(handheldBefore);
+  expect(await thumbOf(page, "PS5")).toBe(playstationBefore);
   // 新出现的游戏没有被导进来
-  await expect(versionCards(page)).toHaveCount(12);
+  await expect(versionCards(page)).toHaveCount(VERSIONS);
 
   // 改过的发行日期跟着更新了
-  await version(page, "Switch · 美版").click();
+  await version(page, "Switch").click();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   await expect(fact(page, "2016-06-16")).toBeVisible();
@@ -328,19 +336,26 @@ test("按名单导：一个作品在所有平台上的条目都要，没封面�
   const listed = `名单上的游戏 ${tag}`;
   const bare = `名单上没封面的游戏 ${tag}`;
   const unlisted = `名单外的游戏 ${tag}`;
-  const cover = { region: "Japan", url: `${covers.base}/jp.png` };
   const output = await importFromJson(
     [
       {
         databaseId: `${stamp}81`,
         name: listed,
         platform: "Nintendo Switch",
-        covers: [cover, { region: "North America", url: `${covers.base}/us.png` }],
+        covers: [
+          { region: "Japan", url: `${covers.base}/81-jp.png` },
+          { region: "North America", url: `${covers.base}/81-us.png` },
+        ],
       },
       // 同一个游戏在另一个平台上，没有封面
       { databaseId: `${stamp}82`, name: listed, platform: "Sony Playstation 4", covers: [] },
       { databaseId: `${stamp}83`, name: bare, platform: "Nintendo Switch", covers: [] },
-      { databaseId: `${stamp}84`, name: unlisted, platform: "Nintendo Switch", covers: [cover] },
+      {
+        databaseId: `${stamp}84`,
+        name: unlisted,
+        platform: "Nintendo Switch",
+        covers: [{ region: "Japan", url: `${covers.base}/84-jp.png` }],
+      },
     ],
     ["--covered-only"],
     // 两头有空格、空行、注释和分组标题，都照样认；大小写也不必一模一样
@@ -348,28 +363,28 @@ test("按名单导：一个作品在所有平台上的条目都要，没封面�
   );
   // 名单上的两个游戏一共 3 个条目，其中没封面的 2 个不导；名单外的那个不看
   expect(output).toContain("2 个条目没有封面，不导");
-  expect(output).toMatch(/选了 1 个条目：1 个作品、2 个版本。/);
-  expect(output).toMatch(/新导入 2 个版本，更新 0 个版本/);
+  expect(output).toMatch(/选了 1 个条目：1 个作品、1 个版本。/);
+  expect(output).toMatch(/新导入 1 个版本，更新 0 个版本/);
 
-  const listbox = () => page.getByRole("listbox", { name: "已经录过的作品" });
-  await open(page, "/items/new?category=game");
   const title = page.getByLabel("标题");
 
-  // 名单上的那个导进来了：Switch 的两个版本都在，没封面的 PS4 没有
+  // 名单上的那个导进来了：只有 Switch 这一个版本，没封面的 PS4 没有。
+  // 只有一个版本的作品，联想里那一行就是它，点一下直接选中
+  await open(page, "/items/new?category=game");
   await title.fill(listed);
-  const row = listbox().getByRole("option").filter({ hasText: "2 个版本" });
-  await expect(row).toBeVisible();
+  const row = listbox(page).getByRole("option", { name: new RegExp(`^${listed} `) });
+  await expect(row).toContainText("Switch");
+  await expect(row).not.toContainText("PS4");
   await row.click();
-  await expect(versionCards(page)).toHaveCount(2);
-  await expect(version(page, "Switch · 日版")).toBeVisible();
-  await expect(version(page, "Switch · 美版")).toBeVisible();
-  await expect(chooser(page).getByRole("button").filter({ hasText: "PS4" })).toHaveCount(0);
+  const picked = page.getByText("用的是已经录过的版本").locator("..");
+  await expect(picked).toContainText("Switch");
+  await expect(picked).not.toContainText("PS4");
 
   // 名单上但没封面的、不在名单上的，都没导进来，联想里只剩“新建”
   for (const name of [bare, unlisted]) {
     await open(page, "/items/new?category=game");
     await title.fill(name);
-    await expect(listbox().getByRole("option", { name: `新建《${name}》` })).toBeVisible();
-    await expect(listbox().getByRole("option")).toHaveCount(1);
+    await expect(listbox(page).getByRole("option", { name: `新建《${name}》` })).toBeVisible();
+    await expect(listbox(page).getByRole("option")).toHaveCount(1);
   }
 });

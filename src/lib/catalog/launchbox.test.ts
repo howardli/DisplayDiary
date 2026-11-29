@@ -220,33 +220,27 @@ describe("整理成版本", () => {
     }),
   ];
 
-  it("一个平台上的一个地区是一个版本，各有各的封面；映射到同一个地区的只留一张", () => {
+  it("一个平台是一个版本，封面只用一张：挑离自己近的地区的", () => {
     const editions = toEditions(gta, "13353");
 
     expect(editions.map((edition) => edition.externalId)).toEqual([
-      "20952:us",
-      "20952:eu",
-      "218978:none",
+      "20952:edition",
+      "218978:edition",
     ]);
-    // 北美排在美国前面，所以留的是北美那张
-    expect(editions.map((edition) => edition.coverUrl)).toEqual([
-      `${IMAGE_URL}/na.jpg`,
-      `${IMAGE_URL}/eu.jpg`,
-      null,
-    ]);
+    // 欧洲排在北美后面，所以用的是北美那张
+    expect(editions.map((edition) => edition.coverUrl)).toEqual([`${IMAGE_URL}/na.jpg`, null]);
   });
 
-  it("版本带着平台、地区、发行日期和形态，Steam 的编号放进商店标识", () => {
-    const [american, , playstation] = toEditions(gta, "13353");
+  it("版本带着平台、发行日期和形态，Steam 的编号放进商店标识；不分地区", () => {
+    const [computer, playstation] = toEditions(gta, "13353");
 
-    expect(american.attributes).toEqual({
+    expect(computer.attributes).toEqual({
       [FORMAT_KEY]: "physical",
       platform: ["pc"],
-      region: "us",
       releaseDate: "2015-04-14",
       storeId: "271590",
     });
-    // 一张封面都没有的条目也给一个版本，只是没有地区和封面，这个平台照样能选
+    // 一张封面都没有的条目也给一个版本，只是没有封面，这个平台照样能选
     expect(playstation.attributes).toEqual({ [FORMAT_KEY]: "physical", platform: ["ps5"] });
   });
 
@@ -281,11 +275,7 @@ describe("整理成版本", () => {
   it("只有排在最前面的那个版本带着作品的封面", () => {
     const editions = toEditions(gta, "13353");
 
-    expect(editions.map((edition) => edition.workCoverUrl)).toEqual([
-      `${IMAGE_URL}/na.jpg`,
-      null,
-      null,
-    ]);
+    expect(editions.map((edition) => edition.workCoverUrl)).toEqual([`${IMAGE_URL}/na.jpg`, null]);
   });
 
   it("评分数最多的条目一张封面都没有时，作品的封面用别的条目的", () => {
@@ -306,8 +296,8 @@ describe("整理成版本", () => {
     expect(editions[1]).toMatchObject({ coverUrl: `${IMAGE_URL}/switch-jp.jpg`, workCoverUrl: null });
   });
 
-  it("表里没有的平台和地区就用 LaunchBox 的名字；离自己近的地区排在前面", () => {
-    const editions = toEditions(
+  it("表里没有的平台就用 LaunchBox 的名字；封面挑离自己近的地区的", () => {
+    const [edition] = toEditions(
       [
         entry({
           platform: "Sega Genesis",
@@ -322,21 +312,38 @@ describe("整理成版本", () => {
       "1",
     );
 
-    expect(editions.map((item) => item.externalId)).toEqual(["1:jp", "1:德版", "1:Middle East", "1:none"]);
-    expect(editions.map((item) => item.attributes.platform)).toEqual(
-      Array.from({ length: 4 }, () => ["Sega Genesis"]),
-    );
-    // 最后那个没标地区，就没有地区这一项
-    expect(editions[3].attributes.region).toBeUndefined();
+    expect(edition.externalId).toBe("1:edition");
+    expect(edition.attributes.platform).toEqual(["Sega Genesis"]);
+    // 日本排在德国前面，表里没有的中东更后，没标地区的最后
+    expect(edition.coverUrl).toBe(`${IMAGE_URL}/jp.jpg`);
+    // 版本不分地区；用的是哪个地区的封面记在原始资料里
+    expect(edition.attributes.region).toBeUndefined();
+    expect(edition.raw.region).toBe("Japan");
   });
 
-  it("只有没标地区的封面时，给出一个没有地区、有封面的版本", () => {
+  it("排在前面但没有图的那张不算，用下一张", () => {
+    const [edition] = toEditions(
+      [
+        entry({
+          covers: [
+            { fileName: null, region: "Japan" },
+            { fileName: "na.jpg", region: "North America" },
+          ],
+        }),
+      ],
+      "1",
+    );
+
+    expect(edition.coverUrl).toBe(`${IMAGE_URL}/na.jpg`);
+  });
+
+  it("只有没标地区的封面时，就用没标地区的那张", () => {
     const [edition] = toEditions(
       [entry({ covers: [{ fileName: "a.jpg", region: null }, { fileName: "b.jpg", region: null }] })],
       "1",
     );
 
-    expect(edition.externalId).toBe("1:none");
+    expect(edition.externalId).toBe("1:edition");
     expect(edition.coverUrl).toBe(`${IMAGE_URL}/a.jpg`);
   });
 

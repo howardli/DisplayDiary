@@ -1,6 +1,6 @@
 // LaunchBox 的游戏数据库：https://gamesdb.launchbox-app.com/Metadata.zip 解压出来的 Metadata.xml。
-// 一个 <Game> 是“一个平台上的一个游戏”，它名下的封面（<GameImage>）按发售地区分，
-// 所以整理出来是：一个平台上的一个地区是一个版本，各有各的封面；同名的条目归到同一个作品下。
+// 一个 <Game> 是“一个平台上的一个游戏”，它名下的封面（<GameImage>）是各个地区的盒装。
+// 一个平台算一个版本，封面只取一张，挑离自己近的地区的；同名的条目归到同一个作品下。
 // 这里只解析、整理，不发请求也不写库，所以可以拿小段的 XML 和现成的 JSON 来测。
 
 import { CATEGORIES, FORMAT_KEY } from "../categories/registry.ts";
@@ -221,7 +221,7 @@ export async function parseMetadata(lines: AsyncIterable<string>): Promise<Launc
   return games.map((game) => ({ ...game, covers: covers.get(game.databaseId) ?? [] }));
 }
 
-// ---------- 平台和地区 ----------
+// ---------- 平台和封面 ----------
 
 // LaunchBox 的平台名换成类别字段“平台”的取值。表里没有的平台（世嘉 MD、土星这些）字段允许自己填，就用 LaunchBox 的名字。
 const PLATFORMS: Record<string, string> = {
@@ -255,38 +255,7 @@ const PLATFORMS: Record<string, string> = {
   Android: "android",
 };
 
-// 封面上标的地区换成类别字段“地区”的取值：有候选项的用候选项（美版、日版……），其余的自己起名字。
-// 这个字段允许自己填，写进去的就是显示出来的字。
-const REGIONS: Record<string, string> = {
-  China: "cn",
-  "Hong Kong": "hk",
-  Taiwan: "tw",
-  Japan: "jp",
-  Asia: "亚版",
-  Korea: "kr",
-  "North America": "us",
-  "United States": "us",
-  Canada: "加拿大版",
-  Europe: "eu",
-  "United Kingdom": "英版",
-  Germany: "德版",
-  France: "法版",
-  Spain: "西版",
-  Italy: "意版",
-  "The Netherlands": "荷版",
-  Sweden: "瑞典版",
-  Norway: "挪威版",
-  Finland: "芬兰版",
-  Greece: "希腊版",
-  Russia: "俄版",
-  Brazil: "巴西版",
-  "South America": "南美版",
-  Australia: "澳版",
-  Oceania: "大洋洲版",
-  World: "global",
-};
-
-// 同一个条目有不止一张封面时按这个先后排：离自己近的地区在前。表里没有的排在后面，没标地区的排在最后。
+// 一个条目有不止一张封面时按这个先后挑：离自己近的地区在前。表里没有的排在后面，没标地区的排在最后。
 const REGION_ORDER = [
   "China",
   "Hong Kong",
@@ -323,24 +292,13 @@ function lookup(table: Record<string, string>, name: string): string {
   return Object.hasOwn(table, name) ? table[name] : name;
 }
 
-/** 这个地区在字段“地区”里的取值。没标地区时是 null。 */
-const regionValue = (region: string | null): string | null => (region ? lookup(REGIONS, region) : null);
-
 /**
- * 一个条目名下的封面按地区整理，离自己近的地区在前。
- * 一个地区只留一张；映射到同一个取值的地区（北美、美国）也只留一张。
- * 一张封面都没有时给出一个没有封面的占位，这个平台照样能选。
+ * 一个条目只用一张封面：有图的里面挑离自己近的地区的。
+ * 一张都没有时是 null，这个平台照样有一个版本，只是没有封面。
  */
-function coversByRegion(entry: LaunchBoxEntry): { value: string | null; cover: LaunchBoxCover | null }[] {
-  const seen = new Set<string>();
-  const result: { value: string | null; cover: LaunchBoxCover }[] = [];
-  for (const cover of [...entry.covers].sort((a, b) => regionRank(a.region) - regionRank(b.region))) {
-    const value = regionValue(cover.region);
-    if (seen.has(value ?? "")) continue;
-    seen.add(value ?? "");
-    result.push({ value, cover });
-  }
-  return result.length > 0 ? result : [{ value: null, cover: null }];
+function pickCover(entry: LaunchBoxEntry): LaunchBoxCover | null {
+  const usable = entry.covers.filter((cover) => cover.fileName || cover.url);
+  return usable.sort((a, b) => regionRank(a.region) - regionRank(b.region))[0] ?? null;
 }
 
 // ---------- 归成作品和版本 ----------
@@ -415,13 +373,12 @@ function workAttributes(primary: LaunchBoxEntry): Attributes {
   );
 }
 
-// 版本层：平台、地区、发行日期。封面是实体的盒装，所以形态记实体
-function editionAttributes(entry: LaunchBoxEntry, region: string | null): Attributes {
+// 版本层：平台、发行日期。封面是实体的盒装，所以形态记实体
+function editionAttributes(entry: LaunchBoxEntry): Attributes {
   return sanitizeAttributes(
     {
       [FORMAT_KEY]: "physical",
       platform: [lookup(PLATFORMS, entry.platform)],
-      region: region ?? undefined,
       releaseDate: entry.releaseDate ?? undefined,
       storeId: entry.steamAppId ?? undefined,
     },
@@ -434,6 +391,7 @@ function editionRaw(entry: LaunchBoxEntry, cover: LaunchBoxCover | null): Record
   return {
     name: entry.name,
     platform: entry.platform,
+    // 用的那张封面是哪个地区的
     region: cover?.region ?? null,
     coverUrl: coverUrl(cover),
     releaseType: entry.releaseType,
@@ -454,7 +412,7 @@ function editionRaw(entry: LaunchBoxEntry, cover: LaunchBoxCover | null): Record
 }
 
 /**
- * 一个作品的全部版本，按导入的先后排：平台按评分数从多到少，平台里地区按 REGION_ORDER。
+ * 一个作品的全部版本，一个平台一个，按评分数从多到少排；每个版本的封面挑的是离自己近的地区的（见 REGION_ORDER）。
  * 排在最前面的那个版本带着作品的封面，作品就有了自己的封面（在这个作品下自己新增版本、又没有封面时用它）。
  * group 是同一个作品的条目，排头的那个评分数最多；workExternalId 是这个作品在外部数据库里的编号。
  */
@@ -488,18 +446,20 @@ export function toEditions(group: LaunchBoxEntry[], workExternalId: string): Cat
     },
   };
 
-  const editions: CatalogEditionInput[] = group.flatMap((entry) =>
-    coversByRegion(entry).map(({ value, cover }) => ({
+  // 一个条目是一个版本。编号在条目的编号后面接上“:edition”，和作品自己的编号（就是条目的编号）分开
+  const editions: CatalogEditionInput[] = group.map((entry) => {
+    const cover = pickCover(entry);
+    return {
       source: SOURCE,
-      externalId: `${entry.databaseId}:${value ?? "none"}`,
-      attributes: editionAttributes(entry, value),
+      externalId: `${entry.databaseId}:edition`,
+      attributes: editionAttributes(entry),
       coverUrl: coverUrl(cover),
       raw: editionRaw(entry, cover),
       workExternalId,
       work,
       workCoverUrl: null,
-    })),
-  );
+    };
+  });
   // 作品的封面：先看评分数最多的那个条目，它一张封面都没有时再用别的条目的
   const workCover = editions.map((edition) => edition.coverUrl).find(Boolean) ?? null;
   editions[0].workCoverUrl = workCover;

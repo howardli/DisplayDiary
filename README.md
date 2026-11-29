@@ -33,7 +33,7 @@ CD、游戏、书这类标品三层都有；其余的东西只有藏品层，信
 
 `owner_space_id` 为空的作品和版本是公共目录：不归任何空间所有，所有空间都能引用，但谁也不能通过录入界面改它或删它。目录里的内容用脚本从外部数据库导进来，封面下载到本地，所以引用它的藏品不依赖外部网站的速度和稳定性。
 
-- **游戏**：从 LaunchBox 游戏数据库导入。LaunchBox 里一个条目是“一个平台上的一个游戏”，它名下的封面按发售地区分，所以一个平台上的一个地区是一个版本（Switch 日版、Switch 美版、PS5 日版……），各有各的封面，平台、地区、发行日期都带着，形态记实体；同名的条目归到同一个作品下。标题是 LaunchBox 上的英文原名，它没有中文名。
+- **游戏**：从 LaunchBox 游戏数据库导入。LaunchBox 里一个条目是“一个平台上的一个游戏”，所以一个平台是一个版本（Switch、PS5、PC……），平台、发行日期都带着，形态记实体，不分地区；同名的条目归到同一个作品下。条目名下各个地区的封面只取一张，挑离自己近的地区的。标题是 LaunchBox 上的英文原名，它没有中文名。
 - **书**：从豆瓣导入，一条豆瓣条目是一个版本（ISBN、出版社、出版年、装帧），书名和作者都一样的条目归到同一个作品下。默认是 Top 250，也可以从高分书单补经典。
 - **唱片**：从豆瓣音乐 Top 250 和各个流派导入，一张专辑是一个作品，带一张封面，艺术家在作品层。
 
@@ -158,7 +158,7 @@ Wi-Fi 下的手机打开它。在浏览器的菜单里选“添加到主屏幕�
 | `npm run db:migrate` | 应用迁移 |
 | `npm run seed:demo -- <地址> "<密码>" [--areas]` | 放一批示例藏品进去，用来看展示效果；加 `--areas` 顺便建好几个展示区 |
 | `npm run catalog:books [-- --tag 小说,历史 --pages 5 \| --doulist <编号> [--min-rating 9 --min-votes 5000] \| --subject <编号> \| --file <json> \| --limit 50]` | 把豆瓣读书的热门书导进公共目录，默认是 Top 250；`--doulist` 从高分书单补经典 |
-| `npm run catalog:games -- (--platform "Nintendo Switch,Sony Playstation 5" \| --search "关键词" \| --top 3000 \| --names scripts/data/classic-games.txt \| --refresh) [--covered-only] [--min-ratings 50] [--types Released,Unlicensed] [--file <文件>] [--limit 50]` | 把 LaunchBox 游戏数据库里的游戏导进公共目录，一个平台上的一个地区是一个版本，数据放在 `launchbox/`。导哪些要说清楚；`--names` 按名单导；换了新的 `Metadata.zip` 之后用 `--refresh` 更新已经导过的 |
+| `npm run catalog:games -- (--platform "Nintendo Switch,Sony Playstation 5" \| --search "关键词" \| --top 3000 \| --names scripts/data/classic-games.txt \| --refresh) [--covered-only] [--min-ratings 50] [--types Released,Unlicensed] [--file <文件>] [--limit 50]` | 把 LaunchBox 游戏数据库里的游戏导进公共目录，一个平台是一个版本，数据放在 `launchbox/`。导哪些要说清楚；`--names` 按名单导；换了新的 `Metadata.zip` 之后用 `--refresh` 更新已经导过的 |
 | `npm run catalog:music [-- --tag 摇滚,民谣,爵士,古典 --pages 5 \| --file <json> \| --limit 50]` | 把豆瓣音乐 Top 250 导进公共目录；加 `--tag` 再加上这些流派里听过的人最多的唱片 |
 | `npm run screenshots -- <地址> "<密码>"` | 把几个主要页面截图保存到 `screenshots/` |
 | `npm run make:icons` | 重新生成应用图标 |
@@ -184,13 +184,13 @@ Wi-Fi 下的手机打开它。在浏览器的菜单里选“添加到主屏幕�
 
 `catalog:games` 读的是本地文件，不联网取资料：到 https://gamesdb.launchbox-app.com/Metadata.zip 下载（100 多 MB），把 `Metadata.zip` 放进 `launchbox/` 目录就行，不用解压；这个目录不进仓库。导哪些要说清楚，三个里至少给一个：`--platform` 只要某些平台上的，平台名照 LaunchBox 的写法；`--search` 按名字找；`--top` 是评分数最多的前几个条目。评分数是 LaunchBox 的社区给这个条目打分的人数，多的就是热门的。挑着导的时候还可以加 `--min-ratings` 和 `--types`。
 
-数据库每天都更新。换了新的压缩包之后运行 `npm run catalog:games -- --refresh`：只看已经导进来的那些游戏，不去导新的。资料和库里的一模一样就不动，变了才更新；封面换了图（LaunchBox 换了文件）才重新下载，缺的补上。导过的游戏在新数据里多了一个地区的封面，会跟着多出一个版本；新数据里没有了的条目保持原样。
+数据库每天都更新。换了新的压缩包之后运行 `npm run catalog:games -- --refresh`：只看已经导进来的那些游戏，不去导新的。资料和库里的一模一样就不动，变了才更新；封面换了图（LaunchBox 换了文件）才重新下载，缺的补上。新数据里没有了的条目保持原样。
 
-封面上标的地区换成“地区”这个字段：有候选项的用候选项（北美是美版、日本是日版、欧洲是欧版），其余的自己起了名字（英版、德版、亚版……）。同一个条目在同一地区有几张封面时只留一张。默认只要正式发行（Released）的条目，ROM 改版、自制游戏、DLC 这些不要。带封面导入大约每个版本 3 秒；想先把资料导进来，可以加 `--no-covers`，以后再运行会补上封面。`--file` 可以换成别的文件：别的压缩包或 XML，或者准备好的 JSON。JSON 是一个数组，每项至少有 `databaseId`、`name`、`platform`，`covers` 里每项有 `region`，可以带 `url`。
+一个平台是一个版本，不分地区。条目名下各个地区的封面只取一张，挑离自己近的地区的：中国、香港、台湾、日本、亚版、韩国、北美、欧洲……没标地区的排在最后。默认只要正式发行（Released）的条目，ROM 改版、自制游戏、DLC 这些不要。带封面导入大约每个版本 3 秒；想先把资料导进来，可以加 `--no-covers`，以后再运行会补上封面。`--file` 可以换成别的文件：别的压缩包或 XML，或者准备好的 JSON。JSON 是一个数组，每项至少有 `databaseId`、`name`、`platform`，`covers` 里每项有 `region`，可以带 `url`。
 
 `--names <文件>` 按名单导：文件每行一个作品，照 LaunchBox 的原名写（大小写、标点不必一模一样），`[` 开头的分组标题和 `#` 开头的注释不算。LaunchBox 里一个作品在各个平台上的条目名字一样，所以按名字挑就把所有平台都带上了，一个作品的全部版本一起导；名单里数据里找不到的名字会列出来。`scripts/data/classic-games.txt` 是一份精选的名单：从一份五千多条的清单里挑出来的经典和流行作品，每个系列只收代表作，年货体育、网游手游、长尾模拟器、影视改编、冷门衍生作不收；同一个游戏的其它发行版本（年度版、重制版、Definitive Edition 这些）在 LaunchBox 里是另外的条目，紧跟在原版后面。想多要几款就在文件里加一行，想删就删掉那一行。
 
-`--covered-only` 只要有封面的：没封面的条目不导，有封面的条目里没图的那些地区也不要，目录里只留下有封面的版本。不加这个开关时，一张封面都没有的条目也会导进来一个没有封面的版本，这个平台照样能选。
+`--covered-only` 只要有封面的：没封面的条目不导，目录里只留下有封面的版本。不加这个开关时，一张封面都没有的条目也会导进来一个没有封面的版本，这个平台照样能选。
 
 LaunchBox 没有公开的接口，也没有找到这个数据库的授权条款，不像 IGDB 那样写明了可以存下来给自己用。这是个人使用下的做法，要不要用自己决定。
 

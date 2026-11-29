@@ -1,8 +1,8 @@
 // 把 LaunchBox 游戏数据库里的游戏导进公共目录，录入时可以直接引用。
 // 数据来自 https://gamesdb.launchbox-app.com/Metadata.zip：下载后放进 launchbox/ 目录就行，脚本直接读压缩包。
-// LaunchBox 里一个条目是“一个平台上的一个游戏”，条目名下的封面按发售地区分，
-// 所以一个平台上的一个地区是一个版本（Switch 日版、Switch 美版……），各有各的封面；同名的条目归到同一个作品下。
-// 平台、地区、发行日期都带着，形态记实体；数字版是在作品下自己新增版本。
+// LaunchBox 里一个条目是“一个平台上的一个游戏”，所以一个平台是一个版本（Switch、PS5……）；
+// 条目名下各个地区的封面只取一张，挑离自己近的地区的。同名的条目归到同一个作品下。
+// 平台、发行日期都带着，形态记实体；数字版是在作品下自己新增版本。
 //
 // 用法：
 //   导哪些要说清楚，下面三个至少给一个：
@@ -16,7 +16,7 @@
 //
 // 都可以加 --limit 50（本次最多新导入多少个版本）和 --no-covers（只写资料，不下载封面）。
 // 挑着导的时候还可以加 --min-ratings 50（评分数至少这么多）和 --types Released,Unlicensed（要哪些类型，默认只要正式发行的）。
-// --covered-only 只要有封面的：没封面的条目不导，有封面的条目里没图的地区也不要。
+// --covered-only 只要有封面的：没封面的条目不导，目录里只留下有封面的版本。
 // --file 可以换成别的文件：.zip、.xml，或者准备好的 .json。
 //
 // 评分数是 LaunchBox 的社区给这个条目打分的人数，多的就是热门的。
@@ -179,12 +179,11 @@ async function readNames(path: string): Promise<string[]> {
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-/** 报进度时怎么称呼一个版本，比如“The Witcher 3: Wild Hunt · Switch · 日版”。 */
+/** 报进度时怎么称呼一个版本，比如“The Witcher 3: Wild Hunt · Switch”。 */
 function labelOf(edition: CatalogEditionInput): string {
   return [
     edition.work.title,
     attrLabel(CATEGORIES.game, "edition", edition.attributes, "platform"),
-    attrLabel(CATEGORIES.game, "edition", edition.attributes, "region"),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -234,7 +233,7 @@ try {
       console.log(`名单里有 ${missing.length} 个名字在数据里没找到：${missing.join("、")}`);
   }
 
-  // 只要有封面的：没封面的条目整个不要，有封面的条目里没图的那些地区也不要
+  // 只要有封面的：没封面的条目整个不要，有封面的条目里没图的那些封面也不算
   if (coveredOnly) {
     const before = picked.length;
     picked = picked.flatMap((game) => {
