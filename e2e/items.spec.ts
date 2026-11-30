@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectSignedIn, login, logout, open, openDetails } from "./helpers";
+import { expectSignedIn, login, logout, open, openDetails, pickDate } from "./helpers";
 import { photo } from "./images";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
@@ -67,7 +67,7 @@ test("录入一个带三张照片的实体游戏", async ({ page }) => {
   await page.getByLabel("版本名").fill("标准版");
   await page.getByLabel("地区").selectOption("hk-zh");
   await page.getByLabel("成色").selectOption("sealed");
-  await page.getByLabel("入手日期", { exact: true }).fill("2026-11-01");
+  await pickDate(page, "入手日期", "2026-11-01");
   await page.getByLabel("价格").fill("429");
   await page.getByLabel("存放位置").fill("书房 A 架");
 
@@ -170,7 +170,7 @@ test("录入时可以选用已经录过的版本", async ({ page }) => {
   // 选了已有版本之后就不用再填版本的信息了
   await expect(page.getByLabel("版本名")).toHaveCount(0);
 
-  await page.getByLabel("入手日期", { exact: true }).fill("2026-11-20");
+  await pickDate(page, "入手日期", "2026-11-20");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page).toHaveURL(ITEM_URL);
@@ -180,70 +180,72 @@ test("录入时可以选用已经录过的版本", async ({ page }) => {
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(3);
 });
 
-test("日期可以不写，也可以只写到年或者年月；写错了会拦下来", async ({ page }) => {
-  const title = `只写年份的专辑 ${run}`;
+test("日期是从面板上一层一层选的：可以只选到年或者年月", async ({ page }) => {
+  const title = `只选到年份的专辑 ${run}`;
   await open(page, "/items/new?category=music");
   await page.getByLabel("标题").fill(title);
   await page.getByLabel("艺术家").fill("某人");
   await page.getByLabel("媒体格式").selectOption("cd");
 
-  // 入手日期就在名字下面，什么都不填也能存。只打数字，横线自己补上；离开输入框时规范成一种写法
+  // 入手日期就在名字下面，是一个按钮，不能打字；什么都不选也能存
   const acquired = page.getByLabel("入手日期", { exact: true });
+  await expect(acquired).toHaveText("选择日期");
   await acquired.click();
-  await page.keyboard.type("20175");
-  await expect(acquired).toHaveValue("2017-5");
-  await acquired.blur();
-  await expect(acquired).toHaveValue("2017-05");
-
-  // 模板里的日期（发行日期）收在“更多信息”里，同样可以只写到年月。
-  // 不想打字就从日历上选：点输入框右边的图标，先选年，再选月，再选日子，一层层往里走
-  await openDetails(page);
-  const released = page.getByLabel("发行日期", { exact: true });
-  const calendar = released.locator("xpath=..").getByRole("button", { name: "从日历上选" });
   const picker = page.getByRole("dialog", { name: "选择日期" }).filter({ visible: true });
-  await calendar.click();
-  await picker.getByRole("button", { name: "2008", exact: true }).click();
-  await expect(released).toHaveValue("2008");
-  await picker.getByRole("button", { name: "10月", exact: true }).click();
-  await expect(released).toHaveValue("2008-10");
-  // 选到年月就够了：点别处收起，留着的就是年月
+  // 先选年：一选上就写进去了
+  await picker.getByRole("button", { name: "2017", exact: true }).click();
+  await expect(acquired).toHaveText("2017");
+  // 选完年自动进到月份。到这儿停下（点别处收起）就是只要年份
+  await expect(picker.getByText("选择月份")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
-  await expect(released).toHaveValue("2008-10");
+  await expect(acquired).toHaveText("2017");
+
+  // 模板里的日期（发行日期）收在“更多信息”里，一样从面板上选。只选到年月
+  await openDetails(page);
+  const released = page.getByLabel("发行日期", { exact: true });
+  await pickDate(page, "发行日期", "2008-10");
+  await expect(released).toHaveText("2008-10");
 
   // 再点开，接着往下选日子；选完面板自己收起
-  await calendar.click();
+  await released.click();
   await picker.getByRole("button", { name: "5", exact: true }).click();
-  await expect(released).toHaveValue("2008-10-05");
+  await expect(released).toHaveText("2008-10-05");
   await expect(picker).toBeHidden();
 
   // 回头换年份：原来选的日子留不住（2023 年没有 2 月 29 日）就去掉
-  await released.fill("2024-02-29");
-  await released.blur();
-  await calendar.click();
+  await pickDate(page, "发行日期", "2024-02-29");
+  await released.click();
   await picker.getByRole("button", { name: "2024年", exact: true }).click();
   await picker.getByRole("button", { name: "2023", exact: true }).click();
-  await expect(released).toHaveValue("2023-02");
+  await expect(released).toHaveText("2023-02");
   await page.keyboard.press("Escape");
 
-  // 写错了（平年的 2 月 29 日）标红，不让保存，底栏上说一声
-  await released.fill("2023-02-29");
-  await expect(page.getByText("日期不对，可以写成 2019、2019-10 或者 2019-10-05")).toBeVisible();
-  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
-  await expect(page.getByText("有价格或日期写得不对，请检查标红的字段")).toBeVisible();
+  // 年份一页二十年，往早的翻页能翻到很早的年代
+  await pickDate(page, "发行日期", "1989-11-09");
+  await expect(released).toHaveText("1989-11-09");
 
-  // 就算把“更多信息”收起来，入口上也写着里面有错
+  // 清除
+  await released.click();
+  await picker.getByRole("button", { name: "清除", exact: true }).click();
+  await expect(released).toHaveText("选择日期");
+  await expect(picker).toBeHidden();
+
+  // “更多信息”收着的时候，里面有写得不对的（比如价格不是数字），入口上会写
+  await pickDate(page, "发行日期", "2024");
+  await page.getByLabel("价格").fill("abc");
+  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
   const entry = page.getByText("更多信息", { exact: true });
   await entry.click();
   await expect(page.getByText("有写得不对的地方")).toBeVisible();
-  await expect(released).toBeHidden();
+  await expect(page.getByLabel("价格")).toBeHidden();
   await entry.click();
+  await page.getByLabel("价格").fill("");
 
-  await released.fill("2024");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
-  // 详情页上照写的显示：入手日期是年月，发行日期只有年
-  await expect(fact(page, "2017-05")).toBeVisible();
+  // 详情页上照选的显示：入手日期只有年，发行日期也只有年
+  await expect(fact(page, "2017")).toBeVisible();
   await expect(fact(page, "2024")).toBeVisible();
 });
 

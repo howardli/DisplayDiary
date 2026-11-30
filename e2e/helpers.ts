@@ -53,3 +53,29 @@ export async function openDetails(page: Page) {
   const open = await entry.locator("xpath=ancestor::details[1]").getAttribute("open");
   if (open === null) await entry.click();
 }
+
+/**
+ * 日期只能从面板上选，不能打字。value 是 2019、2019-10 或者 2019-10-05：
+ * 写到哪一层就选到哪一层，只选到年、年月的，选完把面板收起来。
+ */
+export async function pickDate(page: Page, label: string, value: string) {
+  const [year, month, day] = value.split("-");
+  await page.getByLabel(label, { exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "选择日期" }).filter({ visible: true });
+  // 已经选到年月的，一打开停在月份或者日子那一层（接着往下选）：先点面包屑回到年份
+  const crumb = picker.getByRole("button", { name: /^\d{4}年$/ });
+  if ((await crumb.count()) > 0) await crumb.first().click();
+  // 年份一页二十年，要的不在这一页就往早的翻
+  const wanted = picker.getByRole("button", { name: year, exact: true });
+  for (let turn = 0; (await wanted.count()) === 0 && turn < 20; turn += 1) {
+    await picker.getByRole("button", { name: "更早的年份" }).click();
+  }
+  await wanted.click();
+  if (month) {
+    await picker.getByRole("button", { name: `${Number(month)}月`, exact: true }).click();
+  }
+  // 选了日子面板自己收起；只到年月的，点别处收起
+  if (day) await picker.getByRole("button", { name: String(Number(day)), exact: true }).click();
+  else await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+}

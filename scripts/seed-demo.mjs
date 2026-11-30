@@ -238,6 +238,18 @@ async function openDetails(page) {
   if (open === null) await entry.click();
 }
 
+// 日期只能从面板上选，不能打字：点到哪一层，就是年、年月还是年月日
+async function pickDate(page, value) {
+  const [year, month, day] = value.split("-");
+  await page.getByLabel("入手日期", { exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "选择日期" });
+  await picker.getByRole("button", { name: year, exact: true }).click();
+  if (month) await picker.getByRole("button", { name: `${Number(month)}月`, exact: true }).click();
+  if (day) await picker.getByRole("button", { name: String(Number(day)), exact: true }).click();
+  else await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+}
+
 async function addItem(page, item) {
   const free = item.category === "other";
   // 自由添加没有模板，按 FREE_TEMPLATE 走，这样下面读字段的代码只有一套
@@ -276,7 +288,9 @@ async function addItem(page, item) {
     ["来源", "source"],
     ["备注", "notes"],
   ]) {
-    if (common[key]) await page.getByLabel(label, { exact: true }).fill(common[key]);
+    if (!common[key]) continue;
+    if (key === "acquiredAt") await pickDate(page, common[key]);
+    else await page.getByLabel(label, { exact: true }).fill(common[key]);
   }
 
   if (item.images.length > 0) {

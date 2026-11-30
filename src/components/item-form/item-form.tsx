@@ -8,7 +8,6 @@ import { photoParam } from "@/lib/add/flow";
 import { logout } from "@/app/login/actions";
 import type { SaveState } from "@/app/items/actions";
 import { mediaUrl } from "@/lib/media/url";
-import { isPartialDateInvalid } from "@/lib/partial-date";
 import {
   FREE_CATEGORY_ID,
   categoryChangeError,
@@ -37,7 +36,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CategoryPicker } from "./category-picker";
-import { DATE_ERROR, DateInput } from "./date-input";
+import { DateField } from "./date-field";
 import { CustomAttributesEditor, RelationEditor } from "./editors";
 import { FieldInput, NativeSelect, type FieldValue } from "./fields";
 import {
@@ -164,15 +163,6 @@ function detailLabels(fields: FieldsByLayer, showWork: boolean, digital: boolean
     "标签",
     "备注",
   ];
-}
-
-/** 这几层的字段里有没有写得读不出来的日期。 */
-function hasBadDate(form: FormState, fields: FieldsByLayer): boolean {
-  return LAYERS.some((layer) =>
-    fields[layer].some(
-      (field) => field.kind === "date" && isPartialDateInvalid(form[layer][field.key]),
-    ),
-  );
 }
 
 /**
@@ -477,18 +467,13 @@ export function ItemForm({
   const priceInvalid =
     form.common.price.trim() !== "" &&
     toMinorUnits(form.common.price, form.common.currency) === undefined;
-  // 日期写得读不出来：入手日期，或者哪一层的日期字段。空着不算
-  const acquiredInvalid = isPartialDateInvalid(form.common.acquiredAt);
-  const datesInvalid = acquiredInvalid || hasBadDate(form, shown);
-  // “更多信息”里面有没有错的：收在里面的字段被服务器指了出来，或者里面的价格、日期写得不对
+  // “更多信息”里面有没有错的：收在里面的字段被服务器指了出来，或者里面的价格写得不对
   const outsideErrors = new Set([
     "edition.format",
     ...LAYERS.flatMap((layer) => required[layer].map((field) => `${layer}.${field.key}`)),
   ]);
   const errorInside =
-    Object.keys(result.fieldErrors ?? {}).some((key) => !outsideErrors.has(key)) ||
-    priceInvalid ||
-    hasBadDate(form, optional);
+    Object.keys(result.fieldErrors ?? {}).some((key) => !outsideErrors.has(key)) || priceInvalid;
   // 里面一出错就摊开一次：不然保存按钮是灰的，却看不见是哪里的问题。
   // 之后收不收由人决定，入口上会写着“有写得不对的地方”。这是 React 文档里“渲染时按 props 调整 state”的写法，
   // 错误刚出现的那一次渲染会立刻重来一遍，不放在 effect 里
@@ -750,13 +735,10 @@ export function ItemForm({
         <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
           <Field
             label="入手日期"
-            error={acquiredInvalid ? DATE_ERROR : undefined}
             render={(id) => (
-              <DateInput
+              <DateField
                 id={id}
-                label="入手日期"
                 value={form.common.acquiredAt}
-                invalid={acquiredInvalid}
                 onChange={(value) => setCommon("acquiredAt", value)}
               />
             )}
@@ -1017,8 +999,8 @@ export function ItemForm({
                 ? "照片还在上传…"
                 : Object.keys(result.fieldErrors ?? {}).length > 0
                   ? "有必填项没填好，请检查上面标红的字段"
-                  : priceInvalid || datesInvalid
-                    ? "有价格或日期写得不对，请检查标红的字段"
+                  : priceInvalid
+                    ? "价格写得不对，请检查标红的字段"
                     : ""}
           </span>
           {/* 还在挑版本时先收起来：它这时候是灰的，留着会把“先选一个版本”挤出屏幕 */}
@@ -1029,7 +1011,7 @@ export function ItemForm({
               value="again"
               variant="outline"
               className="shrink-0"
-              disabled={pending || uploading || priceInvalid || datesInvalid}
+              disabled={pending || uploading || priceInvalid}
             >
               {continueLabel}
             </Button>
@@ -1040,7 +1022,7 @@ export function ItemForm({
           <Button
             type="submit"
             className="shrink-0"
-            disabled={pending || uploading || priceInvalid || datesInvalid || choosing}
+            disabled={pending || uploading || priceInvalid || choosing}
           >
             {pending && <Loader2Icon className="animate-spin" />}
             {editing ? "保存修改" : "保存"}

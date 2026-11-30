@@ -127,7 +127,7 @@ describe("取值的规范化", () => {
     if (!result.ok) expect(result.errors.firstReleaseYear).toContain("数字");
   });
 
-  it("日期可以只写到年、年月或年月日，写法宽松，存下来是规范的那一种", () => {
+  it("日期可以只写到年、年月或年月日，照写的留下，不补成完整的日子", () => {
     const required = { format: "physical", platform: ["ps5"] };
     const edition = (releaseDate: string) =>
       parseLayer({ ...required, releaseDate }, game, "edition", "physical");
@@ -136,19 +136,14 @@ describe("取值的规范化", () => {
       ok: true,
       value: { ...required, releaseDate: "2024-05-01" },
     });
-    // 年月日之间隔着什么不讲究，个位数前面补零
-    expect(edition("2024/5/1")).toEqual({
-      ok: true,
-      value: { ...required, releaseDate: "2024-05-01" },
-    });
-    // 只写到年月、只写到年的，不补成完整的日子
-    expect(edition("2024-5")).toEqual({ ok: true, value: { ...required, releaseDate: "2024-05" } });
+    expect(edition("2024-05")).toEqual({ ok: true, value: { ...required, releaseDate: "2024-05" } });
     expect(edition("2024")).toEqual({ ok: true, value: { ...required, releaseDate: "2024" } });
   });
 
-  it("月份、日子不对的日期会被拦下，提示里说了可以怎么写", () => {
+  it("别的写法和月份、日子不对的日期都会被拦下，提示里说了可以怎么写", () => {
     const required = { format: "physical", platform: ["ps5"] };
-    for (const releaseDate of ["2024-13", "2023-02-29", "去年"]) {
+    // 2024/5/1、2024-5 不认：日期是从面板上选出来的，只有规范的那一种写法
+    for (const releaseDate of ["2024/5/1", "2024-5", "2024-13", "2023-02-29", "去年"]) {
       const bad = parseLayer({ ...required, releaseDate }, game, "edition", "physical");
       expect(bad.ok, releaseDate).toBe(false);
       if (!bad.ok) {
@@ -168,7 +163,7 @@ describe("取值的规范化", () => {
     expect(empty.ok).toBe(false);
     if (!empty.ok) expect(empty.errors.when).toBe("发售日期是必填的");
 
-    const filled = parseLayer({ when: "2024年3月" }, requiredDate, "edition");
+    const filled = parseLayer({ when: "2024-03" }, requiredDate, "edition");
     expect(filled).toEqual({ ok: true, value: { when: "2024-03" } });
   });
 

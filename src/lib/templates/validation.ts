@@ -2,7 +2,7 @@
 // 目录导入也用它来校验从外部拿到的字段。那个脚本要用 node 直接加载这个文件，所以下面的相对路径带着扩展名。
 
 import { z } from "zod";
-import { parsePartialDate } from "../partial-date.ts";
+import { isPartialDate } from "../partial-date.ts";
 import {
   CUSTOM_KEY,
   layerFields,
@@ -39,23 +39,11 @@ const textToNumber = (value: unknown) =>
 type ErrorMessage = (invalid: string) => (issue: { input: unknown }) => string;
 
 /**
- * 日期：可以只写到年、年月或年月日，写法宽松，存下来的都是规范的那一种
- * （见 src/lib/partial-date.ts）。模板里的日期字段和入手日期共用这一条规则。
- * error 的约定和别处一样：没填时说“必填”，填错了说 invalid。
+ * 日期：只写到年、年月或年月日的某一种，写法是规范的（2019、2019-10、2019-10-05，见 src/lib/partial-date.ts）。
+ * 模板里的日期字段和入手日期共用这一条规则。error 的约定和别处一样：没填时说“必填”，填错了说 invalid。
  */
 export function dateSchema(error: ErrorMessage, invalid: string): z.ZodType<string> {
-  return z.preprocess(
-    // 年份有的是按数字存的
-    (value) => (typeof value === "number" ? String(value) : value),
-    z
-      .string({ error: error(invalid) })
-      .transform((text, ctx) => {
-        const parsed = parsePartialDate(text);
-        if (parsed.ok && parsed.value !== undefined) return parsed.value;
-        ctx.addIssue({ code: "custom", message: error(invalid)({ input: text }) });
-        return z.NEVER;
-      }),
-  );
+  return z.string({ error: error(invalid) }).refine(isPartialDate, { error: invalid });
 }
 
 // 有固定候选项、又不允许自填的字段，只接受候选项里的值。
