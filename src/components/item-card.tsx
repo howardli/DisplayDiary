@@ -98,6 +98,10 @@ export function ItemCard({ item, variant = "tile" }: ItemCardProps) {
       <div className={cn("truncate text-sm font-medium", variant === "shelf" ? "mt-3" : "mt-2.5")}>
         {item.title}
       </div>
+      {/* 别名（中文名、简称）：标题是外文原名时靠它认。有才占一行，没有的卡片不占，同一行里的高矮才整齐 */}
+      {item.aliases.length > 0 && (
+        <div className="truncate text-xs text-muted-foreground">{item.aliases.join(" / ")}</div>
+      )}
       <div className="h-4 truncate text-xs text-muted-foreground">{item.subtitle}</div>
     </Link>
   );

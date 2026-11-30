@@ -5,6 +5,8 @@ import type { Format, TemplateDef } from "@/lib/templates/registry";
 export interface ItemCard {
   id: string;
   title: string;
+  // 所用作品的别名（中文名、简称），显示在标题下面，卡片上只放前两个。自由添加的藏品没有作品，是空数组
+  aliases: string[];
   // 类别的编号
   category: string;
   createdAt: string;

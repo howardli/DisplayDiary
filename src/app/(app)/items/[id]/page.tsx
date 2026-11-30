@@ -78,6 +78,8 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
           title={item.title}
           backHref="/"
           kicker={detail.category && !isFreeCategory(detail.category) ? detail.category.name : undefined}
+          // 标题是外文原名时，靠别名（中文名、简称）认
+          subtitle={work && work.aliases.length > 0 ? work.aliases.join(" / ") : undefined}
         >
           <Button variant="ghost" asChild>
             <Link href={`/items/${item.id}/edit`}>

@@ -58,6 +58,10 @@ const editionVisibleToSpace = (spaceId: string) =>
 const qualified = (table: PgTable, column: string) =>
   sql`${table}.${sql.identifier(column)}`;
 
+// 作品的别名（中文名、简称）拼成一串。搜索时按它也找一遍，所以条件写的是“标题或者别名”。
+// 别名上没有索引（见 src/db/schema.ts 里 works 的 aliases），每次都是整张表扫。
+const aliasText = () => sql`array_to_string(${qualified(works, "aliases")}, ' ')`;
+
 // 一张封面的编号：挂在某个版本上的，或者挂在某个作品上的。
 const coverId = (ownerColumn: "edition_id" | "work_id", ownerId: SQL) =>
   sql<string | null>`(
@@ -99,6 +103,8 @@ export const cardColumns = {
   editionAttributes: editions.attributes,
   // 副标题记在作品层的模板（版本层没有字段的那些）要用到
   workAttributes: works.attributes,
+  // 作品的别名（中文名、简称），显示在标题下面
+  workAliases: works.aliases,
   coverMediaId: sql<string | null>`(
     select ${media.id} from ${media}
     where ${media.itemId} = ${items.id}
@@ -122,6 +128,7 @@ export type CardRow = {
   acquiredAt: string | null;
   editionAttributes: Record<string, unknown> | null;
   workAttributes: Record<string, unknown> | null;
+  workAliases: string[] | null;
   coverMediaId: string | null;
   editionCoverMediaId: string | null;
   workCoverMediaId: string | null;
@@ -137,6 +144,8 @@ export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
   return {
     id: row.id,
     title: row.title,
+    // 自由添加的藏品没有作品，也就没有别名。卡片窄，只放前两个：中文名和最常用的简称
+    aliases: row.workAliases?.slice(0, 2) ?? [],
     category: row.category,
     createdAt: row.createdAt.toISOString(),
     acquiredAt: row.acquiredAt,
@@ -183,7 +192,9 @@ export async function listItems(
 
   if (filters.category) where.push(eq(items.category, filters.category));
   if (filters.q) {
-    where.push(ilike(items.title, `%${escapeLike(filters.q)}%`));
+    const pattern = `%${escapeLike(filters.q)}%`;
+    // 自己填的标题里有，或者所用作品的别名（中文名、简称）里有。没有作品的藏品别名是空的，只按标题找
+    where.push(sql`(${ilike(items.title, pattern)} or ${ilike(aliasText(), pattern)})`);
   }
   if (filters.tag) {
     // 标签不分大小写
@@ -244,6 +255,8 @@ export interface EditionLookup {
   workTitle: string;
   editionAttributes: Record<string, unknown>;
   workAttributes: Record<string, unknown>;
+  // 作品的别名（中文名、简称），显示在标题下面
+  workAliases: string[];
   // 作品按哪个模板记的
   templateId: string;
   // 这个模板的名字，联想列表里标明是哪一类
@@ -301,6 +314,7 @@ async function editionRows(
       workId: works.id,
       workTitle: works.title,
       workAttributes: works.attributes,
+      workAliases: works.aliases,
       templateId: works.templateId,
       itemCount,
       latestItemId: sql<string | null>`(
@@ -340,6 +354,7 @@ async function editionRows(
       workId: row.workId,
       workTitle: row.workTitle,
       workAttributes: row.workAttributes ?? {},
+      workAliases: row.workAliases ?? [],
       templateId: row.templateId,
       templateName: template?.name ?? "",
       summary: template ? editionSummary(templateOf(template)!, attributes) : "",
@@ -374,6 +389,8 @@ export async function getEditionForForm(
 interface WorkBase {
   workId: string;
   title: string;
+  // 别名（中文名、简称），显示在标题下面。没有就是空数组
+  aliases: string[];
   // 作品按哪个模板记的
   templateId: string;
   // 模板的名字。跨着所有模板找的时候，联想列表里用它标明是哪一类
@@ -409,6 +426,7 @@ async function workRows(
     .select({
       workId: works.id,
       title: works.title,
+      aliases: works.aliases,
       templateId: works.templateId,
       attributes: works.attributes,
       coverMediaId: workCover.as("cover_media_id"),
@@ -422,6 +440,7 @@ async function workRows(
     ...row,
     templateName: templates.get(row.templateId)?.name ?? "",
     attributes: row.attributes ?? {},
+    aliases: row.aliases ?? [],
   }));
 }
 
@@ -472,7 +491,7 @@ async function withEditions(
 }
 
 /**
- * 按标题找作品，录入时用来选：只有一个版本的，点一下就选中它；有多个的，进表单再选是哪一个；
+ * 按标题找作品，别名（中文名、简称）里也找：录入时用来选：只有一个版本的，点一下就选中它；有多个的，进表单再选是哪一个；
  * 一个都没有的，在它下面新增版本。选关联作品时也用它。templateIds 限定在哪几个模板里找，不给就在所有作品里找。
  * 自己的藏品用得多的作品在前，其次是热门的。
  */
@@ -487,7 +506,10 @@ export async function lookupWorks(
 ): Promise<WorkLookup[]> {
   const title = query.trim().slice(0, 100);
   const where: SQL[] = [visibleToSpace(spaceId)];
-  if (title) where.push(ilike(works.title, `%${escapeLike(title)}%`));
+  if (title) {
+    const pattern = `%${escapeLike(title)}%`;
+    where.push(sql`(${ilike(works.title, pattern)} or ${ilike(aliasText(), pattern)})`);
+  }
   if (templateIds?.length) where.push(inArray(works.templateId, [...templateIds]));
   if (excludeId) where.push(sql`${works.id} <> ${excludeId}`);
 

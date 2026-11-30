@@ -423,13 +423,19 @@ function editionRaw(entry: LaunchBoxEntry, cover: LaunchBoxCover | null): Record
  * 一个作品的全部版本，一个平台一个，按评分数从多到少排；每个版本的封面挑的是离自己近的地区的（见 REGION_ORDER）。
  * 排在最前面的那个版本带着作品的封面，作品就有了自己的封面（在这个作品下自己新增版本、又没有封面时用它）。
  * group 是同一个作品的条目，排头的那个评分数最多；workExternalId 是这个作品在外部数据库里的编号。
+ * aliases 是这个作品的别名（中文名、简称），照别名清单里的先后带着；清单里没有它的就是空的。
  */
-export function toEditions(group: LaunchBoxEntry[], workExternalId: string): CatalogEditionInput[] {
+export function toEditions(
+  group: LaunchBoxEntry[],
+  workExternalId: string,
+  aliases: readonly string[] = [],
+): CatalogEditionInput[] {
   const [primary] = group;
   const work: CatalogEditionInput["work"] = {
     templateId: "game",
     title: primary.name,
     attributes: workAttributes(group),
+    aliases: [...aliases],
     popularity: primary.ratingCount,
     raw: {
       name: primary.name,

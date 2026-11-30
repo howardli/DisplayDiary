@@ -467,6 +467,8 @@ export interface CatalogEditionInput {
   templateId: BuiltInTemplateId;
     title: string;
     attributes: Attributes;
+    // 别名（中文名、简称）。没有就是空数组
+    aliases: string[];
     popularity: number | null;
     raw: Record<string, unknown>;
   };
@@ -504,6 +506,7 @@ export async function importEdition(
         .select({
           title: works.title,
           attributes: works.attributes,
+          aliases: works.aliases,
           popularity: works.popularity,
         })
         .from(works)
@@ -514,6 +517,7 @@ export async function importEdition(
         work.title !== input.work.title ||
         work.popularity !== input.work.popularity ||
         !sameData(work.attributes, input.work.attributes) ||
+        !sameData(work.aliases, input.work.aliases) ||
         !sameData(known.raw ?? {}, input.work.raw);
       if (workChanged) {
         await tx
@@ -521,6 +525,7 @@ export async function importEdition(
           .set({
             title: input.work.title,
             attributes: input.work.attributes,
+            aliases: input.work.aliases,
             popularity: input.work.popularity,
           })
           .where(eq(works.id, workId));
@@ -536,6 +541,7 @@ export async function importEdition(
           title: input.work.title,
           templateId: input.work.templateId,
           attributes: input.work.attributes,
+          aliases: input.work.aliases,
           popularity: input.work.popularity,
         })
         .returning({ id: works.id });

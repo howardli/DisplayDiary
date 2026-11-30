@@ -274,6 +274,7 @@ export function ItemForm({
       workShared: edition.workShared,
       versionCount: edition.siblings,
       workCoverMediaId: edition.workCoverMediaId,
+      workAliases: edition.workAliases,
       coverMediaId: edition.coverMediaId,
       existingUse:
         edition.itemCount > 0
@@ -298,6 +299,7 @@ export function ItemForm({
       workShared: work.shared,
       versionCount: work.editionCount,
       workCoverMediaId: work.coverMediaId,
+      workAliases: work.aliases,
       coverMediaId: work.coverMediaId,
       existingUse: null,
     });
@@ -342,6 +344,7 @@ export function ItemForm({
       workShared: false,
       versionCount: 0,
       workCoverMediaId: null,
+      workAliases: [],
       coverMediaId: null,
       existingUse: null,
     });
@@ -486,6 +489,12 @@ export function ItemForm({
               </span>
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <p className="font-serif text-lg leading-snug font-medium">{form.title}</p>
+                {/* 别名（中文名、简称）放在标题下面，只用来认这是哪个作品 */}
+                {form.workAliases.length > 0 && (
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {form.workAliases.join(" / ")}
+                  </p>
+                )}
                 {identitySummary(template, form.work, form.edition) && (
                   <p className="text-sm leading-relaxed text-muted-foreground">
                     {identitySummary(template, form.work, form.edition)}

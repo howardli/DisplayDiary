@@ -81,6 +81,8 @@ export interface FormState {
   versionCount: number;
   // 选中的作品自己的封面。回到“选版本”那一步时显示它
   workCoverMediaId: string | null;
+  // 选中的作品的别名（中文名、简称），作品卡上显示在标题下面。只用来显示
+  workAliases: string[];
   // 作品卡上的封面，是目录里的封面或者自己传的版本封面
   coverMediaId: string | null;
   // 选中的版本已经有几件藏品在用，最近的那件是哪个。没录过时是 null
@@ -116,6 +118,8 @@ export interface FormInitial {
   versionCount?: number;
   // 作品自己的封面
   workCoverMediaId?: string | null;
+  // 作品的别名（中文名、简称）
+  workAliases?: string[];
   // 挑版本那一步的卡片。页面已经读好时直接给，表单就不用再去取
   editions?: EditionSuggestion[];
   // 现在所在的展示区，没归类时不填
@@ -171,6 +175,7 @@ export function emptyState(category: string, template?: TemplateDef): FormState 
     workShared: false,
     versionCount: 0,
     workCoverMediaId: null,
+    workAliases: [],
     coverMediaId: null,
     existingUse: null,
     areaId: "",
@@ -253,6 +258,7 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
     workShared: Boolean(initial.sharedWork),
     versionCount: initial.versionCount ?? 0,
     workCoverMediaId: initial.workCoverMediaId ?? null,
+    workAliases: initial.workAliases ?? [],
     coverMediaId: initial.coverMediaId ?? null,
     existingUse: initial.existingUse ?? null,
     areaId: initial.areaId ?? "",

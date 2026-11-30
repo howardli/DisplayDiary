@@ -8,6 +8,8 @@ export interface EditionSuggestion {
   workTitle: string;
   editionAttributes: Attributes;
   workAttributes: Attributes;
+  // 作品的别名（中文名、简称），显示在标题下面
+  workAliases: string[];
   // 作品按哪个模板记的
   templateId: string;
   // 模板的名字。跨着所有模板找的时候，每行标明是哪一类
@@ -32,6 +34,8 @@ export interface EditionSuggestion {
 export interface WorkSuggestion {
   workId: string;
   title: string;
+  // 别名（中文名、简称），显示在标题下面。没有就是空数组
+  aliases: string[];
   // 作品按哪个模板记的，以及模板的名字
   templateId: string;
   templateName: string;

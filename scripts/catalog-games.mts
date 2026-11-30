@@ -23,6 +23,10 @@
 // 弹球（Pinball）平台上借了游戏名字的条目不是那个游戏，不导。
 // 平台的全名可以在 https://gamesdb.launchbox-app.com/ 上查到。
 //
+// 中文名和简称 LaunchBox 里没有，记在 scripts/data/game-aliases.txt 里，一个作品一行
+// （“Grand Theft Auto V = 侠盗猎车手5, GTA5”），导进去就是作品的别名：录入时按中文名、简称也找得到，界面上显示在标题下面。
+// 读默认的 Metadata.zip 时会顺便读这份清单，导入和 --refresh 都一样；换了 --file 就用 --aliases 指定一份。
+//
 // 可以重复运行：导过的，资料和库里的一模一样就不动，变了才更新；封面换了图才重新下载。
 import { randomInt } from "node:crypto";
 import { existsSync, createReadStream } from "node:fs";
@@ -41,6 +45,7 @@ import {
   type LaunchBoxEntry,
   type LaunchBoxGame,
 } from "../src/lib/catalog/launchbox.ts";
+import { aliasesBy, parseAliases } from "../src/lib/catalog/aliases.ts";
 import { attrLabel, BUILT_IN } from "../src/lib/templates/registry.ts";
 import {
   importEdition,
@@ -55,13 +60,15 @@ import { importWorks, tallyLine, type Tally } from "./lib/import-works.mts";
 
 const USAGE =
   "用法：npm run catalog:games -- (--platform <平台,平台> | --search <关键词> | --top <条数> | --names <名单> | --refresh)\n" +
-  "     [--min-ratings <评分数>] [--types Released,Unlicensed] [--file <文件>] [--limit <条数>] [--no-covers] [--covered-only]";
+  "     [--min-ratings <评分数>] [--types Released,Unlicensed] [--file <文件>] [--aliases <别名清单>] [--limit <条数>] [--no-covers] [--covered-only]";
 
 // 数据库的原始文件就放在这里：默认读压缩包，以前解压出来的 XML 也认
 const DEFAULT_ZIP = "launchbox/Metadata.zip";
 const DEFAULT_XML = "launchbox/Metadata.xml";
 // 压缩包里要读的就是这一个文件
 const METADATA_XML = "Metadata.xml";
+// 中文名和简称的清单。读默认的数据库文件时顺便读它，所以换了 --file 的测试数据不会沾上真游戏的别名
+const DEFAULT_ALIASES = "scripts/data/game-aliases.txt";
 
 // 弹球桌上借了游戏名字的条目（Zen Studios 的那些）不是那个游戏
 const SKIPPED_PLATFORMS: readonly string[] = ["Pinball"];
@@ -101,6 +108,13 @@ const choosing = ["--platform", "--search", "--top", "--names"].filter(
   (flag) => option(flag) !== undefined,
 );
 const file = option("--file") ?? (existsSync(DEFAULT_ZIP) ? DEFAULT_ZIP : DEFAULT_XML);
+// 别名清单：给了 --aliases 就用它；没给、读的又是默认的数据库文件时，有默认的清单就顺便读
+const aliasPath =
+  option("--aliases") ?? (option("--file") || !existsSync(DEFAULT_ALIASES) ? null : DEFAULT_ALIASES);
+if (aliasPath && !existsSync(aliasPath)) {
+  console.error(`找不到别名清单 ${aliasPath}。\n${USAGE}`);
+  process.exit(1);
+}
 const top = Number(option("--top") ?? "0");
 const minRatings = Number(option("--min-ratings") ?? "0");
 const limit = Number(option("--limit") ?? "0");
@@ -207,6 +221,10 @@ try {
   const names = namesPath ? await readNames(namesPath) : null;
   const named = names && new Set(names.map(titleKey));
 
+  // 中文名和简称，按作品名对到这次要导的作品上
+  const aliasEntries = aliasPath ? parseAliases(await readFile(aliasPath, "utf8")) : [];
+  const aliases = aliasesBy(aliasEntries, titleKey);
+
   let picked: LaunchBoxEntry[];
   if (!known) {
     const wanted = all.filter(
@@ -225,12 +243,19 @@ try {
     picked = all.filter((game) => imported.has(game.databaseId));
   }
 
-  // 名单里写了、数据里却没有的名字，多半是写错了，说出来好改
-  if (names) {
+  // 名单、别名清单里写了、数据里却没有的名字，多半是写错了，说出来好改
+  if (names || aliasEntries.length > 0) {
     const inData = new Set(all.map((game) => titleKey(game.name)));
-    const missing = names.filter((name) => !inData.has(titleKey(name)));
-    if (missing.length > 0)
-      console.log(`名单里有 ${missing.length} 个名字在数据里没找到：${missing.join("、")}`);
+    if (names) {
+      const missing = names.filter((name) => !inData.has(titleKey(name)));
+      if (missing.length > 0)
+        console.log(`名单里有 ${missing.length} 个名字在数据里没找到：${missing.join("、")}`);
+    }
+    const unknown = aliasEntries.filter((entry) => !inData.has(titleKey(entry.title)));
+    if (unknown.length > 0)
+      console.log(
+        `别名清单里有 ${unknown.length} 个作品名在数据里没找到：${unknown.map((entry) => entry.title).join("、")}`,
+      );
   }
 
   // 只要有封面的：没封面的条目整个不要，有封面的条目里没图的那些封面也不算
@@ -252,10 +277,15 @@ try {
       known?.workOf.get(group[0].databaseId) ??
         ids.get(titleKey(group[0].name)) ??
         group[0].databaseId,
+      // 同一个作品的条目名字一样，按排头的那个找别名就行
+      aliases.get(titleKey(group[0].name)) ?? [],
     ),
   );
+  const aliased = groups.filter((group) => aliases.has(titleKey(group[0].name))).length;
   console.log(
-    `${known ? "导过" : "选了"} ${picked.length} 个条目：${groups.length} 个作品、${editions.length} 个版本。开始逐个导入…`,
+    `${known ? "导过" : "选了"} ${picked.length} 个条目：${groups.length} 个作品、${editions.length} 个版本` +
+      (aliasPath ? `，其中 ${aliased} 个作品有别名（${aliasPath}）` : "") +
+      "。开始逐个导入…",
   );
   // 新的数据里没有了的条目，库里的保持原样
   const gone = imported.size - new Set(picked.map((game) => game.databaseId)).size;

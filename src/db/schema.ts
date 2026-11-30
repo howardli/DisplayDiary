@@ -182,6 +182,11 @@ export const works = pgTable(
       .notNull()
       .references(() => templates.id, { onDelete: "restrict" }),
     attributes: attributes(),
+    // 别名：中文名、常用的简称这些，比如“侠盗猎车手5”“GTA5”。标题是外文原名（游戏是 LaunchBox 上的英文名），
+    // 别名用来找（录入时的联想、书架上的搜索），也显示在标题下面。第一个是中文名，没有别名的是空数组。
+    // 别名上不建索引：把数组拼成一串的 array_to_string 不是不可变的，进不了索引，查询时整张表扫一遍。
+    // 一万多个作品全扫一遍大约十毫秒，够快
+    aliases: text("aliases").array().notNull().default([]),
     // 热度，比如豆瓣的评价人数、LaunchBox 的评分数。录入时联想用它把热门的排在前面。
     popularity: integer("popularity"),
     createdAt: createdAt(),

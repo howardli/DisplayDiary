@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FORMAT_KEY } from "../templates/registry.ts";
+import { aliasesBy, parseAliases } from "./aliases.ts";
 import {
   IMAGE_URL,
   groupByTitle,
@@ -312,6 +313,20 @@ describe("整理成版本", () => {
 
     expect(withYear[0].work.attributes).toEqual({ firstReleaseYear: 2001 });
     expect(without[0].work.attributes).toEqual({});
+  });
+
+  it("别名按标题对到作品上，照清单里的先后带着，每个版本带着同一个作品；清单里没有它的作品别名是空的", () => {
+    const aliases = aliasesBy(
+      parseAliases("grand theft auto v = 侠盗猎车手5, GTA5\nHades = 哈迪斯"),
+      titleKey,
+    );
+    const editions = toEditions(gta, "13353", aliases.get(titleKey(gta[0].name)));
+    const bare = toEditions([entry({ databaseId: "9", name: "Portal" })], "9");
+
+    // 清单里的名字只是大小写和库里的不一样，照样对得上
+    expect(editions[0].work.aliases).toEqual(["侠盗猎车手5", "GTA5"]);
+    expect(editions[1].work).toBe(editions[0].work);
+    expect(bare[0].work.aliases).toEqual([]);
   });
 
   it("只有排在最前面的那个版本带着作品的封面", () => {

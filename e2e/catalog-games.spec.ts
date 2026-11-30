@@ -115,8 +115,16 @@ async function startCoverServer() {
   };
 }
 
-/** 走真实的导入脚本，连的是测试数据库，不碰开发数据。交回它打印的话。names 是按名单导时用的名单，一行一个。 */
-async function importFromJson(rows: unknown[], flags: string[] = [], names?: string[]) {
+/**
+ * 走真实的导入脚本，连的是测试数据库，不碰开发数据。交回它打印的话。
+ * names 是按名单导时用的名单，一行一个；aliases 是别名清单，每行“英文名 = 中文名, 简称”。
+ */
+async function importFromJson(
+  rows: unknown[],
+  flags: string[] = [],
+  names?: string[],
+  aliases?: string[],
+) {
   // 必须异步等它：封面所在的图片服务跑在这个进程里，同步等待的话它就没法应答了。
   const dir = await mkdtemp(path.join(tmpdir(), "display-diary-catalog-games-"));
   try {
@@ -128,6 +136,12 @@ async function importFromJson(rows: unknown[], flags: string[] = [], names?: str
       await writeFile(list, names.join("\n"));
       nameFlags.push("--names", list);
     }
+    const aliasFlags: string[] = [];
+    if (aliases) {
+      const list = path.join(dir, "aliases.txt");
+      await writeFile(list, aliases.join("\n"));
+      aliasFlags.push("--aliases", list);
+    }
     const { stdout } = await promisify(execFile)(
       process.execPath,
       [
@@ -137,6 +151,7 @@ async function importFromJson(rows: unknown[], flags: string[] = [], names?: str
         file,
         ...flags,
         ...nameFlags,
+        ...aliasFlags,
       ],
       {
         cwd: process.cwd(),
@@ -387,4 +402,82 @@ test("按名单导：一个作品在所有平台上的条目都要，没封面�
     await expect(listbox(page).getByRole("option", { name: `新建《${name}》` })).toBeVisible();
     await expect(listbox(page).getByRole("option")).toHaveCount(1);
   }
+});
+
+test("别名：中文名、简称都能搜到同一个作品，写在标题下面；改了清单再刷新就更新", async ({
+  page,
+}) => {
+  if (!covers) throw new Error("封面的图片服务没有开起来");
+  const tag = stamp.toString(36);
+  const title = `别名测试游戏 ${tag}`;
+  const zh = `别名中文 ${tag}`;
+  const short = `AB${tag}`;
+  const rows = [
+    {
+      databaseId: `${stamp}91`,
+      name: title,
+      platform: "Nintendo Switch",
+      covers: [{ region: "Japan", url: `${covers.base}/91-jp.png` }],
+    },
+    {
+      databaseId: `${stamp}92`,
+      name: title,
+      platform: "Sony Playstation 5",
+      covers: [{ region: "Japan", url: `${covers.base}/92-jp.png` }],
+    },
+  ];
+  const output = await importFromJson(
+    rows,
+    [],
+    undefined,
+    // 清单里的大小写不必和库里的一样；对不上任何作品的名字会列出来
+    ["# 别名", `${title.toUpperCase()} = ${zh}, ${short}`, `数据里没有的游戏 ${tag} = 随便`],
+  );
+  expect(output).toContain("其中 1 个作品有别名");
+  expect(output).toContain("别名清单里有 1 个作品名在数据里没找到");
+  expect(output).toMatch(/新导入 2 个版本/);
+
+  // 这个游戏在联想里占的那一行：一个作品一行，上面写着它有 2 个版本
+  const row = () => listbox(page).getByRole("option").filter({ hasText: "2 个版本" });
+
+  // 输中文名、输简称（不分大小写）、输英文原名，找到的都是同一个作品，行里写着中文名和简称
+  for (const keyword of [zh, short.toLowerCase(), title]) {
+    await open(page, "/items/new?category=game");
+    await page.getByLabel("标题").fill(keyword);
+    await expect(listbox(page).getByRole("option")).toHaveCount(2);
+    await expect(row()).toContainText(title);
+    await expect(row()).toContainText(`${zh} / ${short}`);
+  }
+
+  // 表单里作品卡的标题下面也写着
+  await row().click();
+  await version(page, "Switch").click();
+  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("Switch");
+  await expect(page.getByText(`${zh} / ${short}`, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  // 详情页的标题下面
+  await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+  await expect(page.getByText(`${zh} / ${short}`, { exact: true })).toBeVisible();
+
+  // 书架上按简称、按中文名都找得到这件藏品，卡片上写着中文名
+  for (const keyword of [short.toLowerCase(), zh]) {
+    await open(page, `/?q=${encodeURIComponent(keyword)}`);
+    const card = page.getByRole("link", { name: title, exact: true });
+    await expect(card).toContainText(`${zh} / ${short}`);
+  }
+
+  // 改了清单再刷新：别名跟着换掉。变了的是作品，只在它的第一个版本上报一声“更新”
+  const refreshed = await importFromJson(
+    rows,
+    ["--refresh"],
+    undefined,
+    [`${title} = ${zh}改`],
+  );
+  expect(refreshed).toMatch(/新导入 0 个版本，更新 1 个版本/);
+  await open(page, "/items/new?category=game");
+  await page.getByLabel("标题").fill(zh);
+  await expect(row()).toContainText(`${zh}改`);
+  await open(page, `/?q=${encodeURIComponent(zh)}`);
+  await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
 });

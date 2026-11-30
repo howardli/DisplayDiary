@@ -90,6 +90,8 @@ export function RelationEditor({
 interface WorkSuggestion {
   workId: string;
   title: string;
+  // 别名（中文名、简称），显示在标题下面
+  aliases: string[];
 }
 
 /** 输入标题来找作品，选中后显示成一块可以更换的标签。 */
@@ -182,6 +184,11 @@ function WorkPicker({
                 className="w-full rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:bg-muted"
               >
                 {work.title}
+                {work.aliases.length > 0 && (
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {work.aliases.join(" / ")}
+                  </span>
+                )}
               </button>
             </li>
           ))}

@@ -82,16 +82,18 @@ export function FormSkeleton() {
   );
 }
 
-/** 页面顶上的返回、标题和操作按钮。kicker 是标题上面的一行小字，比如藏品的类别。 */
+/** 页面顶上的返回、标题和操作按钮。kicker 是标题上面的一行小字，比如藏品的类别；subtitle 是标题下面的一行小字，比如作品的别名。 */
 export function PageHeading({
   title,
   backHref,
   kicker,
+  subtitle,
   children,
 }: {
   title: string;
   backHref?: string;
   kicker?: React.ReactNode;
+  subtitle?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
@@ -115,6 +117,7 @@ export function PageHeading({
           <h1 className="truncate font-serif text-2xl leading-tight font-medium tracking-wide sm:text-[1.75rem]">
             {title}
           </h1>
+          {subtitle && <p className="mt-1 truncate text-sm text-muted-foreground">{subtitle}</p>}
         </div>
       </div>
       {children && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}

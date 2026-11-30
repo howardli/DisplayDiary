@@ -26,6 +26,7 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
     editionId: edition?.id,
     workId: work?.id,
     work: work?.attributes ?? {},
+    workAliases: work?.aliases ?? [],
     edition: edition?.attributes ?? {},
     item: item.attributes,
     tags: detail.tags.map((tag) => tag.name),
@@ -76,6 +77,7 @@ export function initialFromEdition(
     editionId: edition.editionId,
     workId: edition.workId,
     work: edition.workAttributes,
+    workAliases: edition.workAliases,
     edition: edition.editionAttributes,
     item: {},
     tags: [],
@@ -115,6 +117,7 @@ export function initialFromWork(
     workId: work.workId,
     // 作品的信息只用来显示，不能改
     work: work.attributes,
+    workAliases: work.aliases,
     edition: {},
     item: {},
     tags: [],

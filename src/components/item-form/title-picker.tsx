@@ -166,7 +166,9 @@ export function TitlePicker({
                       <Thumb mediaId={edition.coverMediaId} />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="font-medium">{work.title}</span>
-                        <span className="text-xs text-muted-foreground">
+                        {/* 标题是外文原名，靠别名（中文名、简称）认出来是哪个作品，所以放在第二行的开头 */}
+                        <span className="truncate text-xs text-muted-foreground">
+                          {work.aliases.length > 0 && `${work.aliases.join(" / ")} · `}
                           {edition.summary || "已有版本"}
                           {" · "}
                           {edition.itemCount} 个藏品
@@ -195,7 +197,8 @@ export function TitlePicker({
                       <Thumb mediaId={work.coverMediaId} />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="font-medium">{work.title}</span>
-                        <span className="text-xs text-muted-foreground">
+                        <span className="truncate text-xs text-muted-foreground">
+                          {work.aliases.length > 0 && `${work.aliases.join(" / ")} · `}
                           {work.editionCount} 个版本
                           {work.itemCount > 0 && ` · 已有 ${work.itemCount} 件`}
                         </span>
