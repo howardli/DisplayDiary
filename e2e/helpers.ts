@@ -43,3 +43,13 @@ export async function open(page: Page, path: string) {
   // 内容有时要等浏览器接管之后才画出来，所以再等网络静下来（脚本都加载完了）。
   await page.waitForLoadState("networkidle");
 }
+
+/**
+ * 录入表单里选填的东西都收在“更多信息”里。要填它们之前先点开；
+ * 已经开着就不动（编辑一件填过的藏品时，表单会自己摊开）。
+ */
+export async function openDetails(page: Page) {
+  const entry = page.getByText("更多信息", { exact: true }).filter({ visible: true });
+  const open = await entry.locator("xpath=ancestor::details[1]").getAttribute("open");
+  if (open === null) await entry.click();
+}

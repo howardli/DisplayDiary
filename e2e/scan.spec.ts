@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL, E2E_DOUBAN_PORT } from "../playwright.config";
 import { barcodeImage, ean13, solidPng } from "./images";
-import { login, logout, open } from "./helpers";
+import { login, logout, open, openDetails } from "./helpers";
 
 // 每次运行用不一样的号码，这样反复跑也不会和上次的数据混在一起。
 // 公共目录是留着不清的，所以 ISBN 也要每次都不一样。
@@ -216,6 +216,7 @@ test("目录里有的书，输 ISBN 就对上了；10 位和 13 位两种写法�
   await expect(main.getByText(CATALOG_AUTHOR)).toBeVisible();
   await expect(main.locator("img").first()).toHaveAttribute("src", /^\/media\//);
   await expect(page.getByLabel("作者")).toHaveCount(0);
+  await openDetails(page);
   await page.getByLabel("存放位置").fill("书房 G 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
@@ -311,6 +312,7 @@ test("目录里没有的书去豆瓣找：找到了就加进目录，ISBN 用扫
   // 豆瓣只被问了两次：按 ISBN 找，跟着跳到条目页
   expect(asked).toEqual([`/isbn/${FOUND_ISBN}/`, `/subject/${stamp}7/`]);
 
+  await openDetails(page);
   await page.getByLabel("存放位置").fill("书房 H 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
@@ -333,6 +335,8 @@ test("豆瓣上也没有：说一声没查到，ISBN 先记在版本上，保存
   await expect(notice(page, "目录里没有这个 ISBN，豆瓣上也没找到")).toBeVisible();
   // 是 ISBN，所以从“书籍”开始填，ISBN 已经放上
   await expect(page.getByRole("radio", { name: "书籍" })).toHaveAttribute("aria-checked", "true");
+  // ISBN 已经记在 ISBN 一栏里，这一栏填过了，所以“更多信息”自己就摊开着
+  await expect(page.getByLabel("ISBN")).toBeVisible();
   await expect(page.getByLabel("ISBN")).toHaveValue(MISSING_ISBN);
   expect(asked).toEqual([`/isbn/${MISSING_ISBN}/`]);
 

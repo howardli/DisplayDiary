@@ -3,11 +3,13 @@
 import { useId, useState, type ReactNode } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import { cn } from "cn";
+import { isPartialDateInvalid } from "@/lib/partial-date";
 import type { FieldDef } from "@/lib/templates/registry";
 import { Button } from "@/components/ui/button";
 import { field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DATE_ERROR, DateInput } from "./date-input";
 import { MultiSelect } from "./multi-select";
 
 // 表单里字段的取值。数字在表单里先按文字保存，提交时由服务器转成数字。
@@ -28,6 +30,10 @@ const CUSTOM = "__custom__";
 export function FieldInput({ field, value, error, onChange }: FieldProps) {
   const id = useId();
   const text = typeof value === "string" || typeof value === "number" ? String(value) : "";
+  // 错误信息：服务器指出来的，或者日期写得读不出来。
+  // 日期等不到失焦就可能提交（比如按了回车），所以在这里就指出来
+  const message =
+    error ?? (field.kind === "date" && isPartialDateInvalid(value) ? DATE_ERROR : undefined);
 
   let control: ReactNode;
   switch (field.kind) {
@@ -64,12 +70,12 @@ export function FieldInput({ field, value, error, onChange }: FieldProps) {
       break;
     case "date":
       control = (
-        <Input
+        <DateInput
           id={id}
-          type="date"
+          label={field.label}
           value={text}
-          aria-invalid={Boolean(error)}
-          onChange={(event) => onChange(event.target.value || undefined)}
+          invalid={Boolean(message)}
+          onChange={(next) => onChange(next || undefined)}
         />
       );
       break;
@@ -120,7 +126,7 @@ export function FieldInput({ field, value, error, onChange }: FieldProps) {
         {field.label}
       </Label>
       {control}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {message && <p className="text-xs text-destructive">{message}</p>}
     </div>
   );
 }

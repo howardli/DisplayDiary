@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { expectSignedIn, login, logout, open } from "./helpers";
+import { expectSignedIn, login, logout, open, openDetails } from "./helpers";
 
 // 每次运行用不一样的名字，反复跑也不会互相干扰。
 const run = Date.now().toString(36);
@@ -120,7 +120,11 @@ async function addItem(
     await page.locator("[data-slot=command-item]").filter({ hasText: /^Switch$/ }).click();
     await page.keyboard.press("Escape");
   }
-  if (area) await page.getByLabel("展示区").selectOption({ label: area });
+  // 展示区是选填的，收在“更多信息”里
+  if (area) {
+    await openDetails(page);
+    await page.getByLabel("展示区").selectOption({ label: area });
+  }
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(/\/items\/[0-9a-f-]{36}$/);
 }

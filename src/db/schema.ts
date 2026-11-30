@@ -3,7 +3,6 @@ import {
   type AnyPgColumn,
   boolean,
   check,
-  date,
   index,
   integer,
   jsonb,
@@ -295,7 +294,9 @@ export const items = pgTable(
     // 在展示区里的位置，从 0 开始。没归类时这个值没有意义。
     position: integer("position").notNull().default(0),
     // 以下为所有类别共通的信息。
-    acquiredAt: date("acquired_at", { mode: "string" }),
+    // 入手日期可以只写到年或者年月（2019、2019-10、2019-10-05），日期类型的列存不下前两种，所以按文字存。
+    // 写法都是规范的，按字典序排先后大体就是从早到晚
+    acquiredAt: text("acquired_at"),
     // 金额存最小货币单位的整数，比如分。
     price: integer("price"),
     currency: text("currency").notNull().default("CNY"),

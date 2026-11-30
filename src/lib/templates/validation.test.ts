@@ -127,26 +127,49 @@ describe("取值的规范化", () => {
     if (!result.ok) expect(result.errors.firstReleaseYear).toContain("数字");
   });
 
-  it("日期只接受 2024-05-01 这样的写法", () => {
+  it("日期可以只写到年、年月或年月日，写法宽松，存下来是规范的那一种", () => {
     const required = { format: "physical", platform: ["ps5"] };
-    const ok = parseLayer(
-      { ...required, releaseDate: "2024-05-01" },
-      game,
-      "edition",
-      "physical",
-    );
-    expect(ok).toEqual({
+    const edition = (releaseDate: string) =>
+      parseLayer({ ...required, releaseDate }, game, "edition", "physical");
+
+    expect(edition("2024-05-01")).toEqual({
       ok: true,
       value: { ...required, releaseDate: "2024-05-01" },
     });
-    const bad = parseLayer(
-      { ...required, releaseDate: "2024/5/1" },
-      game,
-      "edition",
-      "physical",
-    );
-    expect(bad.ok).toBe(false);
-    if (!bad.ok) expect(bad.errors.releaseDate).toContain("日期");
+    // 年月日之间隔着什么不讲究，个位数前面补零
+    expect(edition("2024/5/1")).toEqual({
+      ok: true,
+      value: { ...required, releaseDate: "2024-05-01" },
+    });
+    // 只写到年月、只写到年的，不补成完整的日子
+    expect(edition("2024-5")).toEqual({ ok: true, value: { ...required, releaseDate: "2024-05" } });
+    expect(edition("2024")).toEqual({ ok: true, value: { ...required, releaseDate: "2024" } });
+  });
+
+  it("月份、日子不对的日期会被拦下，提示里说了可以怎么写", () => {
+    const required = { format: "physical", platform: ["ps5"] };
+    for (const releaseDate of ["2024-13", "2023-02-29", "去年"]) {
+      const bad = parseLayer({ ...required, releaseDate }, game, "edition", "physical");
+      expect(bad.ok, releaseDate).toBe(false);
+      if (!bad.ok) {
+        expect(bad.errors.releaseDate).toContain("发行日期");
+        expect(bad.errors.releaseDate).toContain("2019-10-05");
+      }
+    }
+  });
+
+  it("必填的日期字段没填时说的是“必填”", () => {
+    const requiredDate: TemplateDef = {
+      ...FREE_TEMPLATE,
+      hasEdition: true,
+      edition: [{ key: "when", label: "发售日期", kind: "date", required: true }],
+    };
+    const empty = parseLayer({}, requiredDate, "edition");
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) expect(empty.errors.when).toBe("发售日期是必填的");
+
+    const filled = parseLayer({ when: "2024年3月" }, requiredDate, "edition");
+    expect(filled).toEqual({ ok: true, value: { when: "2024-03" } });
   });
 
   it("布尔字段只接受 true 和 false", () => {

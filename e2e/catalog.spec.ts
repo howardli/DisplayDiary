@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { solidPng } from "./images";
-import { login, logout, open } from "./helpers";
+import { login, logout, open, openDetails } from "./helpers";
 
 // 每次运行用一个不一样的书名，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
@@ -155,6 +155,9 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   const physical = shape(page).getByRole("radio", { name: "实体" });
   await expect(physical).toBeChecked();
   await expect(physical).toBeDisabled();
+  // 作品和版本都是现成的，明面上只要填入手日期；其余的收在“更多信息”里
+  await expect(page.getByLabel("作者")).toHaveCount(0);
+  await openDetails(page);
   await page.getByLabel("存放位置").fill("书房 A 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
@@ -192,6 +195,7 @@ test("公共目录里的条目只能引用，改不了", async ({ page }) => {
   }, renamed);
 
   // 藏品这一层照常能改
+  await openDetails(page);
   await page.getByLabel("存放位置").fill("书房 B 架");
   await page.getByRole("button", { name: "保存修改" }).click();
 
@@ -245,6 +249,7 @@ test("录入唱片时能选到目录里的专辑，艺术家已经填好，卡�
   await expect(page.getByText("用的是已经录过的版本")).toHaveCount(0);
   await expect(page.getByText("下的新版本")).toBeVisible();
   await page.getByLabel("媒体格式").selectOption("cd");
+  await openDetails(page);
   await page.getByLabel("存放位置").fill("书房 C 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
@@ -273,6 +278,7 @@ test("引用了目录里的作品时标题只读，作品的信息不显示，�
 
   // 版本是自己的，可以改；藏品这一层也照常能改
   await page.getByLabel("媒体格式").selectOption("lp");
+  await openDetails(page);
   await page.getByLabel("存放位置").fill("书房 E 架");
   await page.getByRole("button", { name: "保存修改" }).click();
 

@@ -2,12 +2,13 @@
 
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CameraIcon, Loader2Icon } from "lucide-react";
+import { CameraIcon, ChevronRightIcon, Loader2Icon } from "lucide-react";
 import { cn } from "cn";
 import { photoParam } from "@/lib/add/flow";
 import { logout } from "@/app/login/actions";
 import type { SaveState } from "@/app/items/actions";
 import { mediaUrl } from "@/lib/media/url";
+import { isPartialDateInvalid } from "@/lib/partial-date";
 import {
   FREE_CATEGORY_ID,
   categoryChangeError,
@@ -24,6 +25,7 @@ import {
   editionSummary,
   hasEditionFields,
   layerFields,
+  type FieldDef,
   type TemplateDef,
   type Format,
   type Layer,
@@ -35,6 +37,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CategoryPicker } from "./category-picker";
+import { DATE_ERROR, DateInput } from "./date-input";
 import { CustomAttributesEditor, RelationEditor } from "./editors";
 import { FieldInput, NativeSelect, type FieldValue } from "./fields";
 import {
@@ -112,6 +115,66 @@ function AddPhotosPrompt({ onClick, children }: { onClick: () => void; children:
   );
 }
 
+const LAYERS = ["work", "edition", "item"] as const satisfies readonly Layer[];
+
+/** 某一层里要填的字段。形态是单独选的，不算在里面。 */
+const fieldsOf = (template: TemplateDef, layer: Layer, format?: Format): FieldDef[] =>
+  layerFields(template, layer, format).filter((field) => field.key !== FORMAT_KEY);
+
+/** 各层的字段，键是层的名字 */
+type FieldsByLayer = Record<Layer, FieldDef[]>;
+
+/** 填了东西的值。“否”也算填了。 */
+const hasValue = (value: FieldValue | undefined) =>
+  Array.isArray(value)
+    ? value.length > 0
+    : typeof value === "boolean"
+      ? value
+      : value !== undefined && value !== "";
+
+/** “更多信息”里已经填了几项。折叠着的时候写在这个入口上，让人知道里面已经有东西。 */
+function filledDetails(form: FormState, fields: FieldsByLayer, digital: boolean): number {
+  let count =
+    form.relations.length +
+    form.custom.filter((row) => row.name.trim() !== "" || row.value.trim() !== "").length;
+  for (const layer of LAYERS) {
+    for (const field of fields[layer]) if (hasValue(form[layer][field.key])) count += 1;
+  }
+  // 数字版没有存放位置
+  const common = digital
+    ? [form.common.price, form.common.source, form.common.notes]
+    : [form.common.price, form.common.source, form.common.location, form.common.notes];
+  count += common.filter((text) => text.trim() !== "").length;
+  if (form.areaId) count += 1;
+  if (form.tags.length > 0) count += 1;
+  return count;
+}
+
+/** “更多信息”折着的时候，入口上用一行小字说说里面都有什么。 */
+function detailLabels(fields: FieldsByLayer, showWork: boolean, digital: boolean): string[] {
+  return [
+    ...(showWork ? [...fields.work.map((field) => field.label), "关联作品"] : []),
+    ...fields.edition.map((field) => field.label),
+    ...fields.item.map((field) => field.label),
+    "自己补充的信息",
+    "价格",
+    "来源",
+    ...(digital ? [] : ["存放位置"]),
+    "展示区",
+    "标签",
+    "备注",
+  ];
+}
+
+/** 这几层的字段里有没有写得读不出来的日期。 */
+function hasBadDate(form: FormState, fields: FieldsByLayer): boolean {
+  return LAYERS.some((layer) =>
+    fields[layer].some(
+      (field) => field.kind === "date" && isPartialDateInvalid(form[layer][field.key]),
+    ),
+  );
+}
+
 /**
  * 录入和编辑藏品共用的表单。
  * 选了标品的类别就有作品和版本两层；不选就是自由添加，只要起个名字。
@@ -121,6 +184,9 @@ function AddPhotosPrompt({ onClick, children }: { onClick: () => void; children:
  * - 拍照进来的，照片在最上面，一进来就能接着拍；
  * - 搜到或者扫到了现成的东西，最上面是一张作品卡，目录里有的信息不用再填，照片先收着；
  * - 手动来填的，从类别开始。
+ *
+ * 明面上只放非填不可的：名字、入手日期、必填的字段。其余的都收在“更多信息”里，
+ * 一开始就填过的（比如编辑一件录好的藏品）、或者里面有填错的时候，它自己会摊开。
  */
 export function ItemForm({
   action,
@@ -144,26 +210,6 @@ export function ItemForm({
   const initialTemplate =
     templateSet.def(list.find((item) => item.id === initial.category)?.templateId) ?? FREE_TEMPLATE;
   const [form, setForm] = useState<FormState>(() => toFormState(initial, initialTemplate));
-  // 作品卡下面收着的照片，点了才展开
-  const [showPhotos, setShowPhotos] = useState(false);
-  const [result, formAction, pending] = useActionState<SaveState, FormData>(action, {});
-  // 提交过、而且服务器没有把校验结果送回来，说明保存成功了。页面藏起来时把表单清干净
-  const submitted = useRef(false);
-  useEffect(() => {
-    submitted.current = false;
-  }, [result]);
-  useLayoutEffect(() => {
-    return () => {
-      if (!submitted.current) return;
-      submitted.current = false;
-      setForm(toFormState(initial, initialTemplate));
-      setList(categories);
-      setTemplateList(templates);
-      setShowPhotos(false);
-    };
-    // 只在页面藏起来时跑一次
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const selected = list.find((item) => item.id === form.category);
   // 选中的类别用的模板，连同它实际用的字段。没有选，或者类别已经不在了，就按自由添加处理
@@ -189,10 +235,56 @@ export function ItemForm({
   const showEdition =
     template.hasEdition && editionStep && form.mode !== "existing" && !choosing && !sharedEdition;
   const showWork = template.hasEdition && (form.mode === "new" || (editing && !sharedWork));
+
+  // 明面上的是各层必填的字段，其余的收进“更多信息”。哪一层不填，哪一层就两头都没有
+  const shown: FieldsByLayer = {
+    work: showWork ? fieldsOf(template, "work") : [],
+    edition: showEdition ? fieldsOf(template, "edition") : [],
+    item: choosing ? [] : fieldsOf(template, "item", format),
+  };
+  const pick = (keep: (field: FieldDef) => boolean): FieldsByLayer => ({
+    work: shown.work.filter(keep),
+    edition: shown.edition.filter(keep),
+    item: shown.item.filter(keep),
+  });
+  const required = pick((field) => field.required === true);
+  const optional = pick((field) => !field.required);
+
+  // “更多信息”收着还是摊开。一开始里面就填过的，先摊开让人看见
+  const [detailsOpen, setDetailsOpen] = useState(
+    () => filledDetails(form, optional, digital) > 0,
+  );
+
+  // 作品卡下面收着的照片，点了才展开
+  const [showPhotos, setShowPhotos] = useState(false);
+  const [result, formAction, pending] = useActionState<SaveState, FormData>(action, {});
+  // 提交过、而且服务器没有把校验结果送回来，说明保存成功了。页面藏起来时把表单清干净
+  const submitted = useRef(false);
+  useEffect(() => {
+    submitted.current = false;
+  }, [result]);
+  useLayoutEffect(() => {
+    return () => {
+      if (!submitted.current) return;
+      submitted.current = false;
+      setForm(toFormState(initial, initialTemplate));
+      setList(categories);
+      setTemplateList(templates);
+      setShowPhotos(false);
+      // 新的一张是空的，“更多信息”也收回去
+      setDetailsOpen(false);
+    };
+    // 只在页面藏起来时跑一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // 已经拍了照片，或者就是来拍照的：照片放在最上面。进表单时就定下来，不会因为后来加了照片忽然挪位置
   const photosFirst = entry === "photo" || initial.photos.length > 0;
   // 现成的东西带着封面时，自己的照片先收着
   const coverKnown = identified && form.coverMediaId !== null;
+
+  const detailsFilled = filledDetails(form, optional, digital);
+  const detailList = detailLabels(optional, showWork, digital);
 
   const set = (patch: Partial<FormState>) =>
     setForm((previous) => ({ ...previous, ...patch }));
@@ -201,6 +293,17 @@ export function ItemForm({
   const setCommon = (key: keyof FormState["common"], value: string) =>
     setForm((previous) => ({ ...previous, common: { ...previous.common, [key]: value } }));
   const errorFor = (key: string) => result.fieldErrors?.[key];
+  /** 某一层的几个字段，各带着自己的错误信息。 */
+  const fieldInputs = (layer: Layer, fields: FieldDef[]) =>
+    fields.map((field) => (
+      <FieldInput
+        key={field.key}
+        field={field}
+        value={form[layer][field.key]}
+        error={errorFor(`${layer}.${field.key}`)}
+        onChange={(value) => setLayer(layer, field.key, value)}
+      />
+    ));
 
   // ---------- 几种会牵动多处内容的操作 ----------
 
@@ -374,6 +477,26 @@ export function ItemForm({
   const priceInvalid =
     form.common.price.trim() !== "" &&
     toMinorUnits(form.common.price, form.common.currency) === undefined;
+  // 日期写得读不出来：入手日期，或者哪一层的日期字段。空着不算
+  const acquiredInvalid = isPartialDateInvalid(form.common.acquiredAt);
+  const datesInvalid = acquiredInvalid || hasBadDate(form, shown);
+  // “更多信息”里面有没有错的：收在里面的字段被服务器指了出来，或者里面的价格、日期写得不对
+  const outsideErrors = new Set([
+    "edition.format",
+    ...LAYERS.flatMap((layer) => required[layer].map((field) => `${layer}.${field.key}`)),
+  ]);
+  const errorInside =
+    Object.keys(result.fieldErrors ?? {}).some((key) => !outsideErrors.has(key)) ||
+    priceInvalid ||
+    hasBadDate(form, optional);
+  // 里面一出错就摊开一次：不然保存按钮是灰的，却看不见是哪里的问题。
+  // 之后收不收由人决定，入口上会写着“有写得不对的地方”。这是 React 文档里“渲染时按 props 调整 state”的写法，
+  // 错误刚出现的那一次渲染会立刻重来一遍，不放在 effect 里
+  const [openedForError, setOpenedForError] = useState(false);
+  if (errorInside !== openedForError) {
+    setOpenedForError(errorInside);
+    if (errorInside) setDetailsOpen(true);
+  }
   const uploading = form.photos.some((photo) => photo.status === "uploading");
   const sessionExpired = result.error?.includes("登录状态已过期") ?? false;
 
@@ -618,239 +741,250 @@ export function ItemForm({
                 ，信息就不用自己填了。
               </p>
             )}
-
-            {showWork && template.work.length > 0 && (
-              <Fields
-                template={template}
-                layer="work"
-                values={form.work}
-                errors={result.fieldErrors}
-                onChange={(key, value) => setLayer("work", key, value)}
-              />
-            )}
-            {showWork && (
-              <RelationEditor
-                relations={form.relations}
-                onChange={(relations) => set({ relations })}
-                excludeWorkId={editing ? form.workId : undefined}
-              />
-            )}
           </>
         )}
       </Section>
 
-      {template.hasFormat && !choosing && (
-        <Section key="format" title="形态">
-          <div
-            role="radiogroup"
-            aria-label="形态"
-            className="inline-flex h-9 w-fit items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1"
-          >
-            {(["physical", "digital"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={format === value}
-                disabled={formatLocked}
-                onClick={() => chooseFormat(value)}
-                className={cn(
-                  "h-7 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none",
-                  format === value
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {FORMAT_LABELS[value]}
-              </button>
-            ))}
-          </div>
-          {/* 默认版本没带形态：不选也能存，选了就是在同一个作品下自己填一个新版本 */}
-          {form.mode === "existing" && !format && (
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              这个版本没记是实体还是数字，不选也能存。选了的话，就是在同一个作品下填一个自己的版本。
-            </p>
-          )}
-          {errorFor("edition.format") && (
-            <p className="text-xs text-destructive">{errorFor("edition.format")}</p>
-          )}
-        </Section>
-      )}
-
-      {showEdition && (
-        <Section
-          key="edition"
-          title="版本"
-          extra={
-            editing && sharedEditionCount > 1 ? (
-              <span className="text-xs text-muted-foreground">
-                有 {sharedEditionCount} 个藏品共用这个版本，改了会一起变
-              </span>
-            ) : undefined
-          }
-        >
-          {template.edition.length > 0 ? (
-            <Fields
-              template={template}
-              layer="edition"
-              values={form.edition}
-              format={format}
-              errors={result.fieldErrors}
-              onChange={(key, value) => setLayer("edition", key, value)}
-            />
-          ) : (
-            <p className="text-sm leading-relaxed text-muted-foreground">这个类别没有版本层的信息要填。</p>
-          )}
-        </Section>
-      )}
-
-      <Section key="item" title="藏品" hidden={choosing}>
-        {layerFields(template, "item", format).length > 0 && (
-          <Fields
-            template={template}
-            layer="item"
-            values={form.item}
-            format={format}
-            errors={result.fieldErrors}
-            onChange={(key, value) => setLayer("item", key, value)}
-          />
-        )}
-
-        {template.hasEdition ? (
-          // 标品有自己的字段，自己补充的信息先收着，想记别的再打开
-          <details className="group rounded-2xl border border-border px-4 py-3">
-            <summary className="cursor-pointer text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-              自己补充的信息
-              {form.custom.length > 0 && <span className="ml-2 text-xs">已写 {form.custom.length} 条</span>}
-            </summary>
-            <div className="mt-4">
-              <CustomAttributesEditor
-                rows={form.custom}
-                onChange={(custom) => set({ custom })}
-                errors={result.fieldErrors}
-              />
-            </div>
-          </details>
-        ) : (
-          <CustomAttributesEditor
-            rows={form.custom}
-            onChange={(custom) => set({ custom })}
-            errors={result.fieldErrors}
-          />
-        )}
-
-        <div className="grid gap-x-6 gap-y-5 border-t border-border pt-6 sm:grid-cols-2">
+      {/* 明面上只放非填不可的：名字下面是入手日期，然后是各层必填的字段。挑版本的时候先不出 */}
+      {!choosing && (
+        <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
           <Field
             label="入手日期"
-            error={errorFor("acquiredAt")}
+            error={acquiredInvalid ? DATE_ERROR : undefined}
             render={(id) => (
-              <Input
+              <DateInput
                 id={id}
-                type="date"
+                label="入手日期"
                 value={form.common.acquiredAt}
-                onChange={(event) => setCommon("acquiredAt", event.target.value)}
+                invalid={acquiredInvalid}
+                onChange={(value) => setCommon("acquiredAt", value)}
               />
             )}
           />
-          <Field
-            label="价格"
-            error={priceInvalid ? "价格要是数字，而且不能是负数" : errorFor("price")}
-            render={(id) => (
-              <div className="flex items-center gap-2">
-                <Input
-                  id={id}
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  aria-invalid={priceInvalid}
-                  className="flex-1"
-                  value={form.common.price}
-                  onChange={(event) => setCommon("price", event.target.value)}
-                />
-                <NativeSelect
-                  aria-label="币种"
-                  className="w-28 shrink-0"
-                  value={form.common.currency}
-                  onChange={(event) => setCommon("currency", event.target.value)}
-                >
-                  {CURRENCIES.map((currency) => (
-                    <option key={currency.value} value={currency.value}>
-                      {currency.label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-            )}
-          />
-          <Field
-            label="来源"
-            error={errorFor("source")}
-            render={(id) => (
-              <Input
-                id={id}
-                placeholder="比如 某家店、朋友送的"
-                value={form.common.source}
-                onChange={(event) => setCommon("source", event.target.value)}
-              />
-            )}
-          />
-          {!digital && (
-            <Field
-              label="存放位置"
-              error={errorFor("location")}
-              render={(id) => (
-                <Input
-                  id={id}
-                  placeholder="比如 书房第二个柜子"
-                  value={form.common.location}
-                  onChange={(event) => setCommon("location", event.target.value)}
-                />
-              )}
-            />
-          )}
-          <Field
-            label="展示区"
-            error={errorFor("areaId")}
-            render={(id) => (
-              <NativeSelect
-                id={id}
-                value={form.areaId}
-                onChange={(event) => set({ areaId: event.target.value })}
+          {fieldInputs("work", required.work)}
+          {template.hasFormat && (
+            <div className="flex min-w-0 flex-col gap-2">
+              <Label>形态</Label>
+              <div
+                role="radiogroup"
+                aria-label="形态"
+                className="inline-flex h-9 w-fit items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1"
               >
-                <option value="">未归类</option>
-                {areas.map((area) => (
-                  <option key={area.id} value={area.id}>
-                    {area.name}
-                  </option>
+                {(["physical", "digital"] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={format === value}
+                    disabled={formatLocked}
+                    onClick={() => chooseFormat(value)}
+                    className={cn(
+                      "h-7 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none",
+                      format === value
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {FORMAT_LABELS[value]}
+                  </button>
                 ))}
-              </NativeSelect>
-            )}
-          />
-          <div className="sm:col-span-2">
-            <TagInput
-              value={form.tags}
-              onChange={(tags) => set({ tags })}
-              used={usedTags}
-              suggestions={suggestionsFor(template, usedTags)}
-              error={errorFor("tags")}
-            />
-          </div>
-          <Field
-            label="备注"
-            error={errorFor("notes")}
-            className="sm:col-span-2"
-            render={(id) => (
-              <Textarea
-                id={id}
-                rows={3}
-                value={form.common.notes}
-                onChange={(event) => setCommon("notes", event.target.value)}
-              />
-            )}
-          />
+              </div>
+              {/* 默认版本没带形态：不选也能存，选了就是在同一个作品下自己填一个新版本 */}
+              {form.mode === "existing" && !format && (
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  这个版本没记是实体还是数字，不选也能存。选了的话，就是在同一个作品下填一个自己的版本。
+                </p>
+              )}
+              {errorFor("edition.format") && (
+                <p className="text-xs text-destructive">{errorFor("edition.format")}</p>
+              )}
+            </div>
+          )}
+          {fieldInputs("edition", required.edition)}
+          {fieldInputs("item", required.item)}
         </div>
-      </Section>
+      )}
 
       {!photosFirst && !choosing && photoSection}
+
+      {/* 选填的都收在这里：入口上用一行小字说说里面有什么，免得要先点开才知道 */}
+      {!choosing && (
+        <details
+          open={detailsOpen}
+          onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+          className="group rounded-2xl border border-border px-4 py-3"
+        >
+          <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-90" />
+            <span className="shrink-0 font-medium">更多信息</span>
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+              {detailList.join("、")}
+            </span>
+            {/* 里面填过的、写错的，收着的时候都写在入口上 */}
+            <span
+              className={cn(
+                "shrink-0 text-xs",
+                errorInside ? "text-destructive" : "text-muted-foreground",
+              )}
+            >
+              {errorInside
+                ? "有写得不对的地方"
+                : detailsFilled > 0
+                  ? `已填 ${detailsFilled} 项`
+                  : "选填"}
+            </span>
+          </summary>
+
+          <div className="mt-4 flex flex-col gap-8 border-t border-border pt-6">
+            {showWork && (
+              <Section title="作品">
+                {optional.work.length > 0 && <FieldGrid>{fieldInputs("work", optional.work)}</FieldGrid>}
+                <RelationEditor
+                  relations={form.relations}
+                  onChange={(relations) => set({ relations })}
+                  excludeWorkId={editing ? form.workId : undefined}
+                />
+              </Section>
+            )}
+
+            {showEdition && optional.edition.length > 0 && (
+              <Section
+                title="版本"
+                extra={
+                  editing && sharedEditionCount > 1 ? (
+                    <span className="text-xs text-muted-foreground">
+                      有 {sharedEditionCount} 个藏品共用这个版本，改了会一起变
+                    </span>
+                  ) : undefined
+                }
+              >
+                <FieldGrid>{fieldInputs("edition", optional.edition)}</FieldGrid>
+              </Section>
+            )}
+
+            {/* 标品有自己的字段，自己补充的信息跟在后面；自由添加没有，这一组就是它 */}
+            {optional.item.length > 0 ? (
+              <Section title="藏品">
+                <FieldGrid>{fieldInputs("item", optional.item)}</FieldGrid>
+                <CustomAttributesEditor
+                  heading="自己补充的信息"
+                  rows={form.custom}
+                  onChange={(custom) => set({ custom })}
+                  errors={result.fieldErrors}
+                />
+              </Section>
+            ) : (
+              <Section title="自己补充的信息">
+                <CustomAttributesEditor
+                  rows={form.custom}
+                  onChange={(custom) => set({ custom })}
+                  errors={result.fieldErrors}
+                />
+              </Section>
+            )}
+
+            <Section title="入手和保管">
+              <FieldGrid>
+                <Field
+                  label="价格"
+                  error={priceInvalid ? "价格要是数字，而且不能是负数" : errorFor("price")}
+                  render={(id) => (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id={id}
+                        inputMode="decimal"
+                        placeholder="0.00"
+                        aria-invalid={priceInvalid}
+                        className="flex-1"
+                        value={form.common.price}
+                        onChange={(event) => setCommon("price", event.target.value)}
+                      />
+                      <NativeSelect
+                        aria-label="币种"
+                        className="w-28 shrink-0"
+                        value={form.common.currency}
+                        onChange={(event) => setCommon("currency", event.target.value)}
+                      >
+                        {CURRENCIES.map((currency) => (
+                          <option key={currency.value} value={currency.value}>
+                            {currency.label}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                  )}
+                />
+                <Field
+                  label="来源"
+                  error={errorFor("source")}
+                  render={(id) => (
+                    <Input
+                      id={id}
+                      placeholder="比如 某家店、朋友送的"
+                      value={form.common.source}
+                      onChange={(event) => setCommon("source", event.target.value)}
+                    />
+                  )}
+                />
+                {!digital && (
+                  <Field
+                    label="存放位置"
+                    error={errorFor("location")}
+                    render={(id) => (
+                      <Input
+                        id={id}
+                        placeholder="比如 书房第二个柜子"
+                        value={form.common.location}
+                        onChange={(event) => setCommon("location", event.target.value)}
+                      />
+                    )}
+                  />
+                )}
+                <Field
+                  label="展示区"
+                  error={errorFor("areaId")}
+                  render={(id) => (
+                    <NativeSelect
+                      id={id}
+                      value={form.areaId}
+                      onChange={(event) => set({ areaId: event.target.value })}
+                    >
+                      <option value="">未归类</option>
+                      {areas.map((area) => (
+                        <option key={area.id} value={area.id}>
+                          {area.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  )}
+                />
+                <div className="sm:col-span-2">
+                  <TagInput
+                    value={form.tags}
+                    onChange={(tags) => set({ tags })}
+                    used={usedTags}
+                    suggestions={suggestionsFor(template, usedTags)}
+                    error={errorFor("tags")}
+                  />
+                </div>
+                <Field
+                  label="备注"
+                  error={errorFor("notes")}
+                  className="sm:col-span-2"
+                  render={(id) => (
+                    <Textarea
+                      id={id}
+                      rows={3}
+                      value={form.common.notes}
+                      onChange={(event) => setCommon("notes", event.target.value)}
+                    />
+                  )}
+                />
+              </FieldGrid>
+            </Section>
+          </div>
+        </details>
+      )}
 
       {result.error && (
         <div
@@ -883,7 +1017,9 @@ export function ItemForm({
                 ? "照片还在上传…"
                 : Object.keys(result.fieldErrors ?? {}).length > 0
                   ? "有必填项没填好，请检查上面标红的字段"
-                  : ""}
+                  : priceInvalid || datesInvalid
+                    ? "有价格或日期写得不对，请检查标红的字段"
+                    : ""}
           </span>
           {/* 还在挑版本时先收起来：它这时候是灰的，留着会把“先选一个版本”挤出屏幕 */}
           {continueHref && !choosing && (
@@ -893,7 +1029,7 @@ export function ItemForm({
               value="again"
               variant="outline"
               className="shrink-0"
-              disabled={pending || uploading || priceInvalid}
+              disabled={pending || uploading || priceInvalid || datesInvalid}
             >
               {continueLabel}
             </Button>
@@ -904,7 +1040,7 @@ export function ItemForm({
           <Button
             type="submit"
             className="shrink-0"
-            disabled={pending || uploading || priceInvalid || choosing}
+            disabled={pending || uploading || priceInvalid || datesInvalid || choosing}
           >
             {pending && <Loader2Icon className="animate-spin" />}
             {editing ? "保存修改" : "保存"}
@@ -915,19 +1051,16 @@ export function ItemForm({
   );
 }
 
-/** 表单的一组。左边是小标题，后面拖一条细线，不用方框也分得清。hidden 的时候整组不显示。 */
+/** 表单的一组。左边是小标题，后面拖一条细线，不用方框也分得清。 */
 function Section({
   title,
   extra,
-  hidden = false,
   children,
 }: {
   title: string;
   extra?: React.ReactNode;
-  hidden?: boolean;
   children: React.ReactNode;
 }) {
-  if (hidden) return null;
   return (
     <section className="flex flex-col gap-5">
       <div className="flex items-center gap-4">
@@ -963,35 +1096,7 @@ function Field({
   );
 }
 
-/** 某一层的全部字段。形态字段单独选，这里不重复画。 */
-function Fields({
-  template,
-  layer,
-  values,
-  format,
-  errors,
-  onChange,
-}: {
-  template: TemplateDef;
-  layer: Layer;
-  values: Record<string, FieldValue>;
-  format?: Format;
-  // 键是“层.字段名”的错误信息
-  errors?: Record<string, string>;
-  onChange: (key: string, value: FieldValue) => void;
-}) {
-  const fields = layerFields(template, layer, format).filter((field) => field.key !== FORMAT_KEY);
-  return (
-    <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-      {fields.map((field) => (
-        <FieldInput
-          key={field.key}
-          field={field}
-          value={values[field.key]}
-          error={errors?.[`${layer}.${field.key}`]}
-          onChange={(value) => onChange(field.key, value)}
-        />
-      ))}
-    </div>
-  );
+/** 一组字段，宽的时候排两列。 */
+function FieldGrid({ children }: { children: React.ReactNode }) {
+  return <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">{children}</div>;
 }

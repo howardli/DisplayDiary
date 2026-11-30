@@ -231,6 +231,13 @@ async function fillLayer(page, category, layer, values, format) {
   }
 }
 
+// 选填的东西都收在“更多信息”里。新打开的表单它是收着的，填之前先点开。
+async function openDetails(page) {
+  const entry = page.getByText("更多信息", { exact: true });
+  const open = await entry.locator("xpath=ancestor::details[1]").getAttribute("open");
+  if (open === null) await entry.click();
+}
+
 async function addItem(page, item) {
   const free = item.category === "other";
   // 自由添加没有模板，按 FREE_TEMPLATE 走，这样下面读字段的代码只有一套
@@ -246,6 +253,8 @@ async function addItem(page, item) {
   await page.getByLabel(category.hasEdition ? "标题" : "名称", { exact: true }).fill(item.title);
   // 点一下标题栏，让联想列表收起来，免得挡住下面的控件
   await page.getByRole("heading", { name: "录入藏品" }).click();
+  // 下面要填的几乎都是选填的，收在“更多信息”里
+  await openDetails(page);
 
   if (category.hasEdition) {
     await fillLayer(page, category, "work", item.work ?? {});

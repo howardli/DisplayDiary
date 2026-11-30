@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { RELATION_TYPE_IDS } from "@/lib/templates/registry";
+import { DATE_HINT, dateSchema } from "@/lib/templates/validation";
 import { MAX_TAGS, TAG_NAME_MAX } from "@/lib/tags/normalize";
 
 export const MAX_PHOTOS = 50;
@@ -21,11 +22,14 @@ const optionalText = (max: number) =>
       .optional(),
   );
 
-const optionalDate = () =>
-  z.preprocess(
+// 入手日期可以不填，或者只写到年、年月
+const optionalDate = () => {
+  const invalid = `日期格式不对，${DATE_HINT}`;
+  return z.preprocess(
     blankToUndefined,
-    z.iso.date({ error: "日期格式不对" }).optional(),
+    dateSchema(() => () => invalid, invalid).optional(),
   );
+};
 
 // 价格传最小货币单位的整数，比如分。
 const optionalPrice = () =>
@@ -85,7 +89,7 @@ export const itemPayloadSchema = z.object({
     .max(20, { error: "关联作品太多了" })
     .optional(),
 
-  // 所有类别共通的信息
+  // 所有类别共通的信息。入手日期可以只写到年或者年月，见 src/lib/partial-date.ts
   acquiredAt: optionalDate(),
   price: optionalPrice(),
   currency: optionalText(8),

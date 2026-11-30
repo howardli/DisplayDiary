@@ -205,6 +205,8 @@ interface CustomAttributesEditorProps {
   onChange: (next: CustomRow[]) => void;
   // 错误信息的键是 item.custom.序号.name 这样的形式
   errors?: Record<string, string>;
+  // 上面的一行小标题。不给就没有：外面已经有标题时用
+  heading?: string;
 }
 
 /**
@@ -215,6 +217,7 @@ export function CustomAttributesEditor({
   rows,
   onChange,
   errors,
+  heading,
 }: CustomAttributesEditorProps) {
   const update = (index: number, change: Partial<CustomRow>) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, ...change } : row)));
@@ -222,7 +225,7 @@ export function CustomAttributesEditor({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <p className="text-sm leading-none font-medium">更多信息</p>
+        {heading && <p className="text-sm leading-none font-medium">{heading}</p>}
         <p className="text-xs text-muted-foreground">
           随便写，比如“导演：诺兰”“材质：银”。
         </p>

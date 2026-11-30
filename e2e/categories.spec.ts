@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, logout, open } from "./helpers";
+import { login, logout, open, openDetails } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
@@ -44,9 +44,11 @@ test("自由添加的藏品，编辑时可以改成标品", async ({ page }) => 
   await expect(page.getByText("其他", { exact: true })).toHaveCount(0);
 
   await open(page, `${new URL(url).pathname}/edit`);
-  // 选了标品的类别，作品和版本的字段就展开了
+  // 选了标品的类别，必填的字段（作者）摆在明面上，选填的收在“更多信息”里
   await page.getByRole("radio", { name: "书籍" }).click();
   await expect(page.getByLabel("作者")).toBeVisible();
+  await expect(page.getByLabel("出版社")).toBeHidden();
+  await openDetails(page);
   await expect(page.getByLabel("出版社")).toBeVisible();
   // 标品有常用的标签
   await expect(page.getByRole("button", { name: "添加标签 想读" })).toBeVisible();
@@ -159,6 +161,7 @@ test("删掉藏品之后，没有别的藏品在用的标签也跟着没了", as
   const tag = `纪念 ${run}`;
   await open(page, "/items/new");
   await page.getByLabel("名称").fill(name);
+  await openDetails(page);
   await page.getByRole("textbox", { name: "标签" }).fill(tag);
   await page.getByRole("textbox", { name: "标签" }).press("Enter");
   await page.getByRole("button", { name: "保存", exact: true }).click();

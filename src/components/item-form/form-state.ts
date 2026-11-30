@@ -1,7 +1,13 @@
 // 录入表单内部的数据结构，以及把表单内容变成提交数据的规则。
 import { barcodeField, CODE_ROW_NAME } from "@/lib/barcode/codes";
 import { FREE_CATEGORY_ID } from "@/lib/categories/model";
-import type { TemplateDef, RelationType } from "@/lib/templates/registry";
+import { parsePartialDate } from "@/lib/partial-date";
+import {
+  layerFields,
+  type FieldDef,
+  type RelationType,
+  type TemplateDef,
+} from "@/lib/templates/registry";
 import type { Attributes } from "@/lib/templates/validation";
 import type { ItemPayload } from "@/lib/items/payload";
 import { mediaUrl } from "@/lib/media/url";
@@ -329,6 +335,26 @@ export function fromMinorUnits(minor: number, currency: string): string {
 
 // ---------- 提交 ----------
 
+/** 日期统一成规范的写法（2019、2019-10、2019-10-05）。读不出来的照原样交上去，由服务器报错。 */
+const normalizeDate = (text: string) => {
+  const parsed = parsePartialDate(text);
+  return parsed.ok ? (parsed.value ?? "") : text.trim();
+};
+
+/** 把某一层里日期字段的写法规范一下，其余的字段原样留着。 */
+function normalizeDates(values: FormValues, fields: readonly FieldDef[]): FormValues {
+  const dates = new Set(
+    fields.filter((field) => field.kind === "date").map((field) => field.key),
+  );
+  if (dates.size === 0) return values;
+  return Object.fromEntries(
+    Object.entries(values).map(([key, value]) => [
+      key,
+      dates.has(key) && typeof value === "string" ? normalizeDate(value) : value,
+    ]),
+  );
+}
+
 /**
  * 把表单内容整理成提交给服务器的数据。
  * 规则和服务器上的相对应：数字版不收照片，上传的图当成版本的官方封面；
@@ -341,6 +367,7 @@ export function buildPayload(state: FormState, template?: TemplateDef): ItemPayl
   const editsWork = state.mode === "new" || state.mode === "edit";
   // 名称和内容都空着的行不提交
   const custom = state.custom.filter((row) => row.name.trim() !== "" || row.value.trim() !== "");
+  const format = digital ? "digital" : "physical";
 
   return {
     id: state.mode === "edit" ? state.id : undefined,
@@ -351,16 +378,18 @@ export function buildPayload(state: FormState, template?: TemplateDef): ItemPayl
     // 还在挑版本时也带上作品的编号：这样服务器会当成“在它下面新增版本”去校验，
     // 不会因为没选就新建出一个重复的作品
     workId: state.mode === "underWork" || state.mode === "pickVersion" ? state.workId : undefined,
-    work: state.work,
-    edition: state.edition,
-    item: custom.length > 0 ? { ...state.item, custom } : state.item,
+    work: normalizeDates(state.work, template?.work ?? []),
+    edition: normalizeDates(state.edition, template ? layerFields(template, "edition") : []),
+    item: custom.length > 0
+      ? { ...normalizeDates(state.item, template ? layerFields(template, "item", format) : []), custom }
+      : normalizeDates(state.item, template ? layerFields(template, "item", format) : []),
     relations:
       template?.hasEdition && editsWork
         ? state.relations
             .filter((relation) => relation.toWorkId)
             .map(({ type, toWorkId }) => ({ type, toWorkId }))
         : undefined,
-    acquiredAt: common.acquiredAt || undefined,
+    acquiredAt: normalizeDate(common.acquiredAt) || undefined,
     price,
     currency: price === undefined ? undefined : common.currency,
     source: common.source.trim() || undefined,

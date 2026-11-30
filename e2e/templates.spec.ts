@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { login, logout, open } from "./helpers";
+import { login, logout, open, openDetails } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
@@ -115,9 +115,12 @@ test("自建的模板三层都能加字段；版本层空着时录入不出“�
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
 
-  // 作品和藏品都有自己加的字段；版本层是空的，所以没有“版本”这一组
+  // 作品和藏品都有自己加的字段。必填的（角色）在明面上，选填的收在“更多信息”里；
+  // 版本层是空的，所以没有“版本”这一组
   await page.getByLabel("标题").fill(work);
   await expect(page.getByLabel("角色")).toBeVisible();
+  await expect(page.getByLabel("厂商")).toBeHidden();
+  await openDetails(page);
   await expect(page.getByLabel("厂商")).toBeVisible();
   await expect(page.getByLabel("开盒了吗")).toBeVisible();
   await expect(page.getByRole("heading", { name: "版本", exact: true })).toHaveCount(0);
@@ -153,6 +156,7 @@ test("自建的模板三层都能加字段；版本层空着时录入不出“�
   await expect(page.getByText("用的是已经录过的版本")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "自己填一个新版本" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "版本", exact: true })).toHaveCount(0);
+  await openDetails(page);
   await page.getByLabel("开盒了吗").selectOption("true");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
@@ -181,6 +185,7 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   await expect(dialog).toBeHidden();
 
   await page.getByLabel("标题").fill(work);
+  await openDetails(page);
   await page.getByLabel("品牌").fill("Nike");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
@@ -191,7 +196,8 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   await addField(editor, 1, "配色", "单选", { choices: ["黑白", "纯白"] });
   await saveFields(editor);
 
-  // 已经录的那件还挂在默认版本上，编辑页上多出了版本这一组
+  // 已经录的那件还挂在默认版本上，编辑页上多出了版本这一组。
+  // 选填的品牌填过了，所以“更多信息”是摊开的
   await open(page, `${first}/edit`);
   await expect(page.getByLabel("配色")).toBeVisible();
   await expect(page.getByRole("heading", { name: "版本", exact: true })).toBeVisible();
@@ -202,6 +208,7 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   await page.getByLabel("标题").fill(work);
   await page.getByRole("option").filter({ hasText: "个藏品" }).first().click();
   await page.getByRole("button", { name: "自己填一个新版本" }).click();
+  await openDetails(page);
   await page.getByLabel("配色").selectOption("纯白");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
@@ -232,8 +239,10 @@ test("自带的模板只能往藏品上加字段，加了之后用它的类别�
   await group.getByLabel("字段的名称").last().fill("购买渠道");
   await saveFields(editor);
 
-  // 内置的“书籍”类别里有这个字段
+  // 内置的“书籍”类别里有这个字段。它是选填的，收在“更多信息”里
   await open(page, "/items/new?category=book");
+  await expect(page.getByLabel("书衣状态")).toBeHidden();
+  await openDetails(page);
   await expect(page.getByLabel("书衣状态")).toBeVisible();
 
   // 自己新建的、也用书籍模板的类别里也有
@@ -245,6 +254,7 @@ test("自带的模板只能往藏品上加字段，加了之后用它的类别�
   await expect(dialog.getByText("作者、出版社、出版年、ISBN。能搜到目录里的书，也能扫 ISBN")).toBeVisible();
   await dialog.getByRole("button", { name: "新建", exact: true }).click();
   await expect(dialog).toBeHidden();
+  await openDetails(page);
   await expect(page.getByLabel("书衣状态")).toBeVisible();
 
   // 存过的字段类型不能改

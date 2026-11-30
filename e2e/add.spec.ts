@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { photo, solidPng } from "./images";
-import { login, logout, open } from "./helpers";
+import { login, logout, open, openDetails } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
@@ -157,6 +157,7 @@ test("搜到录过的版本时提醒一声，照样能再录一份", async ({ pa
     "href",
     new URL(first).pathname,
   );
+  await openDetails(page);
   await page.getByLabel("存放位置").fill("书房 F 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 

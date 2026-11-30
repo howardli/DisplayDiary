@@ -134,3 +134,56 @@ describe("表单一打开时的形态", () => {
     });
   });
 });
+
+describe("提交的日期是规范的写法", () => {
+  // 一个新录的游戏：按回车提交时输入框还没失焦，日期可能还是随手写的那一种
+  const game: FormState = {
+    ...emptyState("game", BUILT_IN.game),
+    title: "塞尔达传说 王国之泪",
+    edition: { format: "physical", platform: ["switch"], releaseDate: "2017/3/3" },
+    common: { ...emptyState("game").common, acquiredAt: "2023年5月" },
+  };
+
+  it("入手日期和模板里的日期都规范成 2019、2019-10、2019-10-05 这几种", () => {
+    const payload = buildPayload(game, BUILT_IN.game);
+
+    expect(payload.acquiredAt).toBe("2023-05");
+    expect(payload.edition?.releaseDate).toBe("2017-03-03");
+  });
+
+  it("只写年和年月的照原样留着，不补成完整的日子", () => {
+    const payload = buildPayload(
+      {
+        ...game,
+        edition: { ...game.edition, releaseDate: "2017-3" },
+        common: { ...game.common, acquiredAt: "2023" },
+      },
+      BUILT_IN.game,
+    );
+
+    expect(payload.acquiredAt).toBe("2023");
+    expect(payload.edition?.releaseDate).toBe("2017-03");
+  });
+
+  it("读不出来的照原样交上去，由服务器报错；空着就是不传", () => {
+    const payload = buildPayload(
+      { ...game, common: { ...game.common, acquiredAt: "去年 " } },
+      BUILT_IN.game,
+    );
+    expect(payload.acquiredAt).toBe("去年");
+
+    const blank = buildPayload(
+      { ...game, common: { ...game.common, acquiredAt: "  " } },
+      BUILT_IN.game,
+    );
+    expect(blank.acquiredAt).toBeUndefined();
+  });
+
+  it("不是日期的字段不去动它", () => {
+    const payload = buildPayload(
+      { ...game, edition: { ...game.edition, barcode: "2017/3" } },
+      BUILT_IN.game,
+    );
+    expect(payload.edition?.barcode).toBe("2017/3");
+  });
+});
