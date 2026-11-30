@@ -244,7 +244,7 @@ describe("整理成版本", () => {
     expect(playstation.attributes).toEqual({ [FORMAT_KEY]: "physical", platform: ["ps5"] });
   });
 
-  it("作品的信息取评分数最多的那个条目，每个版本都带着同一个作品", () => {
+  it("作品的开发商、发行商取评分数最多的那个条目，每个版本都带着同一个作品", () => {
     const editions = toEditions(gta, "13353");
 
     expect(editions[0].work).toMatchObject({
@@ -254,7 +254,7 @@ describe("整理成版本", () => {
       attributes: {
         developer: "Rockstar North",
         publisher: "Rockstar Games",
-        // 发行日期里取年份
+        // 两个版本里 PC 这版最早（另一版是 2022 年的 PS5 版），所以也是首发年份
         firstReleaseYear: 2015,
       },
     });
@@ -270,6 +270,48 @@ describe("整理成版本", () => {
       ratingCount: 829,
       steamAppId: "271590",
     });
+  });
+
+  it("首发年份是各版本里最早的那一年，不是评分数最多的那版的；版本各记自己的发行日期", () => {
+    const editions = toEditions(
+      [
+        ...gta,
+        entry({
+          databaseId: "7917",
+          name: "Grand Theft Auto V",
+          platform: "Sony Playstation 3",
+          ratingCount: 60,
+          releaseDate: "2013-09-17",
+        }),
+      ],
+      "13353",
+    );
+
+    // 评分数最多的还是 PC 版，开发商也取它的；但游戏是 2013 年先在 PS3 上出的
+    expect(editions[0].work.popularity).toBe(829);
+    expect(editions[0].work.attributes).toMatchObject({
+      developer: "Rockstar North",
+      firstReleaseYear: 2013,
+    });
+    expect(editions.map((edition) => edition.attributes.releaseDate)).toEqual([
+      "2015-04-14",
+      undefined,
+      "2013-09-17",
+    ]);
+  });
+
+  it("只知道年份的版本也算；排头的条目没有日期时用别的版本的，都没有日期就没有首发年份", () => {
+    const mostRated = entry({ ratingCount: 9 });
+    const [withYear, without] = [
+      toEditions(
+        [mostRated, entry({ databaseId: "2", releaseYear: 2001 }), entry({ databaseId: "3" })],
+        "1",
+      ),
+      toEditions([mostRated, entry({ databaseId: "2" })], "1"),
+    ];
+
+    expect(withYear[0].work.attributes).toEqual({ firstReleaseYear: 2001 });
+    expect(without[0].work.attributes).toEqual({});
   });
 
   it("只有排在最前面的那个版本带着作品的封面", () => {

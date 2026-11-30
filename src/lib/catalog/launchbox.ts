@@ -360,13 +360,21 @@ export function groupByTitle(entries: LaunchBoxEntry[]): LaunchBoxEntry[][] {
     .sort((a, b) => popularFirst(a[0], b[0]) || a[0].name.localeCompare(b[0].name));
 }
 
-// 作品层：开发商、发行商、首发年份
-function workAttributes(primary: LaunchBoxEntry): Attributes {
+// 作品层：开发商、发行商取评分数最多的那个条目的；首发年份是作品自己的，见下
+function workAttributes(group: LaunchBoxEntry[]): Attributes {
+  const [primary] = group;
+  // LaunchBox 里只有条目（版本）的日期，没有作品自己的：首发年份就是各版本里最早的那一年，
+  // 不是评分数最多的那个版本的。评分数最多的多半是后来移植的那一版，比最早的那版晚好几年。
+  // 一个版本只知道年份（ReleaseYear）时也算；一个版本都没有日期时就没有首发年份。
+  const years = group.flatMap((entry) => {
+    const year = entry.releaseYear ?? Number(entry.releaseDate?.slice(0, 4));
+    return Number.isInteger(year) ? [year] : [];
+  });
   return sanitizeAttributes(
     {
       developer: primary.developer ?? undefined,
       publisher: primary.publisher ?? undefined,
-      firstReleaseYear: primary.releaseYear ?? primary.releaseDate?.slice(0, 4),
+      firstReleaseYear: years.length > 0 ? Math.min(...years) : undefined,
     },
     BUILT_IN.game,
     "work",
@@ -421,7 +429,7 @@ export function toEditions(group: LaunchBoxEntry[], workExternalId: string): Cat
   const work: CatalogEditionInput["work"] = {
     templateId: "game",
     title: primary.name,
-    attributes: workAttributes(primary),
+    attributes: workAttributes(group),
     popularity: primary.ratingCount,
     raw: {
       name: primary.name,
