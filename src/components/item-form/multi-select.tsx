@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ChevronDownIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { cn } from "cn";
-import type { FieldDef } from "@/lib/categories/registry";
+import type { FieldDef } from "@/lib/templates/registry";
 import { Command, CommandItem, CommandList } from "@/components/ui/command";
 // 这个组件的参数也叫 field（字段的定义），所以样式换个名字引进来
 import { field as fieldClass } from "@/components/ui/field";

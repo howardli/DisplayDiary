@@ -1,7 +1,7 @@
 // 从外部拿到的字段，导入前按类别字段的规则过一遍。
 
-import type { CategoryDef, Format, Layer } from "../categories/registry.ts";
-import { layerSchema, type Attributes } from "../categories/validation.ts";
+import type { TemplateDef, Format, Layer } from "../templates/registry.ts";
+import { layerSchema, type Attributes } from "../templates/validation.ts";
 
 /**
  * 丢掉不合规的字段，其余的规范化后留下。
@@ -9,11 +9,11 @@ import { layerSchema, type Attributes } from "../categories/validation.ts";
  */
 export function sanitizeAttributes(
   input: Attributes,
-  category: CategoryDef,
+  template: TemplateDef,
   layer: Layer,
   format?: Format,
 ): Attributes {
-  const shape = layerSchema(category, layer, format).shape;
+  const shape = layerSchema(template, layer, format).shape;
   const result: Attributes = {};
   for (const [key, value] of Object.entries(input)) {
     // 这一层里没有定义的键直接丢掉

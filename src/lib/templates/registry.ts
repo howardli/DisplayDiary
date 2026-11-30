@@ -1,7 +1,10 @@
-// 标品（书籍、唱片、游戏）的字段模板，每件藏品“像哪一类标品来填”就由它决定：
-// 表单、校验、筛选、展示都从这里读取。加字段只改这个文件。
-// 类别和字段模板是两回事：类别是录入时选的分类（存在 categories 表里），自己新建的类别也用这里的模板。
-// 录入时选哪个类别见 src/lib/categories/model.ts。
+// 模板：一套字段，分作品、版本、藏品三层。表单、校验、筛选、展示都按它来。
+//
+// 这里写的是自带的那三个模板（书籍、唱片、游戏）和读写字段的工具，都是不查数据库的纯函数，
+// 服务器、浏览器、脚本都能加载。公共目录里的资料是按这三个模板的字段存的，导入脚本也认它们，
+// 所以自带的字段不能删改，用户只能往上加（见 fields.ts）。
+// 自己建的模板全部字段都在数据库里，合成之后和自带的是同一种结构（TemplateDef）。
+// 类别是另一回事：它是录入时选的分类，每个类别挑一个模板来用，见 src/lib/categories/model.ts。
 
 export type FieldKind =
   | "text"
@@ -56,39 +59,49 @@ const FORMAT_FIELD: FieldDef = {
   ],
 };
 
-// 字段模板的名字。顺序是书、唱片、游戏，最后是自由添加。
-export type CategoryId = "book" | "music" | "game" | "other";
-
-export const CATEGORY_IDS = ["book", "music", "game", "other"] as const;
-
-/** 可以拿来新建类别的模板：标品才有，也就是有作品和版本两层的。 */
-export const STANDARD_TEMPLATE_IDS = ["book", "music", "game"] as const;
-
+/** 字段取值放在哪一层：作品、版本，还是藏品。 */
 export type Layer = "work" | "edition" | "item";
 
-export interface CategoryDef {
-  id: CategoryId;
+/**
+ * 一个模板实际用的字段。表单、校验、筛选、展示都只认它。
+ * 自带的模板直接就是这里的一份；用户加过字段或者自己建的模板，由 fields.ts 合成出同样的一份。
+ */
+export interface TemplateDef {
+  /** 模板的编号。自带的三个是 book、music、game；自己建的是随机编号 */
+  id: string;
   label: string;
-  /** 有实体、数字两种形态 */
-  hasFormat?: boolean;
-  /** 有作品层和版本层。没有的话信息全部记在藏品层。 */
+  /** 有实体、数字两种形态。区分形态的模板，版本层第一项固定是形态 */
+  hasFormat: boolean;
+  /** 有作品层和版本层。只有自由添加（没选类别）没有 */
   hasEdition: boolean;
   work: FieldDef[];
   edition: FieldDef[];
-  /** 藏品层字段。区分形态的类别按形态各给一套。 */
+  /** 藏品层字段。区分形态的模板按形态各给一套。 */
   item: FieldDef[] | Partial<Record<Format, FieldDef[]>>;
   /** 卡片角上显示的版本层字段 */
   badges: string[];
-  /** 卡片标题下方显示的版本层字段 */
+  /** 卡片标题下方显示的字段 */
   subtitle: string[];
+  /** 副标题的字段记在哪一层。版本层没有字段的模板（手办这类）用作品层的 */
+  subtitleLayer: Exclude<Layer, "item">;
   /**
    * 版本层的这几个字段最能说明“这个人习惯收什么样的”，给一个作品的版本排序时用，靠前的优先。
-   * 比如游戏先看平台、再看地区。没写的类别不按习惯排。
+   * 比如游戏先看平台、再看地区。没写的模板不按习惯排。
    */
   preference?: readonly string[];
+  /** 打标签时点一下就能加上的几个 */
+  suggestedTags: readonly string[];
+  /** 条码记在版本层的哪个字段。没有这样的字段时是 null，扫到的条码记在自己补充的信息里 */
+  barcodeKey: string | null;
+  /** 新建类别、挑模板时，每个模板旁边的一句说明 */
+  hint: string;
 }
 
-// ---------- 各类别共用的候选项 ----------
+/** 版本层有没有要填的东西。都没有时保存会自动建一个默认版本，录入时不出“版本”这一步。 */
+export const hasEditionFields = (template: TemplateDef): boolean =>
+  template.hasFormat || template.edition.length > 0;
+
+// ---------- 各模板共用的候选项 ----------
 
 const GAME_PLATFORMS: readonly Option[] = [
   { value: "pc", label: "PC" },
@@ -174,7 +187,7 @@ const YES_NO: readonly Option[] = [
   { value: "no", label: "无" },
 ];
 
-/** 数字形态的藏品都记这两个字段。各家卖的数字版不一样，所以购买的商店按类别给候选项。 */
+/** 数字形态的藏品都记这两个字段。各家卖的数字版不一样，所以购买的商店按模板给候选项。 */
 const digitalItemFields = (stores: readonly Option[]): FieldDef[] => [
   {
     key: "store",
@@ -189,14 +202,22 @@ const digitalItemFields = (stores: readonly Option[]): FieldDef[] => [
 
 const DIGITAL_ITEM_FIELDS: FieldDef[] = digitalItemFields(DIGITAL_STORES);
 
-// ---------- 各类别的定义 ----------
+// ---------- 自带的模板 ----------
+// 顺序是书、唱片、游戏。编号就是数据库 templates 表里的编号，公共目录里的作品也按它归类。
 
-export const CATEGORIES: Record<CategoryId, CategoryDef> = {
+export type BuiltInTemplateId = "book" | "music" | "game";
+
+export const BUILT_IN_TEMPLATE_IDS = ["book", "music", "game"] as const;
+
+export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
   game: {
     id: "game",
     label: "游戏",
+    hint: "平台、版本名、地区。能搜到目录里的游戏",
     hasFormat: true,
     hasEdition: true,
+    barcodeKey: "barcode",
+    suggestedTags: ["想玩", "在玩", "已通关"],
     preference: ["platform", "region"],
     work: [
       { key: "series", label: "系列", kind: "text" },
@@ -258,12 +279,16 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
     },
     badges: ["platform"],
     subtitle: ["editionName", "region"],
+    subtitleLayer: "edition",
   },
   music: {
     id: "music",
     label: "唱片",
+    hint: "艺术家、媒体格式、厂牌、目录编号。能搜到目录里的唱片",
     hasFormat: true,
     hasEdition: true,
+    barcodeKey: "barcode",
+    suggestedTags: ["想听", "常听"],
     preference: ["mediaFormat"],
     work: [{ key: "artist", label: "艺术家", kind: "text", required: true }],
     edition: [
@@ -328,12 +353,16 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
     },
     badges: ["mediaFormat"],
     subtitle: ["region", "pressing"],
+    subtitleLayer: "edition",
   },
   book: {
     id: "book",
     label: "书籍",
+    hint: "作者、出版社、出版年、ISBN。能搜到目录里的书，也能扫 ISBN",
     hasFormat: true,
     hasEdition: true,
+    barcodeKey: "isbn",
+    suggestedTags: ["想读", "在读", "已读"],
     work: [
       { key: "author", label: "作者", kind: "text", required: true },
       { key: "originalLanguage", label: "原文语言", kind: "text" },
@@ -401,28 +430,43 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
     },
     badges: ["binding"],
     subtitle: ["publisher", "publishYear", "translator"],
-  },
-  // 自由添加：电影、手办、手作这些不是标品的东西都记在这里。只有藏品层，信息随意补充。
-  other: {
-    id: "other",
-    label: "其他",
-    hasEdition: false,
-    work: [],
-    edition: [],
-    item: [],
-    badges: [],
-    subtitle: [],
+    subtitleLayer: "edition",
   },
 };
 
-export const CATEGORY_LIST: readonly CategoryDef[] = CATEGORY_IDS.map(
-  (id) => CATEGORIES[id],
+/** 自带的三个模板，顺序是书、唱片、游戏。 */
+export const BUILT_IN_LIST: readonly TemplateDef[] = BUILT_IN_TEMPLATE_IDS.map(
+  (id) => BUILT_IN[id],
 );
 
-/** 按名字找字段模板。不是清单里的名字就当作没有。 */
-export function getTemplate(id: string | undefined | null): CategoryDef | undefined {
-  return id && Object.hasOwn(CATEGORIES, id) ? CATEGORIES[id as CategoryId] : undefined;
+/** 这个编号是不是自带的模板。 */
+export const isBuiltInTemplate = (id: string | undefined | null): id is BuiltInTemplateId =>
+  typeof id === "string" && Object.hasOwn(BUILT_IN, id);
+
+/** 按编号找自带的模板。不是这三个就当作没有。 */
+export function builtInTemplate(id: string | undefined | null): TemplateDef | undefined {
+  return isBuiltInTemplate(id) ? BUILT_IN[id] : undefined;
 }
+
+/**
+ * 没有选类别的藏品（自由添加）按它来记：只有藏品一层，没有自己的字段，信息随意补充。
+ * 它不是数据库里的模板，只是让“没有模板”也能走同一套读取字段的代码。
+ */
+export const FREE_TEMPLATE: TemplateDef = {
+  id: "",
+  label: "其他",
+  hint: "",
+  hasFormat: false,
+  hasEdition: false,
+  work: [],
+  edition: [],
+  item: [],
+  badges: [],
+  subtitle: [],
+  subtitleLayer: "edition",
+  suggestedTags: [],
+  barcodeKey: null,
+};
 
 // ---------- 作品之间的关系 ----------
 
@@ -477,28 +521,28 @@ export function isFormat(value: unknown): value is Format {
   return value === "physical" || value === "digital";
 }
 
-/** 某一层的字段清单。有形态的类别，版本层第一项固定是形态。 */
+/** 某一层的字段清单。有形态的模板，版本层第一项固定是形态。 */
 export function layerFields(
-  category: CategoryDef,
+  template: TemplateDef,
   layer: Layer,
   format?: Format,
 ): FieldDef[] {
-  if (layer === "work") return category.work;
+  if (layer === "work") return template.work;
   if (layer === "edition") {
-    return category.hasFormat ? [FORMAT_FIELD, ...category.edition] : category.edition;
+    return template.hasFormat ? [FORMAT_FIELD, ...template.edition] : template.edition;
   }
-  if (Array.isArray(category.item)) return category.item;
-  // 区分形态的类别，没选形态之前先按实体显示。
-  return category.item[format ?? "physical"] ?? [];
+  if (Array.isArray(template.item)) return template.item;
+  // 区分形态的模板，没选形态之前先按实体显示。
+  return template.item[format ?? "physical"] ?? [];
 }
 
 export function findField(
-  category: CategoryDef,
+  template: TemplateDef,
   layer: Layer,
   key: string,
   format?: Format,
 ): FieldDef | undefined {
-  return layerFields(category, layer, format).find((field) => field.key === key);
+  return layerFields(template, layer, format).find((field) => field.key === key);
 }
 
 /** 单个取值的显示文字：候选项用标签，自定义的照原样显示。 */
@@ -525,43 +569,43 @@ export function fieldValueLabel(field: FieldDef, value: unknown): string {
 
 /** 从 attributes 里按字段取出所有显示文字，字段不存在时返回空数组。 */
 export function attrLabels(
-  category: CategoryDef,
+  template: TemplateDef,
   layer: Layer,
   attributes: Record<string, unknown> | null | undefined,
   key: string,
   format?: Format,
 ): string[] {
-  const field = findField(category, layer, key, format);
+  const field = findField(template, layer, key, format);
   if (!field || !attributes) return [];
   return valueLabels(field, attributes[key]);
 }
 
 /** 从 attributes 里按字段取显示文字，取不到返回空串。 */
 export function attrLabel(
-  category: CategoryDef,
+  template: TemplateDef,
   layer: Layer,
   attributes: Record<string, unknown> | null | undefined,
   key: string,
   format?: Format,
 ): string {
-  const field = findField(category, layer, key, format);
+  const field = findField(template, layer, key, format);
   if (!field || !attributes) return "";
   return fieldValueLabel(field, attributes[key]);
 }
 
 /**
- * 筛选栏里可以用的字段，加上形态。只收有候选项的字段。
- * 区分形态的类别，藏品层的字段跟着形态走。
+ * 筛选栏里可以用的字段，加上形态。只收有候选项的字段，三层都算：作品的厂商、版本的平台、藏品的成色。
+ * 区分形态的模板，藏品层的字段跟着形态走。
  */
 export function filterableFields(
-  category: CategoryDef,
+  template: TemplateDef,
   format?: Format,
-): { layer: "edition" | "item"; field: FieldDef }[] {
-  const pick = (layer: "edition" | "item") =>
-    layerFields(category, layer, format)
+): { layer: Layer; field: FieldDef }[] {
+  const pick = (layer: Layer) =>
+    layerFields(template, layer, format)
       .filter((field) => field.filterable && field.options)
       .map((field) => ({ layer, field }));
-  return [...pick("edition"), ...pick("item")];
+  return [...pick("work"), ...pick("edition"), ...pick("item")];
 }
 
 /** 自己补充的“名称 – 值”。什么藏品都可以加，想记模板里没有的信息时用。 */
@@ -572,3 +616,50 @@ export interface CustomAttribute {
 
 /** 存放自己补充信息的键，在藏品层的 attributes 里。 */
 export const CUSTOM_KEY = "custom";
+
+// ---------- 卡片和联想里怎么显示 ----------
+
+/** 卡片角上的标签：badges 里写的字段在版本层上的取值。 */
+export function badgeLabels(
+  template: TemplateDef,
+  edition: Record<string, unknown> | null | undefined,
+): string[] {
+  if (!edition) return [];
+  return template.badges.flatMap((key) => attrLabels(template, "edition", edition, key));
+}
+
+/**
+ * 标题下那一行：副标题字段在它所在那一层上的取值，用“ · ”连起来。
+ * 副标题记在哪一层由模板说了算：多数模板在版本层，版本层没有字段的模板在作品层。
+ */
+export function subtitleLabel(
+  template: TemplateDef,
+  work?: Record<string, unknown> | null,
+  edition?: Record<string, unknown> | null,
+): string {
+  const layer = template.subtitleLayer;
+  const attributes = layer === "work" ? work : edition;
+  if (!attributes) return "";
+  return template.subtitle
+    .map((key) => attrLabel(template, layer, attributes, key))
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
+ * 一个版本的说明：角标的字段在前，副标题在后，字段之间用“ · ”隔开，
+ * 同一个字段的几个取值用顿号连着，比如“PS5、Steam · 标准版 · 港中版”。
+ */
+export function editionSummary(
+  template: TemplateDef,
+  edition: Record<string, unknown> | null | undefined,
+): string {
+  if (!edition) return "";
+  return [
+    ...template.badges.map((key) => attrLabel(template, "edition", edition, key)),
+    // 副标题记在作品层的模板，这里取不到，自然就是空的
+    ...template.subtitle.map((key) => attrLabel(template, "edition", edition, key)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

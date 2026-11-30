@@ -1,7 +1,7 @@
 // 录入表单提交给服务器的数据结构。表单（客户端）和保存逻辑（服务器）共用。
 
 import { z } from "zod";
-import { RELATION_TYPE_IDS } from "@/lib/categories/registry";
+import { RELATION_TYPE_IDS } from "@/lib/templates/registry";
 import { MAX_TAGS, TAG_NAME_MAX } from "@/lib/tags/normalize";
 
 export const MAX_PHOTOS = 50;

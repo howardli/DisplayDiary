@@ -3,6 +3,8 @@ import { getDisplayBoard } from "@/lib/areas/queries";
 import { requireSession } from "@/lib/auth";
 import { listCategories } from "@/lib/categories/queries";
 import { parseFilters, type SearchParams } from "@/lib/items/filters";
+import { TemplateSet } from "@/lib/templates/model";
+import { listTemplates } from "@/lib/templates/queries";
 import { listItems } from "@/lib/items/queries";
 import type { ItemCard } from "@/lib/items/types";
 import { getDefaultSpaceId } from "@/lib/spaces";
@@ -28,13 +30,14 @@ export async function CollectionView({
   await requireSession();
 
   const spaceId = await getDefaultSpaceId();
-  // 筛选条件里的类别和标签要对着这个空间能用的清单来认
-  const [categories, tags] = await Promise.all([
+  // 筛选条件里的类别和标签要对着这个空间能用的清单来认，模板里的字段要对着模板来认
+  const [categories, templates, tags] = await Promise.all([
     listCategories(spaceId),
+    listTemplates(spaceId),
     listUsedTags(spaceId),
   ]);
   const params = await searchParams;
-  const filters = parseFilters(params, categories);
+  const filters = parseFilters(params, categories, new TemplateSet(templates));
   const filtered = Boolean(
     filters.q || filters.category || filters.tag || filters.format || filters.attributes.length > 0,
   );

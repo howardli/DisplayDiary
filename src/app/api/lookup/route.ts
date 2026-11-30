@@ -1,14 +1,14 @@
-import { findCategory } from "@/lib/categories/queries";
-import { STANDARD_TEMPLATE_IDS } from "@/lib/categories/registry";
 import { getSession } from "@/lib/auth";
 import { lookupWorkEditions, lookupWorks } from "@/lib/items/queries";
 import { getDefaultSpaceId } from "@/lib/spaces";
+import { findTemplate, listTemplates } from "@/lib/templates/queries";
 
 /**
  * 录入时用：按标题联想已经录过的作品，或者取出一个作品的全部版本。
  * kind=works 按标题找作品，可以配合 exclude 参数排除某个作品；kind=editions 配合 work 参数，给出那个作品的版本。
- * category 是类别的编号，联想按它用的字段模板来找，所以自己新建的类别也能搜到目录里的东西。
- * 不给 category 就在所有标品里找，添加页跨类别搜索时用。
+ * template 是模板的编号，联想只在按这个模板记的作品里找，所以共用一个模板的类别搜到的是同一批作品。
+ * 不给 template 就在这个空间能用的所有模板里找，添加页跨类别搜索时用。
+ * 显示用的文字（每个版本是哪一类、它的说明）都在这里算好，浏览器组件不用再认模板。
  */
 export async function GET(request: Request) {
   if (!(await getSession())) {
@@ -26,13 +26,16 @@ export async function GET(request: Request) {
   }
 
   const q = params.get("q") ?? "";
-  const requested = params.get("category");
-  const category = requested ? await findCategory(spaceId, requested) : null;
-  if (requested && !category) return Response.json({ works: [] });
-  const templates = category ? [category.template] : [...STANDARD_TEMPLATE_IDS];
+  const requested = params.get("template");
+  const templateIds = requested
+    ? (await findTemplate(spaceId, requested))
+      ? [requested]
+      : []
+    : (await listTemplates(spaceId)).map((template) => template.id);
+  if (templateIds.length === 0) return Response.json({ works: [] });
 
   const works = await lookupWorks(spaceId, q, {
-    templates,
+    templateIds,
     excludeId: params.get("exclude") ?? undefined,
   });
   return Response.json({ works });

@@ -3,8 +3,8 @@
 // 一个平台算一个版本，封面只取一张，挑离自己近的地区的；同名的条目归到同一个作品下。
 // 这里只解析、整理，不发请求也不写库，所以可以拿小段的 XML 和现成的 JSON 来测。
 
-import { CATEGORIES, FORMAT_KEY } from "../categories/registry.ts";
-import type { Attributes } from "../categories/validation.ts";
+import { BUILT_IN, FORMAT_KEY } from "../templates/registry.ts";
+import type { Attributes } from "../templates/validation.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
 import type { CatalogEditionInput } from "./store.ts";
 
@@ -368,7 +368,7 @@ function workAttributes(primary: LaunchBoxEntry): Attributes {
       publisher: primary.publisher ?? undefined,
       firstReleaseYear: primary.releaseYear ?? primary.releaseDate?.slice(0, 4),
     },
-    CATEGORIES.game,
+    BUILT_IN.game,
     "work",
   );
 }
@@ -382,7 +382,7 @@ function editionAttributes(entry: LaunchBoxEntry): Attributes {
       releaseDate: entry.releaseDate ?? undefined,
       storeId: entry.steamAppId ?? undefined,
     },
-    CATEGORIES.game,
+    BUILT_IN.game,
     "edition",
   );
 }
@@ -419,7 +419,7 @@ function editionRaw(entry: LaunchBoxEntry, cover: LaunchBoxCover | null): Record
 export function toEditions(group: LaunchBoxEntry[], workExternalId: string): CatalogEditionInput[] {
   const [primary] = group;
   const work: CatalogEditionInput["work"] = {
-    category: "game",
+    templateId: "game",
     title: primary.name,
     attributes: workAttributes(primary),
     popularity: primary.ratingCount,

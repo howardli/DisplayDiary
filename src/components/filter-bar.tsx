@@ -12,12 +12,7 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import type { CategoryInfo } from "@/lib/categories/model";
-import {
-  FORMAT_LABELS,
-  filterableFields,
-  getTemplate,
-  type Format,
-} from "@/lib/categories/registry";
+import { FORMAT_LABELS, filterableFields, type Format } from "@/lib/templates/registry";
 import { buildUrl, changeUrl, type SearchParams } from "@/lib/items/filters";
 import { SORT_LABELS, type ItemFilters } from "@/lib/items/types";
 import type { UsedTag } from "@/lib/tags/queries";
@@ -47,8 +42,8 @@ export function FilterBar({ view, filters, total, categories, tags }: FilterBarP
   const [search, setSearch] = useState(filters.q ?? "");
 
   const params: SearchParams = Object.fromEntries(searchParams.entries());
-  // 类别相关的筛选按它用的字段模板来显示
-  const template = filters.template ? getTemplate(filters.template) : undefined;
+  // 模板里的字段怎么筛，看选中的类别用的模板。它已经在服务器上合成好，跟着筛选条件一起给过来
+  const template = filters.template;
 
   const go = (patch: Patch, options?: { dropAttributeFilters?: boolean }) =>
     startTransition(() => {

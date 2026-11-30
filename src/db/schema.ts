@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { OwnField } from "@/lib/templates/fields";
 
 // 所有表共用的列，写成函数是为了每次调用都生成一个新的列定义。
 const id = () => uuid("id").defaultRandom().primaryKey();
@@ -26,7 +27,7 @@ const updatedAt = () =>
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date());
-// 类别相关的字段都放在这个 jsonb 里，字段清单见 src/lib/categories/registry.ts。
+// 模板相关的字段取值都放在这个 jsonb 里，字段清单见 src/lib/templates/registry.ts。
 const attributes = () =>
   jsonb("attributes")
     .$type<Record<string, unknown>>()
@@ -70,20 +71,82 @@ export const spaceMembers = pgTable(
 );
 
 /**
- * 类别：录入时可以选的分类，只有标品才有，比如书籍、唱片、游戏。自己也可以新建。
- * template 是字段模板的名字，要填哪些字段见 src/lib/categories/registry.ts；作品认的也是它。
- * 归属的空间留空的是内置的：所有空间都能用，但没有哪个空间能改它或删它。
- * other 这一个表示“自由添加”：没有选类别的藏品都记在它下面。
+ * 模板：一套字段，分作品、版本、藏品三层，决定按它来记的东西要填什么。
+ * 它和类别是两回事：类别是录入时选的分类，用哪个模板由类别自己挑；几个类别可以共用一个模板。
+ * 作品认的是模板：同一个模板下的作品都放在一起，公共目录里的作品也是按模板归类的。
+ * 归属的空间留空的是自带的（书籍、唱片、游戏）：所有空间都能用，但没有哪个空间能改它的名字或删它。
  */
-export const categories = pgTable(
-  "categories",
+export const templates = pgTable(
+  "templates",
   {
-    // 内置的用固定的短名，和字段模板同名；自己建的是随机编号
+    // 自带的用固定的短名；自己建的是随机编号
     id: text("id").primaryKey(),
     ownerSpaceId: uuid("owner_space_id").references(() => spaces.id, {
       onDelete: "cascade",
     }),
-    template: text("template").notNull(),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // 同一个空间里名字不能重复，不分大小写
+    uniqueIndex("templates_space_name_unique_idx").on(
+      t.ownerSpaceId,
+      sql`lower(${t.name})`,
+    ),
+  ],
+);
+
+/**
+ * 一个空间在一个模板上自己定的那部分。自带的模板本身不能改，往上加的字段记在这里；
+ * 自己建的模板没有自带的部分，全部字段都在这里。
+ * 自带字段本身（比如书的作者、出版社）写在代码里，见 src/lib/templates/registry.ts。
+ */
+export const templateFields = pgTable(
+  "template_fields",
+  {
+    templateId: text("template_id")
+      .notNull()
+      .references(() => templates.id, { onDelete: "cascade" }),
+    spaceId: uuid("space_id")
+      .notNull()
+      .references(() => spaces.id, { onDelete: "cascade" }),
+    // 区分实体和数字两种形态。自带的三个都区分
+    hasFormat: boolean("has_format").notNull().default(false),
+    // 自己加的字段，每个记着在哪一层
+    fields: jsonb("fields")
+      .$type<OwnField[]>()
+      .notNull()
+      .default([]),
+    // 打标签时点一下就能加上的几个
+    suggestedTags: jsonb("suggested_tags")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.templateId, t.spaceId] })],
+);
+
+/**
+ * 类别：录入时可以选的分类，比如书籍、唱片、游戏，自己也可以新建。
+ * 每个类别用一个模板（template_id），模板决定要填哪些字段。类别和模板各自独立，几个类别可以共用一个模板。
+ * 归属的空间留空的是内置的：所有空间都能用，但没有哪个空间能改它或删它。
+ * other 这一个表示“自由添加”：没有选类别的藏品都记在它下面，它没有模板。
+ */
+export const categories = pgTable(
+  "categories",
+  {
+    // 内置的用固定的短名；自己建的是随机编号
+    id: text("id").primaryKey(),
+    ownerSpaceId: uuid("owner_space_id").references(() => spaces.id, {
+      onDelete: "cascade",
+    }),
+    // 自由添加（other）没有模板，所以可以是空的。还有类别在用的模板删不掉
+    templateId: text("template_id").references(() => templates.id, {
+      onDelete: "restrict",
+    }),
     name: text("name").notNull(),
     // 表单和筛选栏里的先后
     sortOrder: integer("sort_order").notNull().default(0),
@@ -114,8 +177,10 @@ export const works = pgTable(
       onDelete: "cascade",
     }),
     title: text("title").notNull(),
-    // 字段模板的名字，比如 book、music、game。公共目录里的作品也按它归类
-    category: text("category").notNull(),
+    // 按哪个模板记的。公共目录里的作品用的是自带的模板
+    templateId: text("template_id")
+      .notNull()
+      .references(() => templates.id, { onDelete: "restrict" }),
     attributes: attributes(),
     // 热度，比如豆瓣的评价人数、LaunchBox 的评分数。录入时联想用它把热门的排在前面。
     popularity: integer("popularity"),
@@ -124,7 +189,7 @@ export const works = pgTable(
   },
   (t) => [
     index("works_owner_space_idx").on(t.ownerSpaceId),
-    index("works_category_idx").on(t.category),
+    index("works_template_idx").on(t.templateId),
     // 标题搜索用的三元组索引，中文子串也能命中。
     index("works_title_trgm_idx").using("gin", sql`${t.title} gin_trgm_ops`),
   ],
@@ -143,7 +208,7 @@ export const workRelations = pgTable(
     toWorkId: uuid("to_work_id")
       .notNull()
       .references(() => works.id, { onDelete: "cascade" }),
-    // 取值见 src/lib/categories/registry.ts 里的 RELATION_TYPES。
+    // 取值见 src/lib/templates/registry.ts 里的 RELATION_TYPES。
     type: text("type").notNull(),
     createdAt: createdAt(),
   },
@@ -376,6 +441,8 @@ export const externalIds = pgTable(
 );
 
 export type Space = typeof spaces.$inferSelect;
+export type Template = typeof templates.$inferSelect;
+export type TemplateFields = typeof templateFields.$inferSelect;
 export type Category = typeof categories.$inferSelect;
 export type Work = typeof works.$inferSelect;
 export type WorkRelation = typeof workRelations.$inferSelect;

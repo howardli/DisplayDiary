@@ -1,7 +1,7 @@
 // 给一个作品的版本排序：用过的排前面，其次是这个人平时收得多的平台、地区、介质，最后保持原来的先后。
 // 还要挑出用来做筛选标签的字段。这里只做计算，服务器和客户端都能用。
 
-import { findField, valueLabel, type CategoryDef, type FieldDef } from "@/lib/categories/registry";
+import { findField, valueLabel, type TemplateDef, type FieldDef } from "@/lib/templates/registry";
 
 /** 排序和筛选要看的那几项。 */
 export interface VersionLike {
@@ -52,7 +52,7 @@ export function sortVersions<T extends VersionLike>(
  * 版本多的时候用它来筛：偏好字段里第一个有候选项的（游戏的平台、唱片的介质）。
  * 没有这样的字段时不筛。
  */
-export function filterField(category: CategoryDef): FieldDef | undefined {
+export function filterField(category: TemplateDef): FieldDef | undefined {
   return (category.preference ?? [])
     .map((key) => findField(category, "edition", key))
     .find((field) => field?.options?.length);

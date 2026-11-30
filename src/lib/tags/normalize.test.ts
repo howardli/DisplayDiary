@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BUILT_IN, FREE_TEMPLATE } from "@/lib/templates/registry";
 import { cleanTagName, MAX_TAGS, normalizeTagNames } from "./normalize";
 import { suggestionsFor } from "./suggestions";
 
@@ -32,7 +33,7 @@ describe("一组标签", () => {
 
 describe("常用的标签", () => {
   it("先给这个模板常用的，再给空间里用得多的，重复的不重复列", () => {
-    expect(suggestionsFor("book", ["已读", "最爱", "签名版"])).toEqual([
+    expect(suggestionsFor(BUILT_IN.book, ["已读", "最爱", "签名版"])).toEqual([
       "想读",
       "在读",
       "已读",
@@ -42,12 +43,12 @@ describe("常用的标签", () => {
   });
 
   it("自由添加没有常用的，只用空间里用得多的", () => {
-    expect(suggestionsFor("other", ["最爱", "客厅"])).toEqual(["最爱", "客厅"]);
+    expect(suggestionsFor(FREE_TEMPLATE, ["最爱", "客厅"])).toEqual(["最爱", "客厅"]);
     expect(suggestionsFor(undefined, [])).toEqual([]);
   });
 
   it("最多给 8 个", () => {
     const used = Array.from({ length: 20 }, (_, index) => `标签${index}`);
-    expect(suggestionsFor("game", used)).toHaveLength(8);
+    expect(suggestionsFor(BUILT_IN.game, used)).toHaveLength(8);
   });
 });

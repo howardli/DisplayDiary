@@ -15,8 +15,8 @@ import {
   type Media,
 } from "../../db/schema.ts";
 import type * as schema from "../../db/schema.ts";
-import type { CategoryId } from "../categories/registry.ts";
-import type { Attributes } from "../categories/validation.ts";
+import type { BuiltInTemplateId } from "../templates/registry.ts";
+import type { Attributes } from "../templates/validation.ts";
 import { MAX_UPLOAD_BYTES } from "../images/config.ts";
 import { processImage, storageKeys } from "../images/pipeline.ts";
 import { getStorage, type Storage } from "../storage/index.ts";
@@ -58,7 +58,8 @@ export interface ImportOptions {
 
 /** 准备写进公共目录的一个作品。 */
 export interface CatalogWorkInput {
-  category: CategoryId;
+  // 作品按哪个自带的模板记
+  templateId: BuiltInTemplateId;
   title: string;
   attributes: Attributes;
   popularity: number | null;
@@ -161,7 +162,7 @@ async function findPublicBookWork(
   const rows = await tx
     .select({ id: works.id, author: sql<string | null>`${works.attributes} ->> 'author'` })
     .from(works)
-    .where(and(isNull(works.ownerSpaceId), eq(works.category, "book"), eq(works.title, title)));
+    .where(and(isNull(works.ownerSpaceId), eq(works.templateId, "book"), eq(works.title, title)));
   const key = normalizeKey(author);
   return rows.find((row) => normalizeKey(row.author) === key)?.id ?? null;
 }
@@ -331,7 +332,7 @@ export async function importBook(
         .insert(works)
         .values({
           title: book.title,
-          category: "book",
+          templateId: "book",
           attributes: work,
           popularity: book.votes,
         })
@@ -425,7 +426,7 @@ export async function importWork(
       .insert(works)
       .values({
         title: input.title,
-        category: input.category,
+        templateId: input.templateId,
         attributes: input.attributes,
         popularity: input.popularity,
       })
@@ -462,7 +463,8 @@ export interface CatalogEditionInput {
   // 这个版本属于的作品，在同一个来源里的编号。目录里还没有这个作品时就新建
   workExternalId: string;
   work: {
-    category: CategoryId;
+    // 作品按哪个自带的模板记
+  templateId: BuiltInTemplateId;
     title: string;
     attributes: Attributes;
     popularity: number | null;
@@ -532,7 +534,7 @@ export async function importEdition(
         .insert(works)
         .values({
           title: input.work.title,
-          category: input.work.category,
+          templateId: input.work.templateId,
           attributes: input.work.attributes,
           popularity: input.work.popularity,
         })

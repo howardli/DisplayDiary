@@ -1,6 +1,6 @@
 // 录入时搜到的作品和版本，从 /api/lookup 来的。联想列表、选版本的卡片和表单共用。
 
-import type { Attributes } from "@/lib/categories/validation";
+import type { Attributes } from "@/lib/templates/validation";
 
 export interface EditionSuggestion {
   editionId: string;
@@ -8,8 +8,12 @@ export interface EditionSuggestion {
   workTitle: string;
   editionAttributes: Attributes;
   workAttributes: Attributes;
-  // 作品用的字段模板，比如 book、music
-  category: string;
+  // 作品按哪个模板记的
+  templateId: string;
+  // 模板的名字。跨着所有模板找的时候，每行标明是哪一类
+  templateName: string;
+  // 这个版本的说明，比如“PS5、Steam · 标准版”。服务器上已经按模板算好了
+  summary: string;
   itemCount: number;
   // 这个空间里最近一件用了这个版本的藏品
   latestItemId: string | null;
@@ -28,8 +32,9 @@ export interface EditionSuggestion {
 export interface WorkSuggestion {
   workId: string;
   title: string;
-  // 作品用的字段模板
-  category: string;
+  // 作品按哪个模板记的，以及模板的名字
+  templateId: string;
+  templateName: string;
   // 作品自己填的信息，比如艺术家、作者
   attributes: Attributes;
   // 作品的封面；作品没有时是它版本的封面

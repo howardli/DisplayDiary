@@ -2,16 +2,15 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronRightIcon, Loader2Icon, PlusIcon } from "lucide-react";
-import { attrLabel, attrLabels, getTemplate, type CategoryDef } from "@/lib/categories/registry";
-import type { Attributes } from "@/lib/categories/validation";
+import type { TemplateDef } from "@/lib/templates/registry";
 import { mediaUrl } from "@/lib/media/url";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EditionSuggestion, WorkSuggestion } from "./suggestions";
 
 interface TitlePickerProps {
-  // 在哪个类别里找。不给就在所有标品里找，每行标明是书、唱片还是游戏
-  category?: CategoryDef;
+  // 在哪个模板的作品里找。不给就在所有模板里找，每行后面标明是哪一类
+  template?: TemplateDef;
   value: string;
   error?: string;
   // true 时标题只读：它来自不能改的作品，比如公共目录里的
@@ -23,17 +22,6 @@ interface TitlePickerProps {
   onPickWork: (work: WorkSuggestion) => void;
   // 点“新建《关键词》”时调用。不给就只是把联想列表收起来
   onCreateNew?: (keyword: string) => void;
-}
-
-/** 版本的简单说明，比如“PS5、Steam · 标准版”。 */
-function describe(category: CategoryDef, attributes: Attributes) {
-  return [
-    ...category.badges.flatMap((key) => attrLabels(category, "edition", attributes, key)),
-    ...category.subtitle.map((key) => attrLabel(category, "edition", attributes, key)),
-    attributes.format === "digital" ? "数字版" : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 /** 联想列表里的小封面。没有封面的留一块同样大的空位，让书名对齐。 */
@@ -54,7 +42,7 @@ function Thumb({ mediaId }: { mediaId: string | null }) {
 const rowClass =
   "flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted";
 
-async function lookupWorks(query: { q: string; category?: string }): Promise<WorkSuggestion[]> {
+async function lookupWorks(query: { q: string; template?: string }): Promise<WorkSuggestion[]> {
   const params = new URLSearchParams({ kind: "works", ...query });
   const response = await fetch(`/api/lookup?${params}`);
   if (!response.ok) return [];
@@ -67,7 +55,7 @@ async function lookupWorks(query: { q: string; category?: string }): Promise<Wor
  * 只有一个版本的，点一下就选用它；有好几个版本的，进表单再选是哪一个；一个都没有的，在它下面新增版本。
  */
 export function TitlePicker({
-  category,
+  template,
   value,
   error,
   locked = false,
@@ -85,7 +73,7 @@ export function TitlePicker({
     null,
   );
   const keyword = value.trim();
-  const lookupEnabled = !locked && keyword !== "" && category?.hasEdition !== false;
+  const lookupEnabled = !locked && keyword !== "" && template?.hasEdition !== false;
   const works: WorkSuggestion[] = result?.keyword === keyword ? result.works : [];
   // 还在等这个关键词的结果
   const loading = lookupEnabled && result?.keyword !== keyword;
@@ -100,8 +88,8 @@ export function TitlePicker({
     if (!lookupEnabled) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      // 只在一个类别里找时带上它；类别编号就是字段模板的名字
-      const query = { q: keyword.slice(0, 100), ...(category ? { category: category.id } : {}) };
+      // 只在一个模板里找时带上它：共用这个模板的类别，搜到的是同一批作品
+      const query = { q: keyword.slice(0, 100), ...(template ? { template: template.id } : {}) };
       const found = await lookupWorks(query);
       if (cancelled) return;
       setResult({ keyword, works: found });
@@ -110,18 +98,18 @@ export function TitlePicker({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [keyword, category, lookupEnabled]);
+  }, [keyword, template, lookupEnabled]);
 
   const showList = focused && lookupEnabled;
   const nothingFound = !loading && works.length === 0;
-  // 跨类别找的时候，每行后面标明是哪一类
-  const kindOf = (template: string) => (category ? null : getTemplate(template)?.label);
-  const hasEditions = category?.hasEdition !== false;
+  // 跨着所有模板找的时候，每行后面标明是哪一类。只在一个模板里找时不用标
+  const kindOf = (work: WorkSuggestion) => (template ? null : work.templateName);
+  const hasEditions = template?.hasEdition !== false;
 
   return (
     <div className="relative flex flex-col gap-2">
       <Label htmlFor={id} data-required="true">
-        {hasEditions ? (category ? "标题" : "搜索") : "名称"}
+        {hasEditions ? (template ? "标题" : "搜索") : "名称"}
       </Label>
       <Input
         ref={inputRef}
@@ -129,7 +117,7 @@ export function TitlePicker({
         value={value}
         placeholder={
           hasEditions
-            ? category
+            ? template
               ? "作品的名字，比如一款游戏、一张专辑"
               : "搜一本书、一张专辑、一款游戏…"
             : "给它起个名字"
@@ -160,9 +148,8 @@ export function TitlePicker({
 
           {!loading &&
             works.map((work) => {
-              const kind = kindOf(work.category);
+              const kind = kindOf(work);
               const edition = work.onlyEdition;
-              const template = getTemplate(work.category);
 
               if (edition) {
                 // 只有一个版本：这一行就是它，点一下直接选用
@@ -180,7 +167,7 @@ export function TitlePicker({
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="font-medium">{work.title}</span>
                         <span className="text-xs text-muted-foreground">
-                          {(template && describe(template, edition.editionAttributes)) || "已有版本"}
+                          {edition.summary || "已有版本"}
                           {" · "}
                           {edition.itemCount} 个藏品
                         </span>

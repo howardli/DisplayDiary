@@ -22,16 +22,18 @@ import {
 } from "@/db/schema";
 import { findCategory } from "@/lib/categories/queries";
 import type { CategoryInfo } from "@/lib/categories/model";
+import { TemplateSet, templateOf } from "@/lib/templates/model";
+import { listTemplates } from "@/lib/templates/queries";
 import {
-  attrLabel,
-  attrLabels,
+  badgeLabels,
+  editionSummary,
   findField,
-  getTemplate,
   isFormat,
-  type CategoryDef,
+  subtitleLabel,
+  type TemplateDef,
   type FieldDef,
   type Format,
-} from "@/lib/categories/registry";
+} from "@/lib/templates/registry";
 import { deleteMediaFiles, listPhotos } from "@/lib/media/queries";
 import { pruneUnusedTags, tagsForItem } from "@/lib/tags/queries";
 import { sortVersions, valuesOf, type Preference } from "@/lib/items/version-order";
@@ -75,11 +77,11 @@ const workCoverMediaId = coverId("work_id", qualified(editions, "work_id")).as(
   "work_cover_media_id",
 );
 
-// 藏品所在类别用的字段模板。每张卡片都要靠它算角标，用子查询省得再连一张表
-const categoryTemplate = sql<string>`(
-  select ${qualified(categories, "template")} from ${categories}
+// 藏品所在类别用的模板。每张卡片都要靠它算角标和副标题，用子查询省得再连一张表
+const categoryTemplateId = sql<string | null>`(
+  select ${qualified(categories, "template_id")} from ${categories}
   where ${qualified(categories, "id")} = ${qualified(items, "category")}
-)`.as("category_template");
+)`.as("category_template_id");
 
 // 类别字段都存在 jsonb 里，统一用“包含”来判断：
 // 数组字段看是否包含这一项，单值字段看是否相等。
@@ -91,10 +93,12 @@ export const cardColumns = {
   id: items.id,
   title: items.title,
   category: items.category,
-  categoryTemplate,
+  categoryTemplateId,
   createdAt: items.createdAt,
   acquiredAt: items.acquiredAt,
   editionAttributes: editions.attributes,
+  // 副标题记在作品层的模板（版本层没有字段的那些）要用到
+  workAttributes: works.attributes,
   coverMediaId: sql<string | null>`(
     select ${media.id} from ${media}
     where ${media.itemId} = ${items.id}
@@ -112,19 +116,20 @@ export type CardRow = {
   id: string;
   title: string;
   category: string;
-  // 藏品所在类别用的字段模板。有藏品在用的类别不能删，所以总有值
-  categoryTemplate: string;
+  // 藏品所在类别用的模板。有藏品在用的类别不能删，所以总有值
+  categoryTemplateId: string | null;
   createdAt: Date;
   acquiredAt: string | null;
   editionAttributes: Record<string, unknown> | null;
+  workAttributes: Record<string, unknown> | null;
   coverMediaId: string | null;
   editionCoverMediaId: string | null;
   workCoverMediaId: string | null;
   photoCount: number;
 };
 
-export function toCard(row: CardRow): ItemCard {
-  const category = getTemplate(row.categoryTemplate);
+export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
+  const template = templates.def(row.categoryTemplateId);
   const attributes = row.editionAttributes;
   const format: Format | null = isFormat(attributes?.format)
     ? attributes.format
@@ -139,17 +144,18 @@ export function toCard(row: CardRow): ItemCard {
     coverMediaId: row.coverMediaId ?? row.editionCoverMediaId ?? row.workCoverMediaId,
     photoCount: row.photoCount,
     format,
-    badges: category
-      ? category.badges.flatMap((key) => attrLabels(category, "edition", attributes, key))
-      : [],
-    subtitle: category
-      ? category.subtitle
-          .map((key) => attrLabel(category, "edition", attributes, key))
-          .filter(Boolean)
-          .join(" · ")
-      : "",
+    badges: template ? badgeLabels(template, attributes) : [],
+    subtitle: template ? subtitleLabel(template, row.workAttributes, attributes) : "",
   };
 }
+
+// 卡片要带上版本和作品的信息，所以连上这两张表
+const cardQuery = () =>
+  db
+    .select(cardColumns)
+    .from(items)
+    .leftJoin(editions, eq(items.editionId, editions.id))
+    .leftJoin(works, eq(editions.workId, works.id));
 
 /** 按排序方式排出先后。搜索结果和还没归类的藏品用这个，展示区里的顺序是手动排的。 */
 export function sortItems(sort: SortKey): SQL[] {
@@ -165,12 +171,15 @@ export async function listItems(
   spaceId: string,
   filters: ItemFilters,
 ): Promise<ItemPage> {
-  // 类别相关的筛选要按它用的字段模板来认
-  const template = filters.template ? getTemplate(filters.template) : undefined;
+  // 模板里的字段的筛选要按这个类别用的模板来认
+  const template = filters.template;
+  // 卡片上的角标和副标题也要按模板算
+  const templates = new TemplateSet(await listTemplates(spaceId));
 
   const where: SQL[] = [eq(items.spaceId, spaceId)];
-  // 版本层的筛选要连上版本表，所以单独收在一起。
+  // 作品层、版本层的筛选要连上这两张表，所以单独收在一起。
   const editionWhere: SQL[] = [];
+  const workWhere: SQL[] = [];
 
   if (filters.category) where.push(eq(items.category, filters.category));
   if (filters.q) {
@@ -188,40 +197,41 @@ export async function listItems(
     editionWhere.push(contains(editions.attributes, { format: filters.format }));
   }
   for (const { layer, key, value } of filters.attributes) {
-    // 只认这个类别里可以筛选的字段
+    // 只认这个模板里可以筛选的字段
     const field = template && findField(template, layer, key, filters.format);
     if (!field) continue;
     const expected = { [key]: field.kind === "multiselect" ? [value] : value };
-    const condition =
-      layer === "edition"
-        ? contains(editions.attributes, expected)
-        : contains(items.attributes, expected);
-    (layer === "edition" ? editionWhere : where).push(condition);
+    const attributes =
+      layer === "work" ? works.attributes : layer === "edition" ? editions.attributes : items.attributes;
+    (layer === "item" ? where : layer === "edition" ? editionWhere : workWhere).push(
+      contains(attributes, expected),
+    );
   }
-  // 没有版本的藏品不可能满足版本层的筛选
-  if (editionWhere.length > 0) {
+  // 作品层、版本层的筛选要经版本连到作品上。没有版本的藏品不可能满足这两层的筛选
+  if (editionWhere.length > 0 || workWhere.length > 0) {
     where.push(sql`${items.editionId} = ${editions.id}`, ...editionWhere);
+  }
+  if (workWhere.length > 0) {
+    where.push(sql`${editions.workId} = ${works.id}`, ...workWhere);
   }
 
   const [rows, totals] = await Promise.all([
-    db
-      .select(cardColumns)
-      .from(items)
-      .leftJoin(editions, eq(items.editionId, editions.id))
+    cardQuery()
       .where(and(...where))
       .orderBy(...sortItems(filters.sort))
       .limit(PAGE_SIZE)
       .offset((filters.page - 1) * PAGE_SIZE),
-    db
-      .select({ total: count() })
+    // 只数总数，不用带上卡片要的那些列
+    db.select({ total: count() })
       .from(items)
       .leftJoin(editions, eq(items.editionId, editions.id))
+      .leftJoin(works, eq(editions.workId, works.id))
       .where(and(...where)),
   ]);
 
   const total = totals[0]?.total ?? 0;
   return {
-    items: rows.map(toCard),
+    items: rows.map((row) => toCard(row, templates)),
     total,
     page: filters.page,
     pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)),
@@ -234,8 +244,12 @@ export interface EditionLookup {
   workTitle: string;
   editionAttributes: Record<string, unknown>;
   workAttributes: Record<string, unknown>;
-  // 作品用的字段模板，比如 book、music
-  category: string;
+  // 作品按哪个模板记的
+  templateId: string;
+  // 这个模板的名字，联想列表里标明是哪一类
+  templateName: string;
+  // 版本的说明，比如“PS5、Steam · 标准版”。显示用的文字已经在服务器上算好
+  summary: string;
   // 已经有几个藏品用了这个版本
   itemCount: number;
   // 这个空间里最近一件用了这个版本的藏品
@@ -272,11 +286,13 @@ const lookupCover = sql<string | null>`coalesce(
 )`.as("lookup_cover_media_id");
 
 // 录入表单和联想列表共用的查询：一个版本连同它的作品、封面和被引用的情况。
+// 每个版本的说明（比如“PS5 · 标准版”）要按它的模板算，所以要把这个空间的模板给进来。
 async function editionRows(
   spaceId: string,
   where: SQL[],
   orderBy: SQL[],
   limit: number,
+  templates: TemplateSet,
 ): Promise<EditionLookup[]> {
   const rows = await db
     .select({
@@ -285,7 +301,7 @@ async function editionRows(
       workId: works.id,
       workTitle: works.title,
       workAttributes: works.attributes,
-      category: works.category,
+      templateId: works.templateId,
       itemCount,
       latestItemId: sql<string | null>`(
         select ${qualified(items, "id")} from ${items}
@@ -315,21 +331,27 @@ async function editionRows(
     .orderBy(...orderBy)
     .limit(limit);
 
-  return rows.map((row) => ({
-    editionId: row.editionId,
-    editionAttributes: row.editionAttributes ?? {},
-    workId: row.workId,
-    workTitle: row.workTitle,
-    workAttributes: row.workAttributes ?? {},
-    category: row.category,
-    itemCount: row.itemCount,
-    latestItemId: row.latestItemId,
-    coverMediaId: row.coverMediaId,
-    siblings: row.siblings,
-    workCoverMediaId: row.workCoverMediaId,
-    shared: row.editionOwnerId !== spaceId,
-    workShared: row.workOwnerId === null,
-  }));
+  return rows.map((row) => {
+    const template = templates.get(row.templateId);
+    const attributes = row.editionAttributes ?? {};
+    return {
+      editionId: row.editionId,
+      editionAttributes: attributes,
+      workId: row.workId,
+      workTitle: row.workTitle,
+      workAttributes: row.workAttributes ?? {},
+      templateId: row.templateId,
+      templateName: template?.name ?? "",
+      summary: template ? editionSummary(templateOf(template)!, attributes) : "",
+      itemCount: row.itemCount,
+      latestItemId: row.latestItemId,
+      coverMediaId: row.coverMediaId,
+      siblings: row.siblings,
+      workCoverMediaId: row.workCoverMediaId,
+      shared: row.editionOwnerId !== spaceId,
+      workShared: row.workOwnerId === null,
+    };
+  });
 }
 
 /** 按编号找一个可以选用的版本。从别处带着版本的编号过来时用，比如从添加页搜到了一个。 */
@@ -337,11 +359,13 @@ export async function getEditionForForm(
   spaceId: string,
   editionId: string,
 ): Promise<EditionLookup | null> {
+  const templates = new TemplateSet(await listTemplates(spaceId));
   const [row] = await editionRows(
     spaceId,
     [visibleToSpace(spaceId), editionVisibleToSpace(spaceId), eq(editions.id, editionId)],
     [],
     1,
+    templates,
   );
   return row ?? null;
 }
@@ -350,8 +374,10 @@ export async function getEditionForForm(
 interface WorkBase {
   workId: string;
   title: string;
-  // 作品用的字段模板，比如 book、music
-  category: string;
+  // 作品按哪个模板记的
+  templateId: string;
+  // 模板的名字。跨着所有模板找的时候，联想列表里用它标明是哪一类
+  templateName: string;
   // 作品自己填的信息，比如艺术家、作者
   attributes: Record<string, unknown>;
   // 作品自己的封面
@@ -374,16 +400,16 @@ export interface WorkLookup extends WorkBase {
 const workCover = coverId("work_id", qualified(works, "id"));
 
 async function workRows(
-  spaceId: string,
   where: SQL[],
   orderBy: SQL[],
   limit: number,
+  templates: TemplateSet,
 ): Promise<WorkBase[]> {
   const rows = await db
     .select({
       workId: works.id,
       title: works.title,
-      category: works.category,
+      templateId: works.templateId,
       attributes: works.attributes,
       coverMediaId: workCover.as("cover_media_id"),
       shared: sql<boolean>`${works.ownerSpaceId} is null`.as("shared"),
@@ -392,7 +418,11 @@ async function workRows(
     .where(and(...where))
     .orderBy(...orderBy)
     .limit(limit);
-  return rows.map((row) => ({ ...row, attributes: row.attributes ?? {} }));
+  return rows.map((row) => ({
+    ...row,
+    templateName: templates.get(row.templateId)?.name ?? "",
+    attributes: row.attributes ?? {},
+  }));
 }
 
 /**
@@ -402,12 +432,19 @@ async function workRows(
 async function withEditions(
   spaceId: string,
   workIds: string[],
+  templates: TemplateSet,
   where: SQL[] = [],
 ): Promise<WorkLookup[]> {
   if (workIds.length === 0) return [];
   const [rows, versions] = await Promise.all([
-    workRows(spaceId, [...where, inArray(works.id, workIds)], [], workIds.length),
-    editionRows(spaceId, [inArray(editions.workId, workIds)], [asc(editions.createdAt)], EDITIONS_PER_WORK),
+    workRows([...where, inArray(works.id, workIds)], [], workIds.length, templates),
+    editionRows(
+      spaceId,
+      [inArray(editions.workId, workIds)],
+      [asc(editions.createdAt)],
+      EDITIONS_PER_WORK,
+      templates,
+    ),
   ]);
   const byId = new Map(rows.map((row) => [row.workId, row]));
   const mine = new Map<string, EditionLookup[]>();
@@ -436,14 +473,14 @@ async function withEditions(
 
 /**
  * 按标题找作品，录入时用来选：只有一个版本的，点一下就选中它；有多个的，进表单再选是哪一个；
- * 一个都没有的，在它下面新增版本。选关联作品时也用它。templates 是字段模板，不给就在所有作品里找。
+ * 一个都没有的，在它下面新增版本。选关联作品时也用它。templateIds 限定在哪几个模板里找，不给就在所有作品里找。
  * 自己的藏品用得多的作品在前，其次是热门的。
  */
 export async function lookupWorks(
   spaceId: string,
   query: string,
-  { templates, excludeId, limit = 8 }: {
-    templates?: readonly string[];
+  { templateIds, excludeId, limit = 8 }: {
+    templateIds?: readonly string[];
     excludeId?: string;
     limit?: number;
   } = {},
@@ -451,7 +488,7 @@ export async function lookupWorks(
   const title = query.trim().slice(0, 100);
   const where: SQL[] = [visibleToSpace(spaceId)];
   if (title) where.push(ilike(works.title, `%${escapeLike(title)}%`));
-  if (templates?.length) where.push(inArray(works.category, [...templates]));
+  if (templateIds?.length) where.push(inArray(works.templateId, [...templateIds]));
   if (excludeId) where.push(sql`${works.id} <> ${excludeId}`);
 
   // 用得多是指它的版本里被自己的藏品用得最多的那个
@@ -467,6 +504,7 @@ export async function lookupWorks(
   return withEditions(
     spaceId,
     ranked.map((work) => work.workId),
+    new TemplateSet(await listTemplates(spaceId)),
   );
 }
 
@@ -475,17 +513,18 @@ export async function getWorkForForm(
   spaceId: string,
   workId: string,
 ): Promise<WorkLookup | null> {
-  const [row] = await withEditions(spaceId, [workId], [visibleToSpace(spaceId)]);
+  const templates = new TemplateSet(await listTemplates(spaceId));
+  const [row] = await withEditions(spaceId, [workId], templates, [visibleToSpace(spaceId)]);
   return row ?? null;
 }
 
 /**
  * 这个人平时收什么样的：各平台、各地区、各介质在这个空间的藏品里各出现过几次。
- * 只看字段模板的 preference 里列的字段，见 registry.ts。
+ * 只看模板的 preference 里列的字段，见 registry.ts。
  */
-async function editionPreferences(spaceId: string, category: CategoryDef): Promise<Preference[]> {
-  const fields = (category.preference ?? [])
-    .map((key) => findField(category, "edition", key))
+async function editionPreferences(spaceId: string, template: TemplateDef): Promise<Preference[]> {
+  const fields = (template.preference ?? [])
+    .map((key) => findField(template, "edition", key))
     .filter((field): field is FieldDef => Boolean(field));
   if (fields.length === 0) return [];
 
@@ -511,16 +550,18 @@ async function editionPreferences(spaceId: string, category: CategoryDef): Promi
  * 录入时“你手里的是哪一个”那一步用它。
  */
 export async function lookupWorkEditions(spaceId: string, workId: string): Promise<EditionLookup[]> {
+  const templates = new TemplateSet(await listTemplates(spaceId));
   const rows = await editionRows(
     spaceId,
     [visibleToSpace(spaceId), editionVisibleToSpace(spaceId), eq(editions.workId, workId)],
     [asc(editions.createdAt)],
     EDITIONS_PER_WORK,
+    templates,
   );
   const [first] = rows;
   if (!first) return [];
-  const category = getTemplate(first.category);
-  const preferences = category ? await editionPreferences(spaceId, category) : [];
+  const template = templates.def(first.templateId);
+  const preferences = template ? await editionPreferences(spaceId, template) : [];
   return sortVersions(rows, preferences);
 }
 

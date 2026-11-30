@@ -16,8 +16,11 @@ import { parseEntry, parsePhotoIds } from "@/lib/add/flow";
 import { codeRow } from "@/lib/barcode/codes";
 import { resolveBarcode } from "@/lib/barcode/resolve";
 import { listAreas } from "@/lib/areas/queries";
+import { categoryForTemplate, FREE_CATEGORY_ID } from "@/lib/categories/model";
 import { listAllCategories } from "@/lib/categories/queries";
 import { requireSession } from "@/lib/auth";
+import { TemplateSet } from "@/lib/templates/model";
+import { listTemplates } from "@/lib/templates/queries";
 import {
   initialFromCode,
   initialFromEdition,
@@ -113,13 +116,18 @@ async function NewItemBody({
 
   const editionId = first(params.edition);
   const workId = first(params.work);
-  const [categories, areas, tags, edition, work] = await Promise.all([
+  const [categories, templates, areas, tags, edition, work] = await Promise.all([
     listAllCategories(spaceId),
+    listTemplates(spaceId),
     listAreas(spaceId),
     listUsedTags(spaceId),
     typeof editionId === "string" ? getEditionForForm(spaceId, editionId) : null,
     typeof workId === "string" ? getWorkForForm(spaceId, workId) : null,
   ]);
+  const templateSet = new TemplateSet(templates);
+  // 作品认的是模板，表单要的是类别：用它那个模板的类别里挑一个
+  const categoryOf = (templateId: string) =>
+    categoryForTemplate(categories, templateId)?.id ?? FREE_CATEGORY_ID;
 
   // 扫到的码对上了一个现成的版本：再把这个版本读出来
   const resolved = scan ? await scan : null;
@@ -131,16 +139,16 @@ async function NewItemBody({
   let initial: FormInitial;
   let notice: FormNotice | undefined;
   if (edition) {
-    initial = initialFromEdition(edition, photoIds);
+    initial = initialFromEdition(edition, categoryOf(edition.templateId), photoIds);
   } else if (work) {
     // 它有好几个版本时，表单先让人挑是哪一个。列表在这里就读好，表单一出来就是卡片
     const editions =
       work.editionCount > 1 ? await lookupWorkEditions(spaceId, work.workId) : [];
-    initial = initialFromWork(work, photoIds, editions);
+    initial = initialFromWork(work, categoryOf(work.templateId), photoIds, editions);
   } else if (resolved) {
     const { parsed, result } = resolved;
     if (scanned) {
-      initial = initialFromEdition(scanned, photoIds);
+      initial = initialFromEdition(scanned, categoryOf(scanned.templateId), photoIds);
       if (result.status === "edition" && result.source === "douban") {
         notice = {
           text:
@@ -150,19 +158,20 @@ async function NewItemBody({
       }
     } else if (result.status === "item") {
       // 这个码记在一件自由添加的藏品上
-      initial = { ...initialForNew(undefined, photoIds), item: { custom: [codeRow(parsed.code)] } };
+      initial = { ...initialForNew(FREE_CATEGORY_ID, photoIds), item: { custom: [codeRow(parsed.code)] } };
       notice = {
         text: `这个条码对应的东西你已经录过了：《${result.title}》。`,
         href: `/items/${result.itemId}`,
         linkText: "打开看看",
       };
     } else if (result.status === "invalid") {
-      initial = initialForNew(undefined, photoIds);
+      initial = initialForNew(FREE_CATEGORY_ID, photoIds);
       notice = {
         text: "这个条码没读对：位数或者最后一位对不上，多半是扫的时候没看清楚。可以回去再扫一次，或者手动填。",
       };
     } else {
-      // 没查到、对上的版本已经不在了，或者豆瓣拒绝了访问。条码先记在藏品上
+      // 没查到、对上的版本已经不在了，或者豆瓣拒绝了访问。条码先记在藏品上。
+      // 是 ISBN 的话，从能扫 ISBN 的那个类别（书籍）开始填
       const start = initialFromCode(
         parsed.code,
         parsed.isbn,
@@ -171,7 +180,9 @@ async function NewItemBody({
           : result.status === "edition" || result.looked
             ? "nowhere"
             : "skipped",
-        categories.some((item) => item.id === "book" && !item.hidden),
+        categories.find(
+          (item) => !item.hidden && templateSet.def(item.templateId)?.barcodeKey === "isbn",
+        )?.id,
         photoIds,
       );
       initial = start.initial;
@@ -214,6 +225,7 @@ async function NewItemBody({
         initial={initial}
         areas={areas}
         categories={categories}
+        templates={templates}
         usedTags={tags.map((tag) => tag.name)}
         cancelHref="/add"
         entry={entry}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORIES } from "../categories/registry.ts";
-import { parseLayer } from "../categories/validation.ts";
+import { BUILT_IN } from "../templates/registry.ts";
+import { parseLayer } from "../templates/validation.ts";
 import {
   GENRE_MIN_RATING,
   GENRE_MIN_VOTES,
@@ -217,7 +217,7 @@ describe("映射成唱片类别的作品", () => {
     const work = toMusicWork(tag);
 
     expect(work).toMatchObject({
-      category: "music",
+      templateId: "music",
       title: "万能青年旅店",
       attributes: { artist: "万能青年旅店" },
       source: "douban-music",
@@ -225,7 +225,7 @@ describe("映射成唱片类别的作品", () => {
       popularity: 100151,
       raw: { tags: ["摇滚"], rank: null, genre: "摇滚" },
     });
-    expect(parseLayer(work.attributes, CATEGORIES.music, "work")).toEqual({
+    expect(parseLayer(work.attributes, BUILT_IN.music, "work")).toEqual({
       ok: true,
       value: { artist: "万能青年旅店" },
     });

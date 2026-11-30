@@ -1,7 +1,7 @@
 // 扫到的条码怎么认：规范化、校验位数和校验位、认出是不是 ISBN。纯函数，不查数据库。
 // 扫码页、条码解析和测试都用它。
 
-import type { CategoryId } from "@/lib/categories/registry";
+import type { TemplateDef } from "@/lib/templates/registry";
 
 export type CodeKind = "isbn13" | "isbn10" | "ean13" | "ean8" | "upc" | "other";
 
@@ -148,11 +148,12 @@ export function codeAliases(parsed: ParsedCode): string[] {
   return [...found];
 }
 
-/** 这个字段模板把条码记在版本层的哪个字段。自由添加没有这样的字段，记在自己补充的信息里。 */
-export function barcodeField(template: CategoryId | undefined): string | null {
-  if (template === "book") return "isbn";
-  if (template === "music" || template === "game") return "barcode";
-  return null;
+/**
+ * 这个模板把条码记在版本层的哪个字段（书的 ISBN、唱片和游戏的条码）。
+ * 模板上没有这样的字段，或者根本没选类别（自由添加）时是 null，条码记在自己补充的信息里。
+ */
+export function barcodeField(template: TemplateDef | undefined): string | null {
+  return template?.barcodeKey ?? null;
 }
 
 /** 自由添加的藏品把扫到的条码记成一条“条码：…”的补充信息，名字固定成这个。 */

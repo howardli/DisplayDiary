@@ -1,4 +1,4 @@
-// 类别：录入时可以选的分类。只有标品才有，自己也可以新建。只能在服务器端使用。
+// 类别：录入时可以选的分类。每个类别用一个模板，自己也可以新建。只能在服务器端使用。
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull, max, ne, or, sql } from "drizzle-orm";
@@ -10,7 +10,7 @@ import {
   sortCategories,
   type CategoryInfo,
 } from "@/lib/categories/model";
-import { STANDARD_TEMPLATE_IDS, type CategoryId } from "@/lib/categories/registry";
+import { findTemplate } from "@/lib/templates/queries";
 
 export const CATEGORY_NAME_MAX = 40;
 
@@ -23,7 +23,8 @@ const fail = (error: string): CategoryResult => ({ ok: false, error });
 // 表里的一行。交给页面和浏览器组件用的是去掉归属和顺序号的 CategoryInfo
 interface Row {
   id: string;
-  template: CategoryId;
+  // 用哪个模板。自由添加没有
+  templateId: string | null;
   name: string;
   // 归哪个空间。内置的是 null，谁都能用，但谁也不能改
   ownerId: string | null;
@@ -33,23 +34,17 @@ interface Row {
 
 const columns = {
   id: categories.id,
-  template: categories.template,
+  templateId: categories.templateId,
   name: categories.name,
   ownerId: categories.ownerSpaceId,
   sortOrder: categories.sortOrder,
   hidden: categories.hidden,
 };
 
-// 数据库里 template 是一串文字，取出来时认成字段模板的名字
-const toRow = (row: Omit<Row, "template"> & { template: string }): Row => ({
-  ...row,
-  template: row.template as CategoryId,
-});
-
 const toInfo = (row: Row): CategoryInfo => ({
   id: row.id,
   name: row.name,
-  template: row.template,
+  templateId: row.templateId,
   hidden: row.hidden,
 });
 
@@ -66,10 +61,10 @@ async function load(spaceId: string, includeHidden: boolean): Promise<Row[]> {
         ? visibleToSpace(spaceId)
         : and(visibleToSpace(spaceId), eq(categories.hidden, false)),
     );
-  return sortCategories(rows.map(toRow));
+  return sortCategories(rows);
 }
 
-/** 这个空间能用的类别，标品在前、自由添加在最后。藏起来的不列。同一次请求里只查一次。 */
+/** 这个空间能用的类别，选了模板的在前、自由添加在最后。藏起来的不列。同一次请求里只查一次。 */
 export const listCategories = cache(async (spaceId: string): Promise<CategoryInfo[]> =>
   (await load(spaceId, false)).map(toInfo),
 );
@@ -87,7 +82,7 @@ export const findCategory = cache(
       .from(categories)
       .where(and(eq(categories.id, id), visibleToSpace(spaceId)))
       .limit(1);
-    return row ? toInfo(toRow(row)) : null;
+    return row ? toInfo(row) : null;
   },
 );
 
@@ -114,17 +109,18 @@ async function nameTaken(spaceId: string, name: string, exceptId?: string): Prom
 }
 
 /**
- * 新建一个类别，放在最后。字段模板只能是标品的：书、唱片、游戏。
+ * 新建一个类别，放在最后。要用哪个模板得说清楚：自带的三个，或者这个空间自己建的。
+ * 模板建好之后不能再换，因为作品是按模板记的，换了会对不上。
  * 新建出来的类别归这个空间所有，可以改名、删除。
  */
 export async function createCategory(
   spaceId: string,
   rawName: string,
-  template: string,
+  templateId: string,
 ): Promise<CategoryResult> {
-  if (!(STANDARD_TEMPLATE_IDS as readonly string[]).includes(template)) {
-    return fail("新建类别时要选一个标品的字段");
-  }
+  const template = await findTemplate(spaceId, templateId);
+  if (!template) return fail("新建类别时要选一个模板");
+
   const name = cleanName(rawName);
   if (!name) return fail(`名字要在 1 到 ${CATEGORY_NAME_MAX} 个字之间`);
   if (await nameTaken(spaceId, name)) {
@@ -141,7 +137,7 @@ export async function createCategory(
     await db.insert(categories).values({
       id,
       ownerSpaceId: spaceId,
-      template,
+      templateId,
       name,
       sortOrder: (last?.order ?? -1) + 1,
     });
@@ -149,7 +145,7 @@ export async function createCategory(
     // 两个请求同时建了同名的，数据库拦下了后到的这个
     return fail("已经有一个叫这个名字的类别了");
   }
-  return { ok: true, category: { id, name, template: template as CategoryId, hidden: false } };
+  return { ok: true, category: { id, name, templateId, hidden: false } };
 }
 
 /** 改名。只能改自己建的，内置的不能改。 */
@@ -169,7 +165,7 @@ export async function renameCategory(
     .where(and(eq(categories.id, id), eq(categories.ownerSpaceId, spaceId)))
     .returning(columns);
   if (!row) return fail("这个类别不能改名，它可能是内置的，或者已经不存在了");
-  return { ok: true, category: toInfo(toRow(row)) };
+  return { ok: true, category: toInfo(row) };
 }
 
 /** 把一个类别藏起来或者放出来。藏起来的类别在表单和筛选栏里不出现，里面的藏品不受影响。 */
@@ -185,11 +181,11 @@ export async function setCategoryHidden(
     .where(and(eq(categories.id, id), visibleToSpace(spaceId)))
     .returning(columns);
   if (!row) return fail("这个类别不存在了，请刷新页面");
-  return { ok: true, category: toInfo(toRow(row)) };
+  return { ok: true, category: toInfo(row) };
 }
 
 /**
- * 把一个标品的类别往上或者往下挪一位，挪完之后把顺序号重新排一遍。
+ * 把一个选了模板的类别往上或者往下挪一位，挪完之后把顺序号重新排一遍。
  * 藏起来的也在队伍里，这样放出来之后还在原来的位置。
  */
 export async function moveCategory(
@@ -229,5 +225,5 @@ export async function deleteCategory(spaceId: string, id: string): Promise<Categ
   if (using) return fail(`还有藏品在“${row.name}”里，先把它们改到别的类别去`);
 
   await db.delete(categories).where(eq(categories.id, id));
-  return { ok: true, category: toInfo(toRow(row)) };
+  return { ok: true, category: toInfo(row) };
 }

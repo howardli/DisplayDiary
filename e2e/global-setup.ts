@@ -4,7 +4,8 @@ import postgres from "postgres";
 import { E2E_DATA_DIR, E2E_DATABASE_URL } from "../playwright.config";
 
 /**
- * 每次运行之前把测试库清空：藏品、展示区、自己建的类别、自己录的作品和版本，还有它们的图片文件。
+ * 每次运行之前把测试库清空：藏品、展示区、自己建的类别和模板、自己录的作品和版本，
+ * 还有在自带的模板上加的字段，以及它们的图片文件。
  *
  * 各个用例只清自己建的东西，别的用例留下的会越积越多：首页越来越长，
  * 拖动的用例里两张卡片隔着好几屏，就拖不到了。
@@ -25,6 +26,9 @@ export default async function globalSetup() {
     await sql`delete from areas`;
     await sql`delete from categories where owner_space_id is not null`;
     await sql`delete from works where owner_space_id is not null`;
+    // 自己建的模板；还有这个空间往上加的字段（自带的模板上也加得了）
+    await sql`delete from templates where owner_space_id is not null`;
+    await sql`delete from template_fields`;
     await sql`delete from tags`;
     // 传上来了却没保存的图片
     await sql`delete from media where space_id is not null`;

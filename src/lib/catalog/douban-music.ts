@@ -3,7 +3,7 @@
 // 这里只解析、不发请求，所以可以拿保存下来的页面来测。
 
 import * as cheerio from "cheerio";
-import { CATEGORIES } from "../categories/registry.ts";
+import { BUILT_IN } from "../templates/registry.ts";
 import { subjectIdFromUrl, toLargeCover } from "./douban.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
 import type { CatalogWorkInput } from "./store.ts";
@@ -153,9 +153,9 @@ export function toMusicWork(music: DoubanMusic): CatalogWorkInput {
     coverUrl: music.coverUrl,
   };
   return {
-    category: "music",
+    templateId: "music",
     title: music.title,
-    attributes: sanitizeAttributes({ artist: music.artist }, CATEGORIES.music, "work"),
+    attributes: sanitizeAttributes({ artist: music.artist }, BUILT_IN.music, "work"),
     popularity: music.votes,
     source: "douban-music",
     externalId: music.subjectId,

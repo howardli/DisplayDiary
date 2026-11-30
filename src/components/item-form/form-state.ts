@@ -1,8 +1,8 @@
 // 录入表单内部的数据结构，以及把表单内容变成提交数据的规则。
 import { barcodeField, CODE_ROW_NAME } from "@/lib/barcode/codes";
 import { FREE_CATEGORY_ID } from "@/lib/categories/model";
-import type { CategoryDef, RelationType } from "@/lib/categories/registry";
-import type { Attributes } from "@/lib/categories/validation";
+import type { TemplateDef, RelationType } from "@/lib/templates/registry";
+import type { Attributes } from "@/lib/templates/validation";
 import type { ItemPayload } from "@/lib/items/payload";
 import { mediaUrl } from "@/lib/media/url";
 import type { EditionSuggestion } from "./suggestions";
@@ -151,8 +151,8 @@ export function initialForNew(
   };
 }
 
-/** template 是这个类别用的字段模板，换类别后表单从它重新开始。 */
-export function emptyState(category: string, template?: CategoryDef): FormState {
+/** template 是这个类别用的模板，换类别后表单从它重新开始。 */
+export function emptyState(category: string, template?: TemplateDef): FormState {
   return {
     category,
     mode: "new",
@@ -206,8 +206,8 @@ export function toFormValues(attributes: Attributes): FormValues {
   return values;
 }
 
-/** 从页面给的初始数据生成表单状态。template 是这个类别用的字段模板。 */
-export function toFormState(initial: FormInitial, template?: CategoryDef): FormState {
+/** 从页面给的初始数据生成表单状态。template 是这个类别用的模板。 */
+export function toFormState(initial: FormInitial, template?: TemplateDef): FormState {
   const photos: PhotoDraft[] = initial.photos.map((photo) => ({
     key: photo.mediaId,
     name: "已上传的照片",
@@ -267,11 +267,11 @@ export function toFormState(initial: FormInitial, template?: CategoryDef): FormS
 export function carryCode(
   previous: FormState,
   next: FormState,
-  from?: CategoryDef,
-  to?: CategoryDef,
+  from?: TemplateDef,
+  to?: TemplateDef,
 ): FormState {
   const row = previous.custom.find((item) => item.name === CODE_ROW_NAME);
-  const fromField = barcodeField(from?.id);
+  const fromField = barcodeField(from);
   const code =
     row?.value.trim() ||
     (fromField && typeof previous.edition[fromField] === "string"
@@ -280,7 +280,7 @@ export function carryCode(
   if (!code) return next;
 
   const rest = previous.custom.filter((item) => item !== row);
-  const toField = barcodeField(to?.id);
+  const toField = barcodeField(to);
   return toField
     ? { ...next, edition: { ...next.edition, [toField]: code }, custom: rest }
     : { ...next, custom: [{ name: CODE_ROW_NAME, value: code }, ...rest] };
@@ -327,7 +327,7 @@ export function fromMinorUnits(minor: number, currency: string): string {
  * 规则和服务器上的相对应：数字版不收照片，上传的图当成版本的官方封面；
  * 选用已有版本时只带版本的编号；关联作品只跟作品走。
  */
-export function buildPayload(state: FormState, template?: CategoryDef): ItemPayload {
+export function buildPayload(state: FormState, template?: TemplateDef): ItemPayload {
   const digital = state.edition.format === "digital";
   const common = state.common;
   const price = toMinorUnits(common.price, common.currency);

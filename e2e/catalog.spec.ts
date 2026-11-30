@@ -286,18 +286,18 @@ test("删掉藏品后，目录里的作品和封面还在", async ({ page }) => 
   expect(image.status()).toBe(200);
 });
 
-test("自己新建的类别借标品的字段，也能搜到目录里的东西", async ({ page }) => {
+test("自己新建的类别用书籍的模板，也能搜到目录里的东西", async ({ page }) => {
   const name = `画册 ${stamp.toString(36)}`;
 
   await open(page, "/items/new");
   await page.getByRole("button", { name: "新建类别" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(name);
-  await dialog.getByText("像书籍", { exact: true }).click();
-  await dialog.getByRole("button", { name: "新建" }).click();
+  await dialog.getByLabel("模板").selectOption({ label: "书籍" });
+  await dialog.getByRole("button", { name: "新建", exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  // 新建的类别选好了，字段像书：要填作者，标题联想里也有目录里的书
+  // 新建的类别选好了，用的是书籍的模板：要填作者，标题联想里也有目录里的书
   await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByLabel("作者")).toBeVisible();
   await page.getByLabel("标题").fill(BOOK);

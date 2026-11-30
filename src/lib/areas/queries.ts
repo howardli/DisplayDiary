@@ -2,9 +2,11 @@
 import "server-only";
 import { and, asc, desc, eq, isNull, max, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { areas, editions, items, type Area } from "@/db/schema";
+import { areas, editions, items, works, type Area } from "@/db/schema";
 import { findCategory } from "@/lib/categories/queries";
 import { cardColumns, sortItems, toCard } from "@/lib/items/queries";
+import { TemplateSet } from "@/lib/templates/model";
+import { listTemplates } from "@/lib/templates/queries";
 import type { ItemCard, SortKey } from "@/lib/items/types";
 import { insertAt } from "./order";
 
@@ -47,19 +49,23 @@ export async function getDisplayBoard(
   sort: SortKey,
 ): Promise<DisplayBoardData> {
   const areaRows = await listAreas(spaceId);
+  // 卡片上的角标和副标题要按模板算
+  const templates = new TemplateSet(await listTemplates(spaceId));
 
-  // 卡片要带上版本的信息，所以两个查询都要连上版本表。
+  // 卡片要带上版本和作品的信息，所以两个查询都要连上这两张表。
   const [placed, unassignedRows] = await Promise.all([
     db
       .select({ ...cardColumns, areaId: items.areaId })
       .from(items)
       .leftJoin(editions, eq(items.editionId, editions.id))
+      .leftJoin(works, eq(editions.workId, works.id))
       .where(and(eq(items.spaceId, spaceId), sql`${items.areaId} is not null`))
       .orderBy(asc(items.position), desc(items.createdAt)),
     db
       .select(cardColumns)
       .from(items)
       .leftJoin(editions, eq(items.editionId, editions.id))
+      .leftJoin(works, eq(editions.workId, works.id))
       .where(and(eq(items.spaceId, spaceId), isNull(items.areaId)))
       .orderBy(...sortItems(sort)),
   ]);
@@ -67,7 +73,7 @@ export async function getDisplayBoard(
   const byArea = new Map<string, ItemCard[]>(areaRows.map((area) => [area.id, []]));
   for (const row of placed) {
     const list = row.areaId ? byArea.get(row.areaId) : undefined;
-    list?.push(toCard(row));
+    list?.push(toCard(row, templates));
   }
 
   const sections = areaRows.map((area) => ({
@@ -75,7 +81,7 @@ export async function getDisplayBoard(
     name: area.name,
     items: byArea.get(area.id) ?? [],
   }));
-  const unassigned = unassignedRows.map(toCard);
+  const unassigned = unassignedRows.map((row) => toCard(row, templates));
 
   return {
     areas: sections,

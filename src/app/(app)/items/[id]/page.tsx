@@ -11,21 +11,24 @@ import { PhotoGallery } from "@/components/photo-gallery";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isFreeCategory } from "@/lib/categories/model";
 import { requireSession } from "@/lib/auth";
-import { templateOf } from "@/lib/categories/model";
 import {
   FORMAT_LABELS,
   RELATION_TYPES,
-  attrLabels,
+  badgeLabels,
   isFormat,
   layerFields,
   valueLabels,
   type Format,
   type Layer,
-} from "@/lib/categories/registry";
+  type TemplateDef,
+} from "@/lib/templates/registry";
 import { buildUrl } from "@/lib/items/filters";
 import { getItemDetail, type ItemDetail } from "@/lib/items/queries";
 import { getDefaultSpaceId } from "@/lib/spaces";
+import { TemplateSet, templateOf } from "@/lib/templates/model";
+import { listTemplates } from "@/lib/templates/queries";
 
 export const metadata: Metadata = {
   title: "藏品详情",
@@ -44,12 +47,16 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   await requireSession();
   const { id } = await params;
-  const detail = await getItemDetail(await getDefaultSpaceId(), id);
+  const spaceId = await getDefaultSpaceId();
+  const [detail, templates] = await Promise.all([
+    getItemDetail(spaceId, id),
+    listTemplates(spaceId),
+  ]);
   if (!detail) notFound();
 
   const { item, work, edition } = detail;
-  // 所在的类别用的字段模板。自由添加的没有
-  const category = detail.category ? templateOf(detail.category) : undefined;
+  // 所在的类别用的模板。自由添加的没有
+  const template = templateOf(new TemplateSet(templates).forCategory(detail.category));
   const format: Format | null = isFormat(edition?.attributes.format)
     ? edition.attributes.format
     : null;
@@ -70,7 +77,7 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
         <PageHeading
           title={item.title}
           backHref="/"
-          kicker={category?.hasEdition ? detail.category?.name : undefined}
+          kicker={detail.category && !isFreeCategory(detail.category) ? detail.category.name : undefined}
         >
           <Button variant="ghost" asChild>
             <Link href={`/items/${item.id}/edit`}>
@@ -87,9 +94,8 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
               {FORMAT_LABELS[format]}
             </Badge>
           )}
-          {category?.badges
-            .flatMap((key) => attrLabels(category, "edition", edition?.attributes, key))
-            .map((badge) => (
+          {template &&
+            badgeLabels(template, edition?.attributes).map((badge) => (
               <Badge key={badge} variant="outline">
                 {badge}
               </Badge>
@@ -114,13 +120,13 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
           </div>
         )}
 
-        {category?.hasEdition && (
+        {template?.hasEdition && (
           <>
-            <Facts title="作品" rows={layerRows(detail, "work")} />
-            <Facts title="版本" rows={layerRows(detail, "edition")} />
+            <Facts title="作品" rows={layerRows(detail, "work", template)} />
+            <Facts title="版本" rows={layerRows(detail, "edition", template)} />
           </>
         )}
-        <Facts title="藏品" rows={layerRows(detail, "item")} />
+        <Facts title="藏品" rows={layerRows(detail, "item", template)} />
         <Facts title="自己补充的信息" rows={customRows(detail.item.attributes.custom)} />
         <Facts title="入手和保管" rows={commonRows(detail)} />
 
@@ -161,10 +167,13 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-/** 某一层的字段里填了内容的那些。 */
-function layerRows(detail: ItemDetail, layer: Layer): [string, string][] {
-  const category = detail.category ? templateOf(detail.category) : undefined;
-  if (!category) return [];
+/** 某一层的字段里填了内容的那些。template 是这件藏品所在类别用的模板。 */
+function layerRows(
+  detail: ItemDetail,
+  layer: Layer,
+  template: TemplateDef | undefined,
+): [string, string][] {
+  if (!template) return [];
   const format = isFormat(detail.edition?.attributes.format)
     ? detail.edition.attributes.format
     : undefined;
@@ -176,7 +185,7 @@ function layerRows(detail: ItemDetail, layer: Layer): [string, string][] {
         : detail.item.attributes;
   if (!attributes) return [];
 
-  return layerFields(category, layer, format).flatMap((field) => {
+  return layerFields(template, layer, format).flatMap((field) => {
     const values = valueLabels(field, attributes[field.key]).filter(Boolean);
     return values.length > 0 ? [[field.label, values.join("、")] as [string, string]] : [];
   });

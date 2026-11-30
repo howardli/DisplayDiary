@@ -4,14 +4,12 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { areas, editions, items, media, works, workRelations } from "@/db/schema";
-import {
-  categoryChangeError,
-  templateOf,
-  type CategoryInfo,
-} from "@/lib/categories/model";
+import { categoryChangeError, type CategoryInfo } from "@/lib/categories/model";
 import { findCategory } from "@/lib/categories/queries";
-import { isFormat, type Format } from "@/lib/categories/registry";
-import { mergeErrors, parseLayer, type Attributes } from "@/lib/categories/validation";
+import { TemplateSet, templateOf } from "@/lib/templates/model";
+import { listTemplates } from "@/lib/templates/queries";
+import { FREE_TEMPLATE, isFormat, type Format } from "@/lib/templates/registry";
+import { mergeErrors, parseLayer, type Attributes } from "@/lib/templates/validation";
 import { pruneUnusedTags, setItemTags } from "@/lib/tags/queries";
 import { normalizeTagNames } from "@/lib/tags/normalize";
 import { attachPhotos, setEditionCover } from "@/lib/media/queries";
@@ -66,7 +64,7 @@ const EDIT = "edit"; // 修改
  * 带 id 时是修改：藏品、它的版本和作品都按提交的内容更新。
  * 作品或版本要是来自公共目录（不归这个空间），就只能改藏品这一层，它们原样不动。
  *
- * 类别决定用哪套字段模板。自由添加的类别没有作品和版本，信息全记在藏品层。
+ * 类别用的模板决定按哪套字段来记。自由添加没有模板，也没有作品和版本，信息全记在藏品层。
  */
 export async function saveItem(
   spaceId: string,
@@ -74,8 +72,12 @@ export async function saveItem(
 ): Promise<SaveResult> {
   const target = await findCategory(spaceId, payload.category);
   if (!target) return fail("请选择类别");
-  const category = templateOf(target);
-  if (!category) return fail("这个类别的字段已经不用了，请换一个类别");
+  const templates = new TemplateSet(await listTemplates(spaceId));
+  // 自由添加没有模板，按 FREE_TEMPLATE 来记，这样下面读取字段的代码只有一套
+  const info = templates.forCategory(target);
+  if (target.templateId && !info) return fail("这个类别用的模板已经不在了，请换一个类别");
+  // 这个类别用的模板，连同它实际用的字段
+  const template = templateOf(info) ?? FREE_TEMPLATE;
 
   // 标签没传表示不改
   const tagNames = payload.tags === undefined ? null : normalizeTagNames(payload.tags);
@@ -140,10 +142,10 @@ export async function saveItem(
   // 选用了已有版本时，作品和版本都是现成的，不校验也不改写这两层。
   // 在已有作品下新增版本时，作品是现成的，只处理版本。
   // 引用公共目录里的作品或版本时也一样：它们不归这个空间，不能改。
-  const handlesEdition = category.hasEdition && mode !== EXISTING && !sharedEdition;
-  const handlesWork = category.hasEdition && (mode === NEW || (mode === EDIT && !sharedWork));
+  const handlesEdition = template.hasEdition && mode !== EXISTING && !sharedEdition;
+  const handlesWork = template.hasEdition && (mode === NEW || (mode === EDIT && !sharedWork));
 
-  if (category.hasEdition) {
+  if (template.hasEdition) {
     if (mode === EXISTING) {
       const [row] = await db
         .select({ edition: editions, work: works })
@@ -158,8 +160,8 @@ export async function saveItem(
         )
         .limit(1);
       if (!row) return fail("选中的版本不存在了，请刷新页面重试");
-      // 藏品的类别可以是自己新建的，所以比的是它用的字段模板
-      if (row.work.category !== category.id) {
+      // 作品按模板记，几个类别可以共用一个模板，所以比的是模板
+      if (row.work.templateId !== template.id) {
         return fail("选中的版本不属于这个类别");
       }
       workId = row.work.id;
@@ -181,7 +183,7 @@ export async function saveItem(
           .where(and(eq(works.id, payload.workId!), visibleToSpace(spaceId)))
           .limit(1);
         if (!work) return fail("选中的作品不存在了，请刷新页面重试");
-        if (work.category !== category.id) {
+        if (work.templateId !== template.id) {
           return fail("选中的作品不属于这个类别");
         }
         // 标题跟着已有的作品走，版本等下新建
@@ -191,23 +193,23 @@ export async function saveItem(
       }
 
       if (handlesWork) {
-        const workLayer = parseLayer(payload.work, category, "work");
+        const workLayer = parseLayer(payload.work, template, "work");
         if (workLayer.ok) workAttributes = workLayer.value;
         else mergeErrors(fieldErrors, "work", workLayer.errors);
       }
 
-      const editionLayer = parseLayer(payload.edition, category, "edition");
+      const editionLayer = parseLayer(payload.edition, template, "edition");
       if (editionLayer.ok) editionAttributes = editionLayer.value;
       else mergeErrors(fieldErrors, "edition", editionLayer.errors);
       format = isFormat(editionAttributes.format) ? editionAttributes.format : undefined;
-      if (category.hasFormat && !format) {
+      if (template.hasFormat && !format) {
         fieldErrors["edition.format"] ??= "请选择实体还是数字";
       }
     }
   }
 
   // ---------- 藏品层 ----------
-  const itemLayer = parseLayer(payload.item, category, "item", format);
+  const itemLayer = parseLayer(payload.item, template, "item", format);
   if (!itemLayer.ok) mergeErrors(fieldErrors, "item", itemLayer.errors);
 
   // ---------- 关联作品 ----------
@@ -283,8 +285,8 @@ export async function saveItem(
           .values({
             ownerSpaceId: spaceId,
             title,
-            // 作品认的是字段模板，这样“画册”里新建的书在“书籍”里也搜得到
-            category: category.id,
+            // 作品认的是模板，这样“画册”里新建的书在“书籍”里也搜得到
+            templateId: template.id,
             attributes: workAttributes,
           })
           .returning({ id: works.id });

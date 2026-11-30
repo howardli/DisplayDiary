@@ -1,7 +1,8 @@
+import { FREE_CATEGORY_ID } from "@/lib/categories/model";
 import {
   RELATION_TYPE_IDS,
   type RelationType,
-} from "@/lib/categories/registry";
+} from "@/lib/templates/registry";
 import {
   fromMinorUnits,
   initialForNew,
@@ -61,11 +62,15 @@ const pendingPhotos = (photoIds: string[]): FormInitial["photos"] =>
 
 /**
  * 从添加页搜到了一个现成的版本，带着它进表单：作品和版本都是现成的，只要填自己这一份。
- * 内置类别的编号就是字段模板的名字，所以直接用它当类别。
+ * category 是进表单后选中的类别，由调用方按这个版本的模板挑好（见 categoryForTemplate）。
  */
-export function initialFromEdition(edition: EditionLookup, photoIds: string[] = []): FormInitial {
+export function initialFromEdition(
+  edition: EditionLookup,
+  category: string,
+  photoIds: string[] = [],
+): FormInitial {
   return {
-    category: edition.category,
+    category,
     mode: "existing",
     title: edition.workTitle,
     editionId: edition.editionId,
@@ -98,12 +103,13 @@ export function initialFromEdition(edition: EditionLookup, photoIds: string[] = 
  */
 export function initialFromWork(
   work: WorkLookup,
+  category: string,
   photoIds: string[] = [],
   editions: EditionLookup[] = [],
 ): FormInitial {
   const choosing = work.editionCount > 1;
   return {
-    category: work.category,
+    category,
     mode: choosing ? "pickVersion" : "underWork",
     title: work.title,
     workId: work.workId,
@@ -131,21 +137,22 @@ export interface CodeStart {
 
 /**
  * 扫到了条码，但没对上现成的版本：起一张空表单，把条码先记在藏品上。
- * 是 ISBN 就从“书籍”开始填，ISBN 已经放在版本上；别的从自由添加开始，条码记在补充信息里，
- * 之后选了唱片或者游戏，它会挪进“条码”一栏。
+ * 是 ISBN 就从能扫 ISBN 的那个类别开始填（书籍），ISBN 已经放在版本上；
+ * 别的从自由添加开始，条码记在补充信息里，之后选了唱片或者游戏，它会挪进“条码”一栏。
  */
 export function initialFromCode(
   code: string,
   isbn: string | null,
   // 没查到的原因：nowhere 问过了也没有；blocked 豆瓣拒绝了；skipped 没去问
   why: "nowhere" | "blocked" | "skipped",
-  bookAvailable: boolean,
+  // 条码记在 ISBN 上的那个类别（书籍）的编号。它被藏起来了、或者没有时是 undefined
+  bookCategory: string | undefined,
   photoIds: string[] = [],
 ): CodeStart {
   const kept = "下次再扫到同一个码就能认出来。";
-  if (isbn && bookAvailable) {
+  if (isbn && bookCategory) {
     return {
-      initial: { ...initialForNew("book", photoIds), edition: { format: "physical", isbn } },
+      initial: { ...initialForNew(bookCategory, photoIds), edition: { format: "physical", isbn } },
       notice: {
         text:
           why === "blocked"
@@ -157,7 +164,7 @@ export function initialFromCode(
     };
   }
   return {
-    initial: { ...initialForNew(undefined, photoIds), item: { custom: [codeRow(code)] } },
+    initial: { ...initialForNew(FREE_CATEGORY_ID, photoIds), item: { custom: [codeRow(code)] } },
     notice: {
       text: `没查到这个条码。是唱片或者游戏的话选一下类别，条码会放进“条码”一栏；别的就直接记在补充信息里。${kept}`,
     },

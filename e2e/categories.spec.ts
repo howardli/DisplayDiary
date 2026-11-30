@@ -21,13 +21,13 @@ test.afterEach(async ({ page }) => {
 const fact = (page: Page, value: string) =>
   page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
 
-/** 在录入表单里新建一个类别，建好之后它就选上了。 */
-async function createCategory(page: Page, name: string, like: string) {
+/** 在录入表单里新建一个类别，建好之后它就选上了。template 是它用的模板的名字。 */
+async function createCategory(page: Page, name: string, template: string) {
   await page.getByRole("button", { name: "新建类别" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(name);
-  await dialog.getByText(like, { exact: true }).click();
-  await dialog.getByRole("button", { name: "新建" }).click();
+  await dialog.getByLabel("模板").selectOption({ label: template });
+  await dialog.getByRole("button", { name: "新建", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
 }
@@ -81,7 +81,7 @@ test("字段相同的类别之间可以互换，作品和版本的信息都留�
   const path = new URL(page.url()).pathname;
 
   await open(page, `${path}/edit`);
-  await createCategory(page, category, "像唱片");
+  await createCategory(page, category, "唱片");
   // 换过去之后什么都没有丢，不用重新填
   await expect(page.getByLabel("艺术家")).toHaveValue("某人");
   await expect(page.getByLabel("媒体格式")).toHaveValue("lp");
@@ -98,7 +98,7 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
   const renamed = `期刊 ${run}`;
   const title = `某本杂志 ${run}`;
   await open(page, "/items/new");
-  await createCategory(page, name, "像书籍");
+  await createCategory(page, name, "书籍");
   await page.getByLabel("标题").fill(title);
   await page.getByLabel("作者").fill("某编辑部");
   await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -142,7 +142,7 @@ test("名字不能重复，内置的类别不能改名和删除", async ({ page 
   await page.getByRole("button", { name: "新建类别" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill("书籍");
-  await dialog.getByRole("button", { name: "新建" }).click();
+  await dialog.getByRole("button", { name: "新建", exact: true }).click();
   await expect(dialog.getByText("已经有一个叫这个名字的类别了")).toBeVisible();
   await dialog.getByRole("button", { name: "取消" }).click();
 

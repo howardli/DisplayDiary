@@ -1,5 +1,5 @@
 // 列表、筛选相关的数据结构。服务器查询和界面共用。
-import type { CategoryId, Format } from "@/lib/categories/registry";
+import type { Format, TemplateDef } from "@/lib/templates/registry";
 
 /** 网格和陈列架上的一张卡片需要的信息，显示用的文字已经在服务器上算好。 */
 export interface ItemCard {
@@ -28,7 +28,8 @@ export const SORT_LABELS: Record<SortKey, string> = {
 };
 
 export interface AttributeFilter {
-  layer: "edition" | "item";
+  // 筛作品层的字段时，条件加在作品上；版本层、藏品层的同理
+  layer: "work" | "edition" | "item";
   key: string;
   value: string;
 }
@@ -37,8 +38,8 @@ export interface ItemFilters {
   q?: string;
   // 类别的编号
   category?: string;
-  // 这个类别用的字段模板，筛类别相关的字段时要用
-  template?: CategoryId;
+  // 选中的类别用的模板，连同它实际用的字段。筛模板里的字段时要看它
+  template?: TemplateDef;
   // 标签的名字，不分大小写
   tag?: string;
   format?: Format;

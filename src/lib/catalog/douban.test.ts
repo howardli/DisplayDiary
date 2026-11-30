@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORIES, FORMAT_LABELS } from "../categories/registry.ts";
-import { parseLayer } from "../categories/validation.ts";
+import { BUILT_IN, FORMAT_LABELS } from "../templates/registry.ts";
+import { parseLayer } from "../templates/validation.ts";
 import {
   normalizeIsbn,
   normalizeKey,
@@ -276,8 +276,8 @@ describe("映射成书籍类别的字段", () => {
       translator: "李四、王五",
     });
 
-    expect(parseLayer(work, CATEGORIES.book, "work")).toEqual({ ok: true, value: work });
-    expect(parseLayer(edition, CATEGORIES.book, "edition")).toEqual({
+    expect(parseLayer(work, BUILT_IN.book, "work")).toEqual({ ok: true, value: work });
+    expect(parseLayer(edition, BUILT_IN.book, "edition")).toEqual({
       ok: true,
       value: edition,
     });

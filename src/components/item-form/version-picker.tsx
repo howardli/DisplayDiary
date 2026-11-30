@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { PlusIcon } from "lucide-react";
 import { cn } from "cn";
-import { attrLabel, attrLabels, type CategoryDef } from "@/lib/categories/registry";
+import { attrLabel, badgeLabels, type TemplateDef } from "@/lib/templates/registry";
 import { filterChoices, filterField, matchesFilter } from "@/lib/items/version-order";
 import { mediaUrl } from "@/lib/media/url";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,8 @@ const FILTER_FROM = 8;
 
 interface VersionPickerProps {
   workId: string;
-  // 这个作品用的字段模板。卡片上写什么、按什么筛，都看它
-  category?: CategoryDef;
+  // 这个作品用的模板。卡片上写什么、按什么筛，都看它
+  template?: TemplateDef;
   // 页面已经读好的列表。不给的话自己去取
   editions?: EditionSuggestion[];
   onPick: (edition: EditionSuggestion) => void;
@@ -30,14 +30,13 @@ type Loaded =
   | { status: "ready"; editions: EditionSuggestion[] };
 
 /** 卡片上的两行字：第一行是角标上的字段（游戏的平台、唱片的介质），第二行是副标题（游戏的地区、书的出版社和年份）。 */
-function linesOf(category: CategoryDef | undefined, edition: EditionSuggestion): [string, string] {
-  if (!category) return ["版本", ""];
+function linesOf(template: TemplateDef | undefined, edition: EditionSuggestion): [string, string] {
+  if (!template) return ["版本", ""];
   const attributes = edition.editionAttributes;
   return [
-    category.badges.flatMap((key) => attrLabels(category, "edition", attributes, key)).join("、") ||
-      "版本",
-    category.subtitle
-      .map((key) => attrLabel(category, "edition", attributes, key))
+    badgeLabels(template, attributes).join("、") || "版本",
+    template.subtitle
+      .map((key) => attrLabel(template, "edition", attributes, key))
       .filter(Boolean)
       .join(" · "),
   ];
@@ -56,7 +55,7 @@ const tileClass =
  * 录入时的“你手里的是哪一个？”：一个作品的全部版本，一张卡片一个，点一下就选中。
  * 版本多的时候上面有一排筛选标签。最后一张是“自己填一个新版本”。
  */
-export function VersionPicker({ workId, category, editions: given, onPick, onNew }: VersionPickerProps) {
+export function VersionPicker({ workId, template, editions: given, onPick, onNew }: VersionPickerProps) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Loaded>(
     given ? { status: "ready", editions: given } : { status: "loading" },
@@ -85,7 +84,7 @@ export function VersionPicker({ workId, category, editions: given, onPick, onNew
 
   const editions = state.status === "ready" ? state.editions : [];
   // 筛选标签：版本多、又有能筛的字段（游戏的平台、唱片的介质）时才出
-  const field = category ? filterField(category) : undefined;
+  const field = template ? filterField(template) : undefined;
   const choices =
     field && editions.length > FILTER_FROM ? filterChoices(field, editions) : [];
   // 选中的标签在重新取数后没有了，就回到“全部”
@@ -150,7 +149,7 @@ export function VersionPicker({ workId, category, editions: given, onPick, onNew
       {state.status === "ready" && (
         <div role="group" aria-label="版本" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {shown.map((edition) => {
-            const [first, second] = linesOf(category, edition);
+            const [first, second] = linesOf(template, edition);
             const name = second ? `${first} · ${second}` : first;
             return (
               <button

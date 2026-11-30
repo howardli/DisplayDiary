@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORIES, findField } from "@/lib/categories/registry";
+import { BUILT_IN, FREE_TEMPLATE, findField } from "@/lib/templates/registry";
 import {
   filterChoices,
   filterField,
@@ -9,10 +9,10 @@ import {
   type Preference,
 } from "./version-order";
 
-const platform = findField(CATEGORIES.game, "edition", "platform");
-const region = findField(CATEGORIES.game, "edition", "region");
-const mediaFormat = findField(CATEGORIES.music, "edition", "mediaFormat");
-if (!platform || !region || !mediaFormat) throw new Error("字段模板里没有要用的字段");
+const platform = findField(BUILT_IN.game, "edition", "platform");
+const region = findField(BUILT_IN.game, "edition", "region");
+const mediaFormat = findField(BUILT_IN.music, "edition", "mediaFormat");
+if (!platform || !region || !mediaFormat) throw new Error("模板里没有要用的字段");
 
 // 这个人平时收的：PS5 三件、Switch 一件、日版两件
 const preferences: Preference[] = [
@@ -102,10 +102,10 @@ describe("版本在某个字段上的取值", () => {
 
 describe("筛选标签", () => {
   it("游戏按平台筛，唱片按介质筛；书和自由添加没有可筛的字段", () => {
-    expect(filterField(CATEGORIES.game)?.key).toBe("platform");
-    expect(filterField(CATEGORIES.music)?.key).toBe("mediaFormat");
-    expect(filterField(CATEGORIES.book)).toBeUndefined();
-    expect(filterField(CATEGORIES.other)).toBeUndefined();
+    expect(filterField(BUILT_IN.game)?.key).toBe("platform");
+    expect(filterField(BUILT_IN.music)?.key).toBe("mediaFormat");
+    expect(filterField(BUILT_IN.book)).toBeUndefined();
+    expect(filterField(FREE_TEMPLATE)).toBeUndefined();
   });
 
   it("标签照第一次出现的先后，不重复，显示的是名字", () => {

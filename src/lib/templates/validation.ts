@@ -5,7 +5,7 @@ import { z } from "zod";
 import {
   CUSTOM_KEY,
   layerFields,
-  type CategoryDef,
+  type TemplateDef,
   type FieldDef,
   type Format,
   type Layer,
@@ -121,9 +121,9 @@ function dropEmptyCustom(value: unknown) {
  * 某一层的字段取值规则。这一层里没有定义的键会被丢掉。
  * 藏品层除了模板里的字段，还收一份自己补充的“名称 – 值”，什么藏品都可以加。
  */
-export function layerSchema(category: CategoryDef, layer: Layer, format?: Format) {
+export function layerSchema(template: TemplateDef, layer: Layer, format?: Format) {
   const shape: Record<string, z.ZodType> = {};
-  for (const field of layerFields(category, layer, format)) {
+  for (const field of layerFields(template, layer, format)) {
     shape[field.key] = fieldSchema(field);
   }
   if (layer === "item") {
@@ -144,7 +144,7 @@ export function layerSchema(category: CategoryDef, layer: Layer, format?: Format
  */
 export function parseLayer(
   input: unknown,
-  category: CategoryDef,
+  template: TemplateDef,
   layer: Layer,
   format?: Format,
 ): ParseResult {
@@ -152,7 +152,7 @@ export function parseLayer(
     typeof input === "object" && input !== null && !Array.isArray(input)
       ? input
       : {};
-  const result = layerSchema(category, layer, format).safeParse(source);
+  const result = layerSchema(template, layer, format).safeParse(source);
   if (result.success) return { ok: true, value: result.data };
 
   const errors: Record<string, string> = {};

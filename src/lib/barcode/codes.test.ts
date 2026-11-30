@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BUILT_IN, FREE_TEMPLATE } from "@/lib/templates/registry";
 import {
   barcodeField,
   codeAliases,
@@ -159,11 +160,11 @@ describe("在库里找这个码", () => {
 });
 
 describe("条码记在哪个字段", () => {
-  it("书是 ISBN，唱片和游戏是条码，自由添加没有", () => {
-    expect(barcodeField("book")).toBe("isbn");
-    expect(barcodeField("music")).toBe("barcode");
-    expect(barcodeField("game")).toBe("barcode");
-    expect(barcodeField("other")).toBeNull();
+  it("书是 ISBN，唱片和游戏是条码，自由添加和没选类别都没有", () => {
+    expect(barcodeField(BUILT_IN.book)).toBe("isbn");
+    expect(barcodeField(BUILT_IN.music)).toBe("barcode");
+    expect(barcodeField(BUILT_IN.game)).toBe("barcode");
+    expect(barcodeField(FREE_TEMPLATE)).toBeNull();
     expect(barcodeField(undefined)).toBeNull();
   });
 });

@@ -17,14 +17,14 @@ const refreshAll = () => revalidatePath("/", "layout");
 
 const expired = (): CategoryResult => ({ ok: false, error: "登录状态已过期，请重新登录" });
 
-/** 新建一个类别。template 是字段模板的名字，只能是标品的：书、唱片、游戏。 */
+/** 新建一个类别。templateId 是它要用的模板的编号，自带的或者自己建的都行。 */
 export async function createCategoryAction(
   name: string,
-  template: string,
+  templateId: string,
 ): Promise<CategoryResult> {
   if (!(await getSession())) return expired();
 
-  const result = await createCategory(await getDefaultSpaceId(), name, template);
+  const result = await createCategory(await getDefaultSpaceId(), name, templateId);
   if (result.ok) refreshAll();
   return result;
 }

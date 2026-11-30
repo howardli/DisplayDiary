@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMAT_KEY } from "../categories/registry.ts";
+import { FORMAT_KEY } from "../templates/registry.ts";
 import {
   IMAGE_URL,
   groupByTitle,
@@ -248,7 +248,7 @@ describe("整理成版本", () => {
     const editions = toEditions(gta, "13353");
 
     expect(editions[0].work).toMatchObject({
-      category: "game",
+      templateId: "game",
       title: "Grand Theft Auto V",
       popularity: 829,
       attributes: {

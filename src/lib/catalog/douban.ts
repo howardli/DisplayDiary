@@ -2,7 +2,7 @@
 // 这里只解析、不发请求，所以可以拿保存下来的页面来测。
 
 import * as cheerio from "cheerio";
-import { CATEGORIES, FORMAT_KEY, findField } from "../categories/registry.ts";
+import { BUILT_IN, FORMAT_KEY, findField } from "../templates/registry.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
 
 /** 榜单页上的一条，只有编号、书名和封面。豆列（书单）上的还带着评分和评价人数。 */
@@ -130,7 +130,7 @@ function toNumber(text: string): number | null {
 
 /** 装帧的写法换成类别字段里的取值，比如“精装”换成 hardcover。 */
 function bindingValue(label: string): string {
-  const options = findField(CATEGORIES.book, "edition", "binding")?.options ?? [];
+  const options = findField(BUILT_IN.book, "edition", "binding")?.options ?? [];
   return options.find((option) => option.label === label)?.value ?? label;
 }
 
@@ -158,7 +158,7 @@ export function normalizeKey(text: string | null | undefined): string {
 /** 一条豆瓣条目映射成书籍类别的作品层和版本层。缺的字段不会出现在结果里。 */
 export function toBookAttributes(book: DoubanBook) {
   return {
-    work: sanitizeAttributes({ author: book.author }, CATEGORIES.book, "work"),
+    work: sanitizeAttributes({ author: book.author }, BUILT_IN.book, "work"),
     edition: sanitizeAttributes(
       {
         [FORMAT_KEY]: "physical",
@@ -168,7 +168,7 @@ export function toBookAttributes(book: DoubanBook) {
         isbn: book.isbn,
         binding: book.binding,
       },
-      CATEGORIES.book,
+      BUILT_IN.book,
       "edition",
     ),
   };

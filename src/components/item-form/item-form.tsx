@@ -11,20 +11,23 @@ import { mediaUrl } from "@/lib/media/url";
 import {
   FREE_CATEGORY_ID,
   categoryChangeError,
-  templateOf,
+  isFreeCategory,
   type CategoryInfo,
 } from "@/lib/categories/model";
+import { TemplateSet, type TemplateInfo } from "@/lib/templates/model";
 import {
-  CATEGORIES,
+  FREE_TEMPLATE,
   FORMAT_KEY,
   FORMAT_LABELS,
   attrLabel,
-  attrLabels,
+  badgeLabels,
+  editionSummary,
+  hasEditionFields,
   layerFields,
-  type CategoryDef,
+  type TemplateDef,
   type Format,
   type Layer,
-} from "@/lib/categories/registry";
+} from "@/lib/templates/registry";
 import { buildUrl } from "@/lib/items/filters";
 import { suggestionsFor } from "@/lib/tags/suggestions";
 import { Button } from "@/components/ui/button";
@@ -61,6 +64,8 @@ interface ItemFormProps {
   areas: { id: string; name: string }[];
   // 这个空间能用的类别，连藏起来的也在里面
   categories: CategoryInfo[];
+  // 这个空间能用的模板，连同这个空间在它上面自己加的字段
+  templates: TemplateInfo[];
   // 正在用的标签，用得多的在前
   usedTags: string[];
   // 编辑时，有几个藏品共用这个版本
@@ -77,28 +82,18 @@ interface ItemFormProps {
 const isFormat = (value: unknown): value is Format =>
   value === "physical" || value === "digital";
 
-/** 版本的简单说明，比如“PS5、Steam · 标准版”。 */
-function editionSummary(category: CategoryDef, attributes: Record<string, unknown>) {
-  return [
-    ...category.badges.flatMap((key) => attrLabels(category, "edition", attributes, key)),
-    ...category.subtitle.map((key) => attrLabel(category, "edition", attributes, key)),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 /** 作品卡上标题下面的一行：作者或艺术家，再加上版本的关键信息。 */
 function identitySummary(
-  category: CategoryDef,
+  template: TemplateDef,
   work: Record<string, unknown>,
   edition: Record<string, unknown>,
 ) {
   return [
-    ...category.work
+    ...template.work
       .filter((field) => field.kind === "text")
-      .map((field) => attrLabel(category, "work", work, field.key)),
-    ...category.badges.flatMap((key) => attrLabels(category, "edition", edition, key)),
-    ...category.subtitle.map((key) => attrLabel(category, "edition", edition, key)),
+      .map((field) => attrLabel(template, "work", work, field.key)),
+    ...badgeLabels(template, edition),
+    ...template.subtitle.map((key) => attrLabel(template, "edition", edition, key)),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -133,6 +128,7 @@ export function ItemForm({
   cancelHref,
   areas,
   categories,
+  templates,
   usedTags,
   sharedEditionCount = 0,
   entry = "manual",
@@ -142,7 +138,11 @@ export function ItemForm({
 }: ItemFormProps) {
   // 新建类别、改名之后清单会变，所以自己留一份
   const [list, setList] = useState(categories);
-  const initialTemplate = templateOf(list.find((item) => item.id === initial.category));
+  // 改了模板的字段、新建了模板之后也一样
+  const [templateList, setTemplateList] = useState(templates);
+  const templateSet = new TemplateSet(templateList);
+  const initialTemplate =
+    templateSet.def(list.find((item) => item.id === initial.category)?.templateId) ?? FREE_TEMPLATE;
   const [form, setForm] = useState<FormState>(() => toFormState(initial, initialTemplate));
   // 作品卡下面收着的照片，点了才展开
   const [showPhotos, setShowPhotos] = useState(false);
@@ -158,17 +158,20 @@ export function ItemForm({
       submitted.current = false;
       setForm(toFormState(initial, initialTemplate));
       setList(categories);
+      setTemplateList(templates);
       setShowPhotos(false);
     };
     // 只在页面藏起来时跑一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 选中的类别用的字段模板。没有选，或者类别已经不在了，就按自由添加处理
   const selected = list.find((item) => item.id === form.category);
-  const category = templateOf(selected) ?? CATEGORIES[FREE_CATEGORY_ID];
-  // 自由添加：没有选标品的类别
-  const free = !category.hasEdition;
+  // 选中的类别用的模板，连同它实际用的字段。没有选，或者类别已经不在了，就按自由添加处理
+  const template = templateSet.def(selected?.templateId) ?? FREE_TEMPLATE;
+  // 自由添加：没有选类别
+  const free = !selected || isFreeCategory(selected);
+  // 版本层没有任何要填的东西时，保存会自动建一个默认版本，表单里不出“版本”这一步
+  const editionStep = hasEditionFields(template);
   const format = isFormat(form.edition.format) ? form.edition.format : undefined;
   const digital = format === "digital";
   const editing = form.mode === "edit";
@@ -182,8 +185,8 @@ export function ItemForm({
   const choosing = form.mode === "pickVersion";
   // 选用了已有版本，或者引用的是公共目录里的版本时，作品和版本都是现成的，不用再填
   const showEdition =
-    category.hasEdition && form.mode !== "existing" && !choosing && !sharedEdition;
-  const showWork = category.hasEdition && (form.mode === "new" || (editing && !sharedWork));
+    template.hasEdition && editionStep && form.mode !== "existing" && !choosing && !sharedEdition;
+  const showWork = template.hasEdition && (form.mode === "new" || (editing && !sharedWork));
   // 已经拍了照片，或者就是来拍照的：照片放在最上面。进表单时就定下来，不会因为后来加了照片忽然挪位置
   const photosFirst = entry === "photo" || initial.photos.length > 0;
   // 现成的东西带着封面时，自己的照片先收着
@@ -204,10 +207,10 @@ export function ItemForm({
     const id = target?.id ?? FREE_CATEGORY_ID;
     if (id === form.category) return;
     // 刚新建的类别还没进清单，所以模板跟着类别一起传进来
-    const template = target ? templateOf(target) : undefined;
+    const next = templateSet.def(target?.templateId) ?? FREE_TEMPLATE;
 
-    // 编辑时在字段相同的类别之间换，作品和版本都还能用，只改类别就行
-    if (editing && target && selected?.template === target.template) {
+    // 编辑时在用同一个模板的类别之间换，作品和版本都还能用，只改类别就行
+    if (editing && target && selected?.templateId === target.templateId) {
       set({ category: id });
       return;
     }
@@ -215,7 +218,7 @@ export function ItemForm({
     setForm((previous) => {
       // 其余的情况字段全都不一样了，只留下名字、照片、补充的信息、展示区、标签和共通的信息
       const reset = {
-        ...emptyState(id, template),
+        ...emptyState(id, next),
         id: previous.id,
         // 编辑时换了类别也还是在这件藏品上改
         mode: previous.mode === "edit" ? ("edit" as const) : ("new" as const),
@@ -228,7 +231,7 @@ export function ItemForm({
         common: previous.common,
       };
       // 扫到的条码挪到新类别该放的地方：标品的条码字段，或者自由添加的补充信息
-      return carryCode(previous, reset, templateOf(selected), template);
+      return carryCode(previous, reset, template, next);
     });
   };
 
@@ -304,7 +307,7 @@ export function ItemForm({
     set({
       mode: "underWork",
       editionId: undefined,
-      edition: category.hasFormat ? { [FORMAT_KEY]: "physical" } : {},
+      edition: template.hasFormat ? { [FORMAT_KEY]: "physical" } : {},
       editionCover: null,
       editionShared: false,
       existingUse: null,
@@ -358,7 +361,7 @@ export function ItemForm({
   const sessionExpired = result.error?.includes("登录状态已过期") ?? false;
 
   const photoSection =
-    category.hasEdition && digital && (sharedEdition || form.editionShared) ? (
+    template.hasEdition && digital && (sharedEdition || form.editionShared) ? (
       // 公共目录里的版本的封面不能换，只能看
       form.editionCover?.mediaId && (
         <Section key="photos" title="封面">
@@ -372,7 +375,7 @@ export function ItemForm({
           </p>
         </Section>
       )
-    ) : category.hasEdition && digital ? (
+    ) : template.hasEdition && digital ? (
       <Section key="photos" title="封面">
         <PhotoUploader
           label="版本封面"
@@ -423,7 +426,7 @@ export function ItemForm({
       className="mx-auto flex w-full max-w-3xl flex-col gap-10 pb-32"
     >
       {/* 表单的全部内容以 JSON 的形式放在这一个字段里提交 */}
-      <input type="hidden" name="payload" value={JSON.stringify(buildPayload(form, category))} />
+      <input type="hidden" name="payload" value={JSON.stringify(buildPayload(form, template))} />
       {continueHref && <input type="hidden" name="continue" value={continueHref} />}
 
       {notice && (
@@ -453,7 +456,9 @@ export function ItemForm({
         <Section key="category" title="类别">
           <CategoryPicker
             categories={list}
+            templates={templateList}
             onCategoriesChange={setList}
+            onTemplatesChange={setTemplateList}
             value={free ? null : form.category}
             onChange={changeCategory}
             // 编辑时，记了作品和版本的标品只能换成字段相同的类别
@@ -466,7 +471,7 @@ export function ItemForm({
         </Section>
       )}
 
-      <Section key="work" title={identified ? "作品" : category.hasEdition ? "作品" : "名称"}>
+      <Section key="work" title={identified ? "作品" : template.hasEdition ? "作品" : "名称"}>
         {identified ? (
           <>
             <div className="flex items-start gap-4 rounded-2xl bg-foreground/[0.04] p-4">
@@ -481,9 +486,9 @@ export function ItemForm({
               </span>
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <p className="font-serif text-lg leading-snug font-medium">{form.title}</p>
-                {identitySummary(category, form.work, form.edition) && (
+                {identitySummary(template, form.work, form.edition) && (
                   <p className="text-sm leading-relaxed text-muted-foreground">
-                    {identitySummary(category, form.work, form.edition)}
+                    {identitySummary(template, form.work, form.edition)}
                   </p>
                 )}
                 <p className="text-xs leading-relaxed text-muted-foreground">
@@ -527,7 +532,7 @@ export function ItemForm({
                 // 换了作品就重新挂载，卡片的加载状态从头来
                 key={form.workId}
                 workId={form.workId}
-                category={category}
+                template={template}
                 // 从添加页进来时页面已经把版本读好了；后来在表单里另选的作品没有
                 editions={initial.workId === form.workId ? initial.editions : undefined}
                 onPick={pickEdition}
@@ -535,12 +540,12 @@ export function ItemForm({
               />
             )}
 
-            {form.mode === "existing" && (
+            {form.mode === "existing" && editionStep && (
               <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-foreground/[0.04] py-3 pr-3 pl-5 text-sm">
                 <span className="min-w-0 flex-1">
                   用的是已经录过的版本
-                  {editionSummary(category, form.edition) && (
-                    <>：<span className="text-muted-foreground">{editionSummary(category, form.edition)}</span></>
+                  {editionSummary(template, form.edition) && (
+                    <>：<span className="text-muted-foreground">{editionSummary(template, form.edition)}</span></>
                   )}
                 </span>
                 <Button type="button" size="sm" variant="outline" onClick={pickAnother}>
@@ -557,7 +562,7 @@ export function ItemForm({
         ) : (
           <>
             <TitlePicker
-              category={category}
+              template={template}
               value={form.title}
               locked={sharedWork}
               onChange={changeTitle}
@@ -591,9 +596,9 @@ export function ItemForm({
               </p>
             )}
 
-            {showWork && category.work.length > 0 && (
+            {showWork && template.work.length > 0 && (
               <Fields
-                category={category}
+                template={template}
                 layer="work"
                 values={form.work}
                 errors={result.fieldErrors}
@@ -611,7 +616,7 @@ export function ItemForm({
         )}
       </Section>
 
-      {category.hasFormat && !choosing && (
+      {template.hasFormat && !choosing && (
         <Section key="format" title="形态">
           <div
             role="radiogroup"
@@ -654,9 +659,9 @@ export function ItemForm({
             ) : undefined
           }
         >
-          {category.edition.length > 0 ? (
+          {template.edition.length > 0 ? (
             <Fields
-              category={category}
+              template={template}
               layer="edition"
               values={form.edition}
               format={format}
@@ -670,9 +675,9 @@ export function ItemForm({
       )}
 
       <Section key="item" title="藏品" hidden={choosing}>
-        {layerFields(category, "item", format).length > 0 && (
+        {layerFields(template, "item", format).length > 0 && (
           <Fields
-            category={category}
+            template={template}
             layer="item"
             values={form.item}
             format={format}
@@ -681,7 +686,7 @@ export function ItemForm({
           />
         )}
 
-        {category.hasEdition ? (
+        {template.hasEdition ? (
           // 标品有自己的字段，自己补充的信息先收着，想记别的再打开
           <details className="group rounded-2xl border border-border px-4 py-3">
             <summary className="cursor-pointer text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
@@ -795,7 +800,7 @@ export function ItemForm({
               value={form.tags}
               onChange={(tags) => set({ tags })}
               used={usedTags}
-              suggestions={suggestionsFor(selected?.template, usedTags)}
+              suggestions={suggestionsFor(template, usedTags)}
               error={errorFor("tags")}
             />
           </div>
@@ -930,14 +935,14 @@ function Field({
 
 /** 某一层的全部字段。形态字段单独选，这里不重复画。 */
 function Fields({
-  category,
+  template,
   layer,
   values,
   format,
   errors,
   onChange,
 }: {
-  category: CategoryDef;
+  template: TemplateDef;
   layer: Layer;
   values: Record<string, FieldValue>;
   format?: Format;
@@ -945,7 +950,7 @@ function Fields({
   errors?: Record<string, string>;
   onChange: (key: string, value: FieldValue) => void;
 }) {
-  const fields = layerFields(category, layer, format).filter((field) => field.key !== FORMAT_KEY);
+  const fields = layerFields(template, layer, format).filter((field) => field.key !== FORMAT_KEY);
   return (
     <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
       {fields.map((field) => (

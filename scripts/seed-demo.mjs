@@ -8,11 +8,12 @@
 // 注意：它会往你指定的那个应用的数据里加十几条示例藏品，想清楚了再跑。
 import { chromium } from "@playwright/test";
 import {
-  CATEGORIES,
+  BUILT_IN,
   FORMAT_KEY,
   FORMAT_LABELS,
+  FREE_TEMPLATE,
   layerFields,
-} from "../src/lib/categories/registry.ts";
+} from "../src/lib/templates/registry.ts";
 import { gradientPng } from "./lib/demo-images.mjs";
 
 const args = process.argv.slice(2);
@@ -24,7 +25,7 @@ if (!base || !password) {
 }
 
 // --areas 时建的展示区。category 是顺便放进去的类别，不放的类别留在未归类。
-// 只有标品才有类别，其余的都是自由添加（other）。
+// 选了类别的按类别放进对应的区，其余的都是自由添加（other）。
 const DEMO_AREAS = [
   { name: "唱片墙", category: "music" },
   { name: "游戏架", category: "game" },
@@ -114,7 +115,7 @@ const DEMO_ITEMS = [
     common: { price: "145" },
     images: [image(620, 930, "teal")],
   },
-  // 下面这些不是标品，自由添加：不选类别，信息都写在“自己补充的信息”里
+  // 下面这些自由添加：不选类别，信息都写在“自己补充的信息”里
   {
     category: "other",
     title: "某角色 1/7 手办",
@@ -231,8 +232,9 @@ async function fillLayer(page, category, layer, values, format) {
 }
 
 async function addItem(page, item) {
-  const category = CATEGORIES[item.category];
   const free = item.category === "other";
+  // 自由添加没有模板，按 FREE_TEMPLATE 走，这样下面读字段的代码只有一套
+  const category = free ? FREE_TEMPLATE : BUILT_IN[item.category];
   await page.goto(`${base}/items/new`);
   await settle(page);
 

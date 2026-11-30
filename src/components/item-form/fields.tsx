@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import { cn } from "cn";
-import type { FieldDef } from "@/lib/categories/registry";
+import type { FieldDef } from "@/lib/templates/registry";
 import { Button } from "@/components/ui/button";
 import { field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";

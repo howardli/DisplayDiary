@@ -1,6 +1,7 @@
 // 把网址上的查询参数和筛选条件互相转换。服务器页面和筛选栏共用。
 import type { CategoryInfo } from "@/lib/categories/model";
-import { findField, getTemplate, isFormat, type Format } from "@/lib/categories/registry";
+import type { TemplateSet } from "@/lib/templates/model";
+import { findField, isFormat, type Format } from "@/lib/templates/registry";
 import { cleanTagName } from "@/lib/tags/normalize";
 import type {
   AttributeFilter,
@@ -14,24 +15,26 @@ export type SearchParams = Record<string, string | string[] | undefined>;
 type UrlParams = Record<string, string | string[] | number | undefined | null>;
 
 const SORT_KEYS: readonly SortKey[] = ["recent", "acquired", "title"];
-const FILTER_LAYERS = ["edition", "item"] as const;
+const FILTER_LAYERS = ["work", "edition", "item"] as const;
 
 const first = (value: string | string[] | undefined) =>
   Array.isArray(value) ? value[0] : value;
 
 /**
  * 从网址的查询参数里读出筛选条件。
- * 写法的约定是：edition.字段名 和 item.字段名 表示类别相关字段的筛选，tag 是标签。
+ * 写法的约定是：work.字段名、edition.字段名 和 item.字段名 表示模板里某一层字段的筛选，tag 是标签。
  * 类别只认这个空间能用的那几个，不认识的参数一律忽略。
+ * 类别相关的筛选要按它用的模板来认，所以要把这个空间的模板一起给进来。
  */
 export function parseFilters(
   params: SearchParams,
-  categories: readonly Pick<CategoryInfo, "id" | "template">[],
+  categories: readonly Pick<CategoryInfo, "id" | "templateId">[],
+  templates: TemplateSet,
 ): ItemFilters {
   const q = first(params.q)?.trim().slice(0, 100) || undefined;
 
   const category = categories.find((item) => item.id === first(params.category));
-  const template = category ? getTemplate(category.template) : undefined;
+  const template = category ? templates.def(category.templateId) : undefined;
 
   const formatValue = first(params.format);
   const format: Format | undefined =
@@ -72,7 +75,7 @@ export function parseFilters(
   return {
     q,
     category: category?.id,
-    template: category?.template,
+    template,
     tag,
     format,
     attributes,
@@ -112,7 +115,7 @@ export function changeUrl(
   const next: SearchParams = {};
   for (const [key, value] of Object.entries(params)) {
     if (key in patch) continue;
-    if (dropAttributeFilters && /^(edition|item)\./.test(key)) continue;
+    if (dropAttributeFilters && /^(work|edition|item)\./.test(key)) continue;
     next[key] = value;
   }
   for (const [key, value] of Object.entries(patch)) {

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  CATEGORIES,
-  CATEGORY_LIST,
+  BUILT_IN,
+  BUILT_IN_LIST,
   CUSTOM_KEY,
-  type CategoryDef,
+  FREE_TEMPLATE,
+  type TemplateDef,
   type Format,
   type Layer,
 } from "./registry";
@@ -16,7 +17,7 @@ const requiredByCategory: Partial<Record<string, Partial<Record<Layer, string[]>
   book: { work: ["author"] },
 };
 
-function requiredKeys(category: CategoryDef, layer: Layer): string[] {
+function requiredKeys(category: TemplateDef, layer: Layer): string[] {
   if (layer !== "edition") return requiredByCategory[category.id]?.[layer] ?? [];
   return [
     ...(category.hasFormat ? ["format"] : []),
@@ -33,8 +34,8 @@ const SAMPLE_VALUES: Record<string, unknown> = {
 };
 
 describe("按类别校验字段取值", () => {
-  for (const category of CATEGORY_LIST) {
-    it(`${category.label}：每个类别都遵守同一套规则`, () => {
+  for (const category of [...BUILT_IN_LIST, FREE_TEMPLATE]) {
+    it(`${category.label}：每个模板都遵守同一套规则`, () => {
       for (const layer of ["work", "edition", "item"] as const) {
         if (layer !== "item" && !category.hasEdition) continue;
         const format: Format | undefined = category.hasFormat ? "physical" : undefined;
@@ -71,17 +72,17 @@ describe("按类别校验字段取值", () => {
   }
 
   it("自由添加只有藏品层，作品层和版本层不收任何字段", () => {
-    const other = CATEGORIES.other;
-    expect(parseLayer({ author: "x" }, other, "work")).toEqual({ ok: true, value: {} });
-    expect(parseLayer({ format: "digital" }, other, "edition")).toEqual({ ok: true, value: {} });
+    const free = FREE_TEMPLATE;
+    expect(parseLayer({ author: "x" }, free, "work")).toEqual({ ok: true, value: {} });
+    expect(parseLayer({ format: "digital" }, free, "edition")).toEqual({ ok: true, value: {} });
     // 自由添加没有自己的字段，信息都在自己补充的那一份里
-    const item = parseLayer({ madeOn: "2025-03-15" }, other, "item");
+    const item = parseLayer({ madeOn: "2025-03-15" }, free, "item");
     expect(item).toEqual({ ok: true, value: {} });
   });
 });
 
 describe("取值的规范化", () => {
-  const game = CATEGORIES.game;
+  const game = BUILT_IN.game;
 
   it("空字符串、null、空数组都当作没填，没定义的键会被丢掉", () => {
     const result = parseLayer(
@@ -107,21 +108,21 @@ describe("取值的规范化", () => {
   it("数字可以传字符串，前后空白和大小写会规范化", () => {
     const result = parseLayer(
       { author: "  某作者  ", firstReleaseYear: "2017" },
-      CATEGORIES.book,
+      BUILT_IN.book,
       "work",
     );
     expect(result).toEqual({ ok: true, value: { author: "某作者" } });
 
     const work = parseLayer(
       { firstReleaseYear: " 2017 " },
-      CATEGORIES.game,
+      BUILT_IN.game,
       "work",
     );
     expect(work).toEqual({ ok: true, value: { firstReleaseYear: 2017 } });
   });
 
   it("数字字段收到文字时报错，不悄悄变成 0", () => {
-    const result = parseLayer({ firstReleaseYear: "很久以前" }, CATEGORIES.game, "work");
+    const result = parseLayer({ firstReleaseYear: "很久以前" }, BUILT_IN.game, "work");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors.firstReleaseYear).toContain("数字");
   });
@@ -149,7 +150,7 @@ describe("取值的规范化", () => {
   });
 
   it("布尔字段只接受 true 和 false", () => {
-    const game = CATEGORIES.game;
+    const game = BUILT_IN.game;
     const ok = parseLayer({ codesUnused: false }, game, "item", "physical");
     expect(ok).toEqual({ ok: true, value: { codesUnused: false } });
     const bad = parseLayer({ codesUnused: "否" }, game, "item", "physical");
@@ -165,7 +166,7 @@ describe("取值的规范化", () => {
 
 describe("候选项", () => {
   it("有固定候选项的字段只接受候选项里的值", () => {
-    const game = CATEGORIES.game;
+    const game = BUILT_IN.game;
     const bad = parseLayer(
       { format: "电子版", platform: ["ps5"] },
       game,
@@ -179,7 +180,7 @@ describe("候选项", () => {
   it("允许自填的字段可以填候选项以外的值", () => {
     const result = parseLayer(
       { format: "physical", platform: ["ps5", "小霸王"] },
-      CATEGORIES.game,
+      BUILT_IN.game,
       "edition",
       "physical",
     );
@@ -189,7 +190,7 @@ describe("候选项", () => {
   it("多选至少选一项", () => {
     const result = parseLayer(
       { format: "physical", platform: [] },
-      CATEGORIES.game,
+      BUILT_IN.game,
       "edition",
       "physical",
     );
@@ -199,7 +200,7 @@ describe("候选项", () => {
 });
 
 describe("形态决定藏品层有哪些字段", () => {
-  const game = CATEGORIES.game;
+  const game = BUILT_IN.game;
 
   it("实体可以填成色，数字那一套字段会被丢掉", () => {
     const result = parseLayer(
@@ -226,12 +227,12 @@ describe("形态决定藏品层有哪些字段", () => {
 });
 
 describe("自定义的名称和值", () => {
-  const other = CATEGORIES.other;
+  const free = FREE_TEMPLATE;
 
   it("名称和内容都空着的行会被丢掉", () => {
     const result = parseLayer(
       { [CUSTOM_KEY]: [{ name: "材质", value: "银" }, { name: "  ", value: "" }, {}] },
-      other,
+      free,
       "item",
     );
     expect(result).toEqual({
@@ -243,7 +244,7 @@ describe("自定义的名称和值", () => {
   it("只填了名称的行会提示补上内容", () => {
     const result = parseLayer(
       { [CUSTOM_KEY]: [{ name: "材质", value: "" }] },
-      other,
+      free,
       "item",
     );
     expect(result.ok).toBe(false);
@@ -252,7 +253,7 @@ describe("自定义的名称和值", () => {
 
   it("最多 50 条", () => {
     const rows = Array.from({ length: 51 }, (_, i) => ({ name: `n${i}`, value: "v" }));
-    const result = parseLayer({ [CUSTOM_KEY]: rows }, other, "item");
+    const result = parseLayer({ [CUSTOM_KEY]: rows }, free, "item");
     expect(result.ok).toBe(false);
   });
 
@@ -260,7 +261,7 @@ describe("自定义的名称和值", () => {
     const rows = { [CUSTOM_KEY]: [{ name: "印数", value: "3000" }] };
     const result = parseLayer(
       { condition: "sealed", ...rows },
-      CATEGORIES.book,
+      BUILT_IN.book,
       "item",
       "physical",
     );
@@ -272,10 +273,10 @@ describe("自定义的名称和值", () => {
 
   it("作品层和版本层不收自己补充的信息", () => {
     const rows = { [CUSTOM_KEY]: [{ name: "印数", value: "3000" }] };
-    expect(parseLayer({ format: "physical", ...rows }, CATEGORIES.book, "edition", "physical")).toEqual({
+    expect(parseLayer({ format: "physical", ...rows }, BUILT_IN.book, "edition", "physical")).toEqual({
       ok: true,
       value: { format: "physical" },
     });
-    expect(parseLayer(rows, CATEGORIES.game, "work")).toEqual({ ok: true, value: {} });
+    expect(parseLayer(rows, BUILT_IN.game, "work")).toEqual({ ok: true, value: {} });
   });
 });

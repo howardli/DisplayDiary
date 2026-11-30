@@ -41,7 +41,7 @@ import {
   type LaunchBoxEntry,
   type LaunchBoxGame,
 } from "../src/lib/catalog/launchbox.ts";
-import { attrLabel, CATEGORIES } from "../src/lib/categories/registry.ts";
+import { attrLabel, BUILT_IN } from "../src/lib/templates/registry.ts";
 import {
   importEdition,
   importedEntries,
@@ -183,7 +183,7 @@ const sleep = (ms: number): Promise<void> =>
 function labelOf(edition: CatalogEditionInput): string {
   return [
     edition.work.title,
-    attrLabel(CATEGORIES.game, "edition", edition.attributes, "platform"),
+    attrLabel(BUILT_IN.game, "edition", edition.attributes, "platform"),
   ]
     .filter(Boolean)
     .join(" · ");

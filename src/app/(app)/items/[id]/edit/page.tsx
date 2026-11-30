@@ -11,6 +11,7 @@ import { requireSession } from "@/lib/auth";
 import { initialFromDetail } from "@/lib/items/form-initial";
 import { getItemDetail } from "@/lib/items/queries";
 import { getDefaultSpaceId } from "@/lib/spaces";
+import { listTemplates } from "@/lib/templates/queries";
 import { listUsedTags } from "@/lib/tags/queries";
 
 export const metadata: Metadata = {
@@ -32,10 +33,11 @@ async function EditItemContent({ params }: { params: Promise<{ id: string }> }) 
   await requireSession();
   const { id } = await params;
   const spaceId = await getDefaultSpaceId();
-  const [detail, areas, categories, tags] = await Promise.all([
+  const [detail, areas, categories, templates, tags] = await Promise.all([
     getItemDetail(spaceId, id),
     listAreas(spaceId),
     listAllCategories(spaceId),
+    listTemplates(spaceId),
     listUsedTags(spaceId),
   ]);
   if (!detail) notFound();
@@ -50,6 +52,7 @@ async function EditItemContent({ params }: { params: Promise<{ id: string }> }) 
         initial={initialFromDetail(detail)}
         areas={areas}
         categories={categories}
+        templates={templates}
         usedTags={tags.map((tag) => tag.name)}
         cancelHref={`/items/${id}`}
         sharedEditionCount={detail.editionUseCount}
