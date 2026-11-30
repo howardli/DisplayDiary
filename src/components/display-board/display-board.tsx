@@ -207,7 +207,6 @@ export function DisplayBoard({
 
   // 调用服务器。出了错就提示，并且回到服务器上的状态。
   async function runAction(work: () => Promise<unknown>): Promise<void> {
-    setPending((count) => count + 1);
     // 保存操作一个接一个地做。同时发出去的话，后发的可能先被执行，
     // 比如先把卡片移到未归类、再移到别的区，最后留在服务器上的可能是中间那一步。
     const turn = saveQueue.current.catch(() => undefined).then(work);
@@ -222,11 +221,20 @@ export function DisplayBoard({
     }
   }
 
+  /**
+   * 记一笔“还没做完的操作”，再调用服务器。
+   * 加一要在 startTransition 外面：放进 transition 的更新是低优先级的，React 可能先处理做完时的减一、
+   * 后处理这边的加一。连着挪两张卡片时会有一瞬间显示“没有在保存”，“完成整理”就能点了，
+   * 其实还有操作排着队，一离开页面它就丢了。
+   */
+  const dispatch = (work: () => Promise<unknown>) => {
+    setPending((count) => count + 1);
+    startTransition(() => runAction(work));
+  };
+
   const moveCard = (cardId: string, target: Spot) => {
     setDraft((previous) => moveInDraft(previous ?? sections, cardId, target));
-    startTransition(() =>
-      runAction(() => placeItemAction(cardId, { areaId: target.sectionId, index: target.index })),
-    );
+    dispatch(() => placeItemAction(cardId, { areaId: target.sectionId, index: target.index }));
   };
 
   // 展示区只能在展示区之间上下移动，“未归类”永远排在最后。
@@ -239,7 +247,7 @@ export function DisplayBoard({
       const target = Math.max(0, Math.min(index + direction, limit));
       return insertAt(list, list[index], target);
     });
-    startTransition(() => runAction(() => moveAreaAction(areaId, direction)));
+    dispatch(() => moveAreaAction(areaId, direction));
   };
 
   // ---------- 拖动 ----------
