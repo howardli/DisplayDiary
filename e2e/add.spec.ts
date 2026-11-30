@@ -95,11 +95,12 @@ test("添加页是新的起点：表头的录入指过来，下面是搜索和�
 test("跨着所有类别搜，选一个目录里的专辑，信息都是现成的", async ({ page }) => {
   await open(page, "/add");
   await searchBox(page).fill(ALBUM);
-  // 每一行标明是哪一类
-  await expect(option(page, new RegExp(`在《${ALBUM}》下新增版本`))).toContainText("唱片");
-  await option(page, new RegExp(`在《${ALBUM}》下新增版本`)).click();
+  // 每一行标明是哪一类。目录里的专辑带着一个默认版本，这一行就是它，点一下直接选用
+  const album = option(page, new RegExp(`${ALBUM}.*已有版本`));
+  await expect(album).toContainText("唱片");
+  await album.click();
 
-  await expect(page).toHaveURL(/\/items\/new\?.*work=[0-9a-f-]{36}/);
+  await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
   // 最上面是一张作品卡：封面、标题、艺术家，还有一句可以换一个
   const main = visible(page);
   await expect(main.getByText(ALBUM, { exact: true })).toBeVisible();
@@ -107,9 +108,13 @@ test("跨着所有类别搜，选一个目录里的专辑，信息都是现成�
   await expect(main.locator("img").first()).toHaveAttribute("src", /^\/media\//);
   await expect(main.getByText("来自公共目录", { exact: false })).toBeVisible();
   await expect(main.getByRole("link", { name: "不是它？重新搜" })).toBeVisible();
-  // 作品的信息不用再填，版本是自己的事
+  // 作品和默认版本的信息都不用再填。默认版本没带形态：两个都不选，不选也能存
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
-  await page.getByLabel("媒体格式").selectOption("cd");
+  await expect(page.getByLabel("媒体格式")).toHaveCount(0);
+  const shape = page.getByRole("radiogroup", { name: "形态" });
+  await expect(shape.getByRole("radio", { name: "实体" })).not.toBeChecked();
+  await expect(shape.getByRole("radio", { name: "数字" })).not.toBeChecked();
+  await expect(shape.getByRole("radio", { name: "实体" })).toBeEnabled();
 
   // 目录里有封面了，自己的照片先收着
   await expect(main.getByText("已经有封面了，要加自己的照片吗？")).toBeVisible();
@@ -125,6 +130,9 @@ test("跨着所有类别搜，选一个目录里的专辑，信息都是现成�
   await page.getByRole("button", { name: "查看", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   await expect(visible(page).getByText(ARTIST)).toBeVisible();
+  // 没选形态，详情页上就没有形态的标记
+  await expect(visible(page).getByText("实体", { exact: true })).toHaveCount(0);
+  await expect(visible(page).getByText("数字", { exact: true })).toHaveCount(0);
 });
 
 test("搜到录过的版本时提醒一声，照样能再录一份", async ({ page }) => {

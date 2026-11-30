@@ -2,7 +2,7 @@
 // 数据库连接由调用方传入，脚本和以后的服务器接口都能用。只能在服务器端或脚本里使用。
 
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, sql, type ExtractTablesWithRelations } from "drizzle-orm";
+import { and, asc, eq, isNull, sql, type ExtractTablesWithRelations } from "drizzle-orm";
 import type {
   PostgresJsDatabase,
   PostgresJsTransaction,
@@ -35,7 +35,8 @@ export type CoverOwner = { workId: string } | { editionId: string };
 
 export interface ImportOutcome {
   workId: string;
-  editionId: string | null;
+  // 导进来的版本。有作品就有版本：作品没带版本的信息时，它是那个默认版本
+  editionId: string;
   coverMediaId: string | null;
   // false 表示之前导过，这次只是补了缺的封面，或者什么都没动
   created: boolean;
@@ -380,7 +381,27 @@ export async function importBook(
 }
 
 /**
- * 把一个外部来源的作品写进公共目录。
+ * 这个作品的默认版本：有作品就有版本。它下面已经有版本了，就交回最早的那一个，没有就建一个。
+ * 默认版本什么都不填：是实体还是数字，留给录入的人自己选。
+ * 归属跟着作品走：公共目录里的作品，它的默认版本也在公共目录里。
+ */
+async function ensureDefaultEdition(tx: Tx, workId: string): Promise<string> {
+  const [first] = await tx
+    .select({ id: editions.id })
+    .from(editions)
+    .where(eq(editions.workId, workId))
+    .orderBy(asc(editions.createdAt))
+    .limit(1);
+  if (first) return first.id;
+  const [created] = await tx
+    .insert(editions)
+    .values({ workId, attributes: {} })
+    .returning({ id: editions.id });
+  return created.id;
+}
+
+/**
+ * 把一个外部来源的作品写进公共目录，它下面带一个默认版本。
  * 之前导过的只更新资料，封面有了就不动；旧资料里这次没读到的部分，由 input.mergeRaw 决定留不留。
  */
 export async function importWork(
@@ -388,7 +409,7 @@ export async function importWork(
   input: CatalogWorkInput,
   options: ImportOptions = {},
 ): Promise<ImportOutcome> {
-  const { workId, created } = await db.transaction(async (tx) => {
+  const { workId, editionId, created } = await db.transaction(async (tx) => {
     const [existing] = await tx
       .select({
         workId: externalIds.workId,
@@ -419,7 +440,9 @@ export async function importWork(
           fetchedAt: new Date(),
         })
         .where(eq(externalIds.id, existing.id));
-      return { workId: existing.workId, created: false };
+      // 很早以前导进来的作品可能还没有版本，补上默认的
+      const editionId = await ensureDefaultEdition(tx, existing.workId);
+      return { workId: existing.workId, editionId, created: false };
     }
 
     const [work] = await tx
@@ -440,13 +463,15 @@ export async function importWork(
         raw: input.raw,
       })
       .onConflictDoNothing();
-    return { workId: work.id, created: true };
+    // 有作品就有版本：没带版本信息的作品，下面建一个默认版本
+    const editionId = await ensureDefaultEdition(tx, work.id);
+    return { workId: work.id, editionId, created: true };
   });
 
   const cover = await ensureCover(db, { workId }, input.coverUrl, options);
   return {
     workId,
-    editionId: null,
+    editionId,
     coverMediaId: cover.coverMediaId,
     coverAdded: cover.coverAdded,
     created,

@@ -100,8 +100,8 @@ export function initialFromEdition(
 
 /**
  * 从添加页搜到了一个现成的作品。它有好几个版本时，表单先让人挑是哪一个
- * （editions 是排好序的，页面已经读好了，表单一出来就是卡片）；
- * 只有一个版本、或者一个都没有时，直接在它下面新增自己的版本。
+ * （editions 是排好序的，页面已经读好了，表单一出来就是卡片）。
+ * 只有一个版本的作品不会从这儿进来：联想里点的就是那个版本本身（见 initialFromEdition）。
  */
 export function initialFromWork(
   work: WorkLookup,

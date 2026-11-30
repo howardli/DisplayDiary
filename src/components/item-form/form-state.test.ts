@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN, FREE_TEMPLATE } from "@/lib/templates/registry";
-import { buildPayload, carryCode, emptyState, type FormState } from "./form-state";
+import {
+  buildPayload,
+  carryCode,
+  emptyState,
+  toFormState,
+  type FormInitial,
+  type FormState,
+} from "./form-state";
 
 // 一张自由的表单，补充信息里记着一个扫到的条码
 const freeWithCode = (code: string): FormState => ({
@@ -89,5 +96,41 @@ describe("提交的内容里带哪个编号", () => {
 
     expect(payload.workId).toBe("work-1");
     expect(payload.editionId).toBeUndefined();
+  });
+});
+
+describe("表单一打开时的形态", () => {
+  // 唱片的默认版本：什么都不填
+  const album: FormInitial = {
+    category: "music",
+    mode: "existing",
+    title: "范特西",
+    editionId: "edition-1",
+    workId: "work-1",
+    work: { artist: "周杰伦" },
+    workAliases: [],
+    edition: {},
+    item: {},
+    tags: [],
+    relations: [],
+    photos: [],
+    common: {},
+  };
+
+  it("选用没带形态的现成版本时不替它选：空着，由录入的人决定", () => {
+    expect(toFormState(album, BUILT_IN.music).edition).toEqual({});
+  });
+
+  it("现成的版本自己带着形态，照它的来", () => {
+    const digital = { ...album, edition: { format: "digital" } };
+    expect(toFormState(digital, BUILT_IN.music).edition).toEqual({ format: "digital" });
+  });
+
+  it("自己填版本时（新建，或者在已有作品下新增）默认先选实体", () => {
+    const fresh = { ...album, mode: "new" as const, editionId: undefined, workId: undefined };
+    expect(toFormState(fresh, BUILT_IN.music).edition).toEqual({ format: "physical" });
+    expect(toFormState({ ...fresh, mode: "underWork" }, BUILT_IN.music).edition).toEqual({
+      format: "physical",
+    });
   });
 });

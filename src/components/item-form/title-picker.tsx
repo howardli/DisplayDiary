@@ -52,7 +52,8 @@ async function lookupWorks(query: { q: string; template?: string }): Promise<Wor
 
 /**
  * 标题输入框。一边输入一边列出已经录过的作品，一个作品一行：
- * 只有一个版本的，点一下就选用它；有好几个版本的，进表单再选是哪一个；一个都没有的，在它下面新增版本。
+ * 只有一个版本的，点一下就选用它；有好几个版本的，进表单再选是哪一个。
+ * 有作品就有版本，没有带版本信息的作品下面是一个默认版本，所以每一行都落在这两种里。
  */
 export function TitlePicker({
   template,
@@ -179,57 +180,33 @@ export function TitlePicker({
                       )}
                     </button>
                   </li>
-                );
-              }
+                  );
+                }
 
-              if (work.editionCount > 1) {
-                // 有好几个版本：进了表单再挑是哪一个
-                return (
-                  <li key={work.workId} role="option" aria-selected={false}>
-                    <button
-                      type="button"
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        onPickWork(work);
-                      }}
-                      className={rowClass}
-                    >
-                      <Thumb mediaId={work.coverMediaId} />
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="font-medium">{work.title}</span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          {work.aliases.length > 0 && `${work.aliases.join(" / ")} · `}
-                          {work.editionCount} 个版本
-                          {work.itemCount > 0 && ` · 已有 ${work.itemCount} 件`}
-                        </span>
-                      </span>
-                      {kind && (
-                        <span className="shrink-0 text-xs text-muted-foreground">{kind}</span>
-                      )}
-                      <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/70" />
-                    </button>
-                  </li>
-                );
-              }
-
-              // 一个版本都没有：在它下面新增一个
+              // 有好几个版本：进了表单再挑是哪一个
               return (
-                <li key={`new-${work.workId}`} role="option" aria-selected={false}>
+                <li key={work.workId} role="option" aria-selected={false}>
                   <button
                     type="button"
                     onMouseDown={(event) => {
                       event.preventDefault();
                       onPickWork(work);
                     }}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted"
+                    className={rowClass}
                   >
-                    {work.coverMediaId ? (
-                      <Thumb mediaId={work.coverMediaId} />
-                    ) : (
-                      <PlusIcon className="size-4 shrink-0" />
+                    <Thumb mediaId={work.coverMediaId} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="font-medium">{work.title}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {work.aliases.length > 0 && `${work.aliases.join(" / ")} · `}
+                        {work.editionCount} 个版本
+                        {work.itemCount > 0 && ` · 已有 ${work.itemCount} 件`}
+                      </span>
+                    </span>
+                    {kind && (
+                      <span className="shrink-0 text-xs text-muted-foreground">{kind}</span>
                     )}
-                    <span className="min-w-0 flex-1 truncate">在《{work.title}》下新增版本</span>
-                    {kind && <span className="shrink-0 text-xs">{kind}</span>}
+                    <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/70" />
                   </button>
                 </li>
               );

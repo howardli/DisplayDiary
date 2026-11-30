@@ -35,9 +35,12 @@ const versions = (page: Page) => page.getByRole("group", { name: "版本" });
 const version = (page: Page, text: string) =>
   versions(page).getByRole("button", { name: new RegExp(text) });
 
-// 公共目录里的作品在标题联想里的那一行
-const catalogWorkOption = (page: Page, title: string) =>
-  page.getByRole("option", { name: `在《${title}》下新增版本` });
+// 表单里“形态”那一排：实体还是数字
+const shape = (page: Page) => page.getByRole("radiogroup", { name: "形态" });
+
+// 目录里的专辑在标题联想里的那一行：它带着一个默认版本，点一下就选中
+const catalogAlbumOption = (page: Page, title: string) =>
+  page.getByRole("option", { name: new RegExp(`${title}.*已有版本`) });
 
 /** 走真实的导入脚本，连的是测试数据库，不碰开发数据。 */
 async function importFromFile(script: string, file: string) {
@@ -91,7 +94,7 @@ test.beforeAll(async () => {
     },
   ];
 
-  // 目录里的专辑是作品，不是版本，带一张封面。
+  // 目录里的专辑是一个作品，带一张封面和一个默认版本。
   const album = {
     subjectId: `${stamp}3`,
     title: ALBUM,
@@ -148,6 +151,10 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   // 作者和出版社都是目录里的，不用自己填
   await expect(page.getByLabel("作者")).toHaveCount(0);
   await expect(page.getByLabel("出版社")).toHaveCount(0);
+  // 目录里的版本带着形态（实体），已经定了：这一排只能看
+  const physical = shape(page).getByRole("radio", { name: "实体" });
+  await expect(physical).toBeChecked();
+  await expect(physical).toBeDisabled();
   await page.getByLabel("存放位置").fill("书房 A 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
@@ -220,14 +227,23 @@ test("录入唱片时能选到目录里的专辑，艺术家已经填好，卡�
   await open(page, "/items/new?category=music");
   await page.getByLabel("标题").fill(ALBUM);
 
-  const option = catalogWorkOption(page, ALBUM);
+  const option = catalogAlbumOption(page, ALBUM);
   await expect(option).toBeVisible();
   await expect(option.locator("img")).toHaveAttribute("src", /^\/media\//);
   await option.click();
 
-  await expect(page.getByText("下的新版本")).toBeVisible();
-  // 艺术家是目录里的，不用自己填。是 CD 还是黑胶是自己的事，照常要选
+  // 目录里的专辑带着一个默认版本，点一下就选中了它。艺术家是目录里的，不用自己填
+  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
+
+  // 默认版本没带形态。在“形态”里选了一个，就是在同一个作品下自己填一个新版本：是 CD 还是黑胶照常要选
+  const shapePicker = shape(page);
+  await expect(shapePicker.getByRole("radio", { name: "实体" })).not.toBeChecked();
+  await shapePicker.getByRole("radio", { name: "实体" }).click();
+  await expect(shapePicker.getByRole("radio", { name: "实体" })).toBeChecked();
+  // 不再是用着现成的版本，变成了在这个作品下填新版本
+  await expect(page.getByText("用的是已经录过的版本")).toHaveCount(0);
+  await expect(page.getByText("下的新版本")).toBeVisible();
   await page.getByLabel("媒体格式").selectOption("cd");
   await page.getByLabel("存放位置").fill("书房 C 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -275,10 +291,10 @@ test("删掉藏品后，目录里的作品和封面还在", async ({ page }) => 
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
   await expect(page).toHaveURL(/\/$/);
 
-  // 目录里的作品还在，可以被别的藏品继续引用
+  // 目录里的作品还在，它的默认版本也还在，可以被别的藏品继续引用
   await open(page, "/items/new?category=music");
   await page.getByLabel("标题").fill(ALBUM);
-  await expect(catalogWorkOption(page, ALBUM)).toBeVisible();
+  await expect(catalogAlbumOption(page, ALBUM)).toBeVisible();
 
   // 目录里的封面没有跟着藏品被删掉
   expect(coverSrc).not.toBeNull();

@@ -233,8 +233,9 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
     workId: initial.workId,
     work: toFormValues(initial.work),
     edition: {
-      // 新建时（包括在已有作品下新增版本）有实体和数字之分的，默认先选实体
-      ...(template?.hasFormat && initial.mode !== "edit"
+      // 自己填版本时（新建，或者在已有作品下新增）有实体和数字之分的，默认先选实体。
+      // 选用现成的版本时不替它选：它没带形态（默认版本就是这样）就空着，由录入的人决定
+      ...(template?.hasFormat && (initial.mode === "new" || initial.mode === "underWork")
         ? { format: "physical" }
         : {}),
       ...toFormValues(initial.edition),

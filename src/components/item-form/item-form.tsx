@@ -183,6 +183,8 @@ export function ItemForm({
     form.mode === "existing" || form.mode === "pickVersion" || form.mode === "underWork";
   // 正在挑是哪个版本：挑好之前，下面的部分先不显示
   const choosing = form.mode === "pickVersion";
+  // 形态只能看、改不了：选中的现成版本带着形态，或者编辑时引用的是公共目录里的版本
+  const formatLocked = form.mode === "existing" ? Boolean(format) : editing && sharedEdition;
   // 选用了已有版本，或者引用的是公共目录里的版本时，作品和版本都是现成的，不用再填
   const showEdition =
     template.hasEdition && editionStep && form.mode !== "existing" && !choosing && !sharedEdition;
@@ -282,7 +284,8 @@ export function ItemForm({
           : null,
     });
 
-  // 选中了一个作品：它有好几个版本时先挑是哪一个；只有一个或者一个都没有时，直接在它下面新增版本
+  // 选中了一个作品：它有好几个版本时先挑是哪一个。联想里只有一个版本的作品点了直接选用版本，不会走到这儿；
+  // 万一带进来的作品只有一个版本，就在它下面新增
   const pickWork = (work: WorkSuggestion) =>
     set({
       mode: work.editionCount > 1 ? "pickVersion" : "underWork",
@@ -315,6 +318,17 @@ export function ItemForm({
       existingUse: null,
       coverMediaId: form.workCoverMediaId ?? form.coverMediaId,
     });
+
+  // 在“形态”里选了一个。选中的现成版本没带形态时（默认版本就是这样），选了就是在同一个作品下
+  // 自己填一个新版本，形态就是选的这个；其余时候就是普通的换形态
+  const chooseFormat = (next: Format) => {
+    if (form.mode === "existing") {
+      // 带着形态的现成版本这一排是锁着的，到不了这儿
+      if (format) return;
+      newVersion();
+    }
+    changeFormat(next);
+  };
 
   // “换一个版本”：这个作品有好几个版本时回到挑版本的那一步；只有一个时，就等于自己填一个新版本
   const pickAnother = () =>
@@ -638,9 +652,10 @@ export function ItemForm({
                 type="button"
                 role="radio"
                 aria-checked={format === value}
-                onClick={() => changeFormat(value)}
+                disabled={formatLocked}
+                onClick={() => chooseFormat(value)}
                 className={cn(
-                  "h-7 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "h-7 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none",
                   format === value
                     ? "bg-background text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground",
@@ -650,6 +665,12 @@ export function ItemForm({
               </button>
             ))}
           </div>
+          {/* 默认版本没带形态：不选也能存，选了就是在同一个作品下自己填一个新版本 */}
+          {form.mode === "existing" && !format && (
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              这个版本没记是实体还是数字，不选也能存。选了的话，就是在同一个作品下填一个自己的版本。
+            </p>
+          )}
           {errorFor("edition.format") && (
             <p className="text-xs text-destructive">{errorFor("edition.format")}</p>
           )}
