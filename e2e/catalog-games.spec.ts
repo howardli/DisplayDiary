@@ -343,6 +343,67 @@ test("换了新的数据后刷新：变了资料或封面的更新，没变的�
   await expect(fact(page, "2016-06-16")).toBeVisible();
 });
 
+test("预演：先报比对的结果，库里一点不动；只变了评分的不算变了", async ({ page }) => {
+  if (!covers) throw new Error("封面的图片服务没有开起来");
+  // 先记下现在的样子：Switch 的封面，和存一件之后详情页上的发行日期
+  await openChooser(page);
+  const handheldBefore = await thumbOf(page, "Switch");
+  await version(page, "Switch").click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  const releaseDate = page.locator("dl dd").filter({ hasText: /^\d{4}-\d{2}-\d{2}$/ });
+  const dateBefore = await releaseDate.innerText();
+
+  // 新的一份数据：Switch 上改了发行日期、换了封面的图，各个条目的评分数都多了一个，还多了一个新游戏
+  const [switchVersion, ...rest] = games(covers.base);
+  if (!switchVersion) throw new Error("测试数据里没有 Switch 的条目");
+  const newcomer = `预演时新出现的游戏 ${stamp.toString(36)}`;
+  const output = await importFromJson(
+    [
+      {
+        ...switchVersion,
+        ratingCount: switchVersion.ratingCount + 1,
+        releaseDate: "2017-03-03",
+        covers: [
+          { region: "Japan", url: `${covers.base}/0-jp3.png` },
+          { region: "North America", url: `${covers.base}/0-us.png` },
+        ],
+      },
+      ...rest.map((row) => ({ ...row, ratingCount: row.ratingCount + 1 })),
+      {
+        databaseId: `${stamp}98`,
+        name: newcomer,
+        platform: "Nintendo Switch",
+        covers: [{ region: "Japan", url: `${covers.base}/98-jp.png` }],
+      },
+    ],
+    ["--refresh", "--dry-run"],
+  );
+  // 资料变了的只有 Switch 那一个版本，换封面也算在它身上；评分变了的不算，只报一句。
+  // 排头的版本就是 Switch，所以作品自己的发行日期也跟着变了，一并报出来
+  expect(output).toContain("预演，什么都不写");
+  expect(output).toMatch(
+    new RegExp(
+      `新导入 0 个版本，资料变了 1 个，封面要补或要换 0 个，${VERSIONS - 1} 个没变；只有热度变了的作品 1 个`,
+    ),
+  );
+  expect(output).toContain(
+    "· Switch：作品：raw.releaseDate、版本：attributes.releaseDate、版本：raw.releaseDate",
+  );
+  expect(output).not.toMatch(/已导入|换上了新的封面|补上了封面|更新 \d+ 个版本/);
+
+  // 库里一点没动：封面还是原来那张，发行日期还是旧的，新游戏也没有导进来
+  await openChooser(page);
+  expect(await thumbOf(page, "Switch")).toBe(handheldBefore);
+  await version(page, "Switch").click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(releaseDate).toHaveText(dateBefore);
+  await open(page, "/items/new?category=game");
+  await page.getByLabel("标题").fill(newcomer);
+  await expect(listbox(page).getByRole("option")).toHaveCount(1);
+});
+
 test("按名单导：一个作品在所有平台上的条目都要，没封面的不导，不在名单上的不要", async ({
   page,
 }) => {

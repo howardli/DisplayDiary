@@ -25,6 +25,15 @@ export interface ProcessedImage {
   width: number;
   height: number;
   variants: Record<ImageSize, ImageVariant>;
+  // 没有单独存原图：“原图”一档就是中图，两档的存储路径指同一个文件（见 storageKeys）
+  originalIsMedium: boolean;
+}
+
+/** 图片存成哪几档。 */
+export interface ProcessOptions {
+  // 要不要单独存原图，默认存。目录里的封面不存：来源上的图多半比中图还小，原图占八成空间，
+  // 界面上却只看中图和缩略图（见 src/lib/catalog/store.ts 的 storeCover）
+  keepOriginal?: boolean;
 }
 
 /** 上传的不是能处理的图片，或者文件已经损坏。 */
@@ -47,14 +56,17 @@ export function isHeic(input: Buffer): boolean {
 }
 
 /**
- * 把上传的图片转成三档尺寸。
+ * 把图片转成几档尺寸，默认三档（原图、中图、缩略图）；keepOriginal 为 false 时只留中图和缩略图。
  * 输出一律按拍摄方向摆正，并且不带任何元数据，定位信息也一并去掉。
  */
-export async function processImage(input: Buffer): Promise<ProcessedImage> {
+export async function processImage(
+  input: Buffer,
+  { keepOriginal = true }: ProcessOptions = {},
+): Promise<ProcessedImage> {
   try {
     // 每一档都要重新起一条处理流水线，所以用函数来创建。
     let create: () => Sharp;
-    let originalFormat: OriginalFormat;
+    let originalFormat: OriginalFormat = "jpeg";
 
     if (isHeic(input)) {
       // sharp 的预编译包不能解码 HEVC，先用 heic-decode 解出像素，它也会按拍摄方向摆正。
@@ -68,8 +80,8 @@ export async function processImage(input: Buffer): Promise<ProcessedImage> {
         sharp(pixels, {
           raw: { width: decoded.width, height: decoded.height, channels: 4 },
         });
-      // 解出来的永远带透明通道，要看实际像素里有没有透明。
-      originalFormat = (await create().stats()).isOpaque ? "jpeg" : "png";
+      // 解出来的永远带透明通道，要看实际像素里有没有透明。不存原图就不用看了
+      if (keepOriginal) originalFormat = (await create().stats()).isOpaque ? "jpeg" : "png";
     } else {
       create = () =>
         sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, failOn: "error" });
@@ -87,6 +99,26 @@ export async function processImage(input: Buffer): Promise<ProcessedImage> {
     });
 
     // 缩略图和中图统一存 WebP，体积小，浏览器都支持。
+    const { data: mediumData, info: mediumInfo } = await oriented()
+      .resize(fit(SIZE_LIMITS.medium))
+      .webp({ quality: 82 })
+      .toBuffer({ resolveWithObject: true });
+    const thumb = await oriented()
+      .resize(fit(SIZE_LIMITS.thumb))
+      .webp({ quality: 80 })
+      .toBuffer();
+    const medium = { data: mediumData, ...WEBP };
+
+    // 不存原图：尺寸记中图的，“原图”一档也是它
+    if (!keepOriginal) {
+      return {
+        width: mediumInfo.width,
+        height: mediumInfo.height,
+        variants: { original: medium, medium, thumb: { data: thumb, ...WEBP } },
+        originalIsMedium: true,
+      };
+    }
+
     const resized = oriented().resize(fit(SIZE_LIMITS.original));
     const encode: Record<OriginalFormat, () => Sharp> = {
       jpeg: () => resized.jpeg({ quality: 90 }),
@@ -97,23 +129,15 @@ export async function processImage(input: Buffer): Promise<ProcessedImage> {
       resolveWithObject: true,
     });
 
-    const medium = await oriented()
-      .resize(fit(SIZE_LIMITS.medium))
-      .webp({ quality: 82 })
-      .toBuffer();
-    const thumb = await oriented()
-      .resize(fit(SIZE_LIMITS.thumb))
-      .webp({ quality: 80 })
-      .toBuffer();
-
     return {
       width: info.width,
       height: info.height,
       variants: {
         original: { data: original, ...ORIGINAL_FORMATS[originalFormat] },
-        medium: { data: medium, ...WEBP },
+        medium,
         thumb: { data: thumb, ...WEBP },
       },
+      originalIsMedium: false,
     };
   } catch (error) {
     if (error instanceof UnsupportedImageError) throw error;
@@ -121,7 +145,10 @@ export async function processImage(input: Buffer): Promise<ProcessedImage> {
   }
 }
 
-/** 每一档在存储里的路径，形式是“编号/尺寸.扩展名”。 */
+/**
+ * 每一档在存储里的路径，形式是“编号/尺寸.扩展名”。
+ * 没有单独存原图时，“原图”的路径就是中图的。
+ */
 export function storageKeys(
   id: string,
   image: ProcessedImage,
@@ -130,5 +157,18 @@ export function storageKeys(
   for (const size of Object.keys(SIZE_LIMITS) as ImageSize[]) {
     keys[size] = `${id}/${size}.${image.variants[size].ext}`;
   }
+  if (image.originalIsMedium) keys.original = keys.medium;
   return keys;
+}
+
+/** 要写进存储的文件，一个路径一份：原图和中图是同一个文件时只算一次。 */
+export function imageFiles(
+  keys: Record<ImageSize, string>,
+  image: ProcessedImage,
+): [key: string, data: Buffer][] {
+  const files = new Map<string, Buffer>();
+  for (const size of Object.keys(SIZE_LIMITS) as ImageSize[]) {
+    files.set(keys[size], image.variants[size].data);
+  }
+  return [...files];
 }

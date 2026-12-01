@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SIZE_LIMITS } from "./config";
 import {
+  imageFiles,
   isHeic,
   processImage,
   storageKeys,
@@ -163,6 +164,30 @@ describe("图片转码", () => {
       medium: "abc/medium.webp",
       thumb: "abc/thumb.webp",
     });
+  });
+
+  it("不保留原图时只留中图和缩略图：“原图”就是中图，存储路径指的也是同一个文件", async () => {
+    // 3000x2000 的图，中图缩到最长边 1280
+    const image = await processImage(await jpeg(3000, 2000), { keepOriginal: false });
+
+    expect(image.originalIsMedium).toBe(true);
+    expect(image.variants.original).toBe(image.variants.medium);
+    expect(image.variants.original.mime).toBe("image/webp");
+    // 尺寸记的也是中图的
+    expect(image).toMatchObject({ width: 1280, height: 853 });
+    expect((await dimensions(image.variants.medium.data)).meta.format).toBe("webp");
+
+    const keys = storageKeys("abc", image);
+    expect(keys).toEqual({
+      original: "abc/medium.webp",
+      medium: "abc/medium.webp",
+      thumb: "abc/thumb.webp",
+    });
+    // 写文件时同一个路径只写一次
+    expect(imageFiles(keys, image).map(([key]) => key)).toEqual([
+      "abc/thumb.webp",
+      "abc/medium.webp",
+    ]);
   });
 });
 

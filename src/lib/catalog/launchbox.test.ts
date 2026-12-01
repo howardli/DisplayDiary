@@ -5,6 +5,7 @@ import {
   IMAGE_URL,
   groupByTitle,
   parseMetadata,
+  parsePlatforms,
   titleKey,
   toEditions,
   workIds,
@@ -119,6 +120,36 @@ describe("解析 Metadata.xml", () => {
 
     expect(entries[0].covers).toEqual([{ fileName: "5b1327a6.jpg", region: "Japan" }]);
     expect(entries[1].covers).toEqual([{ fileName: "ced8d5ca.jpg", region: null }]);
+  });
+});
+
+describe("解析 Platforms.xml", () => {
+  it("每个平台的类别；名字里的 &amp; 换回 &，别的字段不读", async () => {
+    const platforms = await parsePlatforms(
+      lines(`<?xml version="1.0" standalone="yes"?>
+<LaunchBox>
+  <Platform>
+    <Name>3DO Interactive Multiplayer</Name>
+    <Notes>第一行
+第二行</Notes>
+    <Category>Consoles</Category>
+    <UseMameFiles>false</UseMameFiles>
+  </Platform>
+  <Platform>
+    <Name>Nintendo Game &amp; Watch</Name>
+    <Emulated>false</Emulated>
+    <PlatformAlternateName>
+      <Alternate>Game &amp; Watch</Alternate>
+    </PlatformAlternateName>
+    <Category>Handhelds</Category>
+  </Platform>
+</LaunchBox>`),
+    );
+
+    expect([...platforms]).toEqual([
+      ["3DO Interactive Multiplayer", "Consoles"],
+      ["Nintendo Game & Watch", "Handhelds"],
+    ]);
   });
 });
 

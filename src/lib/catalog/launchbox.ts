@@ -221,6 +221,38 @@ export async function parseMetadata(lines: AsyncIterable<string>): Promise<Launc
   return games.map((game) => ({ ...game, covers: covers.get(game.databaseId) ?? [] }));
 }
 
+/**
+ * 读 Platforms.xml，交出每个平台的类别（Consoles、Handhelds、Computers、Mobile、Arcade、Pinball）。
+ * 每个 <Platform> 里只读名字和类别。
+ */
+export async function parsePlatforms(
+  lines: AsyncIterable<string>,
+): Promise<Map<string, string>> {
+  const platforms = new Map<string, string>();
+  let fields: Record<string, string> = {};
+  let inPlatform = false;
+  for await (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed === "<Platform>") {
+      inPlatform = true;
+      fields = {};
+      continue;
+    }
+    if (!inPlatform) continue;
+    if (trimmed === "</Platform>") {
+      if (fields.Name && fields.Category) platforms.set(fields.Name, fields.Category);
+      inPlatform = false;
+      continue;
+    }
+    const match = FIELD.exec(trimmed);
+    // 名字和类别都只有一行
+    if (match && (match[1] === "Name" || match[1] === "Category")) {
+      fields[match[1]] = decodeEntities((match[2] ?? "").replace(`</${match[1]}>`, ""));
+    }
+  }
+  return platforms;
+}
+
 // ---------- 平台和封面 ----------
 
 // LaunchBox 的平台名换成类别字段“平台”的取值。表里没有的平台（世嘉 MD、土星这些）字段允许自己填，就用 LaunchBox 的名字。

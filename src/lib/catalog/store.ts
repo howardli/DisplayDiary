@@ -2,7 +2,7 @@
 // 数据库连接由调用方传入，脚本和以后的服务器接口都能用。只能在服务器端或脚本里使用。
 
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, isNull, sql, type ExtractTablesWithRelations } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type ExtractTablesWithRelations } from "drizzle-orm";
 import type {
   PostgresJsDatabase,
   PostgresJsTransaction,
@@ -18,7 +18,7 @@ import type * as schema from "../../db/schema.ts";
 import type { BuiltInTemplateId } from "../templates/registry.ts";
 import type { Attributes } from "../templates/validation.ts";
 import { MAX_UPLOAD_BYTES } from "../images/config.ts";
-import { processImage, storageKeys } from "../images/pipeline.ts";
+import { imageFiles, processImage, storageKeys } from "../images/pipeline.ts";
 import { getStorage, type Storage } from "../storage/index.ts";
 import { normalizeKey, toBookAttributes, type DoubanBook } from "./douban.ts";
 import { CATALOG_USER_AGENT } from "./user-agent.ts";
@@ -55,6 +55,9 @@ export interface ImportOptions {
   // 下载封面时要带的 Referer，豆瓣的图不带它会拒绝
   coverReferer?: string;
   fetchImpl?: typeof fetch;
+  // 这一次导入里已经下过的图（地址 → 下到的内容）。同一个地址第二次要时不再下载：
+  // 作品的封面和排头那个版本的封面常常是同一张图
+  downloads?: Map<string, Promise<Buffer | null>>;
 }
 
 /** 准备写进公共目录的一个作品。 */
@@ -200,8 +203,11 @@ export async function downloadCover(
 }
 
 /**
- * 把一张下载好的图存成封面，换掉原来的。
- * 做法和上传接口一样：先生成三档、写文件，最后才写数据库记录。
+ * 把一张下载好的封面存成封面的记录，换掉原来的。
+ * 做法和上传接口一样：先生成图片、写文件，最后才写数据库记录。
+ * 目录里的封面只留中图和缩略图（见 src/lib/images/pipeline.ts 的 keepOriginal）：
+ * 来源上的图多半比中图还小，原图占八成空间，界面上却只看中图和缩略图。
+ * “原图”一栏指向中图，取原图的地址照样打得开，只是交出来的是中图。
  */
 export async function storeCover(
   db: Db,
@@ -209,15 +215,13 @@ export async function storeCover(
   input: Buffer,
   sourceUrl: string,
 ): Promise<Media> {
-  const image = await processImage(input);
+  const image = await processImage(input, { keepOriginal: false });
   const id = randomUUID();
   const keys = storageKeys(id, image);
   const storage = getStorage();
-  await Promise.all([
-    storage.put(keys.original, image.variants.original.data),
-    storage.put(keys.medium, image.variants.medium.data),
-    storage.put(keys.thumb, image.variants.thumb.data),
-  ]);
+  await Promise.all(
+    imageFiles(keys, image).map(([key, data]) => storage.put(key, data)),
+  );
 
   const ownerWhere =
     "workId" in owner ? eq(media.workId, owner.workId) : eq(media.editionId, owner.editionId);
@@ -255,13 +259,25 @@ async function removeFiles(
   storage: Storage,
   rows: { id: string; originalKey: string; mediumKey: string; thumbKey: string }[],
 ): Promise<void> {
-  const keys = rows.flatMap((row) => [row.originalKey, row.mediumKey, row.thumbKey]);
+  // 原图和中图可能是同一个文件，按路径去重
+  const keys = [
+    ...new Set(rows.flatMap((row) => [row.originalKey, row.mediumKey, row.thumbKey])),
+  ];
   const results = await Promise.allSettled(keys.map((key) => storage.delete(key)));
   results.forEach((result, index) => {
     if (result.status === "rejected") {
       console.error(`删除旧的封面文件失败：${keys[index]}`, result.reason);
     }
   });
+}
+
+/** 下载一张封面。这一次导入里下过同一个地址的话，直接用下到的那份。 */
+function loadCover(url: string, options: ImportOptions): Promise<Buffer | null> {
+  const pending = options.downloads?.get(url);
+  if (pending) return pending;
+  const fetched = downloadCover(url, options);
+  options.downloads?.set(url, fetched);
+  return fetched;
 }
 
 /**
@@ -282,7 +298,7 @@ export async function ensureCover(
   const current = await findCover(db, owner);
   // 已经有封面，而且不用管它换没换：不动
   if (current && !(replaceChanged && current.sourceUrl !== coverUrl)) return kept(current.id);
-  const data = await downloadCover(coverUrl, options);
+  const data = await loadCover(coverUrl, options);
   // 新的没下到：原来有的话留着原来的
   if (!data) return kept(current?.id ?? null);
   const row = await storeCover(db, owner, data, coverUrl);
@@ -642,9 +658,11 @@ export async function importEdition(
     return { workId, editionId: edition.id, created: true, changed: true };
   });
 
-  const cover = await ensureCover(db, { editionId }, input.coverUrl, options, true);
+  // 作品的封面和排头那个版本的封面是同一张图：只下载一次
+  const covers: ImportOptions = { ...options, downloads: new Map() };
+  const cover = await ensureCover(db, { editionId }, input.coverUrl, covers, true);
   const workCover = input.workCoverUrl
-    ? await ensureCover(db, { workId }, input.workCoverUrl, options, true)
+    ? await ensureCover(db, { workId }, input.workCoverUrl, covers, true)
     : null;
   return {
     workId,
@@ -657,34 +675,123 @@ export async function importEdition(
   };
 }
 
+/** 目录里一个作品现在存着的资料。 */
+export interface ImportedWork {
+  id: string;
+  title: string;
+  attributes: Record<string, unknown>;
+  aliases: string[];
+  popularity: number | null;
+  raw: Record<string, unknown>;
+}
+
+/** 目录里一个版本现在存着的资料。 */
+export interface ImportedEdition {
+  id: string;
+  attributes: Record<string, unknown>;
+  raw: Record<string, unknown>;
+}
+
 /**
- * 从某个来源导进来的东西：每个版本的外部编号，和每个条目属于哪个作品（条目编号 → 作品的外部编号）。
- * 刷新已有条目时用：只看导过的这些，不去导新的游戏。
+ * 从某个来源导进来的东西，换了一份数据之后在内存里比对用（见 src/lib/catalog/launchbox-sync.ts）：
+ * 每个版本的外部编号、每个条目属于哪个作品（条目编号 → 作品的外部编号）、
+ * 每个作品和版本现在存着的资料，以及它们现在的封面是从哪个地址下来的（按库里的编号，没有封面的不在里面）。
  */
-export async function importedEntries(
-  db: Db,
-  source: string,
-): Promise<{ editionIds: string[]; workOf: Map<string, string> }> {
-  const rows = await db
+export interface ImportedState {
+  editionIds: string[];
+  workOf: Map<string, string>;
+  works: Map<string, ImportedWork>;
+  editions: Map<string, ImportedEdition>;
+  coverUrls: Map<string, string | null>;
+}
+
+export async function importedState(db: Db, source: string): Promise<ImportedState> {
+  const workRows = await db
     .select({
       externalId: externalIds.externalId,
-      workId: externalIds.workId,
-      editionId: externalIds.editionId,
+      id: works.id,
+      title: works.title,
+      attributes: works.attributes,
+      aliases: works.aliases,
+      popularity: works.popularity,
       raw: externalIds.raw,
     })
     .from(externalIds)
+    .innerJoin(works, eq(externalIds.workId, works.id))
     .where(eq(externalIds.source, source));
-  const editionIds: string[] = [];
-  const workOf = new Map<string, string>();
-  for (const row of rows) {
-    if (row.editionId) editionIds.push(row.externalId);
+  const editionRows = await db
+    .select({
+      externalId: externalIds.externalId,
+      id: editions.id,
+      attributes: editions.attributes,
+      raw: externalIds.raw,
+    })
+    .from(externalIds)
+    .innerJoin(editions, eq(externalIds.editionId, editions.id))
+    .where(eq(externalIds.source, source));
+  // 公共目录里的封面：不归任何空间，挂在作品或版本上
+  const coverRows = await db
+    .select({ ownerId: sql<string | null>`coalesce(${media.workId}, ${media.editionId})`, sourceUrl: media.sourceUrl })
+    .from(media)
+    .where(and(isNull(media.spaceId), or(isNotNull(media.workId), isNotNull(media.editionId))));
+
+  const state: ImportedState = {
+    editionIds: [],
+    workOf: new Map(),
+    works: new Map(),
+    editions: new Map(),
+    coverUrls: new Map(),
+  };
+  for (const { externalId, ...work } of workRows) {
+    state.works.set(externalId, work);
     // 作品的原始资料里记着它名下所有的条目
-    const entries = row.workId ? row.raw?.databaseIds : undefined;
+    const entries = work.raw?.databaseIds;
     if (Array.isArray(entries)) {
       for (const entry of entries) {
-        if (typeof entry === "string") workOf.set(entry, row.externalId);
+        if (typeof entry === "string") state.workOf.set(entry, externalId);
       }
     }
   }
-  return { editionIds, workOf };
+  for (const { externalId, ...edition } of editionRows) {
+    state.editionIds.push(externalId);
+    state.editions.set(externalId, edition);
+  }
+  for (const row of coverRows) {
+    if (row.ownerId) state.coverUrls.set(row.ownerId, row.sourceUrl);
+  }
+  return state;
+}
+
+/**
+ * 只刷作品的热度（联想排序用的那个数）。同步时只有评分变了的作品走这里，不算“变了”，别的一个字不动。
+ * ratings：作品的外部编号 → 新的热度。
+ */
+export async function refreshPopularity(
+  db: Db,
+  source: string,
+  ratings: ReadonlyMap<string, number | null>,
+): Promise<void> {
+  // 一条语句里的参数不能太多，分批来
+  const batch = 5000;
+  const entries = [...ratings];
+  for (let start = 0; start < entries.length; start += batch) {
+    const slice = entries.slice(start, start + batch);
+    const wanted = new Map(slice);
+    const rows = await db
+      .select({ id: works.id, externalId: externalIds.externalId })
+      .from(externalIds)
+      .innerJoin(works, eq(externalIds.workId, works.id))
+      .where(and(eq(externalIds.source, source), inArray(externalIds.externalId, [...wanted.keys()])));
+    const changes = rows.flatMap((row) => {
+      const popularity = wanted.get(row.externalId);
+      return popularity === undefined ? [] : [{ id: row.id, popularity }];
+    });
+    if (changes.length === 0) continue;
+    // 一条语句刷完；不经过 drizzle 的 set，更新时间不动
+    await db.execute(
+      sql`update works set popularity = v.popularity
+          from jsonb_to_recordset(${JSON.stringify(changes)}::jsonb) as v(id uuid, popularity int)
+          where works.id = v.id`,
+    );
+  }
 }
