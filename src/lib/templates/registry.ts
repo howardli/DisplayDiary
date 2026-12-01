@@ -78,7 +78,7 @@ export interface TemplateDef {
   edition: FieldDef[];
   /** 藏品层字段。区分形态的模板按形态各给一套。 */
   item: FieldDef[] | Partial<Record<Format, FieldDef[]>>;
-  /** 卡片角上显示的版本层字段 */
+  /** 在卡片上单独显示成小标签的版本层字段，排在标题下面 */
   badges: string[];
   /** 卡片标题下方显示的字段 */
   subtitle: string[];
@@ -649,7 +649,7 @@ export const CUSTOM_KEY = "custom";
 
 // ---------- 卡片和联想里怎么显示 ----------
 
-/** 卡片角上的标签：badges 里写的字段在版本层上的取值。 */
+/** 卡片标题下面的小标签：badges 里写的字段在版本层上的取值。 */
 export function badgeLabels(
   template: TemplateDef,
   edition: Record<string, unknown> | null | undefined,

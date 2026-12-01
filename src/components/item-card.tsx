@@ -5,9 +5,13 @@ import { mediaUrl } from "@/lib/media/url";
 import type { ItemCard as ItemCardData } from "@/lib/items/types";
 import { Button } from "@/components/ui/button";
 
-// 卡片角上的小标签：媒体格式和照片张数。淡淡的底色加虚化，压在图片上也看得清。
+// 压在图片上的小标签：已失去和照片张数。淡淡的底色加虚化，压在图片上也看得清。
 const tagClass =
   "rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground backdrop-blur-md";
+
+// 标题下面的小标签：平台、媒体格式、装帧这些版本上的字段。不在图片上，不用半透明和虚化，一层很淡的底色就够。
+const pillClass =
+  "max-w-full truncate rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[11px] leading-4 text-muted-foreground";
 
 // 没有图片时显示的占位块：格子正中一个大大的首字，像书脊上的字。
 function Placeholder({ title, dim = false }: { title: string; dim?: boolean }) {
@@ -34,11 +38,12 @@ interface ItemCardProps {
 
 /**
  * 网格和陈列架共用的卡片：一块等大的格子，图片完整显示、不裁切，底边对齐，
- * 像立在同一个架子上。下面一行标题、一行说明。
+ * 像立在同一个架子上。封面上不压字，下面依次是标题、别名、平台或装帧的小标签、一行说明。
  */
 export function ItemCard({ item, variant = "tile" }: ItemCardProps) {
   const thumb = mediaUrl(item.coverMediaId ?? "", "thumb");
   const medium = mediaUrl(item.coverMediaId ?? "", "medium");
+  // 格子窄，标签最多两个
   const badges = item.badges.slice(0, 2);
   // 已经不在手里的：封面变灰，左上角标出来，一眼就能和还留着的分开。网格、陈列架、搜索结果都是这张卡片
   const lost = item.lostAt !== null;
@@ -77,19 +82,17 @@ export function ItemCard({ item, variant = "tile" }: ItemCardProps) {
           <Placeholder title={item.title} dim={lost} />
         )}
 
-        {(lost || badges.length > 0) && (
-          <span className="absolute top-2 left-2 flex max-w-[70%] flex-col items-start gap-1">
-            {/* 反色的一块，比别的角标重，隔着几个格子也看得见 */}
-            {lost && (
-              <span className={cn(tagClass, "bg-foreground text-background backdrop-blur-none")}>
-                已失去{item.lostAt ? ` ${item.lostAt.slice(0, 4)}` : ""}
-              </span>
+        {/* 只有“已失去”留在图片上：它是整张卡片的记号，要隔着几个格子也看得见。
+            平台、装帧这些字段不放这儿，会挡住封面上的字和图，放在标题下面。 */}
+        {lost && (
+          <span
+            className={cn(
+              tagClass,
+              // 反色的一块，比照片张数那个标签重
+              "absolute top-2 left-2 max-w-[70%] truncate bg-foreground text-background backdrop-blur-none",
             )}
-            {badges.map((badge) => (
-              <span key={badge} className={cn(tagClass, "max-w-full truncate")}>
-                {badge}
-              </span>
-            ))}
+          >
+            已失去{item.lostAt ? ` ${item.lostAt.slice(0, 4)}` : ""}
           </span>
         )}
 
@@ -122,7 +125,27 @@ export function ItemCard({ item, variant = "tile" }: ItemCardProps) {
       {item.aliases.length > 0 && (
         <div className="truncate text-xs text-muted-foreground">{item.aliases.join(" / ")}</div>
       )}
-      <div className="h-4 truncate text-xs text-muted-foreground">{item.subtitle}</div>
+      {/* 平台、媒体格式、装帧：同一个作品有好几个版本时，靠它们分清是哪一个，所以紧跟着标题，
+          排在说明那一行前面，和挑版本时的写法（editionSummary）一样。
+          放不下时换一行，不截字；一个标签自己就比格子宽时才省略 */}
+      {badges.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {badges.map((badge) => (
+            <span key={badge} className={pillClass}>
+              {badge}
+            </span>
+          ))}
+        </div>
+      )}
+      <div
+        className={cn(
+          "h-4 truncate text-xs text-muted-foreground",
+          // 上面是标签时隔开一点，标签自己的留白不够
+          badges.length > 0 && "mt-1",
+        )}
+      >
+        {item.subtitle}
+      </div>
     </Link>
   );
 }

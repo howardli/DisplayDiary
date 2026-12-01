@@ -17,7 +17,7 @@ export interface ItemCard {
   coverMediaId: string | null;
   photoCount: number;
   format: Format | null;
-  // 卡片角上的标签，比如平台、媒体格式
+  // 标题下面的小标签，比如平台、媒体格式、装帧
   badges: string[];
   // 标题下面的一行说明，比如版本名、地区
   subtitle: string;
