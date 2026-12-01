@@ -93,6 +93,8 @@ async function createOwnTemplate(page: Page, name: string) {
   const editor = page.getByRole("dialog");
   await expect(editor.getByRole("heading", { name: "新建模板" })).toBeVisible();
   await editor.getByLabel("名字").fill(name);
+  // 名称、入手日期、失去日期每个模板都有，刚建的也有
+  await expect(editor.getByText("名称、入手日期、失去日期", { exact: true })).toBeVisible();
   return editor;
 }
 
@@ -228,6 +230,13 @@ test("自带的模板只能往藏品上加字段，加了之后用它的类别�
   // 自带的字段折在一起只给人看，能加字段的只有藏品一组
   await expect(editor.getByRole("button", { name: "加一个字段" })).toHaveCount(1);
   await expect(editor.getByText("自带的 14 个字段，不能改")).toBeVisible();
+  await expect(editor.getByText("名称、入手日期、失去日期", { exact: true })).toBeVisible();
+
+  // 这三个是默认字段，自己再加一个同名的会被拦下
+  await addField(editor, 0, "入手日期", "文本");
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editor.getByText("“入手日期”是每个模板都有的，不用再加")).toBeVisible();
+  await layerOf(editor, 0).getByRole("button", { name: "删掉这个字段" }).first().click();
 
   await addField(editor, 0, "书衣状态", "单选", { choices: ["完好", "磨损"] });
   // 名字不能和自带的重复
@@ -288,7 +297,9 @@ test("模板的名字不能重复；自带的不能删，自建的还有类别�
   await creating.getByLabel("名字").fill(`蓝光 ${run}`);
   await creating.getByLabel("模板").selectOption({ label: `${name}（自建）` });
   // 还没有字段的模板会提醒一句
-  await expect(creating.getByText("这个模板还没有字段，录的时候只有名字和照片。")).toBeVisible();
+  await expect(
+    creating.getByText("这个模板还没有字段，录的时候只有名字、两个日期和照片。"),
+  ).toBeVisible();
   await creating.getByRole("button", { name: "新建", exact: true }).click();
   await expect(creating).toBeHidden();
 

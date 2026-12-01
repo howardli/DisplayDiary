@@ -1,14 +1,14 @@
 // 展示区：首页上的一个个陈列区。只能在服务器端使用。
 import "server-only";
-import { and, asc, desc, eq, isNull, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { areas, editions, items, works, type Area } from "@/db/schema";
 import { findCategory } from "@/lib/categories/queries";
-import { cardColumns, sortItems, toCard } from "@/lib/items/queries";
+import { cardColumns, sortItems, toCard, type CardRow } from "@/lib/items/queries";
 import { TemplateSet } from "@/lib/templates/model";
 import { listTemplates } from "@/lib/templates/queries";
 import type { ItemCard, SortKey } from "@/lib/items/types";
-import { insertAt } from "./order";
+import { insertAt, isAreaSort, type AreaSort } from "./order";
 
 export const AREA_NAME_MAX = 40;
 
@@ -16,12 +16,12 @@ export type AreaResult = { ok: true; id: string } | { ok: false; error: string }
 
 const fail = (error: string): AreaResult => ({ ok: false, error });
 
-export type AreaOption = Pick<Area, "id" | "name">;
+export type AreaOption = Pick<Area, "id" | "name" | "sort">;
 
 /** 展示区的清单，按在首页上的先后顺序。 */
 export async function listAreas(spaceId: string): Promise<AreaOption[]> {
   return db
-    .select({ id: areas.id, name: areas.name })
+    .select({ id: areas.id, name: areas.name, sort: areas.sort })
     .from(areas)
     .where(eq(areas.spaceId, spaceId))
     .orderBy(asc(areas.sortOrder), asc(areas.name));
@@ -30,6 +30,7 @@ export async function listAreas(spaceId: string): Promise<AreaOption[]> {
 export interface AreaView {
   id: string;
   name: string;
+  sort: AreaSort;
   items: ItemCard[];
 }
 
@@ -40,9 +41,11 @@ export interface DisplayBoardData {
   total: number;
 }
 
+type PlacedRow = CardRow & { areaId: string | null };
+
 /**
- * 首页分区显示要的全部数据：每个展示区和它里面的卡片（按手动排的顺序），
- * 以及还没归类的卡片（按排序方式）。
+ * 首页分区显示要的全部数据：每个展示区和它里面的卡片，以及还没归类的卡片（按排序方式）。
+ * 区里的卡片按区自己定的方式排：手动排列的按拖出来的位置，其余的和搜索结果用同一套排序。
  */
 export async function getDisplayBoard(
   spaceId: string,
@@ -52,26 +55,41 @@ export async function getDisplayBoard(
   // 卡片上的角标和副标题要按模板算
   const templates = new TemplateSet(await listTemplates(spaceId));
 
-  // 卡片要带上版本和作品的信息，所以两个查询都要连上这两张表。
-  const [placed, unassignedRows] = await Promise.all([
+  // 卡片要带上版本和作品的信息，所以查询都要连上这两张表。没归类的卡片 areaId 自然是空的
+  const query = () =>
     db
       .select({ ...cardColumns, areaId: items.areaId })
       .from(items)
       .leftJoin(editions, eq(items.editionId, editions.id))
-      .leftJoin(works, eq(editions.workId, works.id))
-      .where(and(eq(items.spaceId, spaceId), sql`${items.areaId} is not null`))
-      .orderBy(asc(items.position), desc(items.createdAt)),
-    db
-      .select(cardColumns)
-      .from(items)
-      .leftJoin(editions, eq(items.editionId, editions.id))
-      .leftJoin(works, eq(editions.workId, works.id))
+      .leftJoin(works, eq(editions.workId, works.id));
+  // 放进了给定那几个区的卡片。一个区都没有就不用查了
+  const placedIn = (ids: string[], order: SQL[]) =>
+    ids.length === 0
+      ? Promise.resolve([] as PlacedRow[])
+      : query()
+          .where(and(eq(items.spaceId, spaceId), inArray(items.areaId, ids)))
+          .orderBy(...order);
+
+  // 库里记的排序方式认不出来时（比如以后改了取值），当手动排列
+  const sortOf = (area: AreaOption): AreaSort =>
+    isAreaSort(area.sort) ? area.sort : "manual";
+  // 同一种排序的区一次查出来
+  const manualIds = areaRows.flatMap((area) => (sortOf(area) === "manual" ? [area.id] : []));
+  const bySort = (["recent", "acquired", "title"] as const).map((key) => ({
+    key,
+    ids: areaRows.flatMap((area) => (sortOf(area) === key ? [area.id] : [])),
+  }));
+
+  const [unassignedRows, manualRows, ...sortedRows] = await Promise.all([
+    query()
       .where(and(eq(items.spaceId, spaceId), isNull(items.areaId)))
       .orderBy(...sortItems(sort)),
+    placedIn(manualIds, [asc(items.position), desc(items.createdAt)]),
+    ...bySort.map(({ key, ids }) => placedIn(ids, sortItems(key))),
   ]);
 
   const byArea = new Map<string, ItemCard[]>(areaRows.map((area) => [area.id, []]));
-  for (const row of placed) {
+  for (const row of [...manualRows, ...sortedRows.flat()]) {
     const list = row.areaId ? byArea.get(row.areaId) : undefined;
     list?.push(toCard(row, templates));
   }
@@ -79,6 +97,7 @@ export async function getDisplayBoard(
   const sections = areaRows.map((area) => ({
     id: area.id,
     name: area.name,
+    sort: sortOf(area),
     items: byArea.get(area.id) ?? [],
   }));
   const unassigned = unassignedRows.map((row) => toCard(row, templates));
@@ -159,6 +178,20 @@ export async function createArea(
   }
 
   return { ok: true, id: created.id };
+}
+
+/** 把一个展示区里的藏品改成按某种方式排。 */
+export async function setAreaSort(
+  spaceId: string,
+  areaId: string,
+  sort: AreaSort,
+): Promise<AreaResult> {
+  const [updated] = await db
+    .update(areas)
+    .set({ sort })
+    .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
+    .returning({ id: areas.id });
+  return updated ? { ok: true, id: areaId } : fail("这个展示区不存在了，请刷新页面");
 }
 
 export async function renameArea(

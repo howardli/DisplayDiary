@@ -44,7 +44,9 @@ export interface CustomRow {
 }
 
 export interface CommonValues {
+  // 两个日期都是规范的写法（见 src/lib/partial-date.ts），空着是空串
   acquiredAt: string;
+  lostAt: string;
   // 按平时书写的金额保存，比如 129.9，提交时再换算成最小货币单位
   price: string;
   currency: string;
@@ -129,6 +131,7 @@ export interface FormInitial {
 
 const EMPTY_COMMON: CommonValues = {
   acquiredAt: "",
+  lostAt: "",
   price: "",
   currency: "CNY",
   source: "",
@@ -362,6 +365,7 @@ export function buildPayload(state: FormState, template?: TemplateDef): ItemPayl
             .map(({ type, toWorkId }) => ({ type, toWorkId }))
         : undefined,
     acquiredAt: common.acquiredAt || undefined,
+    lostAt: common.lostAt || undefined,
     price,
     currency: price === undefined ? undefined : common.currency,
     source: common.source.trim() || undefined,

@@ -17,6 +17,7 @@ import {
   FORMAT_LABELS,
   RELATION_TYPES,
   badgeLabels,
+  defaultFieldLabel,
   isFormat,
   layerFields,
   valueLabels,
@@ -91,6 +92,10 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
         </PageHeading>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {/* 已经不在手里的，标题下面第一眼就是它 */}
+          {item.lostAt && (
+            <Badge className="bg-foreground text-background">已失去 {item.lostAt}</Badge>
+          )}
           {format && (
             <Badge variant={format === "digital" ? "secondary" : "outline"}>
               {FORMAT_LABELS[format]}
@@ -130,7 +135,7 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
         )}
         <Facts title="藏品" rows={layerRows(detail, "item", template)} />
         <Facts title="自己补充的信息" rows={customRows(detail.item.attributes.custom)} />
-        <Facts title="入手和保管" rows={commonRows(detail)} />
+        <Facts title="入手和去向" rows={commonRows(detail)} />
 
         {work && detail.outgoing.length + detail.incoming.length > 0 && (
           <section className="flex flex-col gap-3">
@@ -207,7 +212,8 @@ function customRows(value: unknown): [string, string][] {
 
 function commonRows({ item }: ItemDetail): [string, string][] {
   const rows: [string, string][] = [];
-  if (item.acquiredAt) rows.push(["入手日期", item.acquiredAt]);
+  if (item.acquiredAt) rows.push([defaultFieldLabel("acquiredAt"), item.acquiredAt]);
+  if (item.lostAt) rows.push([defaultFieldLabel("lostAt"), item.lostAt]);
   if (item.price !== null) {
     rows.push([
       "价格",

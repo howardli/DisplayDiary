@@ -7,9 +7,11 @@ import {
   moveArea,
   placeItem,
   renameArea,
+  setAreaSort,
   type AreaResult,
   type Placement,
 } from "@/lib/areas/queries";
+import { isAreaSort } from "@/lib/areas/order";
 import { getSession } from "@/lib/auth";
 import { getDefaultSpaceId } from "@/lib/spaces";
 
@@ -56,6 +58,19 @@ export async function moveAreaAction(areaId: string, direction: -1 | 1): Promise
 
   await moveArea(await getDefaultSpaceId(), areaId, direction);
   refreshAll();
+}
+
+/** 改一个展示区里的藏品按什么排。认不来的值当手动排列。 */
+export async function setAreaSortAction(areaId: string, sort: unknown): Promise<AreaResult> {
+  if (!(await getSession())) return expired();
+
+  const result = await setAreaSort(
+    await getDefaultSpaceId(),
+    areaId,
+    isAreaSort(sort) ? sort : "manual",
+  );
+  refreshAll();
+  return result;
 }
 
 /** 把一件藏品放进某个展示区的第几位，areaId 为 null 是移回未归类。 */

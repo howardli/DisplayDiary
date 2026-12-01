@@ -38,11 +38,13 @@ import {
   moveAreaAction,
   placeItemAction,
   renameAreaAction,
+  setAreaSortAction,
 } from "@/app/areas/actions";
-import { insertAt } from "@/lib/areas/order";
+import { AREA_SORT_LABELS, AREA_SORTS, insertAt, type AreaSort } from "@/lib/areas/order";
 import { ShelfGrid, TileGrid } from "@/components/card-layouts";
 import { PageHeading } from "@/components/page-bits";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/item-form/fields";
 import { DeleteAreaDialog, NewAreaButton, NewAreaDialog, RenameAreaDialog } from "./area-dialogs";
 import { SortableCard, type MoveOption } from "./sortable-card";
 
@@ -53,10 +55,11 @@ export interface BoardCard {
   tile: ReactNode;
 }
 
-/** 首页上的一个区。id 为 null 表示“未归类”。 */
+/** 首页上的一个区。id 为 null 表示“未归类”，它跟着顶上的“排序”走，sort 是 null。 */
 export interface BoardSection {
   id: string | null;
   name: string;
+  sort: AreaSort | null;
   cards: BoardCard[];
 }
 
@@ -181,6 +184,8 @@ export function DisplayBoard({
   const [dragOrigin, setDragOrigin] = useState<Spot | null>(null);
   const [overlayWidth, setOverlayWidth] = useState<number | undefined>(undefined);
   const [dialog, setDialog] = useState<DialogState>(null);
+  // 刚改的排序方式先记在这儿，下拉框马上显示新的；服务器把排好的卡片送回来之后就用它的
+  const [sortDraft, setSortDraft] = useState<Record<string, AreaSort>>({});
   const [, startTransition] = useTransition();
   // 还没做完的服务器操作数。不为 0 时说明本地的顺序还没全部存到服务器上。
   const [pending, setPending] = useState(0);
@@ -192,9 +197,13 @@ export function DisplayBoard({
   if (sections !== syncedTo && !dragging && !saving) {
     setSyncedTo(sections);
     if (draft) setDraft(sections);
+    setSortDraft({});
   }
 
   const shown = draft ?? sections;
+  // 每个区现在按什么排
+  const sortOf = (section: BoardSection): AreaSort | null =>
+    section.id === null ? null : (sortDraft[section.id] ?? section.sort);
 
   // 排队的保存操作，记着最后一个。
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
@@ -332,7 +341,11 @@ export function DisplayBoard({
     }
 
     finishDrag();
-    if (current.sectionId === origin.sectionId && index === origin.index) return;
+    if (current.sectionId === origin.sectionId) {
+      // 本区里没挪，或者这个区是按入手时间、名称这些自动排的（位置说了不算），就没什么要存
+      const staysAuto = sortOf(list.find((section) => section.id === origin.sectionId)!) !== "manual";
+      if (index === origin.index || staysAuto) return;
+    }
     moveCard(id, { sectionId: current.sectionId, index });
   };
 
@@ -344,7 +357,8 @@ export function DisplayBoard({
   // ---------- “移到…” ----------
 
   const moveOptionsFor = (section: BoardSection): MoveOption[] => [
-    ...(section.id !== null
+    // 手动排列的区才有“最前、最后”可言
+    ...(sortOf(section) === "manual"
       ? [
           { value: TO_START, label: "本区最前" },
           { value: TO_END, label: "本区最后" },
@@ -365,6 +379,15 @@ export function DisplayBoard({
     else if (target.startsWith(TO_AREA)) {
       moveCard(cardId, { sectionId: target.slice(TO_AREA.length), index: Number.MAX_SAFE_INTEGER });
     }
+  };
+
+  // ---------- 区里的卡片按什么排 ----------
+
+  const changeSort = (section: BoardSection, next: AreaSort) => {
+    const id = section.id;
+    if (id === null || sortOf(section) === next) return;
+    setSortDraft((previous) => ({ ...previous, [id]: next }));
+    dispatch(() => setAreaSortAction(id, next));
   };
 
   // ---------- 展示区本身的管理 ----------
@@ -437,6 +460,8 @@ export function DisplayBoard({
                 isFirst={index === 0}
                 isLast={section.id === null || index === areaCount - 1}
                 moveOptions={moveOptionsFor(section)}
+                sort={sortOf(section)}
+                onSort={(next) => changeSort(section, next)}
                 onMove={(cardId, target) => handleMove(section, cardId, target)}
                 onShift={(direction) =>
                   section.id && shiftSection(section.id, direction)
@@ -463,8 +488,10 @@ export function DisplayBoard({
             <StaticSection
               key={sectionKey(section.id)}
               section={section}
+              sort={sortOf(section)}
               view={view}
               showHeading={hasAreas}
+              onSort={(next) => changeSort(section, next)}
             />
           ))}
         </div>
@@ -570,16 +597,50 @@ function EmptyHint({ children }: { children: ReactNode }) {
   );
 }
 
-/** 平时看到的一个区：标题加卡片。 */
+/**
+ * 区名旁边的“排序”下拉框：手动排列，或者按最近录入、最近入手、名称排。
+ * 看起来就是一行文字，点开才选，和顶上筛选栏里的一样。
+ */
+function AreaSortSelect({
+  name,
+  sort,
+  onChange,
+}: {
+  name: string;
+  sort: AreaSort;
+  onChange: (next: AreaSort) => void;
+}) {
+  return (
+    <NativeSelect
+      quiet
+      aria-label={`${name}的排序`}
+      value={sort}
+      onChange={(event) => onChange(event.target.value as AreaSort)}
+    >
+      {AREA_SORTS.map((value) => (
+        <option key={value} value={value}>
+          {AREA_SORT_LABELS[value]}
+        </option>
+      ))}
+    </NativeSelect>
+  );
+}
+
+/** 平时看到的一个区：标题（旁边是排序）加卡片。 */
 function StaticSection({
   section,
+  sort,
   view,
   showHeading,
+  onSort,
 }: {
   section: BoardSection;
+  // 这个区按什么排。未归类是 null，它跟着顶上的“排序”走
+  sort: AreaSort | null;
   view: "grid" | "shelf";
   // 一个展示区都没有时不显示“未归类”的标题，看起来和以前一样
   showHeading: boolean;
+  onSort: (next: AreaSort) => void;
 }) {
   if (section.id === null && section.cards.length === 0) return null;
 
@@ -589,7 +650,16 @@ function StaticSection({
       aria-label={showHeading ? section.name : undefined}
       className="flex scroll-mt-24 flex-col gap-5"
     >
-      {showHeading && <SectionTitle name={section.name} count={section.cards.length} />}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {showHeading ? (
+          <SectionTitle name={section.name} count={section.cards.length} />
+        ) : (
+          <span />
+        )}
+        {sort !== null && (
+          <AreaSortSelect name={section.name} sort={sort} onChange={onSort} />
+        )}
+      </div>
 
       {section.cards.length === 0 ? (
         <EmptyHint>这个区还是空的。整理的时候把别的区的卡片拖进来，或者录入时选这个区。</EmptyHint>
@@ -615,21 +685,25 @@ function StaticSection({
 /** 整理时看到的一个区：标题旁有管理按钮，卡片可以拖动、可以移走。 */
 function ArrangeSection({
   section,
+  sort,
   showHeading,
   isFirst,
   isLast,
   moveOptions,
   onMove,
+  onSort,
   onShift,
   onRename,
   onDelete,
 }: {
   section: BoardSection;
+  sort: AreaSort | null;
   showHeading: boolean;
   isFirst: boolean;
   isLast: boolean;
   moveOptions: MoveOption[];
   onMove: (cardId: string, target: string) => void;
+  onSort: (next: AreaSort) => void;
   onShift: (direction: -1 | 1) => void;
   onRename: () => void;
   onDelete: () => void;
@@ -654,6 +728,9 @@ function ArrangeSection({
 
         {isArea && (
           <div className="flex flex-wrap items-center gap-0.5">
+            {sort !== null && (
+              <AreaSortSelect name={section.name} sort={sort} onChange={onSort} />
+            )}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -688,6 +765,13 @@ function ArrangeSection({
 
       {section.cards.length === 0 && (
         <EmptyHint>把别的区的卡片拖到这里，或者整理完之后在录入时选这个区。</EmptyHint>
+      )}
+      {/* 自动排的区里位置说了不算，拖了也白拖 */}
+      {sort !== null && sort !== "manual" && (
+        <p role="status" className="text-xs leading-relaxed text-muted-foreground">
+          这个区按「{AREA_SORT_LABELS[sort]}」排，区里拖动调不了顺序，还是可以拖到别的区。
+          想手动排，把排序改成「手动排列」。
+        </p>
       )}
       <SortableContext items={section.cards.map((card) => card.id)} strategy={rectSortingStrategy}>
           <TileGrid>

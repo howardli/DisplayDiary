@@ -324,6 +324,7 @@ export async function saveItem(
     const common = {
       title,
       acquiredAt: payload.acquiredAt ?? null,
+      lostAt: payload.lostAt ?? null,
       price: payload.price ?? null,
       currency: payload.currency ?? "CNY",
       source: payload.source ?? null,

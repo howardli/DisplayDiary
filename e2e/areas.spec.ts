@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { expectSignedIn, login, logout, open, openDetails } from "./helpers";
+import { expectSignedIn, login, logout, open, openDetails, pickDate } from "./helpers";
 
 // 每次运行用不一样的名字，反复跑也不会互相干扰。
 const run = Date.now().toString(36);
@@ -8,6 +8,7 @@ const AREA_RENAMED = `黑胶架 ${run}`;
 const SHELF = `游戏架 ${run}`;
 const ALBUM = (n: number) => `专辑 ${n} ${run}`;
 const GAME = (n: number) => `游戏 ${n} ${run}`;
+const SORTED_AREA = `排序区 ${run}`;
 
 // 拖动的时候要同时看见起点和终点，所以把窗口开得高一些。
 const VIEWPORT = { width: 1280, height: 1500 };
@@ -105,7 +106,12 @@ test.afterAll(async ({ browser }) => {
 
 async function addItem(
   page: Page,
-  { category, title, area }: { category: "游戏" | "唱片"; title: string; area?: string },
+  {
+    category,
+    title,
+    area,
+    acquired,
+  }: { category: "游戏" | "唱片"; title: string; area?: string; acquired?: string },
 ) {
   await open(page, "/items/new");
   await page.getByRole("radio", { name: category }).click();
@@ -120,6 +126,8 @@ async function addItem(
     await page.locator("[data-slot=command-item]").filter({ hasText: /^Switch$/ }).click();
     await page.keyboard.press("Escape");
   }
+  // 入手日期是从面板上选的
+  if (acquired) await pickDate(page, "入手日期", acquired);
   // 展示区是选填的，收在“更多信息”里
   if (area) {
     await openDetails(page);
@@ -436,6 +444,74 @@ test("重命名、上下调整顺序、删除展示区", async ({ page }) => {
   // 未归类按最近录入排序，和它们原来在展示区里的顺序无关。
   expect(own(await titlesIn(section(page, AREA_RENAMED)))).toEqual([GAME(2)]);
   expect(own(await titlesIn(section(page, "未归类")))).toEqual([GAME(1), ALBUM(2), ALBUM(1)]);
+});
+
+test("每个展示区可以按最近录入、最近入手或者名称来排，也可以手动排列", async ({ page }) => {
+  // 四件藏品。名称按拼音是 红楼梦 < 活着 < 三体，英文排在中文后面；
+  // 按字符编码排会是另一回事（一、三、活、红），所以这里能看出排的是不是拼音
+  const T = {
+    1: `活着 ${run}`,
+    2: `三体 ${run}`,
+    3: `红楼梦 ${run}`,
+    4: `Zelda ${run}`,
+  } as const;
+
+  await open(page, "/");
+  await createArea(page, SORTED_AREA);
+  // 录入的先后是 2、3、1、4；入手的先后是 1（2022）、2（2021）、3（2020），4 没填
+  await addItem(page, { category: "唱片", title: T[2], area: SORTED_AREA, acquired: "2021" });
+  await addItem(page, { category: "唱片", title: T[3], area: SORTED_AREA, acquired: "2020" });
+  await addItem(page, { category: "唱片", title: T[1], area: SORTED_AREA, acquired: "2022" });
+  await addItem(page, { category: "唱片", title: T[4], area: SORTED_AREA });
+
+  await open(page, "/");
+  const area = section(page, SORTED_AREA);
+  const sort = area.getByRole("combobox", { name: `${SORTED_AREA}的排序` });
+  const order = async () => titlesIn(area);
+  // 默认是手动排列：新放进来的排在区的最后，也就是录入的先后
+  await expect(sort).toHaveValue("manual");
+  expect(await order()).toEqual([T[2], T[3], T[1], T[4]]);
+
+  await sort.selectOption("recent");
+  await expect.poll(order).toEqual([T[4], T[1], T[3], T[2]]);
+  await sort.selectOption("acquired");
+  // 没填入手日期的在最后
+  await expect.poll(order).toEqual([T[1], T[2], T[3], T[4]]);
+  await sort.selectOption("title");
+  await expect.poll(order).toEqual([T[3], T[1], T[2], T[4]]);
+
+  // 搜索结果按名称排也是同一个规则（别的用例留下的藏品也在这批结果里，只看这四件）
+  await open(page, `/?q=${run}&sort=title`);
+  const found = own(
+    await page
+      .getByRole("main")
+      .locator("a[aria-label]")
+      .evaluateAll((links) => links.map((link) => link.getAttribute("aria-label"))),
+  );
+  const wanted = Object.values(T) as readonly string[];
+  expect(found.filter((title) => wanted.includes(title))).toEqual([T[3], T[1], T[2], T[4]]);
+
+  // 选的排序是存下来的：刷新之后还是按名称
+  await open(page, "/");
+  await expect(sort).toHaveValue("title");
+  expect(await order()).toEqual([T[3], T[1], T[2], T[4]]);
+
+  // 整理的时候，自动排的区里拖动调不了顺序，会说明原因；“移到…”里也没有本区最前、最后
+  await page.getByRole("button", { name: "整理", exact: true }).click();
+  await expect(area.getByRole("status")).toContainText("这个区按「名称」排");
+  await expect(
+    cardOf(page, T[1]).getByRole("combobox", { name: "移到…" }).getByRole("option", {
+      name: "本区最前",
+    }),
+  ).toHaveCount(0);
+
+  // 改回手动排列之后就能拖了，顺序还是原来拖出来的那个
+  await sort.selectOption("manual");
+  await expect(area.getByRole("status")).toHaveCount(0);
+  await page.getByRole("button", { name: "完成整理" }).click();
+  await open(page, "/");
+  await expect(sort).toHaveValue("manual");
+  expect(await order()).toEqual([T[2], T[3], T[1], T[4]]);
 });
 
 test("搜索和筛选时还是平铺的列表", async ({ page }) => {

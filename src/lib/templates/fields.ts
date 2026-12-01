@@ -4,6 +4,7 @@
 // 相对路径带着扩展名，是为了和同目录的 registry.ts 保持一致。
 
 import {
+  DEFAULT_FIELDS,
   hasEditionFields,
   type FieldDef,
   type FieldKind,
@@ -120,6 +121,11 @@ export function checkFields(
 
     // 形态只对区分形态的模板的藏品层有意义
     const format = input.hasFormat && field.layer === "item" ? field.format : undefined;
+
+    // 名称、入手日期、失去日期每个模板都有，自己加的字段不能和它们重名，免得录的时候出现两个
+    if (DEFAULT_FIELDS.some((own) => sameLabel(own.label, label))) {
+      errors[at("label")] ??= `“${label}”是每个模板都有的，不用再加`;
+    }
 
     if (builtIn && field.layer !== "item") {
       errors[at("layer")] = "自带的模板连着公共目录，作品和版本不能动，只能在藏品上加字段";

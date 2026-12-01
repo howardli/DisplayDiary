@@ -109,6 +109,20 @@ describe("字段合不合规", () => {
     }
   });
 
+  it("名称、入手日期、失去日期每个模板都有，自己加的字段不能叫这个名字，自建的模板也不行", () => {
+    for (const label of ["名称", "入手日期", "失去日期", " 入手日期 "]) {
+      const result = checkFields(input([field({ layer: "work", label })]));
+      expect(result.ok, label).toBe(false);
+      if (!result.ok) expect(result.errors["0.label"], label).toContain("每个模板都有");
+    }
+    // 自带的模板上也是一样
+    expect(
+      checkFields(input([field({ layer: "item", label: "失去日期" })]), { builtIn: BUILT_IN.book }).ok,
+    ).toBe(false);
+    // 名字相近的不受影响
+    expect(checkFields(input([field({ layer: "item", label: "入手价格" })])).ok).toBe(true);
+  });
+
   it("自带的模板只能在藏品上加字段，名字也不能和自带的重复", () => {
     const result = checkFields(
       input([

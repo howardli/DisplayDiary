@@ -48,6 +48,7 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
     areaId: detail.item.areaId ?? undefined,
     common: {
       acquiredAt: item.acquiredAt ?? "",
+      lostAt: item.lostAt ?? "",
       price: item.price === null ? "" : fromMinorUnits(item.price, item.currency),
       currency: item.currency,
       source: item.source ?? "",

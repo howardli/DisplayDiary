@@ -21,6 +21,7 @@ import {
   FORMAT_LABELS,
   attrLabel,
   badgeLabels,
+  defaultFieldLabel,
   editionSummary,
   hasEditionFields,
   layerFields,
@@ -175,7 +176,9 @@ function detailLabels(fields: FieldsByLayer, showWork: boolean, digital: boolean
  * - 搜到或者扫到了现成的东西，最上面是一张作品卡，目录里有的信息不用再填，照片先收着；
  * - 手动来填的，从类别开始。
  *
- * 明面上只放非填不可的：名字、入手日期、必填的字段。其余的都收在“更多信息”里，
+ * 明面上只放名字、入手日期（每个模板都有的默认字段）和各层必填的字段。
+ * 失去日期也是默认字段，但录的时候东西刚到手，谈不上失去，所以只在编辑时出现在入手日期旁边。
+ * 其余的都收在“更多信息”里，
  * 一开始就填过的（比如编辑一件录好的藏品）、或者里面有填错的时候，它自己会摊开。
  */
 export function ItemForm({
@@ -730,11 +733,11 @@ export function ItemForm({
         )}
       </Section>
 
-      {/* 明面上只放非填不可的：名字下面是入手日期，然后是各层必填的字段。挑版本的时候先不出 */}
+      {/* 明面上只有名字、入手日期和各层必填的字段。挑版本的时候先不出 */}
       {!choosing && (
         <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
           <Field
-            label="入手日期"
+            label={defaultFieldLabel("acquiredAt")}
             render={(id) => (
               <DateField
                 id={id}
@@ -743,6 +746,20 @@ export function ItemForm({
               />
             )}
           />
+          {/* 失去日期只在编辑时出：录的时候东西刚到手，谈不上失去 */}
+          {editing && (
+            <Field
+              label={defaultFieldLabel("lostAt")}
+              hint="不再拥有它的那一天：卖了、送人了、丢了都算"
+              render={(id) => (
+                <DateField
+                  id={id}
+                  value={form.common.lostAt}
+                  onChange={(value) => setCommon("lostAt", value)}
+                />
+              )}
+            />
+          )}
           {fieldInputs("work", required.work)}
           {template.hasFormat && (
             <div className="flex min-w-0 flex-col gap-2">
@@ -1059,11 +1076,14 @@ function Section({
 function Field({
   label,
   error,
+  hint,
   className,
   render,
 }: {
   label: string;
   error?: string;
+  // 控件下面的一句说明
+  hint?: string;
   className?: string;
   // 接收控件的 id，把它交给里面的 input 或者 select
   render: (id: string) => React.ReactNode;
@@ -1073,7 +1093,11 @@ function Field({
     <div className={cn("flex flex-col gap-2", className)}>
       <Label htmlFor={id}>{label}</Label>
       {render(id)}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error ? (
+        <p className="text-xs text-destructive">{error}</p>
+      ) : (
+        hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>
+      )}
     </div>
   );
 }

@@ -1,5 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { insertAt } from "./order";
+import { AREA_SORT_LABELS, AREA_SORTS, insertAt, isAreaSort } from "./order";
+
+describe("展示区里的卡片按什么排", () => {
+  it("只有这几种，别的值不认", () => {
+    expect(AREA_SORTS).toEqual(["manual", "recent", "acquired", "title"]);
+    for (const sort of AREA_SORTS) expect(isAreaSort(sort), sort).toBe(true);
+    expect(isAreaSort("position")).toBe(false);
+    expect(isAreaSort("")).toBe(false);
+    expect(isAreaSort(undefined)).toBe(false);
+    expect(isAreaSort(null)).toBe(false);
+  });
+
+  it("每一种都有一个给人看的名字，后三种和搜索结果的排序是同一套", () => {
+    expect(Object.keys(AREA_SORT_LABELS).sort()).toEqual([...AREA_SORTS].sort());
+    expect(AREA_SORT_LABELS).toEqual({
+      manual: "手动排列",
+      recent: "最近录入",
+      acquired: "最近入手",
+      title: "名称",
+    });
+  });
+});
 
 describe("把藏品放进列表的某个位置", () => {
   it("放到开头、中间、末尾", () => {

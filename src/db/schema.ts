@@ -261,6 +261,8 @@ export const areas = pgTable(
     name: text("name").notNull(),
     // 展示区在首页上从上到下的顺序
     sortOrder: integer("sort_order").notNull().default(0),
+    // 区里的藏品按什么排：manual 是手动拖出来的顺序，其余和搜索结果的排序一样，见 src/lib/areas/order.ts
+    sort: text("sort").notNull().default("manual"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -293,10 +295,13 @@ export const items = pgTable(
     areaId: uuid("area_id").references(() => areas.id, { onDelete: "set null" }),
     // 在展示区里的位置，从 0 开始。没归类时这个值没有意义。
     position: integer("position").notNull().default(0),
-    // 以下为所有类别共通的信息。
-    // 入手日期可以只写到年或者年月（2019、2019-10、2019-10-05），日期类型的列存不下前两种，所以按文字存。
+    // 以下为所有类别共通的信息。其中的标题、入手日期、失去日期是每个模板都有的三个默认字段
+    // （见 src/lib/templates/registry.ts 的 DEFAULT_FIELDS），不在模板的字段清单里，也删不掉、改不了。
+    // 两个日期可以只写到年或者年月（2019、2019-10、2019-10-05），日期类型的列存不下前两种，所以按文字存；
     // 写法都是规范的，按字典序排先后大体就是从早到晚
     acquiredAt: text("acquired_at"),
+    // 失去日期：不再拥有它的那一天，卖了、送人了、丢了、坏了都算。还留着的是空
+    lostAt: text("lost_at"),
     // 金额存最小货币单位的整数，比如分。
     price: integer("price"),
     currency: text("currency").notNull().default("CNY"),

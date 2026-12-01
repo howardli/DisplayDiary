@@ -10,10 +10,15 @@ const tagClass =
   "rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground backdrop-blur-md";
 
 // 没有图片时显示的占位块：格子正中一个大大的首字，像书脊上的字。
-function Placeholder({ title }: { title: string }) {
+function Placeholder({ title, dim = false }: { title: string; dim?: boolean }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center">
-      <span className="font-serif text-5xl text-muted-foreground/40 select-none">
+      <span
+        className={cn(
+          "font-serif text-5xl text-muted-foreground/40 select-none",
+          dim && "opacity-40",
+        )}
+      >
         {title.trim().charAt(0) || "？"}
       </span>
     </div>
@@ -35,6 +40,8 @@ export function ItemCard({ item, variant = "tile" }: ItemCardProps) {
   const thumb = mediaUrl(item.coverMediaId ?? "", "thumb");
   const medium = mediaUrl(item.coverMediaId ?? "", "medium");
   const badges = item.badges.slice(0, 2);
+  // 已经不在手里的：封面变灰，左上角标出来，一眼就能和还留着的分开。网格、陈列架、搜索结果都是这张卡片
+  const lost = item.lostAt !== null;
 
   return (
     <Link
@@ -63,14 +70,21 @@ export function ItemCard({ item, variant = "tile" }: ItemCardProps) {
             className={cn(
               "absolute inset-0 size-full object-contain object-bottom transition-transform duration-500 ease-out group-hover:scale-[1.02]",
               variant === "tile" && "p-2.5",
+              lost && "opacity-55 grayscale",
             )}
           />
         ) : (
-          <Placeholder title={item.title} />
+          <Placeholder title={item.title} dim={lost} />
         )}
 
-        {badges.length > 0 && (
+        {(lost || badges.length > 0) && (
           <span className="absolute top-2 left-2 flex max-w-[70%] flex-col items-start gap-1">
+            {/* 反色的一块，比别的角标重，隔着几个格子也看得见 */}
+            {lost && (
+              <span className={cn(tagClass, "bg-foreground text-background backdrop-blur-none")}>
+                已失去{item.lostAt ? ` ${item.lostAt.slice(0, 4)}` : ""}
+              </span>
+            )}
             {badges.map((badge) => (
               <span key={badge} className={cn(tagClass, "max-w-full truncate")}>
                 {badge}
@@ -95,7 +109,13 @@ export function ItemCard({ item, variant = "tile" }: ItemCardProps) {
         />
       )}
 
-      <div className={cn("truncate text-sm font-medium", variant === "shelf" ? "mt-3" : "mt-2.5")}>
+      <div
+        className={cn(
+          "truncate text-sm font-medium",
+          variant === "shelf" ? "mt-3" : "mt-2.5",
+          lost && "text-muted-foreground",
+        )}
+      >
         {item.title}
       </div>
       {/* 别名（中文名、简称）：标题是外文原名时靠它认。有才占一行，没有的卡片不占，同一行里的高矮才整齐 */}

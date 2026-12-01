@@ -304,7 +304,7 @@ function NewCategoryDialog({
             </NativeSelect>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {empty
-                ? "这个模板还没有字段，录的时候只有名字和照片。"
+                ? "这个模板还没有字段，录的时候只有名字、两个日期和照片。"
                 : def?.hint || "自己建的模板，三层都能加字段。"}
             </p>
             <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">

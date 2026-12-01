@@ -64,6 +64,27 @@
       "when": 1796060688803,
       "tag": "0008_partial_acquired_at",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796133510481,
+      "tag": "0009_lost_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796135190760,
+      "tag": "0010_area_sort",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796136442978,
+      "tag": "0011_pinyin_collation",
+      "breakpoints": true
     }
   ]
 }

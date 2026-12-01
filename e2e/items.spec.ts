@@ -201,6 +201,9 @@ test("日期是从面板上一层一层选的：可以只选到年或者年月",
   await expect(picker).toBeHidden();
   await expect(acquired).toHaveText("2017");
 
+  // 失去日期录入的时候不出：东西刚到手，谈不上失去
+  await expect(page.getByLabel("失去日期", { exact: true })).toHaveCount(0);
+
   // 模板里的日期（发行日期）收在“更多信息”里，一样从面板上选。只选到年月
   await openDetails(page);
   const released = page.getByLabel("发行日期", { exact: true });
@@ -247,6 +250,22 @@ test("日期是从面板上一层一层选的：可以只选到年或者年月",
   // 详情页上照选的显示：入手日期只有年，发行日期也只有年
   await expect(fact(page, "2017")).toBeVisible();
   await expect(fact(page, "2024")).toBeVisible();
+
+  // 编辑的时候失去日期才出现，在入手日期旁边。只选到年月
+  await page.getByRole("link", { name: "编辑" }).click();
+  await expect(page.getByLabel("失去日期", { exact: true })).toHaveText("选择日期");
+  await pickDate(page, "失去日期", "2025-03");
+  await page.getByRole("button", { name: "保存修改" }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(page.locator("dl").filter({ hasText: "失去日期" })).toContainText("2025-03");
+  // 标题下面就标着已经不在手里了
+  await expect(page.getByText("已失去 2025-03")).toBeVisible();
+
+  // 首页的卡片上一眼能看出来：灰掉的封面，左上角写着“已失去 2025”
+  await open(page, `/?q=${encodeURIComponent(title)}`);
+  const card = page.getByRole("link", { name: title, exact: true });
+  await expect(card).toContainText("已失去 2025");
+  await expect(card.locator("img, .font-serif.text-5xl").first()).toHaveClass(/grayscale|opacity-40/);
 });
 
 test("必填项没填时会指出来", async ({ page }) => {
@@ -273,9 +292,10 @@ test("不是标品的东西自由添加：起个名字，随意写几条名称�
   const name = `木勺 ${run}`;
   await open(page, "/items/new");
 
-  // 没有选类别，只要起个名字；连入手日期都可以不写
+  // 没有选类别，只要起个名字；入手日期也可以不写。失去日期录入的时候不出
   await expect(page.getByLabel("名称")).toBeVisible();
   await expect(page.getByLabel("入手日期", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("失去日期", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: "书籍" })).toHaveAttribute("aria-checked", "false");
   await page.getByLabel("名称").fill(name);
   // 其余的都收在“更多信息”里，一开始是收着的，入口上写着里面有什么

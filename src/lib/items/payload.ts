@@ -22,7 +22,7 @@ const optionalText = (max: number) =>
       .optional(),
   );
 
-// 入手日期可以不填，或者只写到年、年月
+// 两个日期都可以不填，或者只写到年、年月
 const optionalDate = () => {
   const invalid = `日期格式不对，${DATE_HINT}`;
   return z.preprocess(
@@ -89,8 +89,10 @@ export const itemPayloadSchema = z.object({
     .max(20, { error: "关联作品太多了" })
     .optional(),
 
-  // 所有类别共通的信息。入手日期可以只写到年或者年月，见 src/lib/partial-date.ts
+  // 所有类别共通的信息。两个日期可以只写到年或者年月，见 src/lib/partial-date.ts
   acquiredAt: optionalDate(),
+  // 失去日期：不再拥有它的那一天。还留着的不传
+  lostAt: optionalDate(),
   price: optionalPrice(),
   currency: optionalText(8),
   source: optionalText(200),

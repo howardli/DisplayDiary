@@ -11,6 +11,8 @@ export interface ItemCard {
   category: string;
   createdAt: string;
   acquiredAt: string | null;
+  // 失去日期。有值的就是已经不在手里的，卡片上要一眼看出来
+  lostAt: string | null;
   // 藏品的主图，没有照片时是版本的官方封面
   coverMediaId: string | null;
   photoCount: number;
@@ -26,7 +28,7 @@ export type SortKey = "recent" | "acquired" | "title";
 export const SORT_LABELS: Record<SortKey, string> = {
   recent: "最近录入",
   acquired: "最近入手",
-  title: "标题",
+  title: "名称",
 };
 
 export interface AttributeFilter {

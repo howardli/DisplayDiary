@@ -1,6 +1,6 @@
 // 藏品的查询和删除。只能在服务器端使用。
 import "server-only";
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias, type AnyPgColumn, type PgTable } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -100,6 +100,7 @@ export const cardColumns = {
   categoryTemplateId,
   createdAt: items.createdAt,
   acquiredAt: items.acquiredAt,
+  lostAt: items.lostAt,
   editionAttributes: editions.attributes,
   // 副标题记在作品层的模板（版本层没有字段的那些）要用到
   workAttributes: works.attributes,
@@ -126,6 +127,7 @@ export type CardRow = {
   categoryTemplateId: string | null;
   createdAt: Date;
   acquiredAt: string | null;
+  lostAt: string | null;
   editionAttributes: Record<string, unknown> | null;
   workAttributes: Record<string, unknown> | null;
   workAliases: string[] | null;
@@ -149,6 +151,7 @@ export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
     category: row.category,
     createdAt: row.createdAt.toISOString(),
     acquiredAt: row.acquiredAt,
+    lostAt: row.lostAt,
     // 没有照片的藏品用版本的官方封面，版本没有再用作品的
     coverMediaId: row.coverMediaId ?? row.editionCoverMediaId ?? row.workCoverMediaId,
     photoCount: row.photoCount,
@@ -166,9 +169,15 @@ const cardQuery = () =>
     .leftJoin(editions, eq(items.editionId, editions.id))
     .leftJoin(works, eq(editions.workId, works.id));
 
-/** 按排序方式排出先后。搜索结果和还没归类的藏品用这个，展示区里的顺序是手动排的。 */
+/**
+ * 按名称排：中文按拼音、英文按字母、不分大小写，不是字符编码的顺序。
+ * 规则是一条建的排序规则（迁移 0011），搜索结果、展示区和联想列表都用它，排出来才是一致的。
+ */
+const byTitle = (column: SQLWrapper | AnyPgColumn) => sql`${column} collate "pinyin"`;
+
+/** 按排序方式排出先后。搜索结果、还没归类的藏品和选了自动排序的展示区都用这个。 */
 export function sortItems(sort: SortKey): SQL[] {
-  if (sort === "title") return [asc(items.title)];
+  if (sort === "title") return [byTitle(items.title)];
   if (sort === "acquired") {
     return [sql`${items.acquiredAt} desc nulls last`, desc(items.createdAt)];
   }
@@ -522,7 +531,7 @@ export async function lookupWorks(
     .leftJoin(editions, and(eq(editions.workId, works.id), editionVisibleToSpace(spaceId)))
     .where(and(...where))
     .groupBy(works.id, works.popularity, works.title)
-    .orderBy(sql`${used} desc`, sql`${works.popularity} desc nulls last`, asc(works.title))
+    .orderBy(sql`${used} desc`, sql`${works.popularity} desc nulls last`, byTitle(works.title))
     .limit(limit);
   return withEditions(
     spaceId,

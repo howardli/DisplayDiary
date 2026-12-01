@@ -17,6 +17,7 @@ import {
 } from "@/lib/templates/fields";
 import type { TemplateInfo } from "@/lib/templates/model";
 import {
+  DEFAULT_FIELDS,
   builtInTemplate,
   type FieldKind,
   type Format,
@@ -181,7 +182,8 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
         <DialogHeader>
           <DialogTitle>{isNew ? "新建模板" : `${template.name}的字段`}</DialogTitle>
           <DialogDescription>
-            模板决定录一件东西时要填什么，分作品、版本、藏品三层。
+            模板决定录一件东西时要填什么，分作品、版本、藏品三层。名称、入手日期、失去日期是每个模板
+            都有的，不用加。
             {isNew && "想不出来的先空着，以后随时能加。"}
           </DialogDescription>
         </DialogHeader>
@@ -224,6 +226,17 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
               />
             </label>
           )}
+
+          {/* 每个模板都有这三个。它们记在藏品自己身上，不在下面各层的字段清单里，所以删不掉也改不了。
+              不用 section：下面每一层才是一个 section */}
+          <div className="flex flex-col gap-1 rounded-2xl border border-border px-4 py-3">
+            <h3 className="text-[13px] font-medium">默认字段</h3>
+            <p className="text-sm">{DEFAULT_FIELDS.map((field) => field.label).join("、")}</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              每个模板都有，不用加，也删不掉、改不了。名称必填，是这件东西叫什么（从目录里选的就是作品的名字）；
+              两个日期选填，从面板上选，可以只选到年或者年月。失去日期录入的时候不出，编辑的时候才补。
+            </p>
+          </div>
 
           {builtIn && <BuiltInFields template={builtIn} />}
 

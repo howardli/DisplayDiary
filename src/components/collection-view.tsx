@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import type { AreaSort } from "@/lib/areas/order";
 import { getDisplayBoard } from "@/lib/areas/queries";
 import { requireSession } from "@/lib/auth";
 import { listCategories } from "@/lib/categories/queries";
@@ -94,10 +95,11 @@ export async function CollectionView({
     ...board.areas.map((area) => ({
       id: area.id as string | null,
       name: area.name,
+      sort: area.sort as AreaSort | null,
       cards: area.items.map(toBoardCard),
     })),
-    // 未归类放在最后
-    { id: null, name: "未归类", cards: board.unassigned.map(toBoardCard) },
+    // 未归类放在最后，它跟着顶上的“排序”走，没有自己的
+    { id: null, name: "未归类", sort: null, cards: board.unassigned.map(toBoardCard) },
   ];
 
   return (

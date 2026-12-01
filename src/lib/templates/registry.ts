@@ -468,6 +468,36 @@ export const FREE_TEMPLATE: TemplateDef = {
   barcodeKey: null,
 };
 
+// ---------- 每个模板都有的三个字段 ----------
+
+/**
+ * 每个模板都有、不能删改的三个字段，自己建的模板也一样。
+ * 它们不在各层的字段清单里，而是藏品自己的列：名称是 items.title，两个日期是 acquired_at 和 lost_at，
+ * 所以不受“自带的模板只能往藏品上加字段”这些规矩管，也不会被删掉。
+ * 模板弹窗里给人看的清单从这里读。
+ */
+export const DEFAULT_FIELDS = [
+  {
+    key: "title",
+    label: "名称",
+    required: true,
+    // 选了类别的标品，名称就是作品的名字，表单上写的是“标题”
+    hint: "这件东西叫什么。从目录里选的就是作品的名字",
+  },
+  { key: "acquiredAt", label: "入手日期", required: false, hint: "它到你手里的那一天" },
+  {
+    key: "lostAt",
+    label: "失去日期",
+    required: false,
+    // 录的时候东西刚到手，谈不上失去，所以录入的表单里不出它，编辑的时候才有
+    hint: "不再拥有它的那一天：卖了、送人了、丢了、坏了都算。录入的时候不出，编辑的时候才补",
+  },
+] as const;
+
+/** 某个默认字段的名字。表单和详情页上的标签从这里取，和模板弹窗里写的保持一致。 */
+export const defaultFieldLabel = (key: (typeof DEFAULT_FIELDS)[number]["key"]): string =>
+  DEFAULT_FIELDS.find((field) => field.key === key)?.label ?? "";
+
 // ---------- 作品之间的关系 ----------
 
 export const RELATION_TYPES = [
