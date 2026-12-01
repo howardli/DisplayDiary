@@ -319,6 +319,9 @@ const regionRank = (region: string | null): number => {
 const coverUrl = (cover: LaunchBoxCover | null): string | null =>
   cover ? (cover.url ?? (cover.fileName ? `${IMAGE_URL}/${cover.fileName}` : null)) : null;
 
+// 按字符的编码比先后，在哪台机器上、什么语言环境下排出来都一样
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /** 某个名字在表里的取值。表里没有的原样交回，当成自己填的。 */
 function lookup(table: Record<string, string>, name: string): string {
   return Object.hasOwn(table, name) ? table[name] : name;
@@ -326,11 +329,20 @@ function lookup(table: Record<string, string>, name: string): string {
 
 /**
  * 一个条目只用一张封面：有图的里面挑离自己近的地区的。
+ * 同一个地区有好几张时取地址排在最前面的那张，不看它们在文件里的先后：
+ * LaunchBox 每天导出的整包里，同一个条目的封面先后会变，按先后取的话今天选中这张、明天选中那张，
+ * 同步就天天都有一批“换了图”的封面要重下，界面上也在几张之间跳来跳去。
  * 一张都没有时是 null，这个平台照样有一个版本，只是没有封面。
  */
 function pickCover(entry: LaunchBoxEntry): LaunchBoxCover | null {
   const usable = entry.covers.filter((cover) => cover.fileName || cover.url);
-  return usable.sort((a, b) => regionRank(a.region) - regionRank(b.region))[0] ?? null;
+  return (
+    usable.sort(
+      (a, b) =>
+        regionRank(a.region) - regionRank(b.region) ||
+        byText(coverUrl(a) ?? "", coverUrl(b) ?? ""),
+    )[0] ?? null
+  );
 }
 
 // ---------- 归成作品和版本 ----------

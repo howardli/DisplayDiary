@@ -9,6 +9,7 @@ import {
   titleKey,
   toEditions,
   workIds,
+  type LaunchBoxCover,
   type LaunchBoxEntry,
 } from "./launchbox.ts";
 
@@ -433,6 +434,27 @@ describe("整理成版本", () => {
 
     expect(edition.externalId).toBe("1:edition");
     expect(edition.coverUrl).toBe(`${IMAGE_URL}/a.jpg`);
+  });
+
+  it("同一个地区有好几张时取地址排在最前面的那张，和它们在文件里的先后无关", () => {
+    const covers = [
+      { fileName: "c.jpg", region: "North America" },
+      { fileName: "a.jpg", region: "North America" },
+      { fileName: "d.jpg", region: "Japan" },
+      { fileName: "b.jpg", region: "Japan" },
+    ];
+    const pick = (list: LaunchBoxCover[]) => toEditions([entry({ covers: list })], "1")[0].coverUrl;
+
+    // LaunchBox 每天导出的整包里，同一个条目的封面先后会变。选中的不能跟着变，不然同步天天都有“换了图”的要重下
+    expect(pick(covers)).toBe(`${IMAGE_URL}/b.jpg`);
+    expect(pick([...covers].reverse())).toBe(`${IMAGE_URL}/b.jpg`);
+    // 直接给地址的也一样按地址排
+    expect(
+      pick([
+        { fileName: null, region: "Japan", url: "http://127.0.0.1:1/b.png" },
+        { fileName: null, region: "Japan", url: "http://127.0.0.1:1/a.png" },
+      ]),
+    ).toBe("http://127.0.0.1:1/a.png");
   });
 
   it("从 JSON 来的封面可以直接给地址", () => {
