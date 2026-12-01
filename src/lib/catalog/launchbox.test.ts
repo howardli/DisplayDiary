@@ -385,11 +385,11 @@ describe("整理成版本", () => {
     expect(editions[1]).toMatchObject({ coverUrl: `${IMAGE_URL}/switch-jp.jpg`, workCoverUrl: null });
   });
 
-  it("表里没有的平台就用 LaunchBox 的名字；封面挑离自己近的地区的", () => {
+  it("表里没有的平台就用 LaunchBox 的名字；日版在前的平台上，封面挑日版的", () => {
     const [edition] = toEditions(
       [
         entry({
-          platform: "Sega Genesis",
+          platform: "Sega Saturn",
           covers: [
             { fileName: "later.jpg", region: null },
             { fileName: "middle.jpg", region: "Middle East" },
@@ -402,12 +402,80 @@ describe("整理成版本", () => {
     );
 
     expect(edition.externalId).toBe("1:edition");
-    expect(edition.attributes.platform).toEqual(["Sega Genesis"]);
-    // 日本排在德国前面，表里没有的中东更后，没标地区的最后
+    expect(edition.attributes.platform).toEqual(["Sega Saturn"]);
+    // 土星上买日版的最多，日本排在最前；表里没有的中东更后，没标地区的在欧美之后
     expect(edition.coverUrl).toBe(`${IMAGE_URL}/jp.jpg`);
     // 版本不分地区；用的是哪个地区的封面记在原始资料里
     expect(edition.attributes.region).toBeUndefined();
     expect(edition.raw.region).toBe("Japan");
+  });
+
+  it("封面的地区先后跟着平台走：国行、港版、台版在最前；任天堂、PSP/PSV、PS1/PS2、土星、DC 上日版在欧美前，别的平台上欧美在日版前", () => {
+    const pick = (platform: string, covers: LaunchBoxCover[]) =>
+      toEditions([entry({ platform, covers })], "1")[0].coverUrl;
+    const cover = (region: string | null) => ({ fileName: `${region ?? "none"}.jpg`, region });
+    const both = [cover("North America"), cover("Japan")];
+
+    // 任天堂的机器和掌机、PSP/PSV、PS1/PS2、土星、DC：大陆玩家买得最多的是日版
+    for (const platform of [
+      "Nintendo Switch",
+      "Nintendo Game & Watch",
+      "Super Nintendo Entertainment System",
+      "Sony Playstation",
+      "Sony Playstation 2",
+      "Sony PSP",
+      "Sony Playstation Vita",
+      "Sega Saturn",
+      "Sega Dreamcast",
+    ]) {
+      expect(pick(platform, both)).toBe(`${IMAGE_URL}/Japan.jpg`);
+    }
+    // 电脑、Xbox、PS3/PS4/PS5、MD 这些：买得最多的是港版，港版的封面和美版是同一张
+    for (const platform of [
+      "Windows",
+      "Apple Mac OS",
+      "Microsoft Xbox",
+      "Microsoft Xbox Series X/S",
+      "Sony Playstation 3",
+      "Sony Playstation 4",
+      "Sony Playstation 5",
+      "Sega Genesis",
+    ]) {
+      expect(pick(platform, both)).toBe(`${IMAGE_URL}/North America.jpg`);
+    }
+
+    // 国行、港版、台版在所有平台上都在最前面，亚版在日版的前后看平台
+    expect(pick("Sony Playstation 4", [cover("North America"), cover("Asia"), cover("Japan")])).toBe(
+      `${IMAGE_URL}/Asia.jpg`,
+    );
+    expect(pick("Nintendo Switch", [cover("Asia"), cover("Japan"), cover("North America")])).toBe(
+      `${IMAGE_URL}/Japan.jpg`,
+    );
+    expect(
+      pick("Sony Playstation 4", [cover("Asia"), cover("Hong Kong"), cover("China"), cover("Taiwan")]),
+    ).toBe(`${IMAGE_URL}/China.jpg`);
+    expect(pick("Nintendo Switch", [cover("North America"), cover("Hong Kong"), cover("Taiwan")])).toBe(
+      `${IMAGE_URL}/Hong Kong.jpg`,
+    );
+  });
+
+  it("欧美在前的那些地区里：国际版、没标地区的排在欧洲前面，欧洲排在韩版和单个国家的前面，表里没有的最后", () => {
+    const pick = (covers: LaunchBoxCover[]) =>
+      toEditions([entry({ platform: "Windows", covers })], "1")[0].coverUrl;
+    const cover = (region: string | null) => ({ fileName: `${region ?? "none"}.jpg`, region });
+
+    expect(pick([cover("Europe"), cover("World")])).toBe(`${IMAGE_URL}/World.jpg`);
+    // 没标地区的多半是条目最初传上去的那张，比单个国家的封面通用；但排在北美和国际版后面
+    expect(pick([cover("Germany"), cover(null)])).toBe(`${IMAGE_URL}/none.jpg`);
+    expect(pick([cover("Europe"), cover(null)])).toBe(`${IMAGE_URL}/none.jpg`);
+    expect(pick([cover(null), cover("North America")])).toBe(`${IMAGE_URL}/North America.jpg`);
+    expect(pick([cover("Korea"), cover("Europe"), cover("Germany")])).toBe(`${IMAGE_URL}/Europe.jpg`);
+    expect(pick([cover("Brazil"), cover("Korea"), cover("Russia")])).toBe(`${IMAGE_URL}/Korea.jpg`);
+    // 表里没有的地区排在最后，没标地区的也在它前面
+    expect(pick([cover("Portugal"), cover(null)])).toBe(`${IMAGE_URL}/none.jpg`);
+    // 日版排在国际版和没标地区的后面、欧洲的前面
+    expect(pick([cover("Europe"), cover("Japan"), cover("World")])).toBe(`${IMAGE_URL}/World.jpg`);
+    expect(pick([cover("Europe"), cover("Japan")])).toBe(`${IMAGE_URL}/Japan.jpg`);
   });
 
   it("排在前面但没有图的那张不算，用下一张", () => {
@@ -437,20 +505,23 @@ describe("整理成版本", () => {
   });
 
   it("同一个地区有好几张时取地址排在最前面的那张，和它们在文件里的先后无关", () => {
-    const covers = [
+    const covers: LaunchBoxCover[] = [
       { fileName: "c.jpg", region: "North America" },
       { fileName: "a.jpg", region: "North America" },
       { fileName: "d.jpg", region: "Japan" },
       { fileName: "b.jpg", region: "Japan" },
     ];
-    const pick = (list: LaunchBoxCover[]) => toEditions([entry({ covers: list })], "1")[0].coverUrl;
+    const pick = (platform: string, list: LaunchBoxCover[]) =>
+      toEditions([entry({ platform, covers: list })], "1")[0].coverUrl;
 
     // LaunchBox 每天导出的整包里，同一个条目的封面先后会变。选中的不能跟着变，不然同步天天都有“换了图”的要重下
-    expect(pick(covers)).toBe(`${IMAGE_URL}/b.jpg`);
-    expect(pick([...covers].reverse())).toBe(`${IMAGE_URL}/b.jpg`);
+    expect(pick("Nintendo Switch", covers)).toBe(`${IMAGE_URL}/b.jpg`);
+    expect(pick("Nintendo Switch", [...covers].reverse())).toBe(`${IMAGE_URL}/b.jpg`);
+    expect(pick("Sony Playstation 4", covers)).toBe(`${IMAGE_URL}/a.jpg`);
+    expect(pick("Sony Playstation 4", [...covers].reverse())).toBe(`${IMAGE_URL}/a.jpg`);
     // 直接给地址的也一样按地址排
     expect(
-      pick([
+      pick("Nintendo Switch", [
         { fileName: null, region: "Japan", url: "http://127.0.0.1:1/b.png" },
         { fileName: null, region: "Japan", url: "http://127.0.0.1:1/a.png" },
       ]),

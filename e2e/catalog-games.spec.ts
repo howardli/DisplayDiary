@@ -35,7 +35,8 @@ const VERSIONS = PLATFORMS.length;
 
 /**
  * 一份 LaunchBox 数据：上面的那些条目。每个条目有日版、美版两张封面，
- * 导入时一个平台只算一个版本，封面用日版那张（日本排在北美前面）。换了新的数据时在此基础上改。
+ * 导入时一个平台只算一个版本；封面按地区的先后挑，先后跟着平台走（见 src/lib/catalog/launchbox.ts）：
+ * 任天堂的机器和 Dreamcast 上用日版那张，别的平台上用美版那张。换了新的数据时在此基础上改。
  */
 function games(base: string) {
   return PLATFORMS.map(([platform], index) => ({
