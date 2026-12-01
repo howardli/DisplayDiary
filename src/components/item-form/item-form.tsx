@@ -11,6 +11,7 @@ import { mediaUrl } from "@/lib/media/url";
 import {
   FREE_CATEGORY_ID,
   categoryChangeError,
+  categoryForTemplate,
   isFreeCategory,
   type CategoryInfo,
 } from "@/lib/categories/model";
@@ -346,8 +347,16 @@ export function ItemForm({
     }));
   };
 
-  // 选用已有版本：作品和版本的信息都从它那里来，照片重新开始
-  const pickEdition = (edition: EditionSuggestion) =>
+  /**
+   * 选用一个现成的版本：作品和版本的信息都从它那里来，照片重新开始。
+   * 它是另一类标品时，先换成它那个模板的类别：自由添加时贴了一个豆瓣链接，或者在“书籍”里贴了一张唱片的。
+   * 从联想里点出来的不会是另一类，那里只列当前类别的作品。
+   */
+  const pickEdition = (edition: EditionSuggestion) => {
+    if (edition.templateId !== selected?.templateId) {
+      const target = categoryForTemplate(list, edition.templateId);
+      if (target) changeCategory(target);
+    }
     set({
       mode: "existing",
       editionId: edition.editionId,
@@ -379,6 +388,7 @@ export function ItemForm({
           ? { count: edition.itemCount, itemId: edition.latestItemId }
           : null,
     });
+  };
 
   // 选中了一个作品：它有好几个版本时先挑是哪一个。联想里只有一个版本的作品点了直接选用版本，不会走到这儿；
   // 万一带进来的作品只有一个版本，就在它下面新增
@@ -726,7 +736,7 @@ export function ItemForm({
                 >
                   搜一下目录
                 </Link>
-                ，信息就不用自己填了。
+                ；豆瓣上的书和唱片，把条目链接贴到上面就行。信息都不用自己填。
               </p>
             )}
           </>

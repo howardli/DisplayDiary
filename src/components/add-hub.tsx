@@ -26,7 +26,8 @@ interface AddHubProps {
 }
 
 /**
- * 添加藏品的起点。最上面是搜索：目录里的和录过的一起找，跨着所有标品。
+ * 添加藏品的起点。最上面是搜索：目录里的和录过的一起找，跨着所有标品；
+ * 贴一个豆瓣的书或唱片的条目链接，就现场把它收进目录、进表单。
  * 下面三个入口：扫码、拍照、手动填写。
  */
 export function AddHub({ initialQuery, photoIds }: AddHubProps) {
@@ -72,6 +73,13 @@ export function AddHub({ initialQuery, photoIds }: AddHubProps) {
         onCreateNew={(text) => toForm({ q: text })}
         onPickEdition={(edition) => toForm({ edition: edition.editionId })}
         onPickWork={(work) => toForm({ work: work.workId })}
+        // 贴的豆瓣链接收录好了就直接进表单，和扫到了一样。这次才收进目录的，表单顶上说一声
+        onImported={(edition, fresh) =>
+          toForm({
+            edition: edition.editionId,
+            imported: fresh ? (edition.coverMediaId ? "ok" : "nocover") : undefined,
+          })
+        }
       />
 
       <div className="grid gap-3 sm:grid-cols-3">

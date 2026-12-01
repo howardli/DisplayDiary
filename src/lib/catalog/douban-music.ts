@@ -1,5 +1,6 @@
-// 解析豆瓣音乐的榜单页。Top 250 和音乐标签页是同一个模板。
-// 榜单页上就有标题、封面、歌手、发行日期、评分和评价人数，所以不用再逐个打开条目页。
+// 解析豆瓣音乐的页面。Top 250 和音乐标签页是同一个模板。
+// 榜单页上就有标题、封面、歌手、发行日期、评分和评价人数，所以导入脚本不用再逐个打开条目页；
+// 条目页是录入时贴了链接、现场收录一张唱片时才打开的，比榜单上多出出版者和条形码。
 // 这里只解析、不发请求，所以可以拿保存下来的页面来测。
 
 import * as cheerio from "cheerio";
@@ -8,11 +9,11 @@ import { subjectIdFromUrl, toLargeCover } from "./douban.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
 import type { CatalogWorkInput } from "./store.ts";
 
-/** 豆瓣音乐 Top 250 或标签页上的一张唱片。 */
+/** 豆瓣音乐 Top 250、标签页或条目页上的一张唱片。 */
 export interface DoubanMusic {
   subjectId: string;
   title: string;
-  // 标题后面小一号的那个名字，通常是外文名或别名
+  // 标题后面小一号的那个名字，通常是外文名或别名。条目页上写在“又名”里
   originalTitle: string | null;
   artist: string | null;
   // 页面上的写法照原样留着，比如 2001-09-14、2005年9月24日、1973
@@ -23,10 +24,13 @@ export interface DoubanMusic {
   coverUrl: string | null;
   rating: number | null;
   votes: number | null;
-  // 在 Top 250 上的名次，标签页上的没有
+  // 在 Top 250 上的名次，标签页和条目页上的没有
   rank: number | null;
-  // 来自哪些标签页，比如 摇滚、民谣
+  // 来自哪些标签页，比如 摇滚、民谣。条目页上读不到
   tags: string[];
+  // 以下两项只有条目页上才有，榜单页上是 undefined
+  label?: string | null;
+  barcode?: string | null;
 }
 
 // 按流派取时的门槛：评分和评价人数都够得上，才算得上“高分又经典”。
@@ -111,6 +115,72 @@ export function isClassic(music: DoubanMusic): boolean {
 }
 
 /**
+ * 条目页 #info 里的一项项：标签到内容，比如“流派”到“流行”。
+ * 和书的条目页一样一项占一行，但好几位表演者各占一行、标签重复出现，这时合在一起。
+ */
+function subjectInfo(html: string): Map<string, string> {
+  const lines = cheerio
+    .load(html.replace(/<br\s*\/?>/gi, "\uE000"))("body")
+    .text()
+    .split("\uE000")
+    .map(squash)
+    .filter(Boolean);
+  const info = new Map<string, string>();
+  for (const line of lines) {
+    // 标签里可能有括号，比如“ISRC(中国)”
+    const match = /^([^\s:：]{1,12})\s*[:：]\s*(.*)$/.exec(line);
+    if (!match) continue;
+    const [, label, value] = match;
+    if (value === "") continue;
+    info.set(label, info.has(label) ? `${info.get(label)}、${value}` : value);
+  }
+  return info;
+}
+
+/** 条形码只留数字和末尾的 X，和 ISBN 一样去掉分隔符。不是条形码的当作没有。 */
+function normalizeBarcode(text: string | null | undefined): string | null {
+  const digits = (text ?? "").replace(/[^0-9Xx]/g, "").toUpperCase();
+  return /^\d{12,14}[X0-9]?$/.test(digits) ? digits : null;
+}
+
+/**
+ * 唱片的条目页。编号由调用方给，页面上不一定能可靠地读出来。
+ * 这不是一张唱片的条目页（比如被拦住了）时返回 null。
+ * 榜单页上有的这里都有，只是没有名次和流派标签；多出来出版者和条形码。
+ */
+export function parseMusicSubjectPage(html: string, subjectId: string): DoubanMusic | null {
+  const $ = cheerio.load(html);
+  // 书的条目页上标题带着 property="v:itemreviewed"，唱片的只是一个普通的 span
+  const title = squash($("h1 span").first().text());
+  if (!title) return null;
+
+  const info = subjectInfo($("#info").html() ?? "");
+  const get = (label: string) => info.get(label) ?? null;
+  return {
+    subjectId,
+    title,
+    originalTitle: get("又名"),
+    artist: get("表演者"),
+    releaseDate: get("发行时间"),
+    // 和榜单页上一样：专辑类型和介质
+    descriptors: [info.get("专辑类型"), info.get("介质")].filter(
+      (value): value is string => Boolean(value),
+    ),
+    genre: get("流派"),
+    // 条目页上 og:image 是中图，换成大图；榜单页上只有小图，所以那边也是换了再给
+    coverUrl: toLargeCover(
+      $('meta[property="og:image"]').attr("content") ?? $("#mainpic a.nbg").attr("href") ?? null,
+    ),
+    rating: toNumber($("strong.rating_num").text()),
+    votes: toNumber($('span[property="v:votes"]').text()),
+    rank: null,
+    tags: [],
+    label: get("出版者"),
+    barcode: normalizeBarcode(get("条形码")),
+  };
+}
+
+/**
  * 同一张唱片在 Top 250 和几个标签页上都出现了：合成一条。
  * 资料以新读到的为准，名次和标签都留着。
  */
@@ -136,7 +206,7 @@ const stringsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 const numberOf = (value: unknown): number | null => (typeof value === "number" ? value : null);
 
-/** 一张唱片映射成唱片类别的作品。 */
+/** 一张唱片映射成唱片类别的作品。榜单页上读到的和条目页上读到的都行。 */
 export function toMusicWork(music: DoubanMusic): CatalogWorkInput {
   const raw = {
     title: music.title,
@@ -151,6 +221,9 @@ export function toMusicWork(music: DoubanMusic): CatalogWorkInput {
     rank: music.rank,
     subjectUrl: `https://music.douban.com/subject/${music.subjectId}/`,
     coverUrl: music.coverUrl,
+    // 只有条目页上才有。榜单页上是 undefined，存不进数据库，比的时候也不算
+    label: music.label,
+    barcode: music.barcode,
   };
   return {
     templateId: "music",

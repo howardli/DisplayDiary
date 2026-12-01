@@ -7,6 +7,7 @@ import {
   isClassic,
   mergeMusic,
   parseMusicListPage,
+  parseMusicSubjectPage,
   splitMusicInfo,
   toMusicWork,
   type DoubanMusic,
@@ -167,6 +168,124 @@ describe("解析音乐榜单页", () => {
 
   it("页面被拦截或什么都没有时返回空数组", () => {
     expect(parseMusicListPage("<html><body>请登录</body></html>")).toEqual([]);
+  });
+});
+
+describe("解析唱片条目页", () => {
+  // 从真实的条目页上裁下来的片段，只留了解析要用的部分。
+  const yeHuiMei = `
+<html><head>
+  <meta property="og:image" content="https://img2.doubanio.com/view/subject/m/public/s29265961.jpg">
+</head><body>
+  <h1>
+    <span>叶惠美</span>
+    <div class="clear"></div>
+  </h1>
+  <div id="mainpic">
+    <a class="nbg" href="https://img2.doubanio.com/view/subject/m/public/s29265961.jpg" title="点击看大图">
+      <img src="https://img2.doubanio.com/view/subject/m/public/s29265961.jpg" alt="叶惠美" rel="v:photo">
+    </a>
+  </div>
+  <div id="info" class="ckd-collect">
+    <span class="pl">又名:</span>&nbsp;葉惠美
+    <br />
+    <span>
+      <span class="pl">
+        表演者:
+        <a href="/search?q=%E5%91%A8%E6%9D%B0%E4%BC%A6&amp;sid=1406522">周杰伦</a>
+      </span>
+    </span>
+    <br/>
+    <span class="pl">流派:</span>&nbsp;流行
+    <br />
+    <span class="pl">专辑类型:</span>&nbsp;专辑
+    <br />
+    <span class="pl">介质:</span>&nbsp;CD
+    <br />
+    <span class="pl">发行时间:</span>&nbsp;2003-07-31
+    <br />
+    <span class="pl">出版者:</span>&nbsp;Sony Music
+    <br />
+    <span class="pl">唱片数:</span>&nbsp;1
+    <br />
+    <span class="pl">条形码:</span>&nbsp;9787799411934
+    <br />
+    <span class="pl">ISRC(中国):</span>&nbsp;CNE040350500
+    <br />
+    <span class="pl">其他版本:</span>&nbsp;
+    <a href="https://music.douban.com/subject/3272929/">葉惠美</a>
+    （<a href="/albums/103820">全部</a>）
+    <br>
+  </div>
+  <div class="rating_wrap clearbox" rel="v:rating">
+    <strong class="ll rating_num" property="v:average">9.3</strong>
+    <a href="comments" class="rating_people"><span property="v:votes">119496</span>人评价</a>
+  </div>
+</body></html>`;
+
+  it("标题、表演者、流派、发行时间、评分都读出来，封面换成大图", () => {
+    expect(parseMusicSubjectPage(yeHuiMei, "1406522")).toEqual({
+      subjectId: "1406522",
+      title: "叶惠美",
+      originalTitle: "葉惠美",
+      artist: "周杰伦",
+      releaseDate: "2003-07-31",
+      // 和榜单页上的顺序一样：专辑类型在前，介质在后
+      descriptors: ["专辑", "CD"],
+      genre: "流行",
+      coverUrl: "https://img2.doubanio.com/view/subject/l/public/s29265961.jpg",
+      rating: 9.3,
+      votes: 119496,
+      rank: null,
+      tags: [],
+      label: "Sony Music",
+      barcode: "9787799411934",
+    });
+  });
+
+  it("好几位表演者各占一行，合在一起；条形码带着分隔符就去掉", () => {
+    const html = `
+      <h1><span>合集</span></h1>
+      <div id="info">
+        <span class="pl">表演者:</span>&nbsp;<a>甲</a><br/>
+        <span class="pl">表演者:</span>&nbsp;<a>乙</a><br/>
+        <span class="pl">表演者:</span>&nbsp;丙<br/>
+        <span class="pl">条形码:</span>&nbsp;4 988001 234567<br/>
+      </div>`;
+    const music = parseMusicSubjectPage(html, "1");
+    expect(music).toMatchObject({ artist: "甲、乙、丙", barcode: "4988001234567" });
+    expect(parseMusicSubjectPage('<h1><span>x</span></h1><div id="info">条形码: 不详<br/></div>', "1")?.barcode).toBeNull();
+  });
+
+  it("不是条目页（被拦住、什么都没有）时返回 null；没有评分时是 null 而不是 0", () => {
+    expect(parseMusicSubjectPage("<html><body>检测到异常请求</body></html>", "1")).toBeNull();
+    expect(parseMusicSubjectPage("", "1")).toBeNull();
+    const bare = parseMusicSubjectPage('<h1><span>冷门</span></h1><div id="info"></div>', "1");
+    expect(bare).toMatchObject({ title: "冷门", artist: null, rating: null, votes: null, label: null });
+  });
+
+  it("映射成唱片类别的作品时，出版者和条形码跟着进 raw", () => {
+    const work = toMusicWork(parseMusicSubjectPage(yeHuiMei, "1406522")!);
+    expect(work).toMatchObject({
+      templateId: "music",
+      title: "叶惠美",
+      attributes: { artist: "周杰伦" },
+      source: "douban-music",
+      externalId: "1406522",
+      popularity: 119496,
+      coverUrl: "https://img2.doubanio.com/view/subject/l/public/s29265961.jpg",
+      raw: { label: "Sony Music", barcode: "9787799411934", genre: "流行", releaseDate: "2003-07-31" },
+    });
+    expect(parseLayer(work.attributes, BUILT_IN.music, "work")).toEqual({
+      ok: true,
+      value: { artist: "周杰伦" },
+    });
+    // 之前从榜单页导过（有标签和名次），这次从条目页又读了一遍：标签和名次留着，新读到的补上
+    expect(work.mergeRaw?.({ tags: ["流行"], rank: 15 })).toMatchObject({
+      tags: ["流行"],
+      rank: 15,
+      label: "Sony Music",
+    });
   });
 });
 

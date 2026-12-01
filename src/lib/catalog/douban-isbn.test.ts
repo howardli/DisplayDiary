@@ -44,8 +44,15 @@ function fakeDouban(
   return { fetchImpl, calls };
 }
 
-// 伪造的数据库连接，找书的过程不查库，只有 importBookImpl 会碰到它
-const fakeDb = {} as Parameters<typeof lookupBookByIsbn>[0];
+// 伪造的数据库连接：什么查询都答“没有”。找书的过程不查库，只有写目录和找封面的那两步会碰到它
+const noRows = Promise.resolve([]) as Promise<never[]>;
+const query: Record<string, unknown> = {
+  from: () => query,
+  innerJoin: () => query,
+  where: () => query,
+  limit: () => noRows,
+};
+const fakeDb = { select: () => query } as unknown as Parameters<typeof lookupBookByIsbn>[0];
 
 interface Call {
   book: Record<string, unknown>;

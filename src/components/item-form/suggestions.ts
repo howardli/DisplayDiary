@@ -52,3 +52,18 @@ export interface WorkSuggestion {
   // 只有一个版本时就是它：点一下直接选用
   onlyEdition?: EditionSuggestion;
 }
+
+/**
+ * 贴了一个豆瓣的条目链接之后，/api/catalog 的回答：
+ * 收进了公共目录（imported 是这次才收的，existing 是原来就有），edition 是可以直接选用的那个版本；
+ * 或者没成，message 是一句说明。
+ */
+export type CatalogImport =
+  | { status: "imported"; edition: EditionSuggestion; coverMissing: boolean }
+  | { status: "existing"; edition: EditionSuggestion; coverMissing: boolean }
+  // 豆瓣上没有这个条目，或者它已经不在了
+  | { status: "not_found" }
+  // 被豆瓣拦了（或者在歇着不去问），message 是一句说明
+  | { status: "blocked"; message: string }
+  // 链接不对、登录状态过期、服务器出错，message 是一句说明
+  | { status: "error"; message: string };

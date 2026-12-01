@@ -64,6 +64,7 @@ export default function NewItemPage({ searchParams }: PageProps<"/items/new">) {
  * - barcode：扫到了一个条码，还没去找它对应的东西；
  * - photos：已经在添加页拍好的照片；
  * - q：搜索没找到，带着关键词来新建；
+ * - imported：从添加页贴了一个豆瓣的链接，刚刚收录进目录。表单顶上说一声（nocover 是封面没下到）；
  * - entry：从哪个入口来的，决定照片放在哪儿、保存之后回到哪里。
  *
  * 页面分两步发出来：先出标题和已经拍好的照片，表单等条码查完再出。
@@ -140,6 +141,15 @@ async function NewItemBody({
   let notice: FormNotice | undefined;
   if (edition) {
     initial = initialFromEdition(edition, categoryOf(edition.templateId), photoIds);
+    // 从添加页贴了一个豆瓣的链接，刚刚收进目录的：说一声。封面没下到不算失败，下次再贴这个链接会再试
+    const imported = first(params.imported);
+    if (imported === "ok" || imported === "nocover") {
+      notice = {
+        text:
+          "已经从豆瓣收录进公共目录，以后搜得到。" +
+          (imported === "nocover" ? "封面暂时没下到，下次再贴一次这个链接会再试。" : ""),
+      };
+    }
   } else if (work) {
     // 它有好几个版本时，表单先让人挑是哪一个。列表在这里就读好，表单一出来就是卡片
     const editions =

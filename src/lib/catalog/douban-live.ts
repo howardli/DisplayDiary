@@ -1,0 +1,139 @@
+// 录入时现场打开豆瓣的页面：按 ISBN 查书、贴链接收录书和唱片，开头这一段是一样的。
+// 和导入脚本一个规矩：请求前等 4 到 6 秒、如实写明是哪个程序；被拦就停下，不绕。
+// 一次只发一个、被拦之后歇一会儿，在 src/lib/barcode/live.ts 里。
+// 只能在服务器端使用。fetch、等待和写库的函数都可以换成假的，方便测试。
+
+import { randomInt } from "node:crypto";
+import { blockedMessage, looksBlocked } from "./douban-block.ts";
+import type { DoubanBook } from "./douban.ts";
+import {
+  ensureCover,
+  importBook,
+  importWork,
+  type CatalogWorkInput,
+  type CoverOwner,
+  type ImportOptions,
+  type ImportOutcome,
+} from "./store.ts";
+import { CATALOG_USER_AGENT } from "./user-agent.ts";
+
+// 和 scripts/lib/cli.mts 里 openDb 给回来的连接是同一个类型，这里只用到传进去这一步
+type Db = Parameters<typeof importBook>[0];
+
+// 豆瓣图书和音乐的地址。测试时用 DOUBAN_BOOK_ORIGIN、DOUBAN_MUSIC_ORIGIN 换成一台假的服务器，不碰真的豆瓣
+export const BOOK_ORIGIN = process.env.DOUBAN_BOOK_ORIGIN ?? "https://book.douban.com";
+export const MUSIC_ORIGIN = process.env.DOUBAN_MUSIC_ORIGIN ?? "https://music.douban.com";
+
+export interface PageOptions {
+  fetchImpl?: typeof fetch;
+  // 请求前等多久。默认和脚本一样 4 到 6 秒，测试里传 0
+  pauseMs?: () => Promise<void>;
+}
+
+/** 现场写目录时的选项：页面的选项、封面的选项，加上写库的函数（平时用 store.ts 里的，测试里换成假的）。 */
+export interface LiveOptions extends PageOptions, ImportOptions {
+  importBookImpl?: typeof importBook;
+  importWorkImpl?: typeof importWork;
+  ensureCoverImpl?: typeof ensureCover;
+}
+
+export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export type FetchedPage =
+  | { status: "ok"; html: string; landed: string }
+  // 这个地址豆瓣没有收录，或者条目已经不在了
+  | { status: "not_found" }
+  // 被豆瓣拦了，message 是一句说明
+  | { status: "blocked"; message: string };
+
+/** 打开一个豆瓣页面，跟着跳转。页面不存在就是没找到；被拦了就带上原因，不去猜它。 */
+export async function fetchDoubanPage(
+  url: string,
+  { fetchImpl = fetch, pauseMs = () => sleep(randomInt(4000, 6000)) }: PageOptions = {},
+): Promise<FetchedPage> {
+  await pauseMs();
+  const response = await fetchImpl(url, {
+    headers: {
+      "User-Agent": CATALOG_USER_AGENT,
+      "Accept-Language": "zh-CN,zh;q=0.9",
+    },
+    redirect: "follow",
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  // 这个页面豆瓣没有收录
+  if (response.status === 404) return { status: "not_found" };
+  const html = await response.text();
+  const landed = response.url || url;
+  if (looksBlocked(response.status, landed, html)) {
+    return { status: "blocked", message: blockedMessage(response.status, landed) };
+  }
+  return { status: "ok", html, landed };
+}
+
+/** 下载封面要带的选项：怎么发请求、带什么 Referer。 */
+const coverOptions = ({ fetchImpl, coverReferer }: LiveOptions): ImportOptions => ({
+  fetchImpl,
+  coverReferer,
+});
+
+/**
+ * 写进目录之后再补封面。封面下不到不算没找到：条目已经在目录里了，下次再收录会补。
+ * 写进目录的结果 outcome 会被补上封面那几项。
+ */
+async function addCover(
+  db: Db,
+  outcome: ImportOutcome,
+  owner: CoverOwner,
+  coverUrl: string | null,
+  options: LiveOptions,
+): Promise<{ outcome: ImportOutcome; coverMissing: boolean }> {
+  if (options.skipCover || outcome.coverMediaId || !coverUrl) {
+    return { outcome, coverMissing: outcome.coverMediaId === null };
+  }
+  try {
+    const cover = await (options.ensureCoverImpl ?? ensureCover)(
+      db,
+      owner,
+      coverUrl,
+      coverOptions(options),
+    );
+    outcome.coverMediaId = cover.coverMediaId;
+    outcome.coverAdded = cover.coverAdded;
+  } catch {
+    // 多半是图片服务器拒绝了这张封面（下得太多它会返回 403）。条目已经进目录了，封面以后再补
+  }
+  return { outcome, coverMissing: outcome.coverMediaId === null };
+}
+
+/**
+ * 把一条豆瓣条目（一个版本）写进公共目录，封面挂在版本上。
+ */
+export async function importBookWithCover(
+  db: Db,
+  book: DoubanBook,
+  options: LiveOptions,
+): Promise<{ outcome: ImportOutcome; coverMissing: boolean }> {
+  // 先把资料写进去，封面另外下
+  const outcome = await (options.importBookImpl ?? importBook)(db, book, {
+    ...coverOptions(options),
+    skipCover: true,
+  });
+  return addCover(db, outcome, { editionId: outcome.editionId }, book.coverUrl, options);
+}
+
+/**
+ * 把一个带默认版本的作品写进公共目录（目录里的唱片就是这样存的），封面挂在作品上。
+ * 作品之前导过、封面也在的，不会再去下载。
+ */
+export async function importWorkWithCover(
+  db: Db,
+  input: CatalogWorkInput,
+  options: LiveOptions,
+): Promise<{ outcome: ImportOutcome; coverMissing: boolean }> {
+  const outcome = await (options.importWorkImpl ?? importWork)(db, input, {
+    ...coverOptions(options),
+    skipCover: true,
+  });
+  return addCover(db, outcome, { workId: outcome.workId }, input.coverUrl, options);
+}

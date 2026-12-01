@@ -268,8 +268,9 @@ async function removeFiles(
  * 封面没有就补一张。下载或处理失败不算导入失败，交给调用方记一条警告。
  * replaceChanged：来源上的图换了（地址和当初下载的那张不一样）就重新下载，换掉原来的。
  * 豆瓣的封面地址会变来变去，它的图片服务器又限流量，所以书的导入不开这个。
+ * 录入时现场收录（按 ISBN、贴链接）也用它：资料先写进去，封面另外下。
  */
-async function ensureCover(
+export async function ensureCover(
   db: Db,
   owner: CoverOwner,
   coverUrl: string | null,
@@ -380,19 +381,25 @@ export async function importBook(
   };
 }
 
+/** 一个作品最早的那个版本，也就是它的默认版本。它下面一个版本都没有时是 null。 */
+export async function defaultEditionId(db: Db, workId: string): Promise<string | null> {
+  const [first] = await db
+    .select({ id: editions.id })
+    .from(editions)
+    .where(eq(editions.workId, workId))
+    .orderBy(asc(editions.createdAt))
+    .limit(1);
+  return first?.id ?? null;
+}
+
 /**
  * 这个作品的默认版本：有作品就有版本。它下面已经有版本了，就交回最早的那一个，没有就建一个。
  * 默认版本什么都不填：是实体还是数字，留给录入的人自己选。
  * 归属跟着作品走：公共目录里的作品，它的默认版本也在公共目录里。
  */
 async function ensureDefaultEdition(tx: Tx, workId: string): Promise<string> {
-  const [first] = await tx
-    .select({ id: editions.id })
-    .from(editions)
-    .where(eq(editions.workId, workId))
-    .orderBy(asc(editions.createdAt))
-    .limit(1);
-  if (first) return first.id;
+  const found = await defaultEditionId(tx, workId);
+  if (found) return found;
   const [created] = await tx
     .insert(editions)
     .values({ workId, attributes: {} })
