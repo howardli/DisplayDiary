@@ -1,5 +1,6 @@
 // 把 LaunchBox 游戏数据库里的游戏导进公共目录，录入时可以直接引用。
 // 数据来自 https://gamesdb.launchbox-app.com/Metadata.zip：下载后放进 launchbox/ 目录就行，脚本直接读压缩包。
+// 想每天自动拿最新的、把差距补上，用 npm run catalog:sync（scripts/catalog-sync.mts），不用手工下载。
 // LaunchBox 里一个条目是“一个平台上的一个游戏”，所以一个平台是一个版本（Switch、PS5……）；
 // 条目名下各个地区的封面只取一张，挑离自己近的地区的。同名的条目归到同一个作品下。
 // 平台、发行日期都带着，形态记实体；数字版是在作品下自己新增版本。
@@ -28,6 +29,9 @@
 // 之后再运行一次补封面，热门的先下，中途停下再运行会接着下。被图片服务器拦了默认会停，
 // 加 --keep-going 就自己歇两个小时再接着下。
 //
+// 同时只能有一个导入在跑（catalog:games 和 catalog:sync 之间有一把锁，记在数据库里）：
+// 别的导入还在跑的时候这次不导，等它跑完再来。预演只读不写，不受这个限制。
+//
 // 评分数是 LaunchBox 的社区给这个条目打分的人数，多的就是热门的。
 // 弹球（Pinball）平台上借了游戏名字的条目不是那个游戏，不导。
 // 平台的全名可以在 https://gamesdb.launchbox-app.com/ 上查到。
@@ -37,84 +41,36 @@
 // 读默认的 Metadata.zip 时会顺便读这份清单，导入、全量和 --refresh 都一样；换了 --file 就用 --aliases 指定一份。
 //
 // 可以重复运行：导过的，资料和库里的一模一样就不动，变了才更新；封面换了图才重新下载。
-import { randomInt } from "node:crypto";
-import { existsSync, createReadStream } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { createInterface } from "node:readline";
-import type { Readable } from "node:stream";
-import {
-  METADATA_URL,
-  SOURCE,
-  groupByTitle,
-  parseMetadata,
-  parsePlatforms,
-  popularFirst,
-  titleKey,
-  toEditions,
-  workIds,
-  type LaunchBoxEntry,
-  type LaunchBoxGame,
-} from "../src/lib/catalog/launchbox.ts";
-import {
-  detailLines,
-  inFullScope,
-  labelOf,
-  planSync,
-  summaryLine,
-} from "../src/lib/catalog/launchbox-sync.ts";
-import { aliasesBy, parseAliases } from "../src/lib/catalog/aliases.ts";
-import {
-  importEdition,
-  importedState,
-  refreshPopularity,
-  type ImportOptions,
-} from "../src/lib/catalog/store.ts";
-import { findZipEntry, readZipEntry, type ZipEntry } from "../src/lib/zip.ts";
-import { openDb, option } from "./lib/cli.mts";
+import { existsSync } from "node:fs";
+import { popularFirst, SOURCE, titleKey, type LaunchBoxEntry } from "../src/lib/catalog/launchbox.ts";
+import { importedState } from "../src/lib/catalog/store.ts";
+import { openDb, openImportLock, option } from "./lib/cli.mts";
 import { BlockedError, reportBlocked } from "./lib/douban-page.mts";
-import { importWorks, tallyLine, type Tally } from "./lib/import-works.mts";
+import { tallyLine } from "./lib/import-works.mts";
+import {
+  DEFAULT_ALIASES,
+  DEFAULT_XML,
+  DEFAULT_ZIP,
+  applySync,
+  catalogEditions,
+  countWorks,
+  goneCount,
+  missingTitles,
+  pickFull,
+  readAliases,
+  readGames,
+  readNames,
+  readPlatforms,
+  type SyncRun,
+} from "./lib/launchbox.mts";
 
 const USAGE =
   "用法：npm run catalog:games -- (--full | --platform <平台,平台> | --search <关键词> | --top <条数> | --names <名单> | --refresh)\n" +
   "     [--dry-run] [--min-ratings <评分数>] [--types Released,Unlicensed] [--file <文件>] [--aliases <别名清单>]\n" +
   "     [--limit <条数>] [--no-covers] [--keep-going] [--covered-only]";
 
-// 数据库的原始文件就放在这里：默认读压缩包，以前解压出来的 XML 也认
-const DEFAULT_ZIP = "launchbox/Metadata.zip";
-const DEFAULT_XML = "launchbox/Metadata.xml";
-// 压缩包里要读的两个文件：条目在 Metadata.xml，每个平台的类别在 Platforms.xml
-const METADATA_XML = "Metadata.xml";
-const PLATFORMS_XML = "Platforms.xml";
-// 中文名和简称的清单。读默认的数据库文件时顺便读它，所以换了 --file 的测试数据不会沾上真游戏的别名
-const DEFAULT_ALIASES = "scripts/data/game-aliases.txt";
-
 // 弹球桌上借了游戏名字的条目（Zen Studios 的那些）不是那个游戏
 const SKIPPED_PLATFORMS: readonly string[] = ["Pinball"];
-
-// 被图片服务器拦了、又加了 --keep-going 时，歇这么久再接着下
-const BLOCKED_WAIT_MS = 2 * 60 * 60 * 1000;
-
-// JSON 里的一行相当于解析好的一个条目。这是除了编号、名字和平台，其余都不知道的一条
-const emptyGame: LaunchBoxGame = {
-  databaseId: "",
-  name: "",
-  platform: "",
-  releaseType: "Released",
-  releaseDate: null,
-  releaseYear: null,
-  developer: null,
-  publisher: null,
-  genres: null,
-  esrb: null,
-  maxPlayers: null,
-  cooperative: null,
-  rating: null,
-  ratingCount: 0,
-  overview: null,
-  videoUrl: null,
-  wikipediaUrl: null,
-  steamAppId: null,
-};
 
 const list = (value: string | undefined) =>
   value
@@ -171,91 +127,13 @@ if (!refresh && !full && choosing.length === 0 && !file.endsWith(".json")) {
   process.exit(1);
 }
 
-/** 逐行地读。input 是解压好了的内容。 */
-function parseLines<T>(
-  input: Readable,
-  parse: (lines: AsyncIterable<string>) => Promise<T>,
-): Promise<T> {
-  return parse(createInterface({ input, crlfDelay: Infinity }));
-}
-
-/** 读压缩包里的一个文件，一行一行地交给 parse，不解压到磁盘上。 */
-async function readZipLines<T>(
-  path: string,
-  name: string,
-  parse: (lines: AsyncIterable<string>) => Promise<T>,
-): Promise<T> {
-  const entry: ZipEntry | null = await findZipEntry(path, name);
-  if (!entry) throw new Error(`${path} 里没有 ${name}`);
-  const { stream, done } = readZipEntry(path, entry);
-  // 包不完整、读不出来时 done 会出错：把它带出来，不然解析会一直等后面的行
-  const [parsed] = await Promise.all([parseLines(stream, parse), done]);
-  return parsed;
-}
-
-/** 读出全部条目。.json 是准备好的 JSON；.zip 读它里面的 Metadata.xml；其余的当 Metadata.xml。 */
-async function readGames(path: string): Promise<LaunchBoxEntry[]> {
-  if (path.endsWith(".json")) {
-    const rows: unknown = JSON.parse(await readFile(path, "utf8"));
-    if (!Array.isArray(rows)) throw new Error(`${path} 里应该是一个数组`);
-    return (rows as Partial<LaunchBoxEntry>[]).flatMap((row) => {
-      if (!row?.databaseId || !row.name || !row.platform) {
-        console.warn("跳过一条：缺少 databaseId、name 或 platform", row);
-        return [];
-      }
-      return [
-        {
-          ...emptyGame,
-          ...row,
-          databaseId: String(row.databaseId),
-          covers: row.covers ?? [],
-        },
-      ];
-    });
-  }
-  if (path.endsWith(".zip")) return readZipLines(path, METADATA_XML, parseMetadata);
-  if (!existsSync(path)) {
-    throw new Error(`找不到 ${DEFAULT_ZIP}。到 ${METADATA_URL} 下载，放进 launchbox/ 目录。`);
-  }
-  return parseLines(createReadStream(path, "utf8"), parseMetadata);
-}
-
-/** 每个平台的类别，全量按它挑平台。只有压缩包里带着 Platforms.xml；别的文件里没有，就是空的。 */
-async function readPlatforms(path: string): Promise<Map<string, string>> {
-  if (!path.endsWith(".zip") || !(await findZipEntry(path, PLATFORMS_XML))) return new Map();
-  return readZipLines(path, PLATFORMS_XML, parsePlatforms);
-}
-
-/**
- * 名单文件里的作品名：每行一个。[开头的分组标题、# 开头的注释和空行都不算。
- * 名字大小写、标点不必和库里的一模一样，对得上“长相”就行（见 titleKey）。
- */
-async function readNames(path: string): Promise<string[]> {
-  const names = (await readFile(path, "utf8"))
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("[") && !line.startsWith("#"));
-  if (names.length === 0) throw new Error(`${path} 里一个作品名都没有`);
-  return names;
-}
-
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
-
-const addTally = (a: Tally, b: Tally): Tally => ({
-  created: a.created + b.created,
-  updated: a.updated + b.updated,
-  unchanged: a.unchanged + b.unchanged,
-  noCover: a.noCover + b.noCover,
-  failed: a.failed + b.failed,
-});
-
 const { db, close } = openDb();
 const started = Date.now();
-// 预演、或者还没开始写就被拦下来的话这里是空的，最后只报用时
-let tally: Tally | undefined;
+// 这次同步，写到了哪儿记在它的 tally 上。预演、或者还没开始写就被拦下来时那里是空的，最后只报用时
+let sync: SyncRun | undefined;
 
-try {
+/** 读数据、挑条目、比对、写入。比对和写入在 lib/launchbox.mts 的 applySync 里，这里管的是挑哪些。 */
+async function importGames(): Promise<void> {
   console.log(`读取 ${file}…`);
   const all = await readGames(file);
   const categories = await readPlatforms(file);
@@ -270,8 +148,9 @@ try {
   const named = names && new Set(names.map(titleKey));
 
   // 中文名和简称，按作品名对到这次要导的作品上
-  const aliasEntries = aliasPath ? parseAliases(await readFile(aliasPath, "utf8")) : [];
-  const aliases = aliasesBy(aliasEntries, titleKey);
+  const { entries: aliasEntries, byTitle: aliases } = aliasPath
+    ? await readAliases(aliasPath)
+    : { entries: [], byTitle: new Map<string, readonly string[]>() };
 
   let picked: LaunchBoxEntry[];
   if (full) {
@@ -279,9 +158,7 @@ try {
       console.log("这份文件里没有 Platforms.xml，全量只按平台名认 Windows 和 Mac。");
     }
     // 范围内的，加上以前导过的：以前导过、现在不在范围内的（按名单导的、别的平台上的）也跟着更新，不删
-    picked = all.filter(
-      (game) => inFullScope(game, categories) || imported.has(game.databaseId),
-    );
+    picked = pickFull(all, imported, categories);
   } else if (refresh) {
     picked = all.filter((game) => imported.has(game.databaseId));
   } else {
@@ -300,18 +177,18 @@ try {
   }
 
   // 名单、别名清单里写了、数据里却没有的名字，多半是写错了，说出来好改
-  if (names || aliasEntries.length > 0) {
-    const inData = new Set(all.map((game) => titleKey(game.name)));
-    if (names) {
-      const missing = names.filter((name) => !inData.has(titleKey(name)));
-      if (missing.length > 0)
-        console.log(`名单里有 ${missing.length} 个名字在数据里没找到：${missing.join("、")}`);
-    }
-    const unknown = aliasEntries.filter((entry) => !inData.has(titleKey(entry.title)));
+  if (names) {
+    const missing = missingTitles(all, names);
+    if (missing.length > 0)
+      console.log(`名单里有 ${missing.length} 个名字在数据里没找到：${missing.join("、")}`);
+  }
+  if (aliasEntries.length > 0) {
+    const unknown = missingTitles(
+      all,
+      aliasEntries.map((entry) => entry.title),
+    );
     if (unknown.length > 0)
-      console.log(
-        `别名清单里有 ${unknown.length} 个作品名在数据里没找到：${unknown.map((entry) => entry.title).join("、")}`,
-      );
+      console.log(`别名清单里有 ${unknown.length} 个作品名在数据里没找到：${unknown.join("、")}`);
   }
 
   // 只要有封面的：没封面的条目整个不要，有封面的条目里没图的那些封面也不算
@@ -325,82 +202,43 @@ try {
   }
 
   // 作品的编号在整份数据库里定，和这次选了哪些条目无关
-  const ids = workIds(all);
-  const groups = groupByTitle(picked);
-  const editions = groups.flatMap((group) =>
-    toEditions(
-      group,
-      known.workOf.get(group[0].databaseId) ??
-        ids.get(titleKey(group[0].name)) ??
-        group[0].databaseId,
-      // 同一个作品的条目名字一样，按排头的那个找别名就行
-      aliases.get(titleKey(group[0].name)) ?? [],
-    ),
-  );
-  const aliased = groups.filter((group) => aliases.has(titleKey(group[0].name))).length;
+  const editions = catalogEditions(picked, all, known, aliases);
+  const { works, aliased } = countWorks(picked, aliases);
   console.log(
-    `${full ? "全量" : refresh ? "导过" : "选了"} ${picked.length} 个条目：${groups.length} 个作品、${editions.length} 个版本` +
-      (aliasPath ? `，其中 ${aliased} 个作品有别名（${aliasPath}）` : "") +
-      "。",
+    `${full ? "全量" : refresh ? "导过" : "选了"} ${picked.length} 个条目：${works} 个作品、${editions.length} 个版本` +
+    (aliasPath ? `，其中 ${aliased} 个作品有别名（${aliasPath}）` : "") +
+    "。",
   );
   // 以前导过、新数据里没有了的条目，库里的保持原样。挑着导的时候不算：没选中的并不是没有了
-  const gone =
-    full || refresh ? imported.size - new Set(picked.map((game) => game.databaseId)).size : 0;
+  const gone = full || refresh ? goneCount(imported, picked) : 0;
 
-  // 和库里比一遍，没变的不碰
-  let current = planSync(editions, known, { skipCover });
-  console.log(
-    `比对完了${dryRun ? "（预演，什么都不写）" : ""}：${summaryLine(current, gone)}。`,
-  );
-  if (dryRun) {
-    for (const line of detailLines(current)) console.log(line);
+  sync = { db, editions, known, gone, skipCover, dryRun, limit, keepGoing, tally: undefined };
+  await applySync(sync);
+}
+
+try {
+  // 预演只读不写，不用锁
+  const release = dryRun ? undefined : await openImportLock();
+  if (release === null) {
+    console.log(
+      "另一个导入脚本（catalog:games 或者 catalog:sync）还在跑，这次不导，等它跑完再来。",
+    );
   } else {
-    const options: ImportOptions = { skipCover };
-    const behavior = {
-      // 封面在 Cloudflare 的缓存上，不用像豆瓣那样放得很慢
-      pauseBetweenCovers: () => sleep(randomInt(500, 1500)),
-      missingCoverNote: "（LaunchBox 上没有封面）",
-      labelOf,
-    };
-    tally = { created: 0, updated: 0, unchanged: 0, noCover: 0, failed: 0 };
-    for (let round = 1; ; round++) {
-      // --limit 数的是这次新导入的，被拦之后接着下时也接着数
-      const left = limit ? Math.max(0, limit - tally.created) : 0;
-      if (current.todo.length === 0 || (limit && left === 0)) break;
-      try {
-        const result = await importWorks(
-          db,
-          current.todo,
-          (edition) => edition,
-          importEdition,
-          options,
-          limit ? left : 0,
-          behavior,
-        );
-        tally = addTally(tally, result);
-        break;
-      } catch (error) {
-        if (!(error instanceof BlockedError) || !keepGoing) throw error;
-        console.error(`\n${error.message}`);
-        console.error(`加了 --keep-going：歇两个小时再接着下（这是第 ${round} 次被拦）…`);
-        await sleep(BLOCKED_WAIT_MS);
-        // 重新比一遍：上一轮下到一半的封面已经在库里了，这一轮不会再要
-        current = planSync(editions, await importedState(db, SOURCE), { skipCover });
-      }
+    try {
+      await importGames();
+    } finally {
+      await release?.();
     }
-    tally.unchanged += current.kept;
-    // 只变了热度的作品不算变了，只把热度刷一遍
-    await refreshPopularity(db, SOURCE, current.ratings);
   }
 } catch (error) {
-  // 被图片服务器拦了：已导入的都在库里，过几个小时再运行会补上缺的封面
+  // 被图片服务器拦了：已导入的都在库里了，过几个小时再运行会补上缺的封面
   if (!(error instanceof BlockedError)) throw error;
   reportBlocked(error);
 } finally {
   const seconds = Math.round((Date.now() - started) / 1000);
   console.log(
-    tally
-      ? `${tallyLine(tally, "个版本", skipCover)}，用时 ${seconds} 秒。`
+    sync?.tally
+      ? `${tallyLine(sync.tally, "个版本", skipCover)}，用时 ${seconds} 秒。`
       : `用时 ${seconds} 秒。`,
   );
   await close();

@@ -17,6 +17,7 @@
     "seed:demo": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/seed-demo.mjs",
     "catalog:books": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-books.mts",
     "catalog:games": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-games.mts",
+    "catalog:sync": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-sync.mts",
     "catalog:music": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-music.mts",
     "catalog:covers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-covers.mts",
     "screenshots": "node scripts/screenshots.mjs",

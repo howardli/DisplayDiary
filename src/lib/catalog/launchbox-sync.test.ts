@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { Attributes } from "../templates/validation.ts";
 import { toEditions, type LaunchBoxEntry } from "./launchbox.ts";
 import {
+  archiveFingerprint,
   changedKeys,
   detailLines,
   inFullScope,
+  needDownload,
   planSync,
+  readRemoteArchive,
   summaryLine,
+  type RemoteArchive,
 } from "./launchbox-sync.ts";
 import type { CatalogEditionInput, ImportedState } from "./store.ts";
 
@@ -143,6 +147,54 @@ describe("哪些地方不一样", () => {
     // 值是 undefined 的键等于没有
     expect(changedKeys({ a: undefined, b: 1 }, { b: 1 })).toEqual([]);
     expect(changedKeys({ rating: 4, ratingCount: 9 }, { rating: 5, ratingCount: 10 }, new Set(["rating", "ratingCount"]))).toEqual([]);
+  });
+});
+
+describe("有没有新的压缩包", () => {
+  const archive = (extra: Partial<RemoteArchive> = {}): RemoteArchive => ({
+    etag: '"1dd816a093a8c0a"',
+    lastModified: "Tue, 01 Dec 2026 08:00:42 GMT",
+    length: 111148298,
+    ...extra,
+  });
+  const known = archiveFingerprint(archive());
+
+  it("从响应头里读出 ETag、Last-Modified 和大小；没有的是 null", () => {
+    expect(
+      readRemoteArchive(
+        new Headers({
+          etag: '"1dd816a093a8c0a"',
+          "last-modified": "Tue, 01 Dec 2026 08:00:42 GMT",
+          "content-length": "111148298",
+        }),
+      ),
+    ).toEqual(archive());
+    expect(readRemoteArchive(new Headers())).toEqual({ etag: null, lastModified: null, length: null });
+    expect(readRemoteArchive(new Headers({ "content-length": "abc" }))).toMatchObject({ length: null });
+  });
+
+  it("三个值里变了一个就是新的一份", () => {
+    expect(archiveFingerprint(archive({ etag: '"abc"' })) === known).toBe(false);
+    expect(archiveFingerprint(archive({ length: 111148299 })) === known).toBe(false);
+    expect(archiveFingerprint(archive({ etag: null })) === known).toBe(false);
+    // 同一份压缩包，响应头每次都一样，指纹也就一样
+    expect(archiveFingerprint(archive())).toBe(known);
+  });
+
+  it("和上次记下的一样就不下；查不到服务器上是什么样，先用本地那份", () => {
+    expect(needDownload(archive(), known, false)).toBe(false);
+    expect(needDownload(null, known, false)).toBe(false);
+    expect(needDownload(null, null, false)).toBe(false);
+  });
+
+  it("服务器上换了新的一份就下，哪怕本地那份的大小碰巧一样", () => {
+    expect(needDownload(archive({ etag: '"new"' }), known, true)).toBe(true);
+    expect(needDownload(archive({ length: 111148999 }), known, false)).toBe(true);
+  });
+
+  it("第一次运行没记过指纹：本地那份的大小对得上就当它是同一份，对不上或者没有就下", () => {
+    expect(needDownload(archive(), null, true)).toBe(false);
+    expect(needDownload(archive(), null, false)).toBe(true);
   });
 });
 

@@ -39,6 +39,61 @@ export function inFullScope(
   );
 }
 
+// ---------- 有没有新的压缩包 ----------
+
+/**
+ * 服务器上那份 Metadata.zip 现在的样子，从响应头里读：ETag、Last-Modified 和大小。
+ * LaunchBox 每天换一份整包，换一份这三个至少变一个。
+ */
+export interface RemoteArchive {
+  etag: string | null;
+  lastModified: string | null;
+  length: number | null;
+}
+
+/** 从响应头里读出这三个值。没有的、读不出数的都是 null。 */
+export function readRemoteArchive(headers: Headers): RemoteArchive {
+  const length = Number(headers.get("content-length"));
+  return {
+    etag: headers.get("etag"),
+    lastModified: headers.get("last-modified"),
+    length: Number.isFinite(length) && length > 0 ? length : null,
+  };
+}
+
+/** 一份压缩包的指纹：三个值接在一起，一样就是同一份。 */
+export function archiveFingerprint(archive: RemoteArchive): string {
+  return `${archive.etag ?? ""}|${archive.lastModified ?? ""}|${archive.length ?? ""}`;
+}
+
+/**
+ * 记在 launchbox/sync-state.json 里的：上次同步用的那份压缩包在服务器上是什么样子，
+ * 下次运行靠它认出“还是原来那份”，不用再下一遍 100 多 MB。
+ */
+export interface SyncState {
+  remote: RemoteArchive;
+  // 这份压缩包是什么时候下下来的、什么时候同步完的。自己放进来、没从服务器下过时 downloadedAt 是 null
+  downloadedAt: string | null;
+  syncedAt: string | null;
+}
+
+/**
+ * 服务器上那份要不要重新下来。
+ * remote 是它现在的样子，查不到时是 null（那就先用本地那份）；known 是上次记下来的指纹，没记过时是 null；
+ * sameLength 说的是本地那份压缩包的大小和服务器上的是不是一样。
+ */
+export function needDownload(
+  remote: RemoteArchive | null,
+  known: string | null,
+  sameLength: boolean,
+): boolean {
+  // 查不到有没有新的：用本地那份
+  if (!remote) return false;
+  if (archiveFingerprint(remote) === known) return false;
+  // 第一次运行，没记过指纹：本地那份的大小对得上就当它是同一份，省得白下一遍
+  return !(known === null && sameLength);
+}
+
 // ---------- 比对 ----------
 
 // 不参与比对的：评分和评分人数，只走热度

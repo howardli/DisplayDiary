@@ -190,6 +190,7 @@ Wi-Fi 下的手机打开它。在浏览器的菜单里选“添加到主屏幕�
 | `npm run seed:demo -- <地址> "<密码>" [--areas]` | 放一批示例藏品进去，用来看展示效果；加 `--areas` 顺便建好几个展示区 |
 | `npm run catalog:books [-- --tag 小说,历史 --pages 5 \| --doulist <编号> [--min-rating 9 --min-votes 5000] \| --subject <编号> \| --file <json> \| --limit 50]` | 把豆瓣读书的热门书导进公共目录，默认是 Top 250；`--doulist` 从高分书单补经典 |
 | `npm run catalog:games -- (--full \| --platform "Nintendo Switch,Sony Playstation 5" \| --search "关键词" \| --top 3000 \| --names scripts/data/classic-games.txt \| --refresh) [--dry-run] [--keep-going] [--covered-only] [--min-ratings 50] [--types Released,Unlicensed] [--file <文件>] [--aliases scripts/data/game-aliases.txt] [--limit 50]` | 把 LaunchBox 游戏数据库里的游戏导进公共目录，一个平台是一个版本，数据放在 `launchbox/`。`--full` 是全量；`--names` 按名单导；`--aliases` 补中文名和简称；换了新的 `Metadata.zip` 之后把同样的命令再运行一遍就是同步，加 `--dry-run` 先看会改什么 |
+| `npm run catalog:sync [-- --dry-run \| --offline \| --file <文件> \| --no-covers \| --no-wait]` | 每天定时跑的同步：自己去服务器上拿最新的 LaunchBox `Metadata.zip`，和目录比对出差距（新的、资料变了的、封面缺着或换了图的），只处理差距；没有变化就什么都不动 |
 | `npm run catalog:music [-- --tag 摇滚,民谣,爵士,古典 --pages 5 \| --file <json> \| --limit 50]` | 把豆瓣音乐 Top 250 导进公共目录；加 `--tag` 再加上这些流派里听过的人最多的唱片 |
 | `npm run catalog:covers [-- --dry-run]` | 把公共目录里以前导进来的封面的原图删掉，只留中图和缩略图；自己上传的照片不动。加 `--dry-run` 只算能腾出多少空间 |
 | `npm run screenshots -- <地址> "<密码>"` | 把几个主要页面截图保存到 `screenshots/` |
@@ -198,6 +199,8 @@ Wi-Fi 下的手机打开它。在浏览器的菜单里选“添加到主屏幕�
 `seed:demo` 走的是真实的录入界面，会往你指定的那个应用里加十几条示例藏品，重复运行时会跳过已经加过的。加 `--areas` 会建“唱片墙”“游戏架”“书架”“杂物架”四个展示区，按类别把示例藏品分进去；手办、积木这些不是标品的示例都在“杂物架”里。
 
 `catalog:*` 这几个命令都直接写数据库，要在 `npm run db:migrate` 之后运行，也都可以重复运行：书导过的条目会跳过，缺的封面会补上；音乐导过的只更新资料，封面有了就不动；游戏先和库里比对，没变的版本不碰。加 `--no-covers` 只写资料，不下载封面。
+
+导 LaunchBox 的两个（`catalog:games`、`catalog:sync`）同时只能跑一个，它们之间有一把锁，记在数据库里：两个一起导会重复下同一张封面，还容易把图片服务器惹得拦人。别的导入还在跑的时候，后跑的那个什么都不做就退出。`catalog:games --dry-run` 只读，不受限制；`catalog:sync --dry-run` 照常比对，只是不去换压缩包。这把锁是 Postgres 的咨询锁，挂在数据库连接上：进程被杀、机器断电，连接一断锁就自己放开，不会留下一把没人用的锁让定时任务白白跳过。
 
 目录里的封面只有两档是后来才改的：以前导进来的封面还带着原图，`npm run catalog:covers` 把原图删掉，“原图”一栏改成指向中图，取原图的地址照样打得开（交出来的是中图）。先改记录再删文件，中途断了再运行一次就好；已经删过的不会再算。
 
@@ -216,7 +219,7 @@ Wi-Fi 下的手机打开它。在浏览器的菜单里选“添加到主屏幕�
 
 书的标签页、音乐的综合排序都不适合找经典：书按评分排，排在前面的是只有几百人评价的小众版本，而且书没有“按读过的人数排”这个选项。
 
-`catalog:games` 读的是本地文件，不联网取资料：到 https://gamesdb.launchbox-app.com/Metadata.zip 下载（100 多 MB），把 `Metadata.zip` 放进 `launchbox/` 目录就行，不用解压；这个目录不进仓库。导哪些要说清楚：`--full` 是全量，下面单说；也可以挑着导，`--platform` 只要某些平台上的，平台名照 LaunchBox 的写法；`--search` 按名字找；`--top` 是评分数最多的前几个条目；`--names` 按名单。评分数是 LaunchBox 的社区给这个条目打分的人数，多的就是热门的。挑着导的时候还可以加 `--min-ratings` 和 `--types`。
+`catalog:games` 读的是本地文件，自己不联网取资料：`npm run catalog:sync` 会把最新的 `Metadata.zip` 下下来放在这里；也可以自己到 https://gamesdb.launchbox-app.com/Metadata.zip 下载（100 多 MB），把 `Metadata.zip` 放进 `launchbox/` 目录就行，不用解压；这个目录不进仓库。导哪些要说清楚：`--full` 是全量，下面单说；也可以挑着导，`--platform` 只要某些平台上的，平台名照 LaunchBox 的写法；`--search` 按名字找；`--top` 是评分数最多的前几个条目；`--names` 按名单。评分数是 LaunchBox 的社区给这个条目打分的人数，多的就是热门的。挑着导的时候还可以加 `--min-ratings` 和 `--types`。
 
 `--full` 是全量：主机、掌机、Windows 和 Mac 上正式发行的（没填类型的也算）、有盒装正面封面的条目，一共八万七千多个版本、六万八千个作品。平台的类别读的是压缩包里的 `Platforms.xml`；别的电脑（C64、ZX Spectrum、MS-DOS……）、街机、手机、弹球不要。全量导过一次之后，目录里游戏的范围就是定死的，以后不用记当初是怎么挑的。
 
@@ -226,11 +229,29 @@ Wi-Fi 下的手机打开它。在浏览器的菜单里选“添加到主屏幕�
 
 全量的封面有八万多张，一张一张地下要一两天。第一次导可以加 `--no-covers`，资料十几分钟就进去了；之后再运行一次补封面，热门的先下，中途停下再运行会接着下。被图片服务器拦了默认会停（见上面说的 403），加 `--keep-going` 就自己歇两个小时再接着下。
 
+`catalog:sync` 是给每天定时跑准备的：一条命令把最新的 LaunchBox 对到目录里，不用人管，也不依赖大模型，就是一段脚本。`npm run catalog:sync [-- --dry-run] [--offline] [--file <文件>] [--no-covers] [--no-wait]`，每次运行做三件事：
+
+1. **拿最新的数据。** 去服务器上看一眼 `Metadata.zip` 换了没有：只看响应头里的 ETag、Last-Modified 和大小，不用把 100 多 MB 下下来比。换了就下新的，下完了先验过是完整的压缩包（大小对得上，里面有 `Metadata.xml` 和 `Platforms.xml`）再换掉旧的；没换就用本地那份。
+2. **找差距。** 把整包读出来，和目录里已有的逐个比对，范围就是 `--full` 的范围：新有的游戏、资料变了的、封面缺着或者来源换了图的。上一次没做完的（被图片服务器拦下的、下载断了的、中途停掉的）都在差距里。
+3. **只处理差距。** 新建的、资料变了的写进去，要补要换的封面下了。没有差距就什么都不写，目录原样不动。
+
+读整包、比对一遍一分钟上下。服务器上那份是哪一次记在 `launchbox/sync-state.json` 里，删了也不要紧，顶多把压缩包重新下一遍。第一次全量的封面还没下完的那几天，一次运行会跑很久，这期间每天的定时任务会让开（见上面的锁），等这一轮跑完，下一次就带上这几天新增的。
+
+被图片服务器拦了默认歇两个小时再接着下，连着歇了三回还被拦才停；加 `--no-wait` 就是拦了马上停。退出码 0 是正常，包括没有变化、别的导入还在跑所以这次没跑；1 是有没做完的，下次运行会接着做：没拿到或者没核实到最新的数据、有版本出错、被拦停了，定时任务里靠退出码就能发现不对。`--offline` 不去服务器上看，只按本地那份找差距；`--file` 按指定的文件找差距，适合拿小的 JSON、XML 试；`--dry-run` 只看会改什么，目录不动，但新的压缩包照样会下下来放好。
+
+每天定时跑，比如凌晨 4 点，写进 crontab（macOS、Linux 都行，`crontab -e`）：
+
+```
+0 4 * * * cd /path/to/DisplayDiary && /absolute/path/to/node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-sync.mts >> launchbox/sync.log 2>&1
+```
+
+cron 的 PATH 里往往没有 node（用 nvm 装的更是这样），npm 也可能找不到，所以不经过 `npm run`，node 写绝对路径（`which node` 能查到）。macOS 的 cron 只在机器醒着的时候跑，合着盖子睡着了就跳过这一次，第二天照常。输出重定向到了 `launchbox/sync.log`，要紧的那几行带着时间，事后好对着看是哪一天走到哪一步。
+
 一个平台是一个版本，不分地区。条目名下各个地区的封面只取一张，挑离自己近的地区的：中国、香港、台湾、日本、亚版、韩国、北美、欧洲……没标地区的排在最后。默认只要正式发行（Released）的条目，ROM 改版、自制游戏、DLC 这些不要。`--file` 可以换成别的文件：别的压缩包或 XML，或者准备好的 JSON。JSON 是一个数组，每项至少有 `databaseId`、`name`、`platform`，`covers` 里每项有 `region`，可以带 `url`。
 
 `--names <文件>` 按名单导：文件每行一个作品，照 LaunchBox 的原名写（大小写、标点不必一模一样），`[` 开头的分组标题和 `#` 开头的注释不算。LaunchBox 里一个作品在各个平台上的条目名字一样，所以按名字挑就把所有平台都带上了，一个作品的全部版本一起导；名单里数据里找不到的名字会列出来。`scripts/data/classic-games.txt` 是一份精选的名单：从一份五千多条的清单里挑出来的经典和流行作品，每个系列只收代表作，年货体育、网游手游、长尾模拟器、影视改编、冷门衍生作不收；同一个游戏的其它发行版本（年度版、重制版、Definitive Edition 这些）在 LaunchBox 里是另外的条目，紧跟在原版后面。想多要几款就在文件里加一行，想删就删掉那一行。
 
-`--aliases <文件>` 给作品补别名，中文名和常用的简称：一行一个作品，`Grand Theft Auto V = 侠盗猎车手5, GTA5`（等号、逗号用全角的也行，`[` 开头的分组标题和 `#` 开头的注释不算），第一个是中文名。英文名照 LaunchBox 的原名写（大小写、标点不必一模一样，但 V 和 5 是两个名字），对不上数据里任何条目的名字会列出来。别名跟着作品走：录入时的联想和首页的搜索都按它也找一遍，界面上用小字写在标题下面。读默认的 `Metadata.zip` 时会顺便读默认的清单 `scripts/data/game-aliases.txt`，导入、`--full` 和 `--refresh` 都一样，所以改了清单之后再运行一次 `--full` 别名就更新了；换了 `--file` 就用 `--aliases` 指定一份。
+`--aliases <文件>` 给作品补别名，中文名和常用的简称：一行一个作品，`Grand Theft Auto V = 侠盗猎车手5, GTA5`（等号、逗号用全角的也行，`[` 开头的分组标题和 `#` 开头的注释不算），第一个是中文名。英文名照 LaunchBox 的原名写（大小写、标点不必一模一样，但 V 和 5 是两个名字），对不上数据里任何条目的名字会列出来。别名跟着作品走：录入时的联想和首页的搜索都按它也找一遍，界面上用小字写在标题下面。读默认的 `Metadata.zip` 时会顺便读默认的清单 `scripts/data/game-aliases.txt`，导入、`--full` 和 `--refresh` 都一样，所以改了清单之后再运行一次 `--full` 别名就更新了（`catalog:sync` 也读它，每天那一次会顺带更新）；换了 `--file` 就用 `--aliases` 指定一份。
 
 `--covered-only` 只要有封面的：没封面的条目不导，目录里只留下有封面的版本。不加这个开关时，一张封面都没有的条目也会导进来一个没有封面的版本，这个平台照样能选。
 
@@ -266,7 +287,7 @@ scripts/lib/            脚本共用的小工具和示例图片
 scripts/data/           精选的游戏名单（catalog:games --names 用）和游戏的中文名、简称（别名清单）
 docker/init/            数据库容器初始化时执行的脚本
 data/media/             图片：上传的照片和目录里下载的封面，不进仓库
-launchbox/              LaunchBox 游戏数据库的原始数据（Metadata.zip），不进仓库
+launchbox/              LaunchBox 游戏数据库的原始数据（Metadata.zip），和 catalog:sync 记下的 sync-state.json，不进仓库
 ```
 
 ## 环境变量
