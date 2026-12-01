@@ -42,7 +42,6 @@ import {
 } from "@/app/areas/actions";
 import { AREA_SORT_LABELS, AREA_SORTS, insertAt, type AreaSort } from "@/lib/areas/order";
 import { ShelfGrid, TileGrid } from "@/components/card-layouts";
-import { PageHeading } from "@/components/page-bits";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/item-form/fields";
 import { DeleteAreaDialog, NewAreaButton, NewAreaDialog, RenameAreaDialog } from "./area-dialogs";
@@ -65,12 +64,9 @@ export interface BoardSection {
 
 interface DisplayBoardProps {
   view: "grid" | "shelf";
-  title: string;
   // 各个展示区，最后一个是未归类
   sections: BoardSection[];
   categories: { id: string; label: string }[];
-  // 搜索和筛选那一行，由页面传进来
-  toolbar: ReactNode;
 }
 
 // “移到…”下拉框里各个选项的值
@@ -166,10 +162,8 @@ type DialogState =
  */
 export function DisplayBoard({
   view,
-  title,
   sections,
   categories,
-  toolbar,
 }: DisplayBoardProps) {
   const router = useRouter();
   // 展示区的个数。“未归类”不算，它永远排在最后。
@@ -409,36 +403,49 @@ export function DisplayBoard({
     ? shown.flatMap((section) => section.cards).find((card) => card.id === activeId)
     : undefined;
 
+  // 吸顶那一栏里列出来的区。没有藏品的未归类不用列出来
+  const navLinks = shown.filter((section) => section.id !== null || section.cards.length > 0);
+
+  const newArea = (
+    <NewAreaButton
+      // 手机上这一栏放不下两个按钮，平时只留“整理”；新建展示区在整理模式里，那儿本来就是在管展示区
+      className={arranging || !hasAreas ? undefined : "hidden sm:inline-flex"}
+      onClick={() => setDialog({ kind: "new" })}
+    />
+  );
+
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8">
-      <PageHeading title={title}>
-        <NewAreaButton onClick={() => setDialog({ kind: "new" })} />
-        {/* 整理的时候即使把展示区全删光了，也要留着这个按钮，不然退不出整理状态 */}
-        {(hasAreas || arranging) && (
-          // 还有改动没存完的时候先不让退出，否则会先闪回旧的顺序
-          <Button
-            variant={arranging ? "default" : "ghost"}
-            aria-pressed={arranging}
-            disabled={arranging && saving}
-            onClick={arranging ? stopArranging : startArranging}
-          >
-            {arranging ? <CheckIcon /> : <SlidersHorizontalIcon />}
-            {arranging ? (saving ? "正在保存…" : "完成整理") : "整理"}
-          </Button>
-        )}
-      </PageHeading>
-
-      {toolbar}
-
-      {hasAreas && <SectionNav sections={shown} />}
+    <div className="flex flex-col gap-4 sm:gap-8">
+      <BoardBar
+        sticky={arranging || navLinks.length > 1}
+        // 整理的时候用不着在区之间跳，这一栏让给“新建展示区”和“完成整理”
+        links={arranging ? [] : navLinks}
+        actions={
+          <>
+            {newArea}
+            {/* 整理的时候即使把展示区全删光了，也要留着这个按钮，不然退不出整理状态 */}
+            {arranging ? (
+              // 还有改动没存完的时候先不让退出，否则会先闪回旧的顺序
+              <Button disabled={saving} onClick={stopArranging}>
+                <CheckIcon />
+                {saving ? "正在保存…" : "完成整理"}
+              </Button>
+            ) : hasAreas ? (
+              <Button variant="ghost" onClick={startArranging}>
+                <SlidersHorizontalIcon />
+                整理
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       {arranging && (
         <p
           role="status"
-          className="rounded-2xl bg-gold/10 px-5 py-3.5 text-sm leading-relaxed text-muted-foreground"
+          className="rounded-2xl bg-gold/10 px-4 py-2.5 text-sm leading-relaxed text-muted-foreground"
         >
-          按住卡片上的手柄拖动可以调整顺序，也可以拖到别的区。“移到…”能快速归类。
-          区名旁边的箭头调整区的上下位置。
+          按住手柄拖动排序，也能拖到别的区；不方便拖时用“移到…”。
         </p>
       )}
 
@@ -451,7 +458,7 @@ export function DisplayBoard({
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
-          <div className="flex flex-col gap-14">
+          <div className="flex flex-col gap-10 sm:gap-14">
             {shown.map((section, index) => (
               <ArrangeSection
                 key={sectionKey(section.id)}
@@ -483,7 +490,7 @@ export function DisplayBoard({
           </DragOverlay>
         </DndContext>
       ) : (
-        <div className="flex flex-col gap-14">
+        <div className="flex flex-col gap-10 sm:gap-14">
           {shown.map((section) => (
             <StaticSection
               key={sectionKey(section.id)}
@@ -550,31 +557,47 @@ export function DisplayBoard({
           }}
         />
       )}
-    </main>
+    </div>
   );
 }
 
-/** 标题下面一排区名，点击跳到对应的区。 */
-function SectionNav({ sections }: { sections: BoardSection[] }) {
-  // 没有藏品的未归类不用列出来
-  const links = sections.filter((section) => section.id !== null || section.cards.length > 0);
-  if (links.length <= 1) return null;
+/**
+ * 表头下面的一栏：左边是各个区名，点一下跳到对应的区；右边是整理（或者新建展示区）。
+ * 吸在顶上，整理到一半滚到页面底下，“完成整理”也还在手边。手机上区名多了就横向滑动。
+ */
+function BoardBar({
+  sticky,
+  links,
+  actions,
+}: {
+  sticky: boolean;
+  links: BoardSection[];
+  actions: ReactNode;
+}) {
+  const controls = <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">{actions}</div>;
+  if (!sticky) return <div className="flex items-center">{controls}</div>;
 
   return (
-    <nav aria-label="展示区">
-      <ul className="flex flex-wrap gap-x-6 gap-y-1 font-serif text-[15px] tracking-wide">
-        {links.map((section) => (
-          <li key={sectionKey(section.id)}>
+    // 铺满整个宽度，卡片从它下面滑过时隔着半透明的底色和虚化
+    <div className="sticky top-16 z-20 -mx-4 flex items-center gap-2 border-b border-border/70 bg-background/85 px-4 backdrop-blur-md sm:-mx-6 sm:gap-3 sm:px-6 lg:-mx-8 lg:px-8">
+      {links.length > 0 && (
+        <nav
+          aria-label="展示区"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {links.map((section) => (
             <a
+              key={sectionKey(section.id)}
               href={`#${sectionKey(section.id)}`}
-              className="rounded-lg text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="inline-flex h-11 shrink-0 items-center rounded-full px-3 font-serif text-[15px] tracking-wide text-muted-foreground outline-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               {section.name}
             </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
+          ))}
+        </nav>
+      )}
+      {controls}
+    </div>
   );
 }
 
@@ -648,7 +671,7 @@ function StaticSection({
     <section
       id={sectionKey(section.id)}
       aria-label={showHeading ? section.name : undefined}
-      className="flex scroll-mt-24 flex-col gap-5"
+      className="flex scroll-mt-32 flex-col gap-3 sm:gap-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         {showHeading ? (
@@ -717,7 +740,7 @@ function ArrangeSection({
       ref={setNodeRef}
       id={sectionKey(section.id)}
       aria-label={showHeading ? section.name : undefined}
-      className="flex scroll-mt-24 flex-col gap-5"
+      className="flex scroll-mt-32 flex-col gap-3 sm:gap-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         {showHeading ? (

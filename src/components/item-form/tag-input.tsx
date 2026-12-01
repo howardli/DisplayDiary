@@ -54,14 +54,14 @@ export function TagInput({ value, onChange, used, suggestions, error }: TagInput
           {value.map((tag) => (
             <span
               key={tag}
-              className="inline-flex h-7 items-center gap-1 rounded-full bg-foreground/[0.06] pr-1 pl-3 text-sm"
+              className="inline-flex h-7 items-center gap-1 rounded-full bg-foreground/[0.06] pr-1 pl-3 text-sm pointer-coarse:min-h-8"
             >
               {tag}
               <button
                 type="button"
                 aria-label={`移除标签 ${tag}`}
                 onClick={() => onChange(value.filter((other) => other !== tag))}
-                className="rounded-full p-0.5 outline-none transition-colors hover:bg-background focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="rounded-full p-0.5 outline-none transition-colors hover:bg-background focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:p-1"
               >
                 <XIcon className="size-3" />
               </button>
@@ -112,7 +112,7 @@ export function TagInput({ value, onChange, used, suggestions, error }: TagInput
                     add(tag);
                     setDraft("");
                   }}
-                  className="w-full rounded-lg px-2.5 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+                  className="w-full rounded-lg px-2.5 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted pointer-coarse:py-2.5"
                 >
                   {tag}
                 </button>
@@ -133,7 +133,7 @@ export function TagInput({ value, onChange, used, suggestions, error }: TagInput
               type="button"
               aria-label={`添加标签 ${tag}`}
               onClick={() => add(tag)}
-              className="rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground outline-none transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground outline-none transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-8 pointer-coarse:py-1.5"
             >
               {tag}
             </button>

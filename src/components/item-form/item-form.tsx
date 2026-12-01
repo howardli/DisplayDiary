@@ -777,7 +777,7 @@ export function ItemForm({
               <div
                 role="radiogroup"
                 aria-label="形态"
-                className="inline-flex h-9 w-fit items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1"
+                className="inline-flex h-9 w-fit items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1 pointer-coarse:h-11"
               >
                 {(["physical", "digital"] as const).map((value) => (
                   <button
@@ -788,7 +788,7 @@ export function ItemForm({
                     disabled={formatLocked}
                     onClick={() => chooseFormat(value)}
                     className={cn(
-                      "h-7 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none",
+                      "h-7 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none pointer-coarse:h-9",
                       format === value
                         ? "bg-background text-foreground shadow-sm"
                         : "text-muted-foreground hover:text-foreground",

@@ -43,7 +43,7 @@ function linesOf(template: TemplateDef | undefined, edition: EditionSuggestion):
 }
 
 const chipClass =
-  "h-9 rounded-full border px-4 text-sm transition-[background-color,border-color,color] outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-9 rounded-full border px-4 text-sm transition-[background-color,border-color,color] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-10";
 const chipOn = "border-primary bg-primary text-primary-foreground";
 const chipOff =
   "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground";

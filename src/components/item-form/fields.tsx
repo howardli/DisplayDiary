@@ -134,7 +134,7 @@ export function NativeSelect({
           "h-10 w-full appearance-none rounded-xl pr-9 pl-3.5 text-base md:text-sm",
           field,
           quiet &&
-            "h-9 w-auto rounded-full border-transparent bg-transparent pr-8 pl-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+            "h-9 w-auto rounded-full border-transparent bg-transparent pr-8 pl-3 text-sm text-muted-foreground hover:bg-muted/70 hover:text-foreground pointer-coarse:min-h-10",
           className,
         )}
         {...props}

@@ -52,9 +52,12 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  phoneSheet = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  // 手机上贴着屏幕底边滑上来，单手就够得着；电脑上还是居中的卡片
+  phoneSheet?: boolean
 }) {
   return (
     <DialogPortal>
@@ -63,6 +66,8 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-3xl bg-popover p-6 text-sm text-popover-foreground shadow-[0_28px_70px_-24px_rgba(0,0,0,0.6)] duration-200 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          phoneSheet &&
+            "max-sm:top-auto max-sm:bottom-0 max-sm:max-w-none max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-sm:data-open:zoom-in-100 max-sm:data-open:slide-in-from-bottom-8 max-sm:data-closed:zoom-out-100 max-sm:data-closed:slide-out-to-bottom-8",
           className
         )}
         {...props}

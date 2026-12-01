@@ -21,7 +21,8 @@ async function login(page) {
   await settle(page);
   await page.getByLabel("密码").fill(password);
   await page.getByRole("button", { name: "登录" }).click();
-  await page.getByRole("button", { name: "退出登录" }).waitFor();
+  // 等表头的“录入”出现。不用“退出登录”判断：手机上它收在“⋯”菜单里，不在明面上
+  await page.getByRole("link", { name: "录入" }).waitFor();
 }
 
 // 图片是滚到跟前才加载的，所以先从头滚到底，再等它们都加载完。
@@ -45,6 +46,20 @@ async function loadAllImages(page) {
 // 等某个元素真正出现。networkidle 之后偶尔还有一步接管要等。
 async function expectVisible(page, locator) {
   await locator.first().waitFor({ state: "visible", timeout: 30000 });
+}
+
+// 弹窗、菜单和它们后面的遮罩是淡入出来的，等动画播完再截
+async function settleAnimations(page) {
+  await page.evaluate(async () => {
+    const finite = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.playState === "running" &&
+          animation.effect.getTiming().iterations !== Infinity,
+      );
+    await Promise.all(finite.map((animation) => animation.finished));
+  });
 }
 
 // 等占位块换成真正的内容。页内跳转之后上一个页面还会藏在文档里，所以只等看得见的那个。
@@ -107,17 +122,7 @@ try {
   // 新建展示区的弹窗
   await page.getByRole("button", { name: "新建展示区" }).click();
   await expectVisible(page, page.getByRole("dialog"));
-  // 弹窗和它后面的遮罩是淡入出来的，等动画播完再截
-  await page.evaluate(async () => {
-    const finite = document
-      .getAnimations()
-      .filter(
-        (animation) =>
-          animation.playState === "running" &&
-          animation.effect.getTiming().iterations !== Infinity,
-      );
-    await Promise.all(finite.map((animation) => animation.finished));
-  });
+  await settleAnimations(page);
   await page.screenshot({ path: `${outDir}/desktop-new-area-dialog.png` });
   console.log("已保存 desktop-new-area-dialog.png");
   await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
@@ -148,6 +153,22 @@ try {
   await phone.goto(`${base}/`);
   await settle(phone);
   await shoot(phone, "mobile-grid");
+
+  // 手机上类别、排序这些收在筛选面板里，它贴着屏幕底边弹出来
+  await phone.getByRole("button", { name: /^筛选/ }).tap();
+  await expectVisible(phone, phone.getByRole("dialog", { name: "筛选" }));
+  await settleAnimations(phone);
+  await phone.screenshot({ path: `${outDir}/mobile-filter-sheet.png` });
+  console.log("已保存 mobile-filter-sheet.png");
+  await phone.getByRole("dialog").getByRole("button", { name: "完成" }).tap();
+
+  // 换主题和退出登录收在表头的“⋯”里
+  await phone.getByRole("button", { name: "更多" }).tap();
+  await expectVisible(phone, phone.getByRole("menu"));
+  await settleAnimations(phone);
+  await phone.screenshot({ path: `${outDir}/mobile-more-menu.png` });
+  console.log("已保存 mobile-more-menu.png");
+  await phone.keyboard.press("Escape");
 
   await phone.goto(`${base}/shelf`);
   await settle(phone);

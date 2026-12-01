@@ -18,8 +18,9 @@ interface PhotoGalleryProps {
   title: string;
 }
 
+// 触屏上放大到 48 点，手指才点得中
 const arrowClass =
-  "absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-white/60 disabled:opacity-30";
+  "absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-white/60 disabled:opacity-30 pointer-coarse:p-3";
 
 /** 详情页的照片：一张大图，下面一排缩略图。点开大图可以一张张翻着看。 */
 export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
@@ -138,7 +139,7 @@ export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
             type="button"
             aria-label="关闭"
             onClick={() => setOpen(false)}
-            className="absolute top-4 right-4 rounded-full bg-black/50 p-2 text-white outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-white/60"
+            className="absolute top-4 right-4 rounded-full bg-black/50 p-2 text-white outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-white/60 pointer-coarse:p-3"
           >
             <XIcon className="size-5" />
           </button>

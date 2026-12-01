@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { login, logout, open, openDetails } from "./helpers";
+import { closeFilters, login, logout, open, openDetails, openFilters } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
@@ -164,13 +164,19 @@ test("自建的模板三层都能加字段；版本层空着时录入不出“�
   await expect(page).toHaveURL(ITEM_URL);
   expect(new URL(page.url()).pathname).not.toBe(first);
 
-  // 自己加的单选字段能筛选
+  // 自己加的单选字段能筛选。筛选面板开着的时候改条件，列表在后面刷新，所以每改一次都收起来看一眼
   await open(page, "/");
+  await openFilters(page);
   await page.getByRole("combobox", { name: "类别" }).selectOption({ label: name });
+  await closeFilters(page);
   await expect(page.getByRole("link", { name: work })).toHaveCount(2);
+  await openFilters(page);
   await page.getByRole("combobox", { name: "厂商" }).selectOption({ label: "Good Smile" });
+  await closeFilters(page);
   await expect(page.getByRole("link", { name: work })).toHaveCount(2);
+  await openFilters(page);
   await page.getByRole("combobox", { name: "厂商" }).selectOption({ label: "ALTER" });
+  await closeFilters(page);
   await expect(page.getByRole("link", { name: work })).toHaveCount(0);
 });
 

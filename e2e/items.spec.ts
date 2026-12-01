@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectSignedIn, login, logout, open, openDetails, pickDate } from "./helpers";
+import { expectSignedIn, login, logout, open, openDetails, openFilters, pickDate } from "./helpers";
 import { photo } from "./images";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
@@ -345,6 +345,8 @@ test("不是标品的东西自由添加：起个名字，随意写几条名称�
   // 点标签到首页，按标签筛选
   await open(page, `/?tag=${encodeURIComponent("手作")}`);
   await expect(page.getByRole("link", { name })).toHaveCount(1);
+  // 标签这个条件在筛选面板里
+  await openFilters(page);
   await expect(page.getByRole("combobox", { name: "标签" })).toHaveValue("手作");
   await open(page, `/?tag=${encodeURIComponent("最爱")}`);
   await expect(page.getByRole("link", { name })).toHaveCount(1);
@@ -366,18 +368,28 @@ test("搜索和筛选", async ({ page }) => {
   await open(page, `/?q=${encodeURIComponent(GAME)}&format=physical`);
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(2);
 
-  // 在筛选栏里改条件
+  // 在筛选面板里改条件。面板开着的时候改，列表在后面即时刷新，面板上写着剩几件
   await open(page, "/");
   await page.getByRole("searchbox").fill(GAME);
   await expect(page).toHaveURL((url) => new URL(url).searchParams.get("q") === GAME);
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(3);
+  await openFilters(page);
+  const sheet = page.getByRole("dialog", { name: "筛选" });
   await page.getByRole("combobox", { name: "类别" }).selectOption("game");
-  await expect(page.getByRole("link", { name: GAME })).toHaveCount(3);
+  await expect(sheet).toContainText("共 3 件");
   await page.getByRole("combobox", { name: "平台" }).selectOption("steam");
-  await expect(page.getByRole("link", { name: GAME })).toHaveCount(1);
-  await page.getByRole("link", { name: "清除筛选" }).click();
+  await expect(sheet).toContainText("共 1 件");
+  // “清除筛选”会顺手把面板收起来
+  await sheet.getByRole("link", { name: "清除筛选" }).click();
+  await expect(sheet).toBeHidden();
   await expect(page.getByRole("searchbox")).toHaveValue("");
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(3);
+
+  // 收起面板之后，选了的条件列在搜索框下面，点一下就能去掉
+  await open(page, "/?category=game");
+  await expect(page.getByRole("button", { name: "去掉「游戏」" })).toBeVisible();
+  await page.getByRole("button", { name: "去掉「游戏」" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("陈列架用同样的卡片排在搁板上", async ({ page }) => {

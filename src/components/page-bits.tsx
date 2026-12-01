@@ -44,16 +44,20 @@ export function Pagination({
   );
 }
 
-/** 内容还在读取时显示的占位格子。 */
+/** 首页那一栏内容的外框。真正的页面和加载时的占位都用它，免得内容到了版式跳一下。 */
+export const pageShellClass =
+  "mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 pt-4 pb-12 sm:gap-8 sm:px-6 sm:py-8 lg:px-8";
+
+/** 内容还在读取时显示的占位格子。版式和首页一致：搜索和筛选一行，区名一行，然后是卡片。 */
 export function ListSkeleton() {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8" aria-busy="true">
-      <Skeleton className="h-8 w-32 rounded-lg" />
-      <div className="flex flex-wrap items-center gap-3">
-        <Skeleton className="h-10 min-w-48 flex-1 rounded-full sm:max-w-sm" />
-        <Skeleton className="h-9 w-24 rounded-full" />
-        <Skeleton className="h-9 w-24 rounded-full" />
+    <div className={pageShellClass} aria-busy="true">
+      <div className="flex items-center gap-4 sm:gap-6">
+        <Skeleton className="hidden h-8 w-32 rounded-lg sm:block" />
+        <Skeleton className="h-10 min-w-0 flex-1 rounded-full sm:max-w-xs pointer-coarse:h-11" />
+        <Skeleton className="h-9 w-20 rounded-full pointer-coarse:h-11" />
       </div>
+      <Skeleton className="h-11 w-full rounded-full" />
       <div className="grid grid-cols-3 gap-x-3 gap-y-7 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
         {Array.from({ length: 14 }, (_, index) => (
           <div key={index} className="flex flex-col gap-2.5">

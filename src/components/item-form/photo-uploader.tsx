@@ -203,10 +203,11 @@ export function PhotoUploader({
                 aria-pressed={photo.key === coverKey}
                 disabled={photo.status !== "done"}
                 onClick={() => onCoverChange(photo.key)}
-                className="absolute top-1.5 left-1.5 rounded-full bg-black/50 p-1.5 text-white/85 outline-none transition-colors hover:text-white disabled:opacity-100 focus-visible:ring-3 focus-visible:ring-white/60 aria-pressed:bg-gold aria-pressed:text-[#2b2014]"
+                // 触屏上放大到 32 点，手指才点得中
+                className="absolute top-1 left-1 rounded-full bg-black/50 p-1.5 text-white/85 outline-none transition-colors hover:text-white disabled:opacity-100 focus-visible:ring-3 focus-visible:ring-white/60 aria-pressed:bg-gold aria-pressed:text-[#2b2014] pointer-coarse:p-2"
               >
                 <StarIcon
-                  className={cn("size-3", photo.key === coverKey && "fill-current")}
+                  className={cn("size-3 pointer-coarse:size-4", photo.key === coverKey && "fill-current")}
                 />
               </button>
 
@@ -214,29 +215,29 @@ export function PhotoUploader({
                 type="button"
                 aria-label={`移除 ${photo.name}`}
                 onClick={() => remove(photo.key)}
-                className="absolute top-1.5 right-1.5 rounded-full bg-black/50 p-1.5 text-white/85 outline-none transition-colors hover:text-white focus-visible:ring-3 focus-visible:ring-white/60"
+                className="absolute top-1 right-1 rounded-full bg-black/50 p-1.5 text-white/85 outline-none transition-colors hover:text-white focus-visible:ring-3 focus-visible:ring-white/60 pointer-coarse:p-2"
               >
-                <XIcon className="size-3" />
+                <XIcon className="size-3 pointer-coarse:size-4" />
               </button>
 
-              <span className="absolute right-1.5 bottom-1.5 flex overflow-hidden rounded-full bg-black/50 text-white/85">
+              <span className="absolute right-1 bottom-1 flex overflow-hidden rounded-full bg-black/50 text-white/85">
                 <button
                   type="button"
                   aria-label={`${photo.name} 向前移`}
                   disabled={index === 0}
                   onClick={() => move(photo.key, -1)}
-                  className="p-1 disabled:opacity-30"
+                  className="p-1 disabled:opacity-30 pointer-coarse:p-2"
                 >
-                  <ChevronLeftIcon className="size-3" />
+                  <ChevronLeftIcon className="size-3 pointer-coarse:size-4" />
                 </button>
                 <button
                   type="button"
                   aria-label={`${photo.name} 向后移`}
                   disabled={index === photos.length - 1}
                   onClick={() => move(photo.key, 1)}
-                  className="p-1 disabled:opacity-30"
+                  className="p-1 disabled:opacity-30 pointer-coarse:p-2"
                 >
-                  <ChevronRightIcon className="size-3" />
+                  <ChevronRightIcon className="size-3 pointer-coarse:size-4" />
                 </button>
               </span>
             </li>

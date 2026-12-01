@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { solidPng } from "./images";
-import { login, logout, open, openDetails } from "./helpers";
+import { closeFilters, login, logout, open, openDetails, openFilters } from "./helpers";
 
 // 每次运行用一个不一样的书名，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
@@ -333,8 +333,10 @@ test("自己新建的类别用书籍的模板，也能搜到目录里的东西",
   await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   await expect(fact(page, "某人")).toBeVisible();
 
-  // 筛选栏里有这个类别
+  // 筛选面板里有这个类别
   await open(page, "/");
+  await openFilters(page);
   await page.getByRole("combobox", { name: "类别" }).selectOption({ label: name });
+  await closeFilters(page);
   await expect(page.getByRole("link", { name: `${name} 里的书` })).toHaveCount(1);
 });

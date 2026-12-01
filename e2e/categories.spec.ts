@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, logout, open, openDetails } from "./helpers";
+import { closeFilters, login, logout, open, openDetails, openFilters } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
@@ -121,13 +121,15 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(dialog.getByText(renamed, { exact: true })).toBeVisible();
 
-  // 藏起来之后表单里看不到它，首页的筛选栏里也没有
+  // 藏起来之后表单里看不到它，首页的筛选面板里也没有
   await dialog.getByRole("button", { name: `把“${renamed}”藏起来` }).click();
   await expect(dialog.getByText("已隐藏")).toBeVisible();
   await dialog.getByRole("button", { name: "完成" }).click();
   await expect(page.getByRole("radio", { name: renamed })).toHaveCount(0);
   await open(page, "/");
+  await openFilters(page);
   await expect(page.getByRole("combobox", { name: "类别" }).locator(`option:has-text("${renamed}")`)).toHaveCount(0);
+  await closeFilters(page);
   // 里面的藏品不受影响，照样显示
   await expect(page.getByRole("link", { name: title })).toHaveCount(1);
 
@@ -169,14 +171,17 @@ test("删掉藏品之后，没有别的藏品在用的标签也跟着没了", as
   const url = page.url();
 
   await open(page, "/");
+  await openFilters(page);
   await expect(page.getByRole("combobox", { name: "标签" })).toBeVisible();
+  await closeFilters(page);
 
   await open(page, url);
   await page.getByRole("button", { name: "删除" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
   await expect(page).toHaveURL(/\/$/);
 
-  // 筛选栏里找不到这个标签的选项了
+  // 筛选面板里找不到这个标签的选项了
+  await openFilters(page);
   const option = page.getByRole("combobox", { name: "标签" }).locator(`option:has-text("${tag}")`);
   if (await option.count()) await expect(option).toHaveCount(0);
 });

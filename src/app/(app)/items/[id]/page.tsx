@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { PencilIcon, TagIcon } from "lucide-react";
+import { cn } from "cn";
 import { currencySymbol, fromMinorUnits } from "@/components/item-form/form-state";
 import { DeleteItemButton } from "@/components/delete-item-button";
 import { PageHeading } from "@/components/page-bits";
@@ -35,6 +36,9 @@ export const metadata: Metadata = {
   title: "藏品详情",
 };
 
+// 徽标平时只有 24 点高；触屏上高一点，点得中
+const badgeTouch = "pointer-coarse:min-h-8";
+
 export default function ItemPage({ params }: PageProps<"/items/[id]">) {
   return (
     <Suspense fallback={<DetailSkeleton />}>
@@ -63,7 +67,7 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
     : null;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-8 sm:px-6 lg:flex-row lg:gap-14 lg:px-8">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:gap-10 sm:px-6 sm:py-8 lg:flex-row lg:gap-14 lg:px-8">
       <div className="min-w-0 lg:w-1/2">
         <PhotoGallery
           photos={detail.photos}
@@ -73,7 +77,7 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
         />
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-8">
+      <div className="flex min-w-0 flex-1 flex-col gap-5 sm:gap-7">
         {/* 类别像一张小标签，放在标题上面。自由添加的没有类别，就不放 */}
         <PageHeading
           title={item.title}
@@ -91,51 +95,60 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
           <DeleteItemButton itemId={item.id} title={item.title} />
         </PageHeading>
 
+        {/* 形态、版本上的小标签、所在的区和标签排成一行。触屏上徽标高一点，手指才点得中 */}
         <div className="flex flex-wrap items-center gap-1.5">
           {/* 已经不在手里的，标题下面第一眼就是它 */}
           {item.lostAt && (
-            <Badge className="bg-foreground text-background">已失去 {item.lostAt}</Badge>
+            <Badge className={cn("bg-foreground text-background", badgeTouch)}>
+              已失去 {item.lostAt}
+            </Badge>
           )}
           {format && (
-            <Badge variant={format === "digital" ? "secondary" : "outline"}>
+            <Badge
+              variant={format === "digital" ? "secondary" : "outline"}
+              className={badgeTouch}
+            >
               {FORMAT_LABELS[format]}
             </Badge>
           )}
           {template &&
             badgeLabels(template, edition?.attributes).map((badge) => (
-              <Badge key={badge} variant="outline">
+              <Badge key={badge} variant="outline" className={badgeTouch}>
                 {badge}
               </Badge>
             ))}
           {/* 放进了展示区的话，点一下回到首页上它所在的那个区 */}
           {detail.area && (
-            <Badge asChild variant="secondary">
+            <Badge asChild variant="secondary" className={badgeTouch}>
               <Link href={`/#area-${detail.area.id}`}>{detail.area.name}</Link>
             </Badge>
           )}
+          {/* 点一下标签，到首页看打着同一个标签的藏品 */}
+          {detail.tags.map((tag) => (
+            <Badge key={tag.id} asChild variant="secondary" className={badgeTouch}>
+              <Link href={buildUrl("/", { tag: tag.name })}>
+                <TagIcon />
+                {tag.name}
+              </Link>
+            </Badge>
+          ))}
         </div>
 
-        {/* 点一下标签，到首页看打着同一个标签的藏品 */}
-        {detail.tags.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <TagIcon className="size-3.5 text-muted-foreground" aria-hidden />
-            {detail.tags.map((tag) => (
-              <Badge key={tag.id} asChild variant="secondary">
-                <Link href={buildUrl("/", { tag: tag.name })}>{tag.name}</Link>
-              </Badge>
-            ))}
-          </div>
-        )}
-
-        {template?.hasEdition && (
-          <>
-            <Facts title="作品" rows={layerRows(detail, "work", template)} />
-            <Facts title="版本" rows={layerRows(detail, "edition", template)} />
-          </>
-        )}
-        <Facts title="藏品" rows={layerRows(detail, "item", template)} />
-        <Facts title="自己补充的信息" rows={customRows(detail.item.attributes.custom)} />
-        <Facts title="入手和去向" rows={commonRows(detail)} />
+        {/* 目录里的资料、自己记的、入手和去向排成一张表，没填的不显示 */}
+        <Facts
+          rows={[
+            // 版本层空着的模板（手办这类）没有版本的信息
+            ...(template?.hasEdition
+              ? [
+                  ...layerRows(detail, "work", template),
+                  ...layerRows(detail, "edition", template),
+                ]
+              : []),
+            ...layerRows(detail, "item", template),
+            ...customRows(detail.item.attributes.custom),
+            ...commonRows(detail),
+          ]}
+        />
 
         {work && detail.outgoing.length + detail.incoming.length > 0 && (
           <section className="flex flex-col gap-3">
@@ -243,35 +256,32 @@ function RelatedWork({ title }: { title: string }) {
     );
 }
 
-/** 一组"名称：内容"。没有内容时整组不显示。 */
-function Facts({ title, rows }: { title: string; rows: [string, string][] }) {
+/** 一张“名称：内容”的表。没有内容时整张不显示。 */
+function Facts({ rows }: { rows: [string, string][] }) {
   if (rows.length === 0) return null;
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="label-caps">{title}</h2>
-      <dl className="grid grid-cols-[5.5em_1fr] gap-x-5 gap-y-2 text-sm leading-relaxed">
-        {rows.map(([label, value]) => (
-          <Fragment key={label}>
-            <dt className="whitespace-nowrap text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
-          </Fragment>
-        ))}
-      </dl>
-    </section>
+    <dl className="grid grid-cols-[5.5em_1fr] gap-x-5 gap-y-1.5 text-sm leading-relaxed">
+      {rows.map(([label, value], index) => (
+        <Fragment key={index}>
+          <dt className="whitespace-nowrap text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }
 
 function DetailSkeleton() {
   return (
     <main
-      className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-8 sm:px-6 lg:flex-row lg:gap-14 lg:px-8"
+      className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:gap-10 sm:px-6 sm:py-8 lg:flex-row lg:gap-14 lg:px-8"
       aria-busy="true"
     >
       <Skeleton className="aspect-[4/3] w-full rounded-3xl lg:w-1/2" />
-      <div className="flex flex-1 flex-col gap-8">
+      <div className="flex flex-1 flex-col gap-5 sm:gap-7">
         <Skeleton className="h-9 w-2/3 rounded-lg" />
-        <Skeleton className="h-40 w-full rounded-xl" />
-        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-8 w-3/4 rounded-full" />
+        <Skeleton className="h-64 w-full rounded-xl" />
       </div>
     </main>
   );

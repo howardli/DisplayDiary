@@ -1,27 +1,77 @@
 "use client";
 
-import { LogOutIcon, MoonIcon, PlusIcon, SunIcon } from "lucide-react";
+import { EllipsisIcon, LogOutIcon, MoonIcon, PlusIcon, SunIcon } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { logout } from "@/app/login/actions";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
-function ThemeToggle() {
+/**
+ * 当前主题下该显示的图标：深色时是太阳（点一下换到浅色），浅色时是月亮。
+ * 用样式控制谁显示，服务器和浏览器渲染出来的结果一样。
+ */
+function ThemeIcon() {
+  return (
+    <>
+      <SunIcon className="hidden dark:block" />
+      <MoonIcon className="dark:hidden" />
+    </>
+  );
+}
+
+function ThemeToggle({ className }: { className?: string }) {
   const { resolvedTheme, setTheme } = useTheme();
   return (
-    // 文字不随主题变化，这样服务器和浏览器渲染出来的结果一致；
-    // 两个图标用样式控制谁显示。点击时才看当前是什么主题。
     <Button
       type="button"
       variant="ghost"
       size="icon"
+      className={className}
       aria-label="切换深色和浅色"
       title="切换深色和浅色"
       onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
     >
-      <SunIcon className="hidden dark:block" />
-      <MoonIcon className="dark:hidden" />
+      <ThemeIcon />
     </Button>
+  );
+}
+
+/** 手机上“⋯”里面的菜单：换主题、退出登录。 */
+function MoreMenu({ className }: { className?: string }) {
+  const { resolvedTheme, setTheme } = useTheme();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={className}
+          aria-label="更多"
+          title="更多"
+        >
+          <EllipsisIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem
+          onSelect={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+        >
+          <ThemeIcon />
+          切换深色和浅色
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => void logout()}>
+          <LogOutIcon />
+          退出登录
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -43,15 +93,17 @@ export function AppHeader() {
         <Button variant="ghost" asChild className="-ml-1">
           <Link href="/add">
             <PlusIcon />
-            <span className="hidden sm:inline">录入</span>
+            录入
           </Link>
         </Button>
-        <ThemeToggle />
-        <form action={logout}>
+        {/* 电脑上换主题和退出登录是两个图标；手机上只留“录入”这一个动作，它们收进“⋯” */}
+        <ThemeToggle className="hidden sm:inline-flex" />
+        <form action={logout} className="hidden sm:block">
           <Button type="submit" variant="ghost" size="icon" aria-label="退出登录" title="退出登录">
             <LogOutIcon />
           </Button>
         </form>
+        <MoreMenu className="sm:hidden" />
       </div>
     </header>
   );

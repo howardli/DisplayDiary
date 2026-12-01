@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import type { ReactNode } from "react";
 import type { AreaSort } from "@/lib/areas/order";
 import { getDisplayBoard } from "@/lib/areas/queries";
 import { requireSession } from "@/lib/auth";
@@ -15,7 +16,23 @@ import { FilterBar } from "@/components/filter-bar";
 import { EmptyCollection, ItemCard as Card } from "@/components/item-card";
 import { ItemGrid } from "@/components/item-grid";
 import { ItemShelf } from "@/components/item-shelf";
-import { PageHeading, Pagination } from "@/components/page-bits";
+import { Pagination, pageShellClass } from "@/components/page-bits";
+
+/**
+ * 搜索和筛选那一行，标题在左边。电脑上标题看得见；手机上只留给读屏软件，
+ * 顶上的“陈列日记”已经说明了在哪儿，这一行只放搜东西的。
+ * 平时和筛选时的版式不一样，但这一行总在同一个位置：筛选面板开着的时候改条件，它不会跟着关掉。
+ */
+function CollectionTop({ title, toolbar }: { title: string; toolbar: ReactNode }) {
+  return (
+    <div className="flex items-center gap-4 sm:gap-6">
+      <h1 className="max-sm:sr-only shrink-0 font-serif text-2xl leading-tight font-medium tracking-wide sm:text-[1.75rem]">
+        {title}
+      </h1>
+      {toolbar}
+    </div>
+  );
+}
 
 // 网格和陈列架显示的是同一份数据，只是排法不同，所以共用这一段。
 export async function CollectionView({
@@ -49,9 +66,11 @@ export async function CollectionView({
   if (filtered) {
     const page = await listItems(spaceId, filters);
     return (
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8">
-        <PageHeading title={title} />
-        <FilterBar view={view} filters={filters} total={page.total} {...options} />
+      <main className={pageShellClass}>
+        <CollectionTop
+          title={title}
+          toolbar={<FilterBar view={view} filters={filters} total={page.total} {...options} />}
+        />
         {view === "grid" ? (
           <ItemGrid items={page.items} filtered />
         ) : (
@@ -70,12 +89,11 @@ export async function CollectionView({
   // ---------- 平时：按展示区依次显示 ----------
   const board = await getDisplayBoard(spaceId, filters.sort);
 
-  // 一件藏品都没有、也没有展示区：显示“还没有藏品”
+  // 一件藏品都没有、也没有展示区：显示“还没有藏品”。没什么可搜的，搜索和筛选也不放
   if (board.total === 0 && board.areas.length === 0) {
     return (
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-8">
-        <PageHeading title={title} />
-        <FilterBar view={view} filters={filters} total={0} {...options} />
+      <main className={pageShellClass}>
+        <h1 className="sr-only">{title}</h1>
         <EmptyCollection filtered={false} createHref="/add" />
       </main>
     );
@@ -103,12 +121,16 @@ export async function CollectionView({
   ];
 
   return (
-    <DisplayBoard
-      view={view}
-      title={title}
-      sections={sections}
-      categories={categories.map((category) => ({ id: category.id, label: category.name }))}
-      toolbar={<FilterBar view={view} filters={filters} total={board.total} {...options} />}
-    />
+    <main className={pageShellClass}>
+      <CollectionTop
+        title={title}
+        toolbar={<FilterBar view={view} filters={filters} total={board.total} {...options} />}
+      />
+      <DisplayBoard
+        view={view}
+        sections={sections}
+        categories={categories.map((category) => ({ id: category.id, label: category.name }))}
+      />
+    </main>
   );
 }

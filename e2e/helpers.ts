@@ -30,6 +30,21 @@ export async function logout(page: Page) {
 }
 
 /**
+ * 打开首页的筛选面板。类别、标签、形态、排序、视图这些都在里面。
+ * 在里面改了条件面板不会关，列表在后面即时刷新；要操作页面上的东西之前先把它收起来。
+ */
+export async function openFilters(page: Page) {
+  await page.getByRole("button", { name: /^筛选/ }).click();
+  await expect(page.getByRole("dialog", { name: "筛选" })).toBeVisible();
+}
+
+/** 按“完成”收起筛选面板。 */
+export async function closeFilters(page: Page) {
+  await page.getByRole("dialog", { name: "筛选" }).getByRole("button", { name: "完成" }).click();
+  await expect(page.getByRole("dialog", { name: "筛选" })).toBeHidden();
+}
+
+/**
  * 打开一个页面，等浏览器接管完成再返回。
  *
  * 依赖请求数据的内容是先由服务器流式送来（放在一个隐藏的容器里），

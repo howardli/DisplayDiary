@@ -125,7 +125,7 @@ export function CategoryPicker({
               title={reason ?? undefined}
               onClick={() => onChange(item)}
               className={cn(
-                "h-9 rounded-full border px-4 text-sm transition-[background-color,border-color,color] outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                "h-9 rounded-full border px-4 text-sm transition-[background-color,border-color,color] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-10",
                 item.id === value
                   ? "border-primary bg-primary text-primary-foreground disabled:opacity-100"
                   : "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground disabled:opacity-50 disabled:hover:border-input disabled:hover:text-muted-foreground",
@@ -138,7 +138,7 @@ export function CategoryPicker({
         <button
           type="button"
           onClick={() => setDialog("new")}
-          className="inline-flex h-9 items-center gap-1 rounded-full border border-dashed border-border px-4 text-sm text-muted-foreground outline-none transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="inline-flex h-9 items-center gap-1 rounded-full border border-dashed border-border px-4 text-sm text-muted-foreground outline-none transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-10"
         >
           <PlusIcon className="size-4" />
           新建类别

@@ -526,3 +526,64 @@ test("搜索和筛选时还是平铺的列表", async ({ page }) => {
     expect.arrayContaining([ALBUM(1), ALBUM(2), GAME(1), GAME(2)]),
   );
 });
+
+test("手机上首页一打开就是藏品，其余的收在面板和菜单里", async ({ page }) => {
+  const { phone, mobile } = await openOnPhone(page);
+  try {
+    await open(mobile, "/");
+    // 表头、搜索和筛选、区名栏，往下就是卡片：第一张在屏幕上面三分之一以内
+    const first = mobile.locator("main section a[aria-label]").first();
+    await expect(first).toBeInViewport();
+    expect((await first.boundingBox())!.y).toBeLessThan(844 / 3);
+    await expect(mobile.getByRole("navigation", { name: "展示区" })).toBeVisible();
+
+    // 表头只留“录入”一个动作，带上字；换主题和退出登录收在“⋯”里
+    await expect(mobile.getByRole("link", { name: "录入" })).toBeVisible();
+    await expect(mobile.getByRole("button", { name: "退出登录" })).toHaveCount(0);
+    await mobile.getByRole("button", { name: "更多" }).tap();
+    const menu = mobile.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: "切换深色和浅色" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "退出登录" })).toBeVisible();
+    await mobile.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+
+    // 类别、排序这些不在明面上，在筛选面板里；面板贴着屏幕底边
+    await expect(mobile.getByRole("combobox", { name: "类别" })).toHaveCount(0);
+    await mobile.getByRole("button", { name: /^筛选/ }).tap();
+    const sheet = mobile.getByRole("dialog", { name: "筛选" });
+    await expect(sheet).toBeVisible();
+    // 面板是从下面滑上来的，等它停稳，下边缘贴着屏幕底边
+    await expect
+      .poll(async () => {
+        const panel = await sheet.boundingBox();
+        return panel ? Math.round(panel.y + panel.height) : 0;
+      })
+      .toBe(844);
+    await expect(sheet.getByRole("combobox", { name: "类别" })).toBeVisible();
+    await expect(sheet.getByRole("combobox", { name: "排序" })).toBeVisible();
+
+    // 在面板里选了类别，条件跟着走；收起来之后列在搜索框下面
+    await sheet.getByRole("combobox", { name: "类别" }).selectOption("music");
+    await sheet.getByRole("button", { name: "完成" }).tap();
+    await expect(sheet).toBeHidden();
+    await expect(mobile.getByRole("button", { name: /^筛选，已选 1 项$/ })).toBeVisible();
+    await expect(mobile.getByRole("button", { name: "去掉「唱片」" })).toBeVisible();
+    await mobile.getByRole("link", { name: "清除筛选" }).tap();
+    await expect(mobile).toHaveURL(/\/$/);
+    await expect(mobile.getByRole("navigation", { name: "展示区" })).toBeVisible();
+
+    // 手机上平时只有“整理”，新建展示区在整理模式里；“完成整理”吸在顶上
+    await expect(mobile.getByRole("button", { name: "新建展示区" })).toBeHidden();
+    await mobile.getByRole("button", { name: "整理", exact: true }).tap();
+    await expect(mobile.getByRole("button", { name: "新建展示区" })).toBeVisible();
+    const done = mobile.getByRole("button", { name: "完成整理" });
+    await mobile.evaluate(() =>
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }),
+    );
+    await expect(done).toBeInViewport();
+    await done.tap();
+    await expect(mobile.getByRole("button", { name: "整理", exact: true })).toBeVisible();
+  } finally {
+    await phone.close();
+  }
+});

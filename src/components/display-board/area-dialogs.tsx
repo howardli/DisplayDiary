@@ -222,9 +222,9 @@ export function DeleteAreaDialog({
 }
 
 /** 触发新建弹窗的按钮。 */
-export function NewAreaButton({ onClick }: { onClick: () => void }) {
+export function NewAreaButton({ onClick, className }: { onClick: () => void; className?: string }) {
   return (
-    <Button variant="ghost" onClick={onClick}>
+    <Button variant="ghost" className={className} onClick={onClick}>
       <PlusIcon />
       新建展示区
     </Button>
