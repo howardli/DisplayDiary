@@ -1,6 +1,17 @@
 // 列表、筛选相关的数据结构。服务器查询和界面共用。
 import type { Format, TemplateDef } from "@/lib/templates/registry";
 
+/**
+ * 一张封面：编号，加上它自己的像素尺寸（摆正之后的）。
+ * originalIsMedium 为 true 表示没有单独存原图，记的宽高就是中图的（目录里的封面都是这样，见 src/lib/images/pipeline.ts）。
+ */
+export interface CardCover {
+  id: string;
+  width: number;
+  height: number;
+  originalIsMedium: boolean;
+}
+
 /** 网格和陈列架上的一张卡片需要的信息，显示用的文字已经在服务器上算好。 */
 export interface ItemCard {
   id: string;
@@ -13,8 +24,11 @@ export interface ItemCard {
   acquiredAt: string | null;
   // 失去日期。有值的就是已经不在手里的，卡片上要一眼看出来
   lostAt: string | null;
-  // 藏品的主图，没有照片时是版本的官方封面
-  coverMediaId: string | null;
+  // 藏品的主图，没有照片时是版本的官方封面，版本没有再用作品的。都没有时是 null
+  cover: CardCover | null;
+  // 卡片上栏位的宽高比（宽 ÷ 高），按类别用的模板来定（见 src/lib/images/layout.ts 的 slotRatioFor）。
+  // 一行里的栏位都一样大，图片在里面按比例尽量填满
+  slot: number;
   photoCount: number;
   format: Format | null;
   // 标题下面的小标签，比如平台、媒体格式、装帧

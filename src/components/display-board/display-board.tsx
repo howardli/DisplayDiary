@@ -41,17 +41,19 @@ import {
   setAreaSortAction,
 } from "@/app/areas/actions";
 import { AREA_SORT_LABELS, AREA_SORTS, insertAt, type AreaSort } from "@/lib/areas/order";
+import { planRow } from "@/lib/images/layout";
 import { ShelfGrid, TileGrid } from "@/components/card-layouts";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/item-form/fields";
 import { DeleteAreaDialog, NewAreaButton, NewAreaDialog, RenameAreaDialog } from "./area-dialogs";
 import { SortableCard, type MoveOption } from "./sortable-card";
 
-/** 一张卡片。node 是当前视图下的样子，tile 是网格视图下的样子（整理时用）。 */
+/** 一张卡片。node 是当前视图下的样子，tile 是网格视图下的样子（整理时用）。slot 是它那个类别的栏位形状，排这一行时按它定栏位。 */
 export interface BoardCard {
   id: string;
   node: ReactNode;
   tile: ReactNode;
+  slot: number;
 }
 
 /** 首页上的一个区。id 为 null 表示“未归类”，它跟着顶上的“排序”走，sort 是 null。 */
@@ -687,7 +689,7 @@ function StaticSection({
       {section.cards.length === 0 ? (
         <EmptyHint>这个区还是空的。整理的时候把别的区的卡片拖进来，或者录入时选这个区。</EmptyHint>
       ) : view === "shelf" ? (
-        <ShelfGrid>
+        <ShelfGrid plan={planRow(section.cards)}>
           {section.cards.map((card) => (
             <li key={card.id} className="px-2">
               {card.node}
@@ -695,7 +697,7 @@ function StaticSection({
           ))}
         </ShelfGrid>
       ) : (
-        <TileGrid>
+        <TileGrid plan={planRow(section.cards)}>
           {section.cards.map((card) => (
             <li key={card.id}>{card.node}</li>
           ))}
@@ -797,7 +799,7 @@ function ArrangeSection({
         </p>
       )}
       <SortableContext items={section.cards.map((card) => card.id)} strategy={rectSortingStrategy}>
-          <TileGrid>
+        <TileGrid plan={planRow(section.cards)}>
             {section.cards.map((card) => (
               // 未归类里的卡片也能拖，这样才能直接把它们拖进某个区
               <SortableCard

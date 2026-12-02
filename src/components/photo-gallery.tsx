@@ -1,29 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
-import { mediaUrl } from "@/lib/media/url";
+import { frameSizes } from "@/lib/images/layout";
+import { CoverImage, type CoverRef } from "@/components/cover-image";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-export interface GalleryPhoto {
-  id: string;
-  width: number;
-  height: number;
-}
+/** 详情页要显示的一张图：藏品的一张照片，或者没有照片时用的封面。 */
+export type GalleryPhoto = CoverRef;
 
 interface PhotoGalleryProps {
   photos: GalleryPhoto[];
   // 没有照片时用的版本封面
   fallback?: GalleryPhoto | null;
   title: string;
+  // 画框的形状（宽高比，宽 ÷ 高），按类别来定，和列表里这个类别的栏位一个形状（见 layout.ts 的 slotRatioFor）
+  slot: number;
 }
 
 // 触屏上放大到 48 点，手指才点得中
 const arrowClass =
   "absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-white/60 disabled:opacity-30 pointer-coarse:p-3";
 
-/** 详情页的照片：一张大图，下面一排缩略图。点开大图可以一张张翻着看。 */
-export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
+/**
+ * 画框：固定大小，形状按类别来定（--slot）。图片在里面按比例缩放，贴着长边或者宽边尽量填满，不拉伸、不裁切。
+ * 手机上占满一栏的宽度，高度不超过屏幕的六成，下面还看得见标题；
+ * 电脑上高度固定（520 像素，屏高不够时取七成），在图片这一栏里居中。
+ */
+const frameClass =
+  "relative mx-auto block w-[min(100cqw,calc(62dvh*var(--slot)))] max-w-full aspect-(--slot) overflow-hidden rounded-3xl bg-foreground/[0.035] lg:aspect-auto lg:h-[min(520px,70dvh)] lg:w-[calc(min(520px,70dvh)*var(--slot))]";
+
+/**
+ * 详情页的照片：一张大图，下面一排缩略图。点开大图可以一张张翻着看。
+ */
+export function PhotoGallery({ photos, fallback, title, slot }: PhotoGalleryProps) {
   const shown = photos.length > 0 ? photos : fallback ? [fallback] : [];
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
@@ -39,34 +49,38 @@ export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
   const current = shown[index] ?? shown[0];
   const step = (offset: number) =>
     setIndex((previous) => (previous + offset + shown.length) % shown.length);
+  const style = { "--slot": slot } as CSSProperties;
 
   if (!current) {
     return (
-      <div className="flex aspect-[4/3] items-center justify-center rounded-3xl bg-foreground/[0.035]">
-        <span className="font-serif text-6xl text-muted-foreground/40 select-none">
-          {title.trim().charAt(0) || "？"}
-        </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div className={frameClass} style={style}>
+          <span className="absolute inset-0 flex items-center justify-center font-serif text-6xl text-muted-foreground/40 select-none">
+            {title.trim().charAt(0) || "？"}
+          </span>
+        </div>
       </div>
     );
   }
 
-  const src = (size: "thumb" | "medium" | "original") => mediaUrl(current.id, size);
-
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    // 这一栏跟着外面的那一列撑到一样高，电脑上画框吸顶时才有上下移动的余地
+    <div className="flex min-w-0 flex-1 flex-col gap-3">
       <button
         type="button"
         aria-label="放大查看"
         onClick={() => setOpen(true)}
-        className="group relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-3xl bg-foreground/[0.035] outline-none transition-shadow duration-300 focus-visible:ring-3 focus-visible:ring-ring/50 hover:shadow-lg hover:shadow-black/15 lg:sticky lg:top-24"
+        style={style}
+        className={`${frameClass} group outline-none transition-shadow duration-300 hover:shadow-lg hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 lg:sticky lg:top-24`}
       >
-        <img
-          src={src("medium")}
-          srcSet={`${src("thumb")} 320w, ${src("medium")} 1280w, ${src("original")} ${current.width}w`}
-          sizes="(max-width: 1024px) 100vw, 50vw"
+        {/* 整张放进去：图片比画框瘦就贴着上下两边，比画框胖就贴着左右两边。四周留一圈，不顶着画框的边 */}
+        <CoverImage
+          image={current}
+          fit="responsive"
+          sizes={frameSizes(slot)}
+          eager
           alt={title}
-          decoding="async"
-          className="max-h-full max-w-full object-contain p-3 transition-transform duration-500 ease-out group-hover:scale-[1.015]"
+          className="absolute inset-0 size-full object-contain p-3 sm:p-4"
         />
       </button>
 
@@ -82,14 +96,14 @@ export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
                   setIndex(position);
                   setOpen(true);
                 }}
-                className="aspect-square w-16 shrink-0 overflow-hidden rounded-2xl ring-1 ring-foreground/10 outline-none transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:ring-2 aria-pressed:ring-gold"
+                className="aspect-square w-16 shrink-0 overflow-hidden rounded-2xl bg-foreground/[0.04] ring-1 ring-foreground/10 outline-none transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:ring-2 aria-pressed:ring-gold"
               >
-                <img
-                  src={mediaUrl(photo.id, "thumb")}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className="size-full object-cover"
+                {/* 缩略图也显示整张，不裁成正方形 */}
+                <CoverImage
+                  image={photo}
+                  fit="responsive"
+                  sizes="64px"
+                  className="size-full object-contain"
                 />
               </button>
             </li>
@@ -107,10 +121,12 @@ export function PhotoGallery({ photos, fallback, title }: PhotoGalleryProps) {
           }}
         >
           <DialogTitle className="sr-only">{title}</DialogTitle>
-          <img
-            src={src("original")}
+          {/* 尽量放满这一屏：高度占屏幕的八成八，宽度不够时整张缩到放得下。取的是最好的一档 */}
+          <CoverImage
+            image={current}
+            fit="full"
             alt={`${title} 第 ${index + 1} 张`}
-            className="mx-auto max-h-[88vh] max-w-full object-contain"
+            className="mx-auto h-[88dvh] w-full object-contain"
           />
           {shown.length > 1 && (
             <>

@@ -22,6 +22,7 @@ import {
 } from "@/db/schema";
 import { findCategory } from "@/lib/categories/queries";
 import type { CategoryInfo } from "@/lib/categories/model";
+import { slotRatioFor } from "@/lib/images/layout";
 import { TemplateSet, templateOf } from "@/lib/templates/model";
 import { listTemplates } from "@/lib/templates/queries";
 import {
@@ -39,6 +40,7 @@ import { pruneUnusedTags, tagsForItem } from "@/lib/tags/queries";
 import { sortVersions, valuesOf, type Preference } from "@/lib/items/version-order";
 import {
   PAGE_SIZE,
+  type CardCover,
   type ItemCard,
   type ItemFilters,
   type ItemPage,
@@ -70,16 +72,24 @@ const coverId = (ownerColumn: "edition_id" | "work_id", ownerId: SQL) =>
     limit 1
   )`;
 
-// 版本的官方封面
-const editionCoverMediaId = coverId("edition_id", qualified(editions, "id")).as(
-  "edition_cover_media_id",
-);
-
-// 作品的官方封面，比如公共目录里的游戏封面、专辑封面。
-// 它用在连了版本表的查询里，作品编号从版本上取。
-const workCoverMediaId = coverId("work_id", qualified(editions, "work_id")).as(
-  "work_cover_media_id",
-);
+/**
+ * 一张封面的编号和它自己的像素尺寸，挂在谁身上由 where 决定。
+ * 列表里的卡片要按封面的真实比例来排，所以光有编号不够。
+ * 取成一个对象：编号、宽、高一次查出来，外面 coalesce 起来也只用一列。
+ */
+const coverInfo = (where: SQL, order: SQL[] = []) =>
+  sql<CardCover | null>`(
+    select jsonb_build_object(
+      'id', ${qualified(media, "id")},
+      'width', ${qualified(media, "width")},
+      'height', ${qualified(media, "height")},
+      'originalIsMedium', ${qualified(media, "original_key")} = ${qualified(media, "medium_key")}
+    )
+    from ${media}
+    where ${where}
+    ${order.length > 0 ? sql`order by ${sql.join(order, sql`, `)}` : sql``}
+    limit 1
+  )`;
 
 // 藏品所在类别用的模板。每张卡片都要靠它算角标和副标题，用子查询省得再连一张表
 const categoryTemplateId = sql<string | null>`(
@@ -106,14 +116,15 @@ export const cardColumns = {
   workAttributes: works.attributes,
   // 作品的别名（中文名、简称），显示在标题下面
   workAliases: works.aliases,
-  coverMediaId: sql<string | null>`(
-    select ${media.id} from ${media}
-    where ${media.itemId} = ${items.id}
-    order by ${media.isCover} desc, ${media.sortOrder} asc
-    limit 1
-  )`.as("cover_media_id"),
-  editionCoverMediaId,
-  workCoverMediaId,
+  // 封面：藏品的主图（有照片时是排在最前面的那张），没有照片时是版本的官方封面，版本没有再用作品的
+  cover: sql<CardCover | null>`coalesce(
+    ${coverInfo(eq(qualified(media, "item_id"), qualified(items, "id")), [
+      sql`${qualified(media, "is_cover")} desc`,
+      sql`${qualified(media, "sort_order")} asc`,
+    ])},
+    ${coverInfo(eq(qualified(media, "edition_id"), qualified(editions, "id")))},
+    ${coverInfo(eq(qualified(media, "work_id"), qualified(editions, "work_id")))}
+  )`.as("cover"),
   photoCount: sql<number>`(
     select count(*)::int from ${media} where ${media.itemId} = ${items.id}
   )`.as("photo_count"),
@@ -131,9 +142,7 @@ export type CardRow = {
   editionAttributes: Record<string, unknown> | null;
   workAttributes: Record<string, unknown> | null;
   workAliases: string[] | null;
-  coverMediaId: string | null;
-  editionCoverMediaId: string | null;
-  workCoverMediaId: string | null;
+  cover: CardCover | null;
   photoCount: number;
 };
 
@@ -152,8 +161,10 @@ export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
     createdAt: row.createdAt.toISOString(),
     acquiredAt: row.acquiredAt,
     lostAt: row.lostAt,
-    // 没有照片的藏品用版本的官方封面，版本没有再用作品的
-    coverMediaId: row.coverMediaId ?? row.editionCoverMediaId ?? row.workCoverMediaId,
+    // 没有照片的藏品用版本的官方封面，版本没有再用作品的。查询里已经按这个先后取好了
+    cover: row.cover ?? null,
+    // 栏位的形状跟着类别用的模板走
+    slot: slotRatioFor(template?.id),
     photoCount: row.photoCount,
     format,
     badges: template ? badgeLabels(template, attributes) : [],

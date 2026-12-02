@@ -1,0 +1,101 @@
+import sharp from "sharp";
+import { describe, expect, it } from "vitest";
+import { SIZE_LIMITS } from "./config";
+import { processImage } from "./pipeline";
+import { fitInside, srcCandidates, srcSet, variantDims } from "./variants";
+
+// 用纯色图当素材，生成快，也不依赖仓库里的文件
+const jpeg = (width: number, height: number) =>
+  sharp(
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#c04040"/></svg>`,
+    ),
+  )
+    .jpeg()
+    .toBuffer();
+
+const dimsOf = async (data: Buffer) => {
+  const { width, height } = await sharp(data).metadata();
+  return { width: width ?? 0, height: height ?? 0 };
+};
+
+// 两个尺寸差不到一个像素就算一样：库里只记了一个宽高，再往回推时取整可能差一点
+const closeTo = (actual: { width: number; height: number }, expected: { width: number; height: number }) => {
+  expect(Math.abs(actual.width - expected.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(actual.height - expected.height)).toBeLessThanOrEqual(1);
+};
+
+describe("推出每一档的真实像素", () => {
+  // 书封、CD、游戏盒、横幅、小图、长条、大照片
+  const sizes: [number, number][] = [
+    [347, 500],
+    [352, 570],
+    [600, 600],
+    [1127, 1500],
+    [300, 200],
+    [100, 500],
+    [1280, 720],
+    [2500, 1600],
+    [200, 100],
+  ];
+
+  for (const keepOriginal of [true, false]) {
+    it(`和自己上传的照片一致（${keepOriginal ? "存原图" : "不存原图"}）`, async () => {
+      for (const [width, height] of sizes) {
+        const image = await processImage(await jpeg(width, height), { keepOriginal });
+        // 库里记的是原图一档的宽高；不存原图时记的是中图的
+        const stored = { width: image.width, height: image.height, originalIsMedium: !keepOriginal };
+        const derived = variantDims(stored);
+        const label = `${width}x${height}`;
+
+        expect(derived.original, label).toEqual(
+          keepOriginal ? { width: image.width, height: image.height } : derived.medium,
+        );
+        await closeTo(await dimsOf(image.variants.thumb.data), derived.thumb);
+        await closeTo(await dimsOf(image.variants.medium.data), derived.medium);
+        if (keepOriginal) closeTo(await dimsOf(image.variants.original.data), derived.original);
+      }
+    });
+  }
+
+  it("小图不会被放大", () => {
+    expect(fitInside(200, 100, SIZE_LIMITS.medium)).toEqual({ width: 200, height: 100 });
+    expect(fitInside(600, 600, SIZE_LIMITS.thumb)).toEqual({ width: 320, height: 320 });
+    // 最小是一像素
+    expect(fitInside(1, 3000, SIZE_LIMITS.thumb)).toEqual({ width: 1, height: 320 });
+  });
+});
+
+describe("交给浏览器挑的几档", () => {
+  it("描述符写的是真实宽度，从窄到宽", () => {
+    const candidates = srcCandidates({ width: 3000, height: 2000, originalIsMedium: false }, "abc");
+    expect(candidates.map((candidate) => candidate.width)).toEqual([320, 1280, 3000]);
+    expect(srcSet(candidates)).toBe(
+      "/media/abc?size=thumb 320w, /media/abc?size=medium 1280w, /media/abc?size=original 3000w",
+    );
+  });
+
+  it("目录里的封面没有单独存原图：只列中图和缩略图，宽度按真实的写", () => {
+    // 一张 347x500 的书封：中图就是来源上的大小，不是 1280
+    const candidates = srcCandidates({ width: 347, height: 500, originalIsMedium: true }, "abc");
+    expect(candidates.map(({ size, width }) => [size, width])).toEqual([
+      ["thumb", 222],
+      ["medium", 347],
+    ]);
+  });
+
+  it("各档一样宽时只留一档，留中图", () => {
+    // 比 320 还小的图：缩略图和中图一样大
+    const small = srcCandidates({ width: 200, height: 100, originalIsMedium: true }, "abc");
+    expect(small.map(({ size, width }) => [size, width])).toEqual([["medium", 200]]);
+    // 自己传的一张小书封：三档一样宽，原图（JPEG）比中图（WebP）大，像素却一样多
+    const uploaded = srcCandidates({ width: 347, height: 500, originalIsMedium: false }, "abc");
+    expect(uploaded.map(({ size, width }) => [size, width])).toEqual([
+      ["thumb", 222],
+      ["medium", 347],
+    ]);
+    // 恰好 320 见方：三档全部一样宽
+    const edge = srcCandidates({ width: 320, height: 320, originalIsMedium: false }, "abc");
+    expect(edge.map(({ size, width }) => [size, width])).toEqual([["medium", 320]]);
+  });
+});

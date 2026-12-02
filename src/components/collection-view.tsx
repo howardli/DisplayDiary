@@ -5,6 +5,7 @@ import { getDisplayBoard } from "@/lib/areas/queries";
 import { requireSession } from "@/lib/auth";
 import { listCategories } from "@/lib/categories/queries";
 import { parseFilters, type SearchParams } from "@/lib/items/filters";
+import { planRow } from "@/lib/images/layout";
 import { TemplateSet } from "@/lib/templates/model";
 import { listTemplates } from "@/lib/templates/queries";
 import { listItems } from "@/lib/items/queries";
@@ -99,14 +100,21 @@ export async function CollectionView({
     );
   }
 
-  // 每张卡片准备两种样子：当前视图下的，以及网格样式的（整理时统一用网格）
-  const toBoardCard = (item: ItemCard): BoardCard => {
-    const tile = <Card item={item} />;
+  // 每张卡片准备两种样子：当前视图下的，以及整理时用的网格样式（那时卡片下面多一行控件，窄的卡片要留够宽度）。
+  // 卡片上的栏位要用它所在那一行的形状：一个区里的栏位都一样大
+  const toBoardCard = (item: ItemCard, slot: number): BoardCard => {
+    const grid = <Card item={item} slot={slot} />;
     return {
       id: item.id,
-      tile,
-      node: view === "shelf" ? <Card item={item} variant="shelf" /> : tile,
+      tile: <Card item={item} slot={slot} arranged />,
+      node: view === "shelf" ? <Card item={item} slot={slot} variant="shelf" /> : grid,
+      slot: item.slot,
     };
+  };
+  // 一个区里的卡片，连同它们那一行栏位的形状
+  const cardsOf = (items: ItemCard[]) => {
+    const { ratio } = planRow(items);
+    return items.map((item) => toBoardCard(item, ratio));
   };
 
   const sections: BoardSection[] = [
@@ -114,10 +122,10 @@ export async function CollectionView({
       id: area.id as string | null,
       name: area.name,
       sort: area.sort as AreaSort | null,
-      cards: area.items.map(toBoardCard),
+      cards: cardsOf(area.items),
     })),
     // 未归类放在最后，它跟着顶上的“排序”走，没有自己的
-    { id: null, name: "未归类", sort: null, cards: board.unassigned.map(toBoardCard) },
+    { id: null, name: "未归类", sort: null, cards: cardsOf(board.unassigned) },
   ];
 
   return (

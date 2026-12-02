@@ -1,31 +1,58 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { cn } from "cn";
+import { ROW_CLASS, SHELF_ROW_CLASS, type RowPlan } from "@/lib/images/layout";
 
 /**
  * 卡片的两种排法，只管排，不管里面放什么。
  * 首页、搜索结果和各个展示区都用它们，所以所有地方看起来是一致的。
+ *
+ * 两种都是一行行一样大的栏位，图片在栏位里按比例尽量填满。
+ * 栏位的形状按这一行的卡片来定（见 layout.ts 的 planRow），每张卡片拿着同一个形状各画各的栏位。
+ * 高度按这一行的宽度现算（见 globals.css 的 .cover-row）：东西少的区把这一行撑大，东西多时退回最小高度。
  */
 
-/** 网格：等大的卡片排成整齐的格子。每个子元素是一个卡片的外壳（li）。 */
-export function TileGrid({ children }: { children: ReactNode }) {
+interface RowProps {
+  // 这一行卡片的栏位：形状、张数
+  plan: RowPlan;
+  children: ReactNode;
+}
+
+/** 一行卡片的外框：一层容器，量得出这一行有多宽；里面是排卡片的那个元素。 */
+function CoverRow({ plan, className, children }: RowProps & { className?: string }) {
   return (
-    <ul className="grid grid-cols-3 gap-x-3 gap-y-7 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
+    <div className="@container">
+      <ul
+        className={cn("cover-row flex flex-wrap", className)}
+        style={{ "--n": plan.n, "--units": plan.units } as CSSProperties}
+      >
+        {children}
+      </ul>
+    </div>
+  );
+}
+
+/** 网格：栏位排在整齐的一行行里，每张浮在一块很淡的底色上。每个子元素是一张卡片的外壳（li）。 */
+export function TileGrid({ plan, children }: RowProps) {
+  return (
+    <CoverRow plan={plan} className={cn(ROW_CLASS, "gap-x-(--gap) gap-y-7")}>
       {children}
-    </ul>
+    </CoverRow>
   );
 }
 
 /**
- * 陈列架：卡片按行排开，每一行下面一条搁板，带一点透视。
- * 卡片自己带一段和格子同宽的搁板，相邻的卡片接起来就是一条。
+ * 陈列架：卡片按行排开，每张下面一条搁板，带一点透视。
+ * 卡片自己带一段和栏位同宽的搁板，相邻的卡片接起来就是一条。
+ * 卡片外面（li 上）左右各留 8 像素，所以这一行的留白比网格多。
  */
-export function ShelfGrid({ children }: { children: ReactNode }) {
+export function ShelfGrid({ plan, children }: RowProps) {
   return (
     // 背景当成一面墙，上面的光亮一些，搁板立在前面
     <div className="perspective-[3200px] rounded-3xl bg-gradient-to-b from-foreground/[0.05] via-foreground/[0.02] to-transparent px-3 pt-10 pb-6">
       <div className="transform-3d rotate-x-4 origin-top">
-        <ul className="grid grid-cols-3 gap-y-10 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+        <CoverRow plan={plan} className={cn(SHELF_ROW_CLASS, "gap-x-(--gap) gap-y-10")}>
           {children}
-        </ul>
+        </CoverRow>
       </div>
     </div>
   );

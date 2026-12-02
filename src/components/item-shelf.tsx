@@ -1,4 +1,5 @@
 import type { ItemCard } from "@/lib/items/types";
+import { planRow } from "@/lib/images/layout";
 import { ShelfGrid } from "@/components/card-layouts";
 import { EmptyCollection, ItemCard as Card } from "@/components/item-card";
 
@@ -13,11 +14,13 @@ export function ItemShelf({
   if (items.length === 0) {
     return <EmptyCollection filtered={filtered} createHref="/items/new" />;
   }
+  // 这一行里栏位的形状，每张卡片都按它画自己的栏位
+  const plan = planRow(items);
   return (
-    <ShelfGrid>
+    <ShelfGrid plan={plan}>
       {items.map((item) => (
         <li key={item.id} className="px-2">
-          <Card item={item} variant="shelf" />
+          <Card item={item} slot={plan.ratio} variant="shelf" />
         </li>
       ))}
     </ShelfGrid>

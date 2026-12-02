@@ -1,7 +1,9 @@
+import type { CSSProperties } from "react";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ROW_CLASS, SLOT, planRow } from "@/lib/images/layout";
 import { buildUrl, type SearchParams } from "@/lib/items/filters";
 
 export function Pagination({
@@ -50,6 +52,8 @@ export const pageShellClass =
 
 /** 内容还在读取时显示的占位格子。版式和首页一致：搜索和筛选一行，区名一行，然后是卡片。 */
 export function ListSkeleton() {
+  // 按六个最常见的 3:4 栏位来占位：和真的一样按这一行的宽度定高度，内容到了高度不会差太远
+  const plan = planRow(Array.from({ length: 6 }, () => ({ slot: SLOT.default })));
   return (
     <div className={pageShellClass} aria-busy="true">
       <div className="flex items-center gap-4 sm:gap-6">
@@ -58,14 +62,24 @@ export function ListSkeleton() {
         <Skeleton className="h-9 w-20 rounded-full pointer-coarse:h-11" />
       </div>
       <Skeleton className="h-11 w-full rounded-full" />
-      <div className="grid grid-cols-3 gap-x-3 gap-y-7 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
-        {Array.from({ length: 14 }, (_, index) => (
-          <div key={index} className="flex flex-col gap-2.5">
-            <Skeleton className="aspect-[3/4] w-full rounded-2xl" />
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="h-3 w-1/2" />
-          </div>
-        ))}
+      <div className="@container">
+        <ul
+          className={cn("cover-row flex flex-wrap gap-x-(--gap) gap-y-7", ROW_CLASS)}
+          style={{ "--n": plan.n, "--units": plan.units } as CSSProperties}
+        >
+          {Array.from({ length: 6 }, (_, index) => (
+            // 和真卡片一样宽
+            <li
+              key={index}
+              style={{ "--slot": plan.ratio } as CSSProperties}
+              className="flex w-[calc(var(--h)*var(--slot))] flex-col gap-2.5"
+            >
+              <Skeleton className="h-(--h) w-full rounded-2xl" />
+              <Skeleton className="h-4 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );

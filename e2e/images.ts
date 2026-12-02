@@ -54,7 +54,7 @@ export const COLORS: Rgb[] = [
 
 const BLACK: Rgb = [0, 0, 0];
 
-/** 可以直接交给 Playwright 上传的文件。比例是 3:4，和格子一样。 */
+/** 可以直接交给 Playwright 上传的文件。竖版照片的比例，3:4。 */
 export function photo(index: number) {
   return {
     name: `photo-${index}.png`,

@@ -8,11 +8,13 @@ import { cn } from "cn";
 import { currencySymbol, fromMinorUnits } from "@/components/item-form/form-state";
 import { DeleteItemButton } from "@/components/delete-item-button";
 import { PageHeading } from "@/components/page-bits";
-import { PhotoGallery } from "@/components/photo-gallery";
+import { PhotoGallery, type GalleryPhoto } from "@/components/photo-gallery";
+import { slotRatioFor } from "@/lib/images/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isFreeCategory } from "@/lib/categories/model";
+import type { Media } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import {
   FORMAT_LABELS,
@@ -39,6 +41,11 @@ export const metadata: Metadata = {
 // 徽标平时只有 24 点高；触屏上高一点，点得中
 const badgeTouch = "pointer-coarse:min-h-8";
 
+/** 相册里的一张图：编号和它自己的像素尺寸。放大查看时取哪一档，由图片自己的记录决定。 */
+function galleryPhoto({ id, width, height, originalKey, mediumKey }: Media): GalleryPhoto {
+  return { id, width, height, originalIsMedium: originalKey === mediumKey };
+}
+
 export default function ItemPage({ params }: PageProps<"/items/[id]">) {
   return (
     <Suspense fallback={<DetailSkeleton />}>
@@ -60,20 +67,25 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
   if (!detail) notFound();
 
   const { item, work, edition } = detail;
+  // 没有照片时显示的封面：版本的官方封面，版本没有再用作品的
+  const fallback = detail.editionCover ?? detail.workCover;
   // 所在的类别用的模板。自由添加的没有
   const template = templateOf(new TemplateSet(templates).forCategory(detail.category));
+  // 画框的形状跟着类别用的模板走，和列表里这个类别的栏位一个形状
+  const slot = slotRatioFor(template?.id);
   const format: Format | null = isFormat(edition?.attributes.format)
     ? edition.attributes.format
     : null;
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:gap-10 sm:px-6 sm:py-8 lg:flex-row lg:gap-14 lg:px-8">
-      <div className="min-w-0 lg:w-1/2">
+      {/* 图片占左边的一半，画框在这一栏里居中。外面这一层是容器：手机上画框按它的宽度来定多大 */}
+      <div className="@container flex min-w-0 flex-col lg:w-1/2">
         <PhotoGallery
-          photos={detail.photos}
-          // 没有照片时用版本的官方封面，版本没有再用作品的
-          fallback={detail.editionCover ?? detail.workCover}
+          photos={detail.photos.map(galleryPhoto)}
+          fallback={fallback ? galleryPhoto(fallback) : null}
           title={item.title}
+          slot={slot}
         />
       </div>
 
@@ -277,8 +289,11 @@ function DetailSkeleton() {
       className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:gap-10 sm:px-6 sm:py-8 lg:flex-row lg:gap-14 lg:px-8"
       aria-busy="true"
     >
-      <Skeleton className="aspect-[4/3] w-full rounded-3xl lg:w-1/2" />
-      <div className="flex flex-1 flex-col gap-5 sm:gap-7">
+      {/* 按一个最常见的 3:4 画框来占位，大小和真的一样 */}
+      <div className="@container flex min-w-0 flex-col lg:w-1/2">
+        <Skeleton className="mx-auto aspect-[3/4] w-full max-w-[calc(62dvh*0.75)] rounded-3xl lg:aspect-auto lg:h-[min(520px,70dvh)] lg:w-[calc(min(520px,70dvh)*0.75)]" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-5 sm:gap-7">
         <Skeleton className="h-9 w-2/3 rounded-lg" />
         <Skeleton className="h-8 w-3/4 rounded-full" />
         <Skeleton className="h-64 w-full rounded-xl" />

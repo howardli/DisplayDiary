@@ -211,3 +211,19 @@
   letter-spacing: 0.2em;
   color: var(--muted-foreground);
 }
+
+/*
+ * 列表里的一行封面（见 src/components/card-layouts.tsx）：每张封面同一高度，宽度按各自的比例，
+ * 像真的立在同一个架子上。高度 --h 按这一行能用的宽度现算：东西少时把这一行撑满（不超过 --hmax），
+ * 东西多时退回 --hmin，放不下的换到下一行。
+ * --n 是张数，--units 是各张宽度（以高度为 1）的和，--gap 是卡片之间的间隔，--pad 是每张封面四周的留白。
+ * 外面要有一个 @container，100cqw 才是这一行的宽度。末尾减掉一像素：浏览器排子像素时有取整，
+ * 不留这一点余量，正好撑满的那一行会把最后一张挤到下一行去。
+ */
+.cover-row {
+  --h: clamp(
+    var(--hmin),
+    calc((100cqw - (var(--n) - 1) * var(--gap) - var(--n) * var(--pad)) / var(--units) - 1px),
+    var(--hmax)
+  );
+}

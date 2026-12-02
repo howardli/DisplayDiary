@@ -1,9 +1,11 @@
+import type { CSSProperties } from "react";
 import { ImageIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
-import { mediaUrl } from "@/lib/media/url";
+import { cardSizes } from "@/lib/images/layout";
 import type { ItemCard as ItemCardData } from "@/lib/items/types";
 import { Button } from "@/components/ui/button";
+import { CoverImage } from "@/components/cover-image";
 
 // 压在图片上的小标签：已失去和照片张数。淡淡的底色加虚化，压在图片上也看得清。
 const tagClass =
@@ -13,7 +15,10 @@ const tagClass =
 const pillClass =
   "max-w-full truncate rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[11px] leading-4 text-muted-foreground";
 
-// 没有图片时显示的占位块：格子正中一个大大的首字，像书脊上的字。
+// 栏位：高度和同一行里的一样（--h），宽度按这一行栏位的形状（--slot）。一行里的栏位都一样大
+const slotClass = "relative h-(--h) w-[calc(var(--h)*var(--slot))]";
+
+// 没有封面时显示的占位块：栏位正中一个大大的首字，像书脊上的字。
 function Placeholder({ title, dim = false }: { title: string; dim?: boolean }) {
   return (
     <div className="absolute inset-0 flex items-center justify-center">
@@ -31,18 +36,27 @@ function Placeholder({ title, dim = false }: { title: string; dim?: boolean }) {
 
 interface ItemCardProps {
   item: ItemCardData;
-  // tile 是网格里的卡片，带一层很淡的底色。
+  // 这一行卡片的栏位形状（宽高比，宽 ÷ 高）。栏位是固定大小的，同一行里都一样，按类别来定（见 layout.ts）；
+  // 图片不一定也是这个形状，在栏位里按比例缩放，贴着长边或者宽边尽量填满
+  slot: number;
+  // tile 是网格里的卡片，栏位浮在一层很淡的底色上。
   // shelf 是陈列架里的卡片，没有底色，底下带一条搁板，像直接立在架子上。
   variant?: "tile" | "shelf";
+  // 整理的时候用：卡片下面还有一行手柄和“移到…”，窄的卡片放不下，卡片要保证一个最小的宽度。
+  // 栏位还是那么大，多出来的宽度留给标题和下面那一行
+  arranged?: boolean;
 }
 
 /**
- * 网格和陈列架共用的卡片：一块等大的格子，图片完整显示、不裁切，底边对齐，
+ * 网格和陈列架共用的卡片：一块固定大小的栏位，图片在里面完整显示、不裁切，底边对齐，
  * 像立在同一个架子上。封面上不压字，下面依次是标题、别名、平台或装帧的小标签、一行说明。
  */
-export function ItemCard({ item, variant = "tile" }: ItemCardProps) {
-  const thumb = mediaUrl(item.coverMediaId ?? "", "thumb");
-  const medium = mediaUrl(item.coverMediaId ?? "", "medium");
+export function ItemCard({
+  item,
+  slot,
+  variant = "tile",
+  arranged = false,
+}: ItemCardProps) {
   // 格子窄，标签最多两个
   const badges = item.badges.slice(0, 2);
   // 已经不在手里的：封面变灰，左上角标出来，一眼就能和还留着的分开。网格、陈列架、搜索结果都是这张卡片
@@ -52,29 +66,38 @@ export function ItemCard({ item, variant = "tile" }: ItemCardProps) {
     <Link
       href={`/items/${item.id}`}
       aria-label={item.title}
-      className="group block min-w-0 rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      // 这一行的栏位形状：栏位的宽度按它算
+      style={{ "--slot": slot } as CSSProperties}
+      className={cn(
+        "group block min-w-0 rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        // 卡片和栏位一样宽
+        "w-[calc(var(--h)*var(--slot))]",
+        arranged && "min-w-36 pointer-coarse:min-w-40",
+      )}
     >
+      {/* 栏位。网格里是一层很淡的底色；陈列架上什么都没有。压在封面上的小标签按它来定位 */}
       <div
         className={cn(
-          "relative aspect-[3/4] w-full rounded-2xl",
+          slotClass,
           // 指到卡片上时轻轻托起来一点
           variant === "tile" &&
-            "overflow-hidden bg-foreground/[0.045] transition-[transform,box-shadow,background-color] duration-300 ease-out group-hover:-translate-y-0.5 group-hover:bg-foreground/[0.07] group-hover:shadow-lg group-hover:shadow-black/15",
+            "overflow-hidden rounded-2xl bg-foreground/[0.045] transition-[transform,box-shadow,background-color] duration-300 ease-out group-hover:-translate-y-0.5 group-hover:bg-foreground/[0.07] group-hover:shadow-lg group-hover:shadow-black/15",
           variant === "shelf" &&
             "transition-transform duration-300 ease-out group-hover:-translate-y-1",
         )}
       >
-        {item.coverMediaId ? (
-          <img
-            src={thumb}
-            srcSet={`${thumb} 320w, ${medium} 1280w`}
-            sizes="(max-width: 640px) 32vw, 220px"
-            alt=""
-            loading="lazy"
-            decoding="async"
+        {item.cover ? (
+          <CoverImage
+            image={item.cover}
+            fit="responsive"
+            sizes={cardSizes(slot)}
             className={cn(
-              "absolute inset-0 size-full object-contain object-bottom transition-transform duration-500 ease-out group-hover:scale-[1.02]",
-              variant === "tile" && "p-2.5",
+              // 整张放进去：图片比栏位瘦就贴着上下两边，比栏位胖就贴着左右两边，不拉伸、不裁切。
+              // 底边对齐，像立在架子上
+              "absolute inset-0 size-full object-contain object-bottom",
+              // 网格里的封面浮在底色上，四周留一圈，不顶着栏位的边；悬停时放大一点点，留白足够，不会伸出栏位
+              variant === "tile" &&
+                "p-2 transition-transform duration-500 ease-out group-hover:scale-[1.02] sm:p-2.5",
               lost && "opacity-55 grayscale",
             )}
           />
@@ -104,11 +127,11 @@ export function ItemCard({ item, variant = "tile" }: ItemCardProps) {
         )}
       </div>
 
-      {/* 搁板的正面。它紧贴图片的底边，并且向左右伸到格子的边缘，相邻的格子接起来就是一条。 */}
+      {/* 搁板的正面。它紧贴着栏位的底边，不压住封面；向左右伸到留白的边缘，相邻的卡片接起来就是一条。 */}
       {variant === "shelf" && (
         <span
           aria-hidden="true"
-          className="relative z-10 -mx-2 -mt-1 block h-2.5 rounded-[2px] bg-gradient-to-b from-[#c99c68] via-[#8b6540] to-[#583d26] shadow-[0_14px_18px_-8px_rgba(0,0,0,0.5)]"
+          className="-mx-2 block h-2.5 rounded-[2px] bg-gradient-to-b from-[#c99c68] via-[#8b6540] to-[#583d26] shadow-[0_14px_18px_-8px_rgba(0,0,0,0.5)]"
         />
       )}
 
