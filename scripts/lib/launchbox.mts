@@ -282,8 +282,9 @@ export async function applySync(run: SyncRun): Promise<SyncPlan> {
 
   const options: ImportOptions = { skipCover };
   const behavior = {
-    // 封面在 Cloudflare 的缓存上，不用像豆瓣那样放得很慢
-    pauseBetweenCovers: () => sleep(randomInt(500, 1500)),
+    // 封面在 Cloudflare 的缓存上，不用像豆瓣那样放得很慢。以前歇 0.5 到 1.5 秒，每小时两千三四百张；
+    // 现在歇 0.2 到 0.5 秒，网速好的时候每小时四千张左右。真被拦了有 keepGoing 兜底：歇两个小时再接着下
+    pauseBetweenCovers: () => sleep(randomInt(200, 500)),
     missingCoverNote: "（LaunchBox 上没有封面）",
     labelOf,
   };
