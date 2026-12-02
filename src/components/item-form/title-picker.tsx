@@ -1,8 +1,19 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronRightIcon, Link2Icon, Loader2Icon, PlusIcon } from "lucide-react";
-import { onDouban, parseDoubanLink, type DoubanKind } from "@/lib/catalog/douban-link";
+import {
+  ChevronRightIcon,
+  ExternalLinkIcon,
+  Link2Icon,
+  Loader2Icon,
+  PlusIcon,
+} from "lucide-react";
+import {
+  doubanSearchUrl,
+  onDouban,
+  parseDoubanLink,
+  type DoubanKind,
+} from "@/lib/catalog/douban-link";
 import type { TemplateDef } from "@/lib/templates/registry";
 import { mediaUrl } from "@/lib/media/url";
 import { Input } from "@/components/ui/input";
@@ -90,6 +101,7 @@ const KIND_NOUN: Record<DoubanKind, string> = { book: "这本书", music: "这�
  *
  * 输入的要是豆瓣的书或唱片的条目链接，列表就换成一行“从豆瓣收录”：
  * 点一下（或者回车）请服务器去把它收进公共目录，收好了就直接选它，不用再点一次。
+ * 搜不到的时候有一行带你去豆瓣找（新标签页），找到后把条目页的地址贴回来就走上面这条路。
  */
 export function TitlePicker({
   template,
@@ -362,11 +374,14 @@ export function TitlePicker({
             })}
 
           {!isLink && !loading && nothingFound && hasEditions && (template ? onDouban(template.id) : true) && (
-            // 搜不到的时候提一句：目录里没有的，贴一个豆瓣的条目链接就能收进来。
-            // 点一下把关键词选中，贴上去的链接就替掉了它。这一行不是可以选的项，所以不给 option 的角色
+            // 搜不到的时候指一条路：目录里没有的，去豆瓣找到它的条目页，把地址贴回来就能收进来（见上面的“从豆瓣收录”）。
+            // 豆瓣在新标签页里打开，这一页不动；点下去的同时把关键词选中，贴回来的链接就替掉了它。
+            // 这一行不是可以选的项，所以不给 option 的角色
             <li>
-              <button
-                type="button"
+              <a
+                href={doubanSearchUrl(keyword, template?.id)}
+                target="_blank"
+                rel="noopener noreferrer"
                 onMouseDown={(event) => {
                   event.preventDefault();
                   inputRef.current?.focus();
@@ -376,12 +391,13 @@ export function TitlePicker({
               >
                 <Link2Icon className="size-4 shrink-0" />
                 <span className="min-w-0 flex-1">
-                  目录里没有？贴一个豆瓣的条目链接
+                  <span className="block truncate">目录里没有？去豆瓣找《{keyword}》</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    书和唱片的条目页都行，收进目录再选它
+                    新开一页打开豆瓣，找到后把条目页的地址贴回这里
                   </span>
                 </span>
-              </button>
+                <ExternalLinkIcon className="size-4 shrink-0 text-muted-foreground/70" />
+              </a>
             </li>
           )}
 

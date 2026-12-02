@@ -8,6 +8,18 @@ export type DoubanKind = "book" | "music";
 export const onDouban = (templateId: string | null | undefined): boolean =>
   templateId === "book" || templateId === "music";
 
+/**
+ * 豆瓣站内搜索的地址。目录里没有的书和唱片，去豆瓣找到它的条目页，再把地址贴回来收录（见 parseDoubanLink）。
+ * 模板说明是书还是唱片的，就只搜那一类（豆瓣的 1001 是书籍、1003 是音乐）；添加页跨着类别搜，不加模板就搜全部。
+ */
+export function doubanSearchUrl(query: string, templateId?: string | null): string {
+  const category = templateId === "book" ? "1001" : templateId === "music" ? "1003" : null;
+  const search = new URLSearchParams();
+  if (category) search.set("cat", category);
+  search.set("q", query.trim().slice(0, 100));
+  return `https://www.douban.com/search?${search}`;
+}
+
 /** 一个豆瓣的条目。书除了按条目编号，也可以按 ISBN 给（豆瓣会跳到条目页）。 */
 export type DoubanLink =
   | { kind: DoubanKind; subjectId: string }

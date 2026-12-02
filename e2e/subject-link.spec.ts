@@ -304,23 +304,35 @@ test("在书籍里贴了一张唱片的链接：先换成唱片的类别再选�
   await expect(page.getByRole("heading", { level: 1, name: ALBUM2_TITLE })).toBeVisible();
 });
 
-test("搜不到的时候提一句可以贴链接；点一下选中关键词，贴上去的链接就替掉了它", async ({ page }) => {
+test("搜不到的时候有一行带你去豆瓣找：新标签页里打开豆瓣的搜索，关键词在这一页被选中，贴回来的链接替掉它", async ({
+  page,
+}) => {
   const name = `目录里没有的东西 ${run}`;
   await open(page, "/add");
   await searchBox(page).fill(name);
-  const hint = page.getByRole("button", { name: /目录里没有？贴一个豆瓣的条目链接/ }).filter({ visible: true });
+  const hint = page.getByRole("link", { name: /目录里没有？去豆瓣找/ }).filter({ visible: true });
   await expect(hint).toBeVisible();
+  // 添加页跨着类别搜，豆瓣上也不限类别
+  await expect(hint).toHaveAttribute("href", `https://www.douban.com/search?${new URLSearchParams({ q: name })}`);
+  await expect(hint).toHaveAttribute("target", "_blank");
   // 它不是可以选的项：列表里能选的还是只有“新建”
   await expect(page.getByRole("listbox", { name: "已经录过的作品" }).getByRole("option")).toHaveCount(1);
 
-  await hint.click();
+  // 真的点下去：豆瓣的搜索在新标签页里打开。请求在这里拦下来，不去碰真的豆瓣
+  await page.context().route("https://www.douban.com/**", (route) => route.fulfill({ status: 200, body: "" }));
+  const [popup] = await Promise.all([page.waitForEvent("popup"), hint.click()]);
+  expect(popup.url()).toBe(`https://www.douban.com/search?${new URLSearchParams({ q: name })}`);
+  await popup.close();
+  await page.bringToFront();
+  // 这一页没动：关键词还在搜索框里，而且被选中了，贴上去的链接就替掉了它
   expect(
     await searchBox(page).evaluate((input: HTMLInputElement) => ({
+      value: input.value,
       focused: document.activeElement === input,
       from: input.selectionStart,
       to: input.selectionEnd,
     })),
-  ).toEqual({ focused: true, from: 0, to: name.length });
+  ).toEqual({ value: name, focused: true, from: 0, to: name.length });
 
   await searchBox(page).fill(`https://book.douban.com/subject/${GONE_ID}/`);
   await expect(importRow(page, "这本书")).toBeVisible();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDoubanLink } from "./douban-link.ts";
+import { doubanSearchUrl, parseDoubanLink } from "./douban-link.ts";
 
 const book = { ok: true, link: { kind: "book", subjectId: "2567618" } } as const;
 const music = { ok: true, link: { kind: "music", subjectId: "1406522" } } as const;
@@ -74,5 +74,25 @@ describe("认出贴过来的豆瓣链接", () => {
     ]) {
       expect(parseDoubanLink(text), text).toEqual({ ok: false, reason: "not_douban" });
     }
+  });
+});
+
+describe("去豆瓣找的地址", () => {
+  it("关键词照原样带上；首尾的空格去掉，太长的截短", () => {
+    expect(doubanSearchUrl("菊与刀")).toBe("https://www.douban.com/search?q=%E8%8F%8A%E4%B8%8E%E5%88%80");
+    expect(doubanSearchUrl("  菊与刀 \n")).toBe("https://www.douban.com/search?q=%E8%8F%8A%E4%B8%8E%E5%88%80");
+    expect(doubanSearchUrl("a".repeat(150))).toBe(`https://www.douban.com/search?q=${"a".repeat(100)}`);
+  });
+
+  it("在书籍、唱片的表单里只搜那一类；跨着类别搜时不限类别", () => {
+    expect(doubanSearchUrl("菊与刀", "book")).toBe(
+      "https://www.douban.com/search?cat=1001&q=%E8%8F%8A%E4%B8%8E%E5%88%80",
+    );
+    expect(doubanSearchUrl("菊与刀", "music")).toBe(
+      "https://www.douban.com/search?cat=1003&q=%E8%8F%8A%E4%B8%8E%E5%88%80",
+    );
+    expect(doubanSearchUrl("菊与刀", undefined)).toBe(
+      "https://www.douban.com/search?q=%E8%8F%8A%E4%B8%8E%E5%88%80",
+    );
   });
 });
