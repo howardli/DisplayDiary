@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { photo, solidPng } from "./images";
-import { login, logout, open, openDetails } from "./helpers";
+import { brought, login, logout, open, workCard } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
@@ -102,15 +102,21 @@ test("跨着所有类别搜，选一个目录里的专辑，信息都是现成�
 
   await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
   // 最上面是一张作品卡：封面、标题、艺术家，还有一句可以换一个
+  // 作者在卡片上有一次，带出来的那一格还有一次：认卡片上的，限定在卡片里找
   const main = visible(page);
-  await expect(main.getByText(ALBUM, { exact: true })).toBeVisible();
-  await expect(main.getByText(ARTIST)).toBeVisible();
-  await expect(main.locator("img").first()).toHaveAttribute("src", /^\/media\//);
-  await expect(main.getByText("来自公共目录", { exact: false })).toBeVisible();
-  await expect(main.getByRole("link", { name: "不是它？重新搜" })).toBeVisible();
-  // 作品和默认版本的信息都不用再填。默认版本没带形态：两个都不选，不选也能存
+  const card = workCard(page);
+  await expect(card.getByText(ALBUM, { exact: true })).toBeVisible();
+  await expect(card.getByText(ARTIST)).toBeVisible();
+  await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
+  await expect(card.getByText("来自公共目录", { exact: false })).toBeVisible();
+  await expect(card.getByRole("link", { name: "不是它？重新搜" })).toBeVisible();
+  // 作品的信息是目录里带出来的：同一套字段，带着值，只能看。默认版本上什么都没有，所以版本那一组不出。
+  // 带出来了艺术家，所以“更多信息”自己就摊开着
+  await expect(brought(page, "artist")).toContainText(ARTIST);
+  await expect(brought(page, "artist").locator("input, select, button, textarea")).toHaveCount(0);
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
   await expect(page.getByLabel("媒体格式")).toHaveCount(0);
+  // 默认版本没带形态，形态那一排两个都不选也能存
   const shape = page.getByRole("radiogroup", { name: "形态" });
   await expect(shape.getByRole("radio", { name: "实体" })).not.toBeChecked();
   await expect(shape.getByRole("radio", { name: "数字" })).not.toBeChecked();
@@ -139,9 +145,6 @@ test("搜到录过的版本时提醒一声，照样能再录一份", async ({ pa
   gameTitle = `添加测试游戏 ${run}`;
   await open(page, "/items/new?category=game");
   await page.getByLabel("标题").fill(gameTitle);
-  await page.getByRole("button", { name: "平台", exact: true }).click();
-  await page.locator("[data-slot=command-item]").filter({ hasText: /^Switch$/ }).click();
-  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   const first = page.url();
@@ -157,8 +160,8 @@ test("搜到录过的版本时提醒一声，照样能再录一份", async ({ pa
     "href",
     new URL(first).pathname,
   );
-  await openDetails(page);
-  await page.getByLabel("存放位置").fill("书房 F 架");
+  // 你手里这一份的事都写在备注里，它就在明面上，不用点开“更多信息”
+  await page.getByLabel("备注", { exact: true }).fill("书房 F 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page).toHaveURL(ITEM_URL);

@@ -321,15 +321,11 @@ export async function saveItem(
       }
     }
 
+    // 每个模板都有的默认字段：名称、两个日期、备注，都记在藏品自己身上
     const common = {
       title,
       acquiredAt: payload.acquiredAt ?? null,
       lostAt: payload.lostAt ?? null,
-      price: payload.price ?? null,
-      currency: payload.currency ?? "CNY",
-      source: payload.source ?? null,
-      // 数字版没有存放位置
-      location: digital ? null : (payload.location ?? null),
       notes: payload.notes ?? null,
       areaId,
     };

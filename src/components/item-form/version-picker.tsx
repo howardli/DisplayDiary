@@ -3,7 +3,14 @@
 import { useEffect, useState } from "react";
 import { PlusIcon } from "lucide-react";
 import { cn } from "cn";
-import { attrLabel, badgeLabels, type TemplateDef } from "@/lib/templates/registry";
+import {
+  FORMAT_KEY,
+  FORMAT_LABELS,
+  attrLabel,
+  badgeLabels,
+  isFormat,
+  type TemplateDef,
+} from "@/lib/templates/registry";
 import { filterChoices, filterField, matchesFilter } from "@/lib/items/version-order";
 import { mediaUrl } from "@/lib/media/url";
 import { Button } from "@/components/ui/button";
@@ -29,12 +36,19 @@ type Loaded =
   | { status: "failed" }
   | { status: "ready"; editions: EditionSuggestion[] };
 
-/** 卡片上的两行字：第一行是角标上的字段（游戏的平台、唱片的介质），第二行是副标题（游戏的地区、书的出版社和年份）。 */
-function linesOf(template: TemplateDef | undefined, edition: EditionSuggestion): [string, string] {
+/**
+ * 卡片上的两行字：第一行是角标上的字段（游戏的平台、唱片的介质），第二行是副标题（游戏的地区、书的出版社和年份）。
+ * 自己录的版本这些都不填，只记了形态，第一行就写实体还是数字；连形态也没有的（目录里唱片的默认版本）写“版本”。
+ */
+function linesOf(
+  template: TemplateDef | undefined,
+  edition: EditionSuggestion,
+): [string, string] {
   if (!template) return ["版本", ""];
   const attributes = edition.editionAttributes;
+  const shape = isFormat(attributes[FORMAT_KEY]) ? FORMAT_LABELS[attributes[FORMAT_KEY]] : "";
   return [
-    badgeLabels(template, attributes).join("、") || "版本",
+    badgeLabels(template, attributes).join("、") || shape || "版本",
     template.subtitle
       .map((key) => attrLabel(template, "edition", attributes, key))
       .filter(Boolean)

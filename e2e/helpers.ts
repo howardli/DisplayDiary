@@ -60,6 +60,19 @@ export async function open(page: Page, path: string) {
 }
 
 /**
+ * 选中作品或版本后带出来的字段：同一套字段，带着值，只能看。按字段的名字找（isbn、platform、author 这些）。
+ */
+export const brought = (page: Page, key: string) =>
+  page.locator(`[data-slot=locked-field][data-field=${key}]`);
+
+/**
+ * 表单最上面那张作品卡：选中的作品和版本，封面、标题、资料都在上面。
+ * 带出来的资料在“更多信息”里还有一份（只能看），同一个词页面里会出现两次，所以要认卡片上的就限定在卡片里找。
+ */
+export const workCard = (page: Page) =>
+  page.locator('[data-slot="work-card"]').filter({ visible: true });
+
+/**
  * 录入表单里选填的东西都收在“更多信息”里。要填它们之前先点开；
  * 已经开着就不动（编辑一件填过的藏品时，表单会自己摊开）。
  */

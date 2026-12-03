@@ -118,14 +118,7 @@ async function addItem(
   await page.getByLabel("标题", { exact: true }).fill(title);
   // 点一下标题栏，让联想列表收起来
   await page.getByRole("heading", { name: "录入藏品" }).click();
-  if (category === "唱片") {
-    await page.getByLabel("艺术家").fill("某人");
-    await page.getByLabel("媒体格式").selectOption("cd");
-  } else {
-    await page.getByRole("button", { name: "平台", exact: true }).click();
-    await page.locator("[data-slot=command-item]").filter({ hasText: /^Switch$/ }).click();
-    await page.keyboard.press("Escape");
-  }
+  // 选了类别之后别的都不用填：艺术家、平台这些是选填的
   // 入手日期是从面板上选的
   if (acquired) await pickDate(page, "入手日期", acquired);
   // 展示区是选填的，收在“更多信息”里

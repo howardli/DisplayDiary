@@ -18,14 +18,15 @@ import {
 import { TemplateSet, type TemplateInfo } from "@/lib/templates/model";
 import {
   FREE_TEMPLATE,
+  FORMAT_FIELD,
   FORMAT_KEY,
   FORMAT_LABELS,
   attrLabel,
   badgeLabels,
   defaultFieldLabel,
   editionSummary,
+  fieldValueLabel,
   hasEditionFields,
-  layerFields,
   type FieldDef,
   type TemplateDef,
   type Format,
@@ -34,21 +35,20 @@ import {
 import { buildUrl } from "@/lib/items/filters";
 import { suggestionsFor } from "@/lib/tags/suggestions";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CategoryPicker } from "./category-picker";
 import { DateField } from "./date-field";
-import { CustomAttributesEditor, RelationEditor } from "./editors";
+import { RelationEditor } from "./editors";
 import { FieldInput, NativeSelect, type FieldValue } from "./fields";
 import {
   buildPayload,
   carryCode,
-  CURRENCIES,
   emptyState,
+  entryFields,
+  hasValue,
   toFormState,
   toFormValues,
-  toMinorUnits,
   type FormEntry,
   type FormInitial,
   type FormNotice,
@@ -118,52 +118,37 @@ function AddPhotosPrompt({ onClick, children }: { onClick: () => void; children:
 
 const LAYERS = ["work", "edition", "item"] as const satisfies readonly Layer[];
 
-/** 某一层里要填的字段。形态是单独选的，不算在里面。 */
-const fieldsOf = (template: TemplateDef, layer: Layer, format?: Format): FieldDef[] =>
-  layerFields(template, layer, format).filter((field) => field.key !== FORMAT_KEY);
-
 /** 各层的字段，键是层的名字 */
 type FieldsByLayer = Record<Layer, FieldDef[]>;
 
-/** 填了东西的值。“否”也算填了。 */
-const hasValue = (value: FieldValue | undefined) =>
-  Array.isArray(value)
-    ? value.length > 0
-    : typeof value === "boolean"
-      ? value
-      : value !== undefined && value !== "";
-
 /** “更多信息”里已经填了几项。折叠着的时候写在这个入口上，让人知道里面已经有东西。 */
-function filledDetails(form: FormState, fields: FieldsByLayer, digital: boolean): number {
-  let count =
-    form.relations.length +
-    form.custom.filter((row) => row.name.trim() !== "" || row.value.trim() !== "").length;
+function filledDetails(form: FormState, fields: FieldsByLayer): number {
+  let count = form.relations.length;
   for (const layer of LAYERS) {
     for (const field of fields[layer]) if (hasValue(form[layer][field.key])) count += 1;
   }
-  // 数字版没有存放位置
-  const common = digital
-    ? [form.common.price, form.common.source, form.common.notes]
-    : [form.common.price, form.common.source, form.common.location, form.common.notes];
-  count += common.filter((text) => text.trim() !== "").length;
   if (form.areaId) count += 1;
   if (form.tags.length > 0) count += 1;
   return count;
 }
 
-/** “更多信息”折着的时候，入口上用一行小字说说里面都有什么。 */
-function detailLabels(fields: FieldsByLayer, showWork: boolean, digital: boolean): string[] {
+/**
+ * “更多信息”折着的时候，入口上用一行小字说说里面都有什么。
+ * withRelations：关联作品的编辑器也在里面。withFormat：形态也收在里面（见下面的 formatOnSurface）
+ */
+function detailLabels(
+  fields: FieldsByLayer,
+  withRelations: boolean,
+  withFormat: boolean,
+): string[] {
   return [
-    ...(showWork ? [...fields.work.map((field) => field.label), "关联作品"] : []),
+    ...fields.work.map((field) => field.label),
+    ...(withRelations ? ["关联作品"] : []),
+    ...(withFormat ? ["形态"] : []),
     ...fields.edition.map((field) => field.label),
     ...fields.item.map((field) => field.label),
-    "自己补充的信息",
-    "价格",
-    "来源",
-    ...(digital ? [] : ["存放位置"]),
     "展示区",
     "标签",
-    "备注",
   ];
 }
 
@@ -177,10 +162,14 @@ function detailLabels(fields: FieldsByLayer, showWork: boolean, digital: boolean
  * - 搜到或者扫到了现成的东西，最上面是一张作品卡，目录里有的信息不用再填，照片先收着；
  * - 手动来填的，从类别开始。
  *
- * 明面上只放名字、入手日期（每个模板都有的默认字段）和各层必填的字段。
+ * 表单上出的字段只有两种：每个模板都有的默认字段（名字、入手日期、备注……），和模板里定义的字段，模板里有什么就出什么。
+ * 自带的书籍、唱片、游戏，作品和版本上没有一个必填的：必须写的只有名字，其余想填再填；
+ * 价格、新旧、放在哪儿这些你手里这一份的事，写在备注里。
+ * 作品和版本是从目录里或者录过的里面选中的时，同样的字段带着值出现，只能看不能改；自己录的可以填、可以改。
+ * 形态跟着明面上有没有别的要填走：有，它就摆在明面上；没有（自带的模板就是这样），它收进“更多信息”，默认实体。
  * 失去日期也是默认字段，但录的时候东西刚到手，谈不上失去，所以只在编辑时出现在入手日期旁边。
- * 其余的都收在“更多信息”里，
- * 一开始就填过的（比如编辑一件录好的藏品）、或者里面有填错的时候，它自己会摊开。
+ * 其余的（自建模板里选填的字段、形态、选中的作品和版本带出来的资料、关联作品、展示区、标签）都收在“更多信息”里，
+ * 一开始里面就有内容的（编辑一件录好的藏品、选中了带着资料的作品）、或者里面有填错的时候，它自己会摊开。
  */
 export function ItemForm({
   action,
@@ -218,36 +207,61 @@ export function ItemForm({
   // 来自公共目录的作品和版本不归这个空间，只能引用，不能改
   const sharedWork = editing && Boolean(initial.sharedWork);
   const sharedEdition = editing && Boolean(initial.sharedEdition);
-  // 作品已经定下来了（选好了版本、正在挑版本，或者在它下面新增版本）：它的信息是现成的，不用再填
+  // 作品已经定下来了（选好了版本、正在挑版本，或者在它下面新增版本）
   const identified =
     form.mode === "existing" || form.mode === "pickVersion" || form.mode === "underWork";
   // 正在挑是哪个版本：挑好之前，下面的部分先不显示
   const choosing = form.mode === "pickVersion";
-  // 形态只能看、改不了：选中的现成版本带着形态，或者编辑时引用的是公共目录里的版本
+  // 作品和版本是选中的（从目录里或者录过的里面），或者编辑时引用的是公共目录里的：这两层的字段带着值出现，
+  // 只能看不能改（locked）。自己录的、编辑自己录过的，可以填可以改（editable）
+  const workLocked = form.mode !== "new" && !(editing && !sharedWork);
+  const editionLocked = form.mode === "existing" || (editing && sharedEdition);
+  // 形态只能看、改不了：选中的现成版本带着形态，或者编辑时引用的是公共目录里的版本。
+  // 选中的版本没带形态时（目录里唱片的默认版本就是这样）还能选：选了就是在同一个作品下自己填一个新版本
   const formatLocked = form.mode === "existing" ? Boolean(format) : editing && sharedEdition;
-  // 选用了已有版本，或者引用的是公共目录里的版本时，作品和版本都是现成的，不用再填
-  const showEdition =
-    template.hasEdition && editionStep && form.mode !== "existing" && !choosing && !sharedEdition;
-  const showWork = template.hasEdition && (form.mode === "new" || (editing && !sharedWork));
+  const showWork = template.hasEdition && !choosing;
+  const showEdition = template.hasEdition && editionStep && !choosing;
 
-  // 明面上的是各层必填的字段，其余的收进“更多信息”。哪一层不填，哪一层就两头都没有
+  // 表单上出的字段：模板里有什么就是什么，自己录的和选中的用的是同一套。形态是单独选的，不在其中
   const shown: FieldsByLayer = {
-    work: showWork ? fieldsOf(template, "work") : [],
-    edition: showEdition ? fieldsOf(template, "edition") : [],
-    item: choosing ? [] : fieldsOf(template, "item", format),
+    work: showWork ? entryFields(template, "work") : [],
+    edition: showEdition ? entryFields(template, "edition", format) : [],
+    item: choosing ? [] : entryFields(template, "item", format),
   };
+  // 带出来的只出有值的，空着的不占地方
+  const brought = (layer: Layer, fields: FieldDef[]) =>
+    fields.filter((field) => hasValue(form[layer][field.key]));
+  const locked: FieldsByLayer = {
+    work: workLocked ? brought("work", shown.work) : [],
+    edition: editionLocked ? brought("edition", shown.edition) : [],
+    item: [],
+  };
+  const editable: FieldsByLayer = {
+    work: workLocked ? [] : shown.work,
+    edition: editionLocked ? [] : shown.edition,
+    item: shown.item,
+  };
+  // 能填的字段里，明面上的是各层必填的，其余的收进“更多信息”。哪一层不填，哪一层就两头都没有
   const pick = (keep: (field: FieldDef) => boolean): FieldsByLayer => ({
-    work: shown.work.filter(keep),
-    edition: shown.edition.filter(keep),
-    item: shown.item.filter(keep),
+    work: editable.work.filter(keep),
+    edition: editable.edition.filter(keep),
+    item: editable.item.filter(keep),
   });
   const required = pick((field) => field.required === true);
   const optional = pick((field) => !field.required);
+  // 形态摆在哪儿：明面上还有别的要填时跟着摆在明面上；像自带的模板这样，必填的只有名字，
+  // 它就收进“更多信息”（挑版本的时候两头都不出），默认实体，想记成数字版的去那里点一下
+  const formatOnSurface = LAYERS.some((layer) => required[layer].length > 0);
+  const formatInDetails = template.hasFormat && !choosing && !formatOnSurface;
+  // “更多信息”里的字段：能填的选填项，加上选中作品和版本时带出来的
+  const inDetails: FieldsByLayer = {
+    work: [...locked.work, ...optional.work],
+    edition: [...locked.edition, ...optional.edition],
+    item: optional.item,
+  };
 
-  // “更多信息”收着还是摊开。一开始里面就填过的，先摊开让人看见
-  const [detailsOpen, setDetailsOpen] = useState(
-    () => filledDetails(form, optional, digital) > 0,
-  );
+  // “更多信息”收着还是摊开。一开始里面就有内容的（填过的、带出来的），先摊开让人看见
+  const [detailsOpen, setDetailsOpen] = useState(() => filledDetails(form, inDetails) > 0);
 
   // 作品卡下面收着的照片，点了才展开
   const [showPhotos, setShowPhotos] = useState(false);
@@ -277,8 +291,10 @@ export function ItemForm({
   // 现成的东西带着封面时，自己的照片先收着
   const coverKnown = identified && form.coverMediaId !== null;
 
-  const detailsFilled = filledDetails(form, optional, digital);
-  const detailList = detailLabels(optional, showWork, digital);
+  // 带出来的形态收在这里时也是一格只能看的值，一起算进去
+  const detailsFilled =
+    filledDetails(form, inDetails) + (formatLocked && formatInDetails ? 1 : 0);
+  const detailList = detailLabels(inDetails, showWork && !workLocked, formatInDetails);
 
   const set = (patch: Partial<FormState>) =>
     setForm((previous) => ({ ...previous, ...patch }));
@@ -288,6 +304,11 @@ export function ItemForm({
     setForm((previous) => ({ ...previous, common: { ...previous.common, [key]: value } }));
   const errorFor = (key: string) => result.fieldErrors?.[key];
   /** 某一层的几个字段，各带着自己的错误信息。 */
+  /** 选中作品或版本时带出来的字段：标签和能填的一样，带着值，只能看。 */
+  const lockedInputs = (layer: Layer) =>
+    locked[layer].map((field) => (
+      <LockedField key={field.key} field={field} value={form[layer][field.key]} />
+    ));
   const fieldInputs = (layer: Layer, fields: FieldDef[]) =>
     fields.map((field) => (
       <FieldInput
@@ -315,7 +336,7 @@ export function ItemForm({
     }
 
     setForm((previous) => {
-      // 其余的情况字段全都不一样了，只留下名字、照片、补充的信息、展示区、标签和共通的信息
+      // 其余的情况字段全都不一样了，只留下名字、照片、两个日期、备注、展示区和标签
       const reset = {
         ...emptyState(id, next),
         id: previous.id,
@@ -324,12 +345,11 @@ export function ItemForm({
         title: previous.title,
         photos: previous.photos,
         coverKey: previous.coverKey,
-        custom: previous.custom,
         areaId: previous.areaId,
         tags: previous.tags,
         common: previous.common,
       };
-      // 扫到的条码挪到新类别该放的地方：标品的条码字段，或者自由添加的补充信息
+      // 扫到的条码挪到新类别该放的地方：标品的条码字段在版本上，自由添加的在藏品上
       return carryCode(previous, reset, template, next);
     });
   };
@@ -477,16 +497,14 @@ export function ItemForm({
   const searchHref = buildUrl("/add", carry);
   const scanHref = buildUrl("/add/scan", carry);
 
-  const priceInvalid =
-    form.common.price.trim() !== "" &&
-    toMinorUnits(form.common.price, form.common.currency) === undefined;
-  // “更多信息”里面有没有错的：收在里面的字段被服务器指了出来，或者里面的价格写得不对
+  // “更多信息”里面有没有错的：收在里面的字段被服务器指了出来。形态收在里面时，它的错也算里面
   const outsideErrors = new Set([
-    "edition.format",
-    ...LAYERS.flatMap((layer) => required[layer].map((field) => `${layer}.${field.key}`)),
+    ...(formatOnSurface ? ["edition.format"] : []),
+    ...LAYERS.flatMap((layer) =>
+      required[layer].map((field) => `${layer}.${field.key}`),
+    ),
   ]);
-  const errorInside =
-    Object.keys(result.fieldErrors ?? {}).some((key) => !outsideErrors.has(key)) || priceInvalid;
+  const errorInside = Object.keys(result.fieldErrors ?? {}).some((key) => !outsideErrors.has(key));
   // 里面一出错就摊开一次：不然保存按钮是灰的，却看不见是哪里的问题。
   // 之后收不收由人决定，入口上会写着“有写得不对的地方”。这是 React 文档里“渲染时按 props 调整 state”的写法，
   // 错误刚出现的那一次渲染会立刻重来一遍，不放在 effect 里
@@ -495,8 +513,62 @@ export function ItemForm({
     setOpenedForError(errorInside);
     if (errorInside) setDetailsOpen(true);
   }
+  // 在表单里选中了带着资料的作品或版本：带出来的字段在“更多信息”里，也摊开一次让人看见。写法同上
+  const broughtOut = locked.work.length + locked.edition.length;
+  const [openedForBrought, setOpenedForBrought] = useState(false);
+  if (broughtOut > 0 !== openedForBrought) {
+    setOpenedForBrought(broughtOut > 0);
+    if (broughtOut > 0) setDetailsOpen(true);
+  }
   const uploading = form.photos.some((photo) => photo.status === "uploading");
   const sessionExpired = result.error?.includes("登录状态已过期") ?? false;
+
+  // 形态。它决定藏品层有哪些字段、收不收照片。收在“更多信息”里时占满一行，说明才放得下。
+  // 选中的版本带着形态时，它也是带出来的，只能看
+  const formatField =
+    !template.hasFormat || choosing ? null : formatLocked ? (
+      <LockedField
+        field={FORMAT_FIELD}
+        value={format}
+        className={cn(!formatOnSurface && "sm:col-span-2")}
+      />
+    ) : (
+      <div className={cn("flex min-w-0 flex-col gap-2", !formatOnSurface && "sm:col-span-2")}>
+        <Label>形态</Label>
+        <div
+          role="radiogroup"
+          aria-label="形态"
+          className="inline-flex h-9 w-fit items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1 pointer-coarse:h-11"
+        >
+          {(["physical", "digital"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={format === value}
+              onClick={() => chooseFormat(value)}
+              className={cn(
+                "h-7 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none pointer-coarse:h-9",
+                format === value
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {FORMAT_LABELS[value]}
+            </button>
+          ))}
+        </div>
+        {/* 默认版本没带形态：不选也能存，选了就是在同一个作品下自己填一个新版本 */}
+        {form.mode === "existing" && !format && (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            这个版本没记是实体还是数字，不选也能存。选了的话，就是在同一个作品下填一个自己的版本。
+          </p>
+        )}
+        {errorFor("edition.format") && (
+          <p className="text-xs text-destructive">{errorFor("edition.format")}</p>
+        )}
+      </div>
+    );
 
   const photoSection =
     template.hasEdition && digital && (sharedEdition || form.editionShared) ? (
@@ -612,7 +684,10 @@ export function ItemForm({
       <Section key="work" title={identified ? "作品" : template.hasEdition ? "作品" : "名称"}>
         {identified ? (
           <>
-            <div className="flex items-start gap-4 rounded-2xl bg-foreground/[0.04] p-4">
+            <div
+              data-slot="work-card"
+              className="flex items-start gap-4 rounded-2xl bg-foreground/[0.04] p-4"
+            >
               <span className="flex h-28 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-background">
                 {form.coverMediaId && (
                   <img
@@ -640,9 +715,13 @@ export function ItemForm({
                     ? form.workShared
                       ? "来自公共目录，它的版本由目录统一维护。"
                       : "这是已经录过的作品，它的版本都可以直接用。"
-                    : form.workShared || form.editionShared
-                      ? "来自公共目录，作品和版本的信息由目录统一维护，这里只填你自己这一份。"
-                      : "已经录过的作品，下面的信息可以改。"}
+                    : form.mode === "underWork"
+                      ? form.workShared
+                        ? "作品来自公共目录，它的信息只能看；下面填的是你自己的新版本。"
+                        : "这是已经录过的作品，它的信息只能看；下面填的是新版本。"
+                      : form.workShared || form.editionShared
+                        ? "来自公共目录，作品和版本的信息由目录统一维护，带出来的只能看；这里只填你自己这一份。"
+                        : "这是已经录过的作品和版本，带出来的信息只能看；这里只填你自己这一份。"}
                 </p>
                 <Link
                   href={searchHref}
@@ -699,7 +778,7 @@ export function ItemForm({
             )}
             {form.mode === "underWork" && (
               <p className="text-sm leading-relaxed text-muted-foreground">
-                这是《{form.title}》下的新版本，下面的版本信息要重新填。
+                这是《{form.title}》下的新版本，和它别的版本不必一样。
               </p>
             )}
           </>
@@ -743,7 +822,7 @@ export function ItemForm({
         )}
       </Section>
 
-      {/* 明面上只有名字、入手日期和各层必填的字段。挑版本的时候先不出 */}
+      {/* 明面上只有名字、入手日期、各层必填的字段（形态跟着它们，见 formatOnSurface），后面跟着照片和备注。挑版本的时候先不出 */}
       {!choosing && (
         <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
           <Field
@@ -771,50 +850,30 @@ export function ItemForm({
             />
           )}
           {fieldInputs("work", required.work)}
-          {template.hasFormat && (
-            <div className="flex min-w-0 flex-col gap-2">
-              <Label>形态</Label>
-              <div
-                role="radiogroup"
-                aria-label="形态"
-                className="inline-flex h-9 w-fit items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1 pointer-coarse:h-11"
-              >
-                {(["physical", "digital"] as const).map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={format === value}
-                    disabled={formatLocked}
-                    onClick={() => chooseFormat(value)}
-                    className={cn(
-                      "h-7 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none pointer-coarse:h-9",
-                      format === value
-                        ? "bg-background text-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {FORMAT_LABELS[value]}
-                  </button>
-                ))}
-              </div>
-              {/* 默认版本没带形态：不选也能存，选了就是在同一个作品下自己填一个新版本 */}
-              {form.mode === "existing" && !format && (
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  这个版本没记是实体还是数字，不选也能存。选了的话，就是在同一个作品下填一个自己的版本。
-                </p>
-              )}
-              {errorFor("edition.format") && (
-                <p className="text-xs text-destructive">{errorFor("edition.format")}</p>
-              )}
-            </div>
-          )}
+          {formatOnSurface && formatField}
           {fieldInputs("edition", required.edition)}
           {fieldInputs("item", required.item)}
         </div>
       )}
 
       {!photosFirst && !choosing && photoSection}
+
+      {/* 你手里这一份的事都写在这儿：价格、新旧、放在哪儿，想怎么写就怎么写，不再一项一项地填 */}
+      {!choosing && (
+        <Field
+          label={defaultFieldLabel("notes")}
+          error={errorFor("notes")}
+          render={(id) => (
+            <Textarea
+              id={id}
+              rows={3}
+              placeholder="想记什么都可以，比如 多少钱买的、新旧、放在哪儿"
+              value={form.common.notes}
+              onChange={(event) => setCommon("notes", event.target.value)}
+            />
+          )}
+        />
+      )}
 
       {/* 选填的都收在这里：入口上用一行小字说说里面有什么，免得要先点开才知道 */}
       {!choosing && (
@@ -845,18 +904,27 @@ export function ItemForm({
           </summary>
 
           <div className="mt-4 flex flex-col gap-8 border-t border-border pt-6">
-            {showWork && (
+            {showWork && (inDetails.work.length > 0 || !workLocked) && (
               <Section title="作品">
-                {optional.work.length > 0 && <FieldGrid>{fieldInputs("work", optional.work)}</FieldGrid>}
-                <RelationEditor
-                  relations={form.relations}
-                  onChange={(relations) => set({ relations })}
-                  excludeWorkId={editing ? form.workId : undefined}
-                />
+                {inDetails.work.length > 0 && (
+                  <FieldGrid>
+                    {lockedInputs("work")}
+                    {fieldInputs("work", optional.work)}
+                  </FieldGrid>
+                )}
+                {/* 关联是作品的属性，只有自己录作品时（新建，或者编辑自己录的）才改得了 */}
+                {!workLocked && (
+                  <RelationEditor
+                    relations={form.relations}
+                    onChange={(relations) => set({ relations })}
+                    excludeWorkId={editing ? form.workId : undefined}
+                  />
+                )}
               </Section>
             )}
 
-            {showEdition && optional.edition.length > 0 && (
+            {/* 形态收在这里时（formatInDetails），这一组里有它，再加上带出来的和自建模板里选填的字段 */}
+            {(formatInDetails || inDetails.edition.length > 0) && (
               <Section
                 title="版本"
                 extra={
@@ -867,88 +935,23 @@ export function ItemForm({
                   ) : undefined
                 }
               >
-                <FieldGrid>{fieldInputs("edition", optional.edition)}</FieldGrid>
+                <FieldGrid>
+                  {formatInDetails && formatField}
+                  {lockedInputs("edition")}
+                  {fieldInputs("edition", optional.edition)}
+                </FieldGrid>
               </Section>
             )}
 
-            {/* 标品有自己的字段，自己补充的信息跟在后面；自由添加没有，这一组就是它 */}
-            {optional.item.length > 0 ? (
+            {/* 藏品层只有自己加的字段：自带的模板在藏品层没有字段，自由添加只有一个“条码” */}
+            {optional.item.length > 0 && (
               <Section title="藏品">
                 <FieldGrid>{fieldInputs("item", optional.item)}</FieldGrid>
-                <CustomAttributesEditor
-                  heading="自己补充的信息"
-                  rows={form.custom}
-                  onChange={(custom) => set({ custom })}
-                  errors={result.fieldErrors}
-                />
-              </Section>
-            ) : (
-              <Section title="自己补充的信息">
-                <CustomAttributesEditor
-                  rows={form.custom}
-                  onChange={(custom) => set({ custom })}
-                  errors={result.fieldErrors}
-                />
               </Section>
             )}
 
-            <Section title="入手和保管">
+            <Section title="归类和标签">
               <FieldGrid>
-                <Field
-                  label="价格"
-                  error={priceInvalid ? "价格要是数字，而且不能是负数" : errorFor("price")}
-                  render={(id) => (
-                    <div className="flex items-center gap-2">
-                      <Input
-                        id={id}
-                        inputMode="decimal"
-                        placeholder="0.00"
-                        aria-invalid={priceInvalid}
-                        className="flex-1"
-                        value={form.common.price}
-                        onChange={(event) => setCommon("price", event.target.value)}
-                      />
-                      <NativeSelect
-                        aria-label="币种"
-                        className="w-28 shrink-0"
-                        value={form.common.currency}
-                        onChange={(event) => setCommon("currency", event.target.value)}
-                      >
-                        {CURRENCIES.map((currency) => (
-                          <option key={currency.value} value={currency.value}>
-                            {currency.label}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    </div>
-                  )}
-                />
-                <Field
-                  label="来源"
-                  error={errorFor("source")}
-                  render={(id) => (
-                    <Input
-                      id={id}
-                      placeholder="比如 某家店、朋友送的"
-                      value={form.common.source}
-                      onChange={(event) => setCommon("source", event.target.value)}
-                    />
-                  )}
-                />
-                {!digital && (
-                  <Field
-                    label="存放位置"
-                    error={errorFor("location")}
-                    render={(id) => (
-                      <Input
-                        id={id}
-                        placeholder="比如 书房第二个柜子"
-                        value={form.common.location}
-                        onChange={(event) => setCommon("location", event.target.value)}
-                      />
-                    )}
-                  />
-                )}
                 <Field
                   label="展示区"
                   error={errorFor("areaId")}
@@ -976,19 +979,6 @@ export function ItemForm({
                     error={errorFor("tags")}
                   />
                 </div>
-                <Field
-                  label="备注"
-                  error={errorFor("notes")}
-                  className="sm:col-span-2"
-                  render={(id) => (
-                    <Textarea
-                      id={id}
-                      rows={3}
-                      value={form.common.notes}
-                      onChange={(event) => setCommon("notes", event.target.value)}
-                    />
-                  )}
-                />
               </FieldGrid>
             </Section>
           </div>
@@ -1026,9 +1016,7 @@ export function ItemForm({
                 ? "照片还在上传…"
                 : Object.keys(result.fieldErrors ?? {}).length > 0
                   ? "有必填项没填好，请检查上面标红的字段"
-                  : priceInvalid
-                    ? "价格写得不对，请检查标红的字段"
-                    : ""}
+                  : ""}
           </span>
           {/* 还在挑版本时先收起来：它这时候是灰的，留着会把“先选一个版本”挤出屏幕 */}
           {continueHref && !choosing && (
@@ -1038,7 +1026,7 @@ export function ItemForm({
               value="again"
               variant="outline"
               className="shrink-0"
-              disabled={pending || uploading || priceInvalid}
+              disabled={pending || uploading}
             >
               {continueLabel}
             </Button>
@@ -1049,7 +1037,7 @@ export function ItemForm({
           <Button
             type="submit"
             className="shrink-0"
-            disabled={pending || uploading || priceInvalid || choosing}
+            disabled={pending || uploading || choosing}
           >
             {pending && <Loader2Icon className="animate-spin" />}
             {editing ? "保存修改" : "保存"}
@@ -1057,6 +1045,33 @@ export function ItemForm({
         </div>
       </div>
     </form>
+  );
+}
+
+/**
+ * 选中的作品或版本带出来的字段：标签和能填的字段一样，下面是一段带底色的文字，改不了。
+ * 自己录的和从目录里选中的用的是同一套字段，只是一个是输入框，一个是这里。
+ */
+function LockedField({
+  field,
+  value,
+  className,
+}: {
+  field: FieldDef;
+  value: FieldValue;
+  className?: string;
+}) {
+  return (
+    <div
+      data-slot="locked-field"
+      data-field={field.key}
+      className={cn("flex min-w-0 flex-col gap-2", className)}
+    >
+      <Label data-required={field.required ? "true" : undefined}>{field.label}</Label>
+      <p className="min-h-10 rounded-xl bg-foreground/[0.04] px-3.5 py-2.5 leading-relaxed">
+        {fieldValueLabel(field, value)}
+      </p>
+    </div>
   );
 }
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   BUILT_IN,
   BUILT_IN_LIST,
-  CUSTOM_KEY,
   FREE_TEMPLATE,
   type TemplateDef,
   type Format,
@@ -10,26 +9,15 @@ import {
 } from "./registry";
 import { parseLayer } from "./validation";
 
-// 每个类别里，除了形态以外必须有值的字段，按层归类。
-const requiredByCategory: Partial<Record<string, Partial<Record<Layer, string[]>>>> = {
-  game: { edition: ["platform"] },
-  music: { work: ["artist"], edition: ["mediaFormat"] },
-  book: { work: ["author"] },
-};
-
+// 每个类别里，除了形态以外必须有值的字段：一个都没有。自带的模板里，作品和版本上没有一个是必填的：
+// 必须写的只有名字，作者、艺术家、平台、媒体格式这些想填再填。
 function requiredKeys(category: TemplateDef, layer: Layer): string[] {
-  if (layer !== "edition") return requiredByCategory[category.id]?.[layer] ?? [];
-  return [
-    ...(category.hasFormat ? ["format"] : []),
-    ...(requiredByCategory[category.id]?.edition ?? []),
-  ];
+  return layer === "edition" && category.hasFormat ? ["format"] : [];
 }
 
 // 必填字段在测试里填的样例值，其余必填项都填“测试值”。
 const SAMPLE_VALUES: Record<string, unknown> = {
   format: "physical",
-  platform: ["ps5"],
-  mediaFormat: "cd",
   discFormat: "blu-ray",
 };
 
@@ -71,13 +59,31 @@ describe("按类别校验字段取值", () => {
     });
   }
 
+  it("自带的模板里，作者、艺术家、平台、媒体格式不再是必填的：只有形态要选", () => {
+    for (const category of BUILT_IN_LIST) {
+      expect(parseLayer({}, category, "work"), category.id).toEqual({ ok: true, value: {} });
+      expect(parseLayer({}, category, "edition"), category.id).toEqual({
+        ok: false,
+        errors: { format: "形态是必填的" },
+      });
+      const physical = parseLayer({ format: "physical" }, category, "edition", "physical");
+      expect(physical, category.id).toEqual({ ok: true, value: { format: "physical" } });
+    }
+  });
+
   it("自由添加只有藏品层，作品层和版本层不收任何字段", () => {
     const free = FREE_TEMPLATE;
     expect(parseLayer({ author: "x" }, free, "work")).toEqual({ ok: true, value: {} });
     expect(parseLayer({ format: "digital" }, free, "edition")).toEqual({ ok: true, value: {} });
-    // 自由添加没有自己的字段，信息都在自己补充的那一份里
-    const item = parseLayer({ madeOn: "2025-03-15" }, free, "item");
-    expect(item).toEqual({ ok: true, value: {} });
+    // 藏品层只认“条码”。别的想记的都在备注里，那是藏品自己的列，不经过这儿
+    expect(parseLayer({ madeOn: "2025-03-15" }, free, "item")).toEqual({ ok: true, value: {} });
+    expect(parseLayer({ barcode: " 4988-0012-3456 " }, free, "item")).toEqual({
+      ok: true,
+      value: { barcode: "4988-0012-3456" },
+    });
+    // 以前存的“自己补充的信息”也是一样：迁移时已经并进备注了，这里不留
+    const legacy = parseLayer({ custom: [{ name: "材质", value: "银" }] }, free, "item");
+    expect(legacy).toEqual({ ok: true, value: {} });
   });
 });
 
@@ -168,11 +174,16 @@ describe("取值的规范化", () => {
   });
 
   it("布尔字段只接受 true 和 false", () => {
-    const game = BUILT_IN.game;
-    const ok = parseLayer({ codesUnused: false }, game, "item", "physical");
-    expect(ok).toEqual({ ok: true, value: { codesUnused: false } });
-    const bad = parseLayer({ codesUnused: "否" }, game, "item", "physical");
+    // 自带的模板在藏品层没有字段，拿一个带“是否”字段的模板来测
+    const template: TemplateDef = {
+      ...FREE_TEMPLATE,
+      item: [{ key: "opened", label: "开盒了吗", kind: "boolean" }],
+    };
+    const ok = parseLayer({ opened: false }, template, "item");
+    expect(ok).toEqual({ ok: true, value: { opened: false } });
+    const bad = parseLayer({ opened: "否" }, template, "item");
     expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.errors.opened).toBe("请选择开盒了吗");
   });
 
   it("传入的不是对象时，当作什么都没填", () => {
@@ -205,96 +216,56 @@ describe("候选项", () => {
     expect(result).toEqual({ ok: true, value: { format: "physical", platform: ["ps5", "小霸王"] } });
   });
 
-  it("多选至少选一项", () => {
-    const result = parseLayer(
-      { format: "physical", platform: [] },
-      BUILT_IN.game,
-      "edition",
-      "physical",
-    );
+  it("必填的多选至少选一项；选填的空着没关系", () => {
+    // 自带的模板里没有必填的多选了，拿一个自己建的来测
+    const template: TemplateDef = {
+      ...FREE_TEMPLATE,
+      hasEdition: true,
+      edition: [
+        { key: "colors", label: "颜色", kind: "multiselect", required: true, options: [{ value: "red", label: "红" }] },
+      ],
+    };
+    const result = parseLayer({ colors: [] }, template, "edition");
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.platform).toContain("必填");
+    if (!result.ok) expect(result.errors.colors).toContain("必填");
+
+    // 平台现在是选填的：空着就当没填
+    const optional = parseLayer({ format: "physical", platform: [] }, BUILT_IN.game, "edition", "physical");
+    expect(optional).toEqual({ ok: true, value: { format: "physical" } });
   });
 });
 
 describe("形态决定藏品层有哪些字段", () => {
-  const game = BUILT_IN.game;
+  // 自带的模板在藏品层没有字段，这里拿一个自己往上加了字段的游戏模板来测
+  const game: TemplateDef = {
+    ...BUILT_IN.game,
+    item: {
+      physical: [{ key: "shelf", label: "放在哪个架子", kind: "text" }],
+      digital: [{ key: "account", label: "账号", kind: "text" }],
+    },
+  };
 
-  it("实体可以填成色，数字那一套字段会被丢掉", () => {
-    const result = parseLayer(
-      { condition: "sealed", store: "steam" },
-      game,
-      "item",
-      "physical",
-    );
-    expect(result).toEqual({ ok: true, value: { condition: "sealed" } });
+  it("实体只收实体那一套字段，数字那一套会被丢掉", () => {
+    const result = parseLayer({ shelf: "书房", account: "我" }, game, "item", "physical");
+    expect(result).toEqual({ ok: true, value: { shelf: "书房" } });
   });
 
-  it("数字可以填商店和账号，实体那一套字段会被丢掉", () => {
-    const result = parseLayer(
-      { condition: "sealed", store: "steam", account: "我" },
-      game,
-      "item",
-      "digital",
-    );
-    expect(result).toEqual({
-      ok: true,
-      value: { store: "steam", account: "我" },
-    });
-  });
-});
-
-describe("自定义的名称和值", () => {
-  const free = FREE_TEMPLATE;
-
-  it("名称和内容都空着的行会被丢掉", () => {
-    const result = parseLayer(
-      { [CUSTOM_KEY]: [{ name: "材质", value: "银" }, { name: "  ", value: "" }, {}] },
-      free,
-      "item",
-    );
-    expect(result).toEqual({
-      ok: true,
-      value: { [CUSTOM_KEY]: [{ name: "材质", value: "银" }] },
-    });
+  it("数字只收数字那一套字段，实体那一套会被丢掉", () => {
+    const result = parseLayer({ shelf: "书房", account: "我" }, game, "item", "digital");
+    expect(result).toEqual({ ok: true, value: { account: "我" } });
   });
 
-  it("只填了名称的行会提示补上内容", () => {
-    const result = parseLayer(
-      { [CUSTOM_KEY]: [{ name: "材质", value: "" }] },
-      free,
-      "item",
-    );
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors[`${CUSTOM_KEY}.0.value`]).toContain("内容");
-  });
-
-  it("最多 50 条", () => {
-    const rows = Array.from({ length: 51 }, (_, i) => ({ name: `n${i}`, value: "v" }));
-    const result = parseLayer({ [CUSTOM_KEY]: rows }, free, "item");
-    expect(result.ok).toBe(false);
-  });
-
-  it("标品也可以补充模板里没有的信息", () => {
-    const rows = { [CUSTOM_KEY]: [{ name: "印数", value: "3000" }] };
-    const result = parseLayer(
-      { condition: "sealed", ...rows },
-      BUILT_IN.book,
-      "item",
-      "physical",
-    );
-    expect(result).toEqual({
-      ok: true,
-      value: { condition: "sealed", ...rows },
-    });
-  });
-
-  it("作品层和版本层不收自己补充的信息", () => {
-    const rows = { [CUSTOM_KEY]: [{ name: "印数", value: "3000" }] };
-    expect(parseLayer({ format: "physical", ...rows }, BUILT_IN.book, "edition", "physical")).toEqual({
-      ok: true,
-      value: { format: "physical" },
-    });
-    expect(parseLayer(rows, BUILT_IN.game, "work")).toEqual({ ok: true, value: {} });
+  it("自带的模板在藏品层什么都不收：以前的价格、新旧、商店这些键都被丢掉", () => {
+    for (const category of BUILT_IN_LIST) {
+      for (const format of ["physical", "digital"] as Format[]) {
+        const result = parseLayer(
+          { condition: "sealed", signed: "yes", store: "steam", account: "我", custom: [] },
+          category,
+          "item",
+          format,
+        );
+        expect(result, `${category.id}.${format}`).toEqual({ ok: true, value: {} });
+      }
+    }
   });
 });

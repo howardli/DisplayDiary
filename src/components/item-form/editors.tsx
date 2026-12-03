@@ -6,7 +6,7 @@ import { RELATION_TYPES, type RelationType } from "@/lib/templates/registry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "./fields";
-import type { CustomRow, RelationDraft } from "./form-state";
+import type { RelationDraft } from "./form-state";
 
 // ---------- 关联作品 ----------
 
@@ -194,90 +194,6 @@ function WorkPicker({
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-// ---------- 自定义的“名称 – 值” ----------
-
-interface CustomAttributesEditorProps {
-  rows: CustomRow[];
-  onChange: (next: CustomRow[]) => void;
-  // 错误信息的键是 item.custom.序号.name 这样的形式
-  errors?: Record<string, string>;
-  // 上面的一行小标题。不给就没有：外面已经有标题时用
-  heading?: string;
-}
-
-/**
- * 自己补充的“名称 – 值”。自由添加的藏品主要靠它记信息，
- * 标品也能加，用来记模板里没有的东西。
- */
-export function CustomAttributesEditor({
-  rows,
-  onChange,
-  errors,
-  heading,
-}: CustomAttributesEditorProps) {
-  const update = (index: number, change: Partial<CustomRow>) =>
-    onChange(rows.map((row, i) => (i === index ? { ...row, ...change } : row)));
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        {heading && <p className="text-sm leading-none font-medium">{heading}</p>}
-        <p className="text-xs text-muted-foreground">
-          随便写，比如“导演：诺兰”“材质：银”。
-        </p>
-      </div>
-
-      {rows.map((row, index) => (
-        <div key={index} className="flex items-start gap-2">
-          <div className="flex flex-1 flex-col gap-1">
-            <Input
-              aria-label={`第 ${index + 1} 条的名称`}
-              placeholder="名称"
-              value={row.name}
-              onChange={(event) => update(index, { name: event.target.value })}
-            />
-            {errors?.[`item.custom.${index}.name`] && (
-              <p className="text-xs text-destructive">{errors[`item.custom.${index}.name`]}</p>
-            )}
-          </div>
-          <div className="flex flex-1 flex-col gap-1">
-            <Input
-              aria-label={`第 ${index + 1} 条的内容`}
-              placeholder="内容"
-              value={row.value}
-              onChange={(event) => update(index, { value: event.target.value })}
-            />
-            {errors?.[`item.custom.${index}.value`] && (
-              <p className="text-xs text-destructive">{errors[`item.custom.${index}.value`]}</p>
-            )}
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`删除第 ${index + 1} 条`}
-            className="mt-0.5"
-            onClick={() => onChange(rows.filter((_, i) => i !== index))}
-          >
-            <XIcon />
-          </Button>
-        </div>
-      ))}
-
-      <div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onChange([...rows, { name: "", value: "" }])}
-        >
-          <PlusIcon /> 添加一条
-        </Button>
-      </div>
     </div>
   );
 }

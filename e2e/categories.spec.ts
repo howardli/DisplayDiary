@@ -44,10 +44,9 @@ test("自由添加的藏品，编辑时可以改成标品", async ({ page }) => 
   await expect(page.getByText("其他", { exact: true })).toHaveCount(0);
 
   await open(page, `${new URL(url).pathname}/edit`);
-  // 选了标品的类别，必填的字段（作者）摆在明面上，选填的收在“更多信息”里
+  // 选了标品的类别，模板里的字段（作者、出版社这些）就都出来了，都是选填的，收在“更多信息”里
   await page.getByRole("radio", { name: "书籍" }).click();
-  await expect(page.getByLabel("作者")).toBeVisible();
-  await expect(page.getByLabel("出版社")).toBeHidden();
+  await expect(page.getByLabel("作者")).toBeHidden();
   await openDetails(page);
   await expect(page.getByLabel("出版社")).toBeVisible();
   // 标品有常用的标签
@@ -75,6 +74,8 @@ test("字段相同的类别之间可以互换，作品和版本的信息都留�
   const category = `黑胶 ${run}`;
   await open(page, "/items/new?category=music");
   await page.getByLabel("标题").fill(name);
+  // 模板里的字段都是选填的，收在“更多信息”里
+  await openDetails(page);
   await page.getByLabel("艺术家").fill("某人");
   await page.getByLabel("媒体格式").selectOption("lp");
   await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -84,7 +85,7 @@ test("字段相同的类别之间可以互换，作品和版本的信息都留�
 
   await open(page, `${path}/edit`);
   await createCategory(page, category, "唱片");
-  // 换过去之后什么都没有丢，不用重新填
+  // 填过的字段都在，“更多信息”自己摊开着；换过去之后什么都没有丢，不用重新填
   await expect(page.getByLabel("艺术家")).toHaveValue("某人");
   await expect(page.getByLabel("媒体格式")).toHaveValue("lp");
   await page.getByRole("button", { name: "保存修改" }).click();
@@ -102,6 +103,7 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
   await open(page, "/items/new");
   await createCategory(page, name, "书籍");
   await page.getByLabel("标题").fill(title);
+  await openDetails(page);
   await page.getByLabel("作者").fill("某编辑部");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);

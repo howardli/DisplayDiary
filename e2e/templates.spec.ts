@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeFilters, login, logout, open, openDetails, openFilters } from "./helpers";
+import { closeFilters, login, logout, open, openDetails, openFilters, pickDate } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
@@ -93,8 +93,8 @@ async function createOwnTemplate(page: Page, name: string) {
   const editor = page.getByRole("dialog");
   await expect(editor.getByRole("heading", { name: "新建模板" })).toBeVisible();
   await editor.getByLabel("名字").fill(name);
-  // 名称、入手日期、失去日期每个模板都有，刚建的也有
-  await expect(editor.getByText("名称、入手日期、失去日期", { exact: true })).toBeVisible();
+  // 名称、入手日期、失去日期、备注每个模板都有，刚建的也有
+  await expect(editor.getByText("名称、入手日期、失去日期、备注", { exact: true })).toBeVisible();
   return editor;
 }
 
@@ -230,35 +230,129 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   await expect(cards.filter({ hasText: "纯白" })).toHaveCount(1);
 });
 
+test("自建模板里的日期字段也从面板上选：可以只选到年或者年月，回头换年份留得住的留着", async ({ page }) => {
+  const name = `影碟 ${run}`;
+  const creating = await createOwnTemplate(page, name);
+  await addField(creating, 1, "发行日期", "日期");
+  await saveFields(creating);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("名字").fill(name);
+  await dialog.getByRole("button", { name: "新建", exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByLabel("标题").fill(`某部电影 ${run}`);
+  // 模板里的日期字段收在“更多信息”里，一样从面板上选。只选到年月
+  await openDetails(page);
+  const released = page.getByLabel("发行日期", { exact: true });
+  await expect(released).toHaveText("选择日期");
+  await pickDate(page, "发行日期", "2008-10");
+  await expect(released).toHaveText("2008-10");
+
+  // 再点开，接着往下选日子；选完面板自己收起
+  await released.click();
+  const picker = page.getByRole("dialog", { name: "选择日期" }).filter({ visible: true });
+  await picker.getByRole("button", { name: "5", exact: true }).click();
+  await expect(released).toHaveText("2008-10-05");
+  await expect(picker).toBeHidden();
+
+  // 回头换年份：原来选的日子留不住（2023 年没有 2 月 29 日）就去掉
+  await pickDate(page, "发行日期", "2024-02-29");
+  await released.click();
+  await picker.getByRole("button", { name: "2024年", exact: true }).click();
+  await picker.getByRole("button", { name: "2023", exact: true }).click();
+  await expect(released).toHaveText("2023-02");
+  await page.keyboard.press("Escape");
+
+  // 年份一页二十年，往早的翻页能翻到很早的年代
+  await pickDate(page, "发行日期", "1989-11-09");
+  await expect(released).toHaveText("1989-11-09");
+
+  // 清除
+  await released.click();
+  await picker.getByRole("button", { name: "清除", exact: true }).click();
+  await expect(released).toHaveText("选择日期");
+  await expect(picker).toBeHidden();
+
+  await pickDate(page, "发行日期", "2024");
+
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  // 详情页上照选的显示：发行日期只有年
+  await expect(fact(page, "2024")).toBeVisible();
+});
+
+test("“更多信息”里写得不对时它自己摊开；收起来之后，入口上写着", async ({ page }) => {
+  const name = `模型 ${run}`;
+  const creating = await createOwnTemplate(page, name);
+  await addField(creating, 1, "发行年份", "数字");
+  await saveFields(creating);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("名字").fill(name);
+  await dialog.getByRole("button", { name: "新建", exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByLabel("标题").fill(`某套模型 ${run}`);
+  await openDetails(page);
+  await page.getByLabel("发行年份").fill("很久以前");
+  // 收起来再保存
+  const entry = page.getByText("更多信息", { exact: true });
+  await entry.click();
+
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  // 错在“更多信息”里面，所以它自己摊开，错误写在那一项下面
+  await expect(page.getByText("发行年份要是数字")).toBeVisible();
+  await expect(page.getByLabel("发行年份")).toBeVisible();
+  await expect(page).not.toHaveURL(ITEM_URL);
+
+  // 再收起来：入口上写着有写得不对的地方
+  await entry.click();
+  await expect(entry.locator("..")).toContainText("有写得不对的地方");
+  await expect(page.getByLabel("发行年份")).toBeHidden();
+
+  // 改对了就能存
+  await entry.click();
+  await page.getByLabel("发行年份").fill("2023");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(fact(page, "2023")).toBeVisible();
+});
+
 test("自带的模板只能往藏品上加字段，加了之后用它的类别都能填", async ({ page }) => {
   const editor = await openTemplateFields(page, "书籍");
 
   // 自带的字段折在一起只给人看，能加字段的只有藏品一组
   await expect(editor.getByRole("button", { name: "加一个字段" })).toHaveCount(1);
-  await expect(editor.getByText("自带的 14 个字段，不能改")).toBeVisible();
-  await expect(editor.getByText("名称、入手日期、失去日期", { exact: true })).toBeVisible();
+  // 作品两项、版本连形态八项。藏品层自带的已经没有字段，所以不列
+  await expect(editor.getByText("自带的 10 个字段，不能改")).toBeVisible();
+  await expect(editor.getByText("名称、入手日期、失去日期、备注", { exact: true })).toBeVisible();
+  await editor.getByText("自带的 10 个字段，不能改").click();
+  await expect(editor.getByText("藏品 · 实体")).toHaveCount(0);
+  await expect(editor.getByText("藏品 · 数字")).toHaveCount(0);
+  // 说明这些字段自己录的时候都是选填的，从目录里选中时带出来、只能看
+  await expect(editor.getByText("自己录的时候这些都是选填的", { exact: false })).toBeVisible();
+  await expect(editor.getByText("它们带着值出现，只能看，不能改", { exact: false })).toBeVisible();
 
-  // 这三个是默认字段，自己再加一个同名的会被拦下
+  // 这四个是默认字段，自己再加一个同名的会被拦下
   await addField(editor, 0, "入手日期", "文本");
+  await addField(editor, 0, "备注", "文本");
   await editor.getByRole("button", { name: "保存", exact: true }).click();
   await expect(editor.getByText("“入手日期”是每个模板都有的，不用再加")).toBeVisible();
-  await layerOf(editor, 0).getByRole("button", { name: "删掉这个字段" }).first().click();
+  await expect(editor.getByText("“备注”是每个模板都有的，不用再加")).toBeVisible();
+  const remove = layerOf(editor, 0).getByRole("button", { name: "删掉这个字段" });
+  await remove.first().click();
+  await remove.first().click();
 
   await addField(editor, 0, "书衣状态", "单选", { choices: ["完好", "磨损"] });
-  // 名字不能和自带的重复
+  // 自带的模板在藏品层已经没有字段了：想要一个能筛的“成色”，自己加一个就是
   await addField(editor, 0, "成色", "文本");
-  await editor.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(editor.getByText("自带的字段里已经有“成色”了")).toBeVisible();
-  // 改个名字就行了
-  const group = layerOf(editor, 0);
-  await group.getByLabel("字段的名称").last().fill("购买渠道");
   await saveFields(editor);
 
-  // 内置的“书籍”类别里有这个字段。它是选填的，收在“更多信息”里
+  // 内置的“书籍”类别里有这两个字段。它们是选填的，收在“更多信息”里
   await open(page, "/items/new?category=book");
   await expect(page.getByLabel("书衣状态")).toBeHidden();
   await openDetails(page);
   await expect(page.getByLabel("书衣状态")).toBeVisible();
+  await expect(page.getByLabel("成色", { exact: true })).toBeVisible();
 
   // 自己新建的、也用书籍模板的类别里也有
   await open(page, "/items/new");

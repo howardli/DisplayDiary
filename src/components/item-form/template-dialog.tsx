@@ -19,6 +19,8 @@ import type { TemplateInfo } from "@/lib/templates/model";
 import {
   DEFAULT_FIELDS,
   builtInTemplate,
+  layerFields,
+  type FieldDef,
   type FieldKind,
   type Format,
   type Layer,
@@ -182,8 +184,8 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
         <DialogHeader>
           <DialogTitle>{isNew ? "新建模板" : `${template.name}的字段`}</DialogTitle>
           <DialogDescription>
-            模板决定录一件东西时要填什么，分作品、版本、藏品三层。名称、入手日期、失去日期是每个模板
-            都有的，不用加。
+            模板决定录一件东西时要填什么，分作品、版本、藏品三层。名称、入手日期、失去日期、备注是每个
+            模板都有的，不用加。
             {isNew && "想不出来的先空着，以后随时能加。"}
           </DialogDescription>
         </DialogHeader>
@@ -235,6 +237,7 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
             <p className="text-xs leading-relaxed text-muted-foreground">
               每个模板都有，不用加，也删不掉、改不了。名称必填，是这件东西叫什么（从目录里选的就是作品的名字）；
               两个日期选填，从面板上选，可以只选到年或者年月。失去日期录入的时候不出，编辑的时候才补。
+              备注随便写，你手里这一份的价格、新旧、放在哪儿都写在它里面。
             </p>
           </div>
 
@@ -323,7 +326,10 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
   );
 }
 
-/** 自带的那部分字段，折在一起只给人看。 */
+/**
+ * 自带的那部分字段，折在一起只给人看。没有字段的那一层不列。
+ * 自己录的时候这些都是选填的；从目录里选中作品和版本时，它们带着值出现，只能看不能改。
+ */
 function BuiltInFields({ template }: { template: TemplateDef }) {
   const item = Array.isArray(template.item)
     ? [["藏品", template.item] as const]
@@ -331,25 +337,29 @@ function BuiltInFields({ template }: { template: TemplateDef }) {
         ["藏品 · 实体", template.item.physical ?? []] as const,
         ["藏品 · 数字", template.item.digital ?? []] as const,
       ];
-  const groups: [string, string[]][] = [
-    ["作品", template.work.map((field) => field.label)],
-    ["版本", ["形态", ...template.edition.map((field) => field.label)]],
-    ...item.map(([title, fields]) => [title, fields.map((field) => field.label)] as [string, string[]]),
-  ];
-  const count = groups.reduce((sum, [, labels]) => sum + labels.length, 0);
+  // 版本层第一项固定是形态，它不在 template.edition 里，所以从 layerFields 取
+  const groups: [string, FieldDef[]][] = ([
+    ["作品", template.work],
+    ["版本", layerFields(template, "edition")],
+    ...item,
+  ] as [string, FieldDef[]][]).filter(([, fields]) => fields.length > 0);
+  const count = groups.reduce((sum, [, fields]) => sum + fields.length, 0);
   return (
     <details className="rounded-2xl border border-border px-4 py-3">
       <summary className="cursor-pointer text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
         自带的 {count} 个字段，不能改
       </summary>
       <dl className="mt-3 flex flex-col gap-1.5 text-sm">
-        {groups.map(([title, labels]) => (
+        {groups.map(([title, fields]) => (
           <div key={title} className="flex gap-3">
             <dt className="w-20 shrink-0 text-muted-foreground">{title}</dt>
-            <dd className="min-w-0 leading-relaxed">{labels.join("、")}</dd>
+            <dd className="min-w-0 leading-relaxed">{fields.map((field) => field.label).join("、")}</dd>
           </div>
         ))}
       </dl>
+      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+        自己录的时候这些都是选填的。从目录里选中作品和版本时，它们带着值出现，只能看，不能改。
+      </p>
     </details>
   );
 }

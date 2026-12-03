@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DOUBAN_PORT } from "../playwright.config";
 import { ean13, solidPng } from "./images";
-import { login, logout, open } from "./helpers";
+import { login, logout, open, workCard } from "./helpers";
 
 // 贴一个豆瓣的条目链接，把书或唱片收录进公共目录。问的是一台假的豆瓣，不碰真的。
 //
@@ -187,11 +187,12 @@ test("添加页贴书的链接：收进目录，直接进表单，顶上说一�
   );
 
   // 最上面是作品卡：封面、书名、作者都是现成的；顶上说一声它刚进了目录
-  const main = visible(page);
+  // 作者在卡片上有一次，带出来的那一格还有一次：认卡片上的，限定在卡片里找
   await expect(notice(page, "已经从豆瓣收录进公共目录")).toBeVisible();
-  await expect(main.getByText(BOOK_TITLE, { exact: true })).toBeVisible();
-  await expect(main.getByText(BOOK_AUTHOR)).toBeVisible();
-  await expect(main.locator("img").first()).toHaveAttribute("src", /^\/media\//);
+  const card = workCard(page);
+  await expect(card.getByText(BOOK_TITLE, { exact: true })).toBeVisible();
+  await expect(card.getByText(BOOK_AUTHOR)).toBeVisible();
+  await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
   // 只问了这一次：条目页
   expect(asked).toEqual([`/subject/${BOOK_ID}/`]);
 
@@ -248,13 +249,14 @@ test("添加页贴唱片的链接：收进目录，艺术家在作品层", async
   await importRow(page, "这张唱片").click();
   await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
 
-  const main = visible(page);
-  await expect(main.getByText(ALBUM_TITLE, { exact: true })).toBeVisible();
-  await expect(main.getByText(ALBUM_ARTIST)).toBeVisible();
-  await expect(main.locator("img").first()).toHaveAttribute("src", /^\/media\//);
-  // 默认版本什么都不填：媒体格式不用选，形态选不选都行
+  // 艺术家在卡片上有一次，带出来的那一格还有一次：认卡片上的，限定在卡片里找
+  const card = workCard(page);
+  await expect(card.getByText(ALBUM_TITLE, { exact: true })).toBeVisible();
+  await expect(card.getByText(ALBUM_ARTIST)).toBeVisible();
+  await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
+  // 默认版本上什么都没有：媒体格式不出；形态那一排两个都不选也能存
   await expect(page.getByLabel("媒体格式")).toHaveCount(0);
-  await expect(page.getByRole("radio", { name: "实体" })).toBeEnabled();
+  await expect(page.getByRole("radio", { name: "实体" })).not.toBeChecked();
   expect(asked).toEqual([`/music/subject/${ALBUM_ID}/`]);
 
   await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -273,7 +275,7 @@ test("表单里贴链接：原地选好，不跳页；自由添加时自动换�
   await expect(page).toHaveURL(/\/items\/new$/);
   const main = visible(page);
   await expect(main.getByText(ALBUM2_TITLE, { exact: true })).toBeVisible();
-  await expect(main.getByText(ALBUM_ARTIST)).toBeVisible();
+  await expect(workCard(page).getByText(ALBUM_ARTIST)).toBeVisible();
   await expect(main.getByText("来自公共目录", { exact: false })).toBeVisible();
   await expect(main.getByRole("link", { name: "不是它？重新搜" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "类别" })).toHaveCount(0);
@@ -293,7 +295,7 @@ test("在书籍里贴了一张唱片的链接：先换成唱片的类别再选�
   // 书的模板上没有艺术家：卡上写着他，说明已经按唱片记了
   const main = visible(page);
   await expect(main.getByText(ALBUM2_TITLE, { exact: true })).toBeVisible();
-  await expect(main.getByText(ALBUM_ARTIST)).toBeVisible();
+  await expect(workCard(page).getByText(ALBUM_ARTIST)).toBeVisible();
   await expect(page.getByLabel("作者")).toHaveCount(0);
   // 目录里已经有了，不再去问
   expect(asked).toEqual([]);

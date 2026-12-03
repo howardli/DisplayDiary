@@ -16,6 +16,7 @@ import {
   layerFields,
   subtitleLabel,
   type Layer,
+  type TemplateDef,
 } from "./registry";
 import { parseLayer } from "./validation";
 
@@ -50,7 +51,7 @@ describe("字段合不合规", () => {
         field({ layer: "work", label: "角色", options: ["不该留着"] }),
         field({ layer: "item", label: "成色", kind: "select", options: ["全新", "开盒"] }),
         // 这个模板不区分形态，写了形态也不算
-        field({ layer: "item", label: "备注", format: "digital" }),
+        field({ layer: "item", label: "说明", format: "digital" }),
         field({ layer: "edition", label: "版次" }),
       ]),
     );
@@ -59,7 +60,7 @@ describe("字段合不合规", () => {
       value: [
         { layer: "work", label: "角色", kind: "text", required: false, options: [], key: undefined, format: undefined },
         { layer: "item", label: "成色", kind: "select", required: false, options: ["全新", "开盒"], key: undefined, format: undefined },
-        { layer: "item", label: "备注", kind: "text", required: false, options: [], key: undefined, format: undefined },
+        { layer: "item", label: "说明", kind: "text", required: false, options: [], key: undefined, format: undefined },
         { layer: "edition", label: "版次", kind: "text", required: false, options: [], key: undefined, format: undefined },
       ],
     });
@@ -109,8 +110,8 @@ describe("字段合不合规", () => {
     }
   });
 
-  it("名称、入手日期、失去日期每个模板都有，自己加的字段不能叫这个名字，自建的模板也不行", () => {
-    for (const label of ["名称", "入手日期", "失去日期", " 入手日期 "]) {
+  it("名称、入手日期、失去日期、备注每个模板都有，自己加的字段不能叫这个名字，自建的模板也不行", () => {
+    for (const label of ["名称", "入手日期", "失去日期", "备注", " 入手日期 "]) {
       const result = checkFields(input([field({ layer: "work", label })]));
       expect(result.ok, label).toBe(false);
       if (!result.ok) expect(result.errors["0.label"], label).toContain("每个模板都有");
@@ -123,13 +124,11 @@ describe("字段合不合规", () => {
     expect(checkFields(input([field({ layer: "item", label: "入手价格" })])).ok).toBe(true);
   });
 
-  it("自带的模板只能在藏品上加字段，名字也不能和自带的重复", () => {
+  it("自带的模板只能在藏品上加字段", () => {
     const result = checkFields(
       input([
         field({ layer: "edition", label: "开本" }),
         field({ layer: "work", label: "系列" }),
-        field({ layer: "item", label: "成色" }),
-        field({ layer: "item", label: " 签名或题词 " }),
         field({ layer: "item", label: "书衣状态", kind: "select", options: ["完好"] }),
       ]),
       { builtIn: BUILT_IN.book },
@@ -138,10 +137,33 @@ describe("字段合不合规", () => {
     if (!result.ok) {
       expect(result.errors["0.layer"]).toContain("只能在藏品上加字段");
       expect(result.errors["1.layer"]).toContain("只能在藏品上加字段");
-      expect(result.errors["2.label"]).toContain("自带的字段里已经有“成色”了");
-      // 藏品层的字段按形态分了两套，两套里的名字都算
-      expect(result.errors["3.label"]).toContain("自带的字段里已经有");
-      expect(result.errors["4"]).toBeUndefined();
+      expect(result.errors["2"]).toBeUndefined();
+    }
+    // 自带的模板在藏品层已经没有字段了，所以以前重名的“成色”“签名或题词”现在可以自己加
+    const now = checkFields(
+      input([field({ layer: "item", label: "成色" }), field({ layer: "item", label: " 签名或题词 " })]),
+      { builtIn: BUILT_IN.book },
+    );
+    expect(now.ok).toBe(true);
+  });
+
+  it("自带的藏品层字段里已有的名字不能再加，两种形态里的都算", () => {
+    // 自带的三个模板在藏品层没有字段，这里拿一个带着的来测
+    const builtIn: TemplateDef = {
+      ...BUILT_IN.book,
+      item: {
+        physical: [{ key: "condition", label: "成色", kind: "select", options: [{ value: "new", label: "全新" }] }],
+        digital: [{ key: "account", label: "账号", kind: "text" }],
+      },
+    };
+    const result = checkFields(
+      input([field({ layer: "item", label: "成色" }), field({ layer: "item", label: " 账号 " })]),
+      { builtIn },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors["0.label"]).toContain("自带的字段里已经有“成色”了");
+      expect(result.errors["1.label"]).toContain("自带的字段里已经有“账号”了");
     }
   });
 
@@ -318,7 +340,7 @@ describe("自带字段和自己加的字段合成一个模板", () => {
 
   it("区分形态的自建模板：版本层第一项固定是形态，藏品层的字段按“给哪种形态用”分到两套里", () => {
     const fields: OwnField[] = [
-      stored(KEYS[0], { layer: "item", label: "备注" }),
+      stored(KEYS[0], { layer: "item", label: "说明" }),
       stored(KEYS[1], { layer: "item", label: " scratches", format: "physical" }),
       stored(KEYS[2], { layer: "item", label: "账号", format: "digital" }),
     ];

@@ -13,7 +13,6 @@ import {
 } from "@/components/item-form/form-state";
 import { FormSkeleton, PageHeading } from "@/components/page-bits";
 import { parseEntry, parsePhotoIds } from "@/lib/add/flow";
-import { codeRow } from "@/lib/barcode/codes";
 import { resolveBarcode } from "@/lib/barcode/resolve";
 import { listAreas } from "@/lib/areas/queries";
 import { categoryForTemplate, FREE_CATEGORY_ID } from "@/lib/categories/model";
@@ -168,7 +167,7 @@ async function NewItemBody({
       }
     } else if (result.status === "item") {
       // 这个码记在一件自由添加的藏品上
-      initial = { ...initialForNew(FREE_CATEGORY_ID, photoIds), item: { custom: [codeRow(parsed.code)] } };
+      initial = { ...initialForNew(FREE_CATEGORY_ID, photoIds), item: { barcode: parsed.code } };
       notice = {
         text: `这个条码对应的东西你已经录过了：《${result.title}》。`,
         href: `/items/${result.itemId}`,

@@ -420,6 +420,7 @@ async function waitForUploads(page: Page) {
 async function saveBook(page: Page, key: string, title: string) {
   await open(page, "/items/new?category=book");
   await fillTitle(page, title);
+  await openDetails(page);
   await page.getByLabel("作者").fill("某人");
   await saveButton(page).click();
   await expect(page).toHaveURL(ITEM_URL);
@@ -541,9 +542,9 @@ test("再录三本书和一张带照片的唱片", async ({ page }) => {
   // 唱片：拍了一张方形的照片当封面
   await open(page, "/items/new?category=music");
   await fillTitle(page, MUSIC);
+  await openDetails(page);
   await page.getByLabel("艺术家").fill("某人");
   await page.getByLabel("媒体格式").selectOption("cd");
-  await openDetails(page);
   await page.locator("input[type=file]").setInputFiles([
     { name: "square.png", mimeType: "image/png", buffer: solidPng(600, 600, [60, 120, 200]) },
   ]);

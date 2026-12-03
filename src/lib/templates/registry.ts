@@ -47,7 +47,7 @@ export const FORMAT_LABELS: Record<Format, string> = {
 /** 形态固定存在版本层 attributes 的这个键里。 */
 export const FORMAT_KEY = "format";
 
-const FORMAT_FIELD: FieldDef = {
+export const FORMAT_FIELD: FieldDef = {
   key: FORMAT_KEY,
   label: "形态",
   kind: "select",
@@ -91,7 +91,10 @@ export interface TemplateDef {
   preference?: readonly string[];
   /** 打标签时点一下就能加上的几个 */
   suggestedTags: readonly string[];
-  /** 条码记在版本层的哪个字段。没有这样的字段时是 null，扫到的条码记在自己补充的信息里 */
+  /**
+   * 条码记在哪个字段：标品记在版本层（书的 ISBN、唱片的条码），自由添加记在藏品层的“条码”。
+   * 没有这样的字段时是 null
+   */
   barcodeKey: string | null;
   /** 新建类别、挑模板时，每个模板旁边的一句说明 */
   hint: string;
@@ -149,61 +152,15 @@ const REGIONS: readonly Option[] = [
   { value: "global", label: "全球" },
 ];
 
-const DIGITAL_STORES: readonly Option[] = [
-  { value: "steam", label: "Steam" },
-  { value: "epic", label: "Epic" },
-  { value: "gog", label: "GOG" },
-  { value: "xbox", label: "Xbox / 微软商店" },
-  { value: "psn", label: "PlayStation Store" },
-  { value: "eshop", label: "Nintendo eShop" },
-  { value: "app-store", label: "App Store" },
-  { value: "google-play", label: "Google Play" },
-  { value: "kindle", label: "Kindle" },
-  { value: "apple-books", label: "Apple Books" },
-  { value: "weread", label: "微信读书" },
-  { value: "apple-music", label: "Apple Music" },
-  { value: "netease-music", label: "网易云音乐" },
-  { value: "qq-music", label: "QQ 音乐" },
-];
-
-const CONDITION_NEW_USED: readonly Option[] = [
-  { value: "sealed", label: "全新未拆" },
-  { value: "like_new", label: "近全新" },
-  { value: "very_good", label: "轻微使用痕迹" },
-  { value: "good", label: "明显使用痕迹" },
-  { value: "poor", label: "有缺损" },
-];
-
-const RECORD_GRADE: readonly Option[] = [
-  { value: "sealed", label: "全新未拆" },
-  { value: "nm", label: "NM 近全新" },
-  { value: "vgplus", label: "VG+" },
-  { value: "vg", label: "VG" },
-  { value: "g", label: "G 及以下" },
-];
-
-const YES_NO: readonly Option[] = [
-  { value: "yes", label: "有" },
-  { value: "no", label: "无" },
-];
-
-/** 数字形态的藏品都记这两个字段。各家卖的数字版不一样，所以购买的商店按模板给候选项。 */
-const digitalItemFields = (stores: readonly Option[]): FieldDef[] => [
-  {
-    key: "store",
-    label: "购买的商店",
-    kind: "select",
-    options: stores,
-    allowCustom: true,
-    filterable: true,
-  },
-  { key: "account", label: "账号", kind: "text" },
-];
-
-const DIGITAL_ITEM_FIELDS: FieldDef[] = digitalItemFields(DIGITAL_STORES);
-
 // ---------- 自带的模板 ----------
 // 顺序是书、唱片、游戏。编号就是数据库 templates 表里的编号，公共目录里的作品也按它归类。
+//
+// 自带的模板在藏品层一个字段都没有：你手里这一份的价格、新旧、放在哪儿，都写在备注里，不再一项一项地填。
+// 想要能筛选、能排序的字段（比如成色），自己往藏品层上加（见 fields.ts）。
+//
+// 作品和版本层的字段（作者、平台、媒体格式，连同出版社、地区、版本名这些）自己录的时候没有一个是必填的：
+// 必须写的只有名字，其余想填再填。从目录里或者录过的里面选中作品和版本时，这些字段带着值出现，只能看不能改；
+// 两边用的是同一套字段，卡片、筛选、挑版本读的也都是它们。
 
 export type BuiltInTemplateId = "book" | "music" | "game";
 
@@ -230,7 +187,6 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
         key: "platform",
         label: "平台",
         kind: "multiselect",
-        required: true,
         filterable: true,
         options: GAME_PLATFORMS,
         allowCustom: true,
@@ -259,24 +215,7 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
         placeholder: "如 Steam AppID，以后用来自动补全封面和信息",
       },
     ],
-    item: {
-      physical: [
-        {
-          key: "condition",
-          label: "成色",
-          kind: "select",
-          options: CONDITION_NEW_USED,
-          filterable: true,
-        },
-        {
-          key: "codesUnused",
-          label: "兑换码未使用",
-          kind: "boolean",
-        },
-        { key: "contents", label: "内含物", kind: "text", placeholder: "如 特典、原声碟、设定集" },
-      ],
-      digital: DIGITAL_ITEM_FIELDS,
-    },
+    item: { physical: [], digital: [] },
     badges: ["platform"],
     subtitle: ["editionName", "region"],
     subtitleLayer: "edition",
@@ -290,13 +229,12 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     barcodeKey: "barcode",
     suggestedTags: ["想听", "常听"],
     preference: ["mediaFormat"],
-    work: [{ key: "artist", label: "艺术家", kind: "text", required: true }],
+    work: [{ key: "artist", label: "艺术家", kind: "text" }],
     edition: [
       {
         key: "mediaFormat",
         label: "媒体格式",
         kind: "select",
-        required: true,
         filterable: true,
         options: [
           { value: "cd", label: "CD" },
@@ -333,24 +271,7 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
       { key: "releaseDate", label: "发行日期", kind: "date" },
       { key: "barcode", label: "条码", kind: "text" },
     ],
-    item: {
-      physical: [
-        {
-          key: "discCondition",
-          label: "碟片成色",
-          kind: "select",
-          options: RECORD_GRADE,
-          filterable: true,
-        },
-        {
-          key: "sleeveCondition",
-          label: "封套成色",
-          kind: "select",
-          options: RECORD_GRADE,
-        },
-      ],
-      digital: DIGITAL_ITEM_FIELDS,
-    },
+    item: { physical: [], digital: [] },
     badges: ["mediaFormat"],
     subtitle: ["region", "pressing"],
     subtitleLayer: "edition",
@@ -364,7 +285,7 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     barcodeKey: "isbn",
     suggestedTags: ["想读", "在读", "已读"],
     work: [
-      { key: "author", label: "作者", kind: "text", required: true },
+      { key: "author", label: "作者", kind: "text" },
       { key: "originalLanguage", label: "原文语言", kind: "text" },
     ],
     edition: [
@@ -409,25 +330,7 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
         filterable: true,
       },
     ],
-    item: {
-      physical: [
-        {
-          key: "condition",
-          label: "成色",
-          kind: "select",
-          options: CONDITION_NEW_USED,
-          filterable: true,
-        },
-        {
-          key: "signed",
-          label: "签名或题词",
-          kind: "select",
-          options: YES_NO,
-          filterable: true,
-        },
-      ],
-      digital: DIGITAL_ITEM_FIELDS,
-    },
+    item: { physical: [], digital: [] },
     badges: ["binding"],
     subtitle: ["publisher", "publishYear", "translator"],
     subtitleLayer: "edition",
@@ -449,7 +352,7 @@ export function builtInTemplate(id: string | undefined | null): TemplateDef | un
 }
 
 /**
- * 没有选类别的藏品（自由添加）按它来记：只有藏品一层，没有自己的字段，信息随意补充。
+ * 没有选类别的藏品（自由添加）按它来记：只有藏品一层，上面只自带一个“条码”。
  * 它不是数据库里的模板，只是让“没有模板”也能走同一套读取字段的代码。
  */
 export const FREE_TEMPLATE: TemplateDef = {
@@ -460,20 +363,21 @@ export const FREE_TEMPLATE: TemplateDef = {
   hasEdition: false,
   work: [],
   edition: [],
-  item: [],
+  // 扫到一个没查到的条码时记在这儿，下次再扫到同一个码就认得出（见 src/lib/barcode/resolve.ts）
+  item: [{ key: "barcode", label: "条码", kind: "text" }],
   badges: [],
   subtitle: [],
   subtitleLayer: "edition",
   suggestedTags: [],
-  barcodeKey: null,
+  barcodeKey: "barcode",
 };
 
-// ---------- 每个模板都有的三个字段 ----------
+// ---------- 每个模板都有的四个字段 ----------
 
 /**
- * 每个模板都有、不能删改的三个字段，自己建的模板也一样。
+ * 每个模板都有、不能删改的四个字段，自己建的模板也一样。
  * 它们不在各层的字段清单里，而是藏品自己的列：名称是 items.title，两个日期是 acquired_at 和 lost_at，
- * 所以不受“自带的模板只能往藏品上加字段”这些规矩管，也不会被删掉。
+ * 备注是 notes，所以不受“自带的模板只能往藏品上加字段”这些规矩管，也不会被删掉。
  * 模板弹窗里给人看的清单从这里读。
  */
 export const DEFAULT_FIELDS = [
@@ -491,6 +395,12 @@ export const DEFAULT_FIELDS = [
     required: false,
     // 录的时候东西刚到手，谈不上失去，所以录入的表单里不出它，编辑的时候才有
     hint: "不再拥有它的那一天：卖了、送人了、丢了、坏了都算。录入的时候不出，编辑的时候才补",
+  },
+  {
+    key: "notes",
+    label: "备注",
+    required: false,
+    hint: "你手里这一份的事，想记什么就写什么：多少钱买的、新旧、放在哪儿、有什么特别的地方",
   },
 ] as const;
 
@@ -624,7 +534,8 @@ export function attrLabel(
 }
 
 /**
- * 筛选栏里可以用的字段，加上形态。只收有候选项的字段，三层都算：作品的厂商、版本的平台、藏品的成色。
+ * 筛选栏里可以用的字段，加上形态。只收有候选项的字段，三层都算：作品的厂商、版本的平台、
+ * 自己加在藏品上的单选（自带的模板在藏品层没有字段）。
  * 区分形态的模板，藏品层的字段跟着形态走。
  */
 export function filterableFields(
@@ -637,15 +548,6 @@ export function filterableFields(
       .map((field) => ({ layer, field }));
   return [...pick("work"), ...pick("edition"), ...pick("item")];
 }
-
-/** 自己补充的“名称 – 值”。什么藏品都可以加，想记模板里没有的信息时用。 */
-export interface CustomAttribute {
-  name: string;
-  value: string;
-}
-
-/** 存放自己补充信息的键，在藏品层的 attributes 里。 */
-export const CUSTOM_KEY = "custom";
 
 // ---------- 卡片和联想里怎么显示 ----------
 

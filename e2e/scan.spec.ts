@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL, E2E_DOUBAN_PORT } from "../playwright.config";
 import { barcodeImage, ean13, solidPng } from "./images";
-import { login, logout, open, openDetails } from "./helpers";
+import { login, logout, open, workCard } from "./helpers";
 
 // 每次运行用不一样的号码，这样反复跑也不会和上次的数据混在一起。
 // 公共目录是留着不清的，所以 ISBN 也要每次都不一样。
@@ -212,12 +212,12 @@ test("目录里有的书，输 ISBN 就对上了；10 位和 13 位两种写法�
 
   // 最上面是作品卡：目录里的封面、书名、作者，都不用再填
   const main = visible(page);
+  // 作者在卡片上有一次，带出来的那一格还有一次：认卡片上的，限定在卡片里找
   await expect(main.getByText(CATALOG_TITLE, { exact: true })).toBeVisible();
-  await expect(main.getByText(CATALOG_AUTHOR)).toBeVisible();
-  await expect(main.locator("img").first()).toHaveAttribute("src", /^\/media\//);
+  await expect(workCard(page).getByText(CATALOG_AUTHOR)).toBeVisible();
+  await expect(workCard(page).locator("img")).toHaveAttribute("src", /^\/media\//);
   await expect(page.getByLabel("作者")).toHaveCount(0);
-  await openDetails(page);
-  await page.getByLabel("存放位置").fill("书房 G 架");
+  await page.getByLabel("备注", { exact: true }).fill("书房 G 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   await expect(fact(page, CATALOG_AUTHOR)).toBeVisible();
@@ -234,15 +234,14 @@ test("从一张条形码的图片里认出来；没查到的先记在唱片上�
   await page.locator("input[type=file]").nth(1).setInputFiles(barcodeImage(DISC));
   await expect(page).toHaveURL(new RegExp(`/items/new\\?entry=scan&barcode=${DISC}`));
 
-  // 没查到：说一声，从自由添加开始，条码先记在补充信息里
+  // 没查到：说一声，从自由添加开始，条码先记在藏品的“条码”一栏。
+  // 它是选填的，收在“更多信息”里；已经填上了，所以那一栏自己就摊开着
   await expect(notice(page, "没查到这个条码")).toBeVisible();
-  await expect(page.getByLabel("第 1 条的名称")).toHaveValue("条码");
-  await expect(page.getByLabel("第 1 条的内容")).toHaveValue(DISC);
+  await expect(page.getByLabel("条码", { exact: true })).toHaveValue(DISC);
 
-  // 选了唱片，条码挪进“条码”一栏
+  // 选了唱片，条码挪进版本的“条码”一栏
   await page.getByRole("radio", { name: "唱片" }).click();
   await expect(page.getByLabel("条码", { exact: true })).toHaveValue(DISC);
-  await expect(page.getByLabel("第 1 条的名称")).toHaveCount(0);
   await page.getByLabel("标题").fill(DISC_TITLE);
   await page.getByLabel("艺术家").fill("某人");
   await page.getByLabel("媒体格式").selectOption("cd");
@@ -255,6 +254,31 @@ test("从一张条形码的图片里认出来；没查到的先记在唱片上�
   const main = visible(page);
   await expect(main.getByText(DISC_TITLE, { exact: true })).toBeVisible();
   await expect(main.getByText(/你已经录过 1 份这个版本/)).toBeVisible();
+});
+
+test("没查到的条码记在一件自由添加的藏品上；再扫一次，认得出的就是它", async ({ page }) => {
+  const code = ean13("456000123456");
+  const title = `扫码手办 ${run}`;
+  await typeCode(page, code);
+
+  // 没查到：从自由添加开始，条码在藏品的“条码”一栏里，其余的随手写在备注里
+  await expect(notice(page, "没查到这个条码")).toBeVisible();
+  await expect(page.getByLabel("条码", { exact: true })).toHaveValue(code);
+  await page.getByLabel("名称").fill(title);
+  await page.getByLabel("备注", { exact: true }).fill("盲盒抽的");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+
+  await expect(page).toHaveURL(ITEM_URL);
+  const itemUrl = page.url();
+  // 详情页上条码是自己的一行，没有混进备注里
+  await expect(fact(page, code)).toBeVisible();
+  await expect(page.locator("dl dd").filter({ hasText: "盲盒抽的" })).toHaveText("盲盒抽的");
+
+  // 再输一次同一个码：认出是这件，带过去看
+  await typeCode(page, code);
+  await expect(notice(page, "这个条码对应的东西你已经录过了")).toBeVisible();
+  await page.getByRole("link", { name: "打开看看" }).click();
+  await expect(page).toHaveURL(itemUrl);
 });
 
 test("浏览器没有自带识别时用解码库：Safari、Firefox 走的是这条路", async ({ page }) => {
@@ -292,7 +316,7 @@ test("浏览器没有自带识别时用解码库：Safari、Firefox 走的是这
     expect(wasmRequests.length).toBeGreaterThan(0);
     // 网址上带着解码库的版本，库升级了网址也跟着变
     expect(wasmRequests[0]).toMatch(/\/api\/wasm\/zxing-reader\?v=\d+\.\d+\.\d+$/);
-    await expect(bare.getByLabel("第 1 条的内容")).toHaveValue(code);
+    await expect(bare.getByLabel("条码", { exact: true })).toHaveValue(code);
   } finally {
     await context.close();
   }
@@ -306,14 +330,14 @@ test("目录里没有的书去豆瓣找：找到了就加进目录，ISBN 用扫
   const main = visible(page);
   await expect(notice(page, "豆瓣上找到了这本书")).toBeVisible();
   await expect(main.getByText(FOUND_TITLE, { exact: true })).toBeVisible();
-  await expect(main.getByText(FOUND_AUTHOR)).toBeVisible();
+  // 作者在卡片上有一次，带出来的那一格还有一次：认卡片上的，限定在卡片里找
+  await expect(workCard(page).getByText(FOUND_AUTHOR)).toBeVisible();
   // 封面也下到了
-  await expect(main.locator("img").first()).toHaveAttribute("src", /^\/media\//);
+  await expect(workCard(page).locator("img")).toHaveAttribute("src", /^\/media\//);
   // 豆瓣只被问了两次：按 ISBN 找，跟着跳到条目页
   expect(asked).toEqual([`/isbn/${FOUND_ISBN}/`, `/subject/${stamp}7/`]);
 
-  await openDetails(page);
-  await page.getByLabel("存放位置").fill("书房 H 架");
+  await page.getByLabel("备注", { exact: true }).fill("书房 H 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   // 版本上记的是扫到的 13 位写法，不是条目页上的 10 位
@@ -362,7 +386,7 @@ test("豆瓣拒绝访问：说明原因，ISBN 照常记下，之后两个小时
   // 再输一个没见过的 ISBN：直接说目录里没有，不去问豆瓣
   asked.length = 0;
   await typeCode(page, AFTER_ISBN);
-  await expect(notice(page, "目录里没有这个 ISBN，书名和作者要自己填")).toBeVisible();
+  await expect(notice(page, "目录里没有这个 ISBN，起个名字就能存")).toBeVisible();
   await expect(page.getByLabel("ISBN")).toHaveValue(AFTER_ISBN);
   expect(asked).toEqual([]);
 });

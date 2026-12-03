@@ -9,7 +9,6 @@
 import { chromium } from "@playwright/test";
 import {
   BUILT_IN,
-  FORMAT_KEY,
   FORMAT_LABELS,
   FREE_TEMPLATE,
   layerFields,
@@ -50,15 +49,18 @@ const image = (width, height, palette, options) => ({
   buffer: gradientPng(width, height, PALETTES[palette], options),
 });
 
+// 选了书籍、唱片、游戏这些类别，必须写的只有标题；模板里的字段（作者、平台、媒体格式，连同出版社、地区、
+// 版本名）都是选填的，想填再填，从目录里选中作品和版本时它们带着值出现。价格、新旧、放在哪儿写在备注里。
+// 示例里字段和备注都填了，用来看卡片上的小标签和详情页上的表。
 const DEMO_ITEMS = [
   {
     category: "game",
     format: "physical",
     title: "塞尔达传说 王国之泪",
-    work: { developer: "Nintendo", publisher: "Nintendo", firstReleaseYear: "2023" },
+    work: { developer: "Nintendo", firstReleaseYear: "2023" },
     edition: { platform: ["switch"], editionName: "标准版", region: "hk-zh" },
-    item: { condition: "sealed", codesUnused: true, contents: "说明书、地图" },
-    common: { acquiredAt: "2023-05-12", price: "429", location: "书房 · 第二层" },
+    // 你手里这一份的事（价格、新旧、放在哪儿）随手写在备注里
+    common: { acquiredAt: "2023-05-12", notes: "全新未拆，兑换码没用过，429 元\n书房 · 第二层" },
     images: [
       image(600, 1000, "moss"),
       image(1200, 900, "teal"),
@@ -69,10 +71,9 @@ const DEMO_ITEMS = [
     category: "game",
     format: "digital",
     title: "赛博朋克 2077",
-    work: { developer: "CD PROJEKT RED", publisher: "CD PROJEKT RED", firstReleaseYear: "2020" },
-    edition: { platform: ["steam"], editionName: "终极版", storeId: "1091500" },
-    item: { store: "steam" },
-    common: { price: "199", acquiredAt: "2024-06-01" },
+    work: { developer: "CD PROJEKT RED", firstReleaseYear: "2020" },
+    edition: { platform: ["steam"], editionName: "终极版" },
+    common: { acquiredAt: "2024-06-01", notes: "Steam 上买的，199 元" },
     images: [image(600, 900, "amber")],
   },
   {
@@ -81,8 +82,7 @@ const DEMO_ITEMS = [
     title: "Random Access Memories",
     work: { artist: "Daft Punk" },
     edition: { mediaFormat: "lp", label: "Columbia", region: "us" },
-    item: { discCondition: "nm", sleeveCondition: "nm" },
-    common: { acquiredAt: "2024-03-02", price: "520", location: "客厅 · 黑胶架" },
+    common: { acquiredAt: "2024-03-02", notes: "碟面和封套都近新，520 元\n客厅 · 黑胶架" },
     images: [image(1000, 1000, "slate"), image(1200, 900, "indigo")],
   },
   {
@@ -91,8 +91,7 @@ const DEMO_ITEMS = [
     title: "范特西",
     work: { artist: "周杰伦" },
     edition: { mediaFormat: "cd", region: "tw" },
-    item: { discCondition: "vgplus" },
-    common: { price: "180" },
+    common: { notes: "180 元" },
     images: [image(1000, 1000, "indigo")],
   },
   {
@@ -101,8 +100,7 @@ const DEMO_ITEMS = [
     title: "三体",
     work: { author: "刘慈欣" },
     edition: { publisher: "重庆出版社", language: "zh-hans", publishYear: "2008", binding: "paperback" },
-    item: { condition: "very_good" },
-    common: { acquiredAt: "2019-10-05", price: "93", location: "书房 · 第三层" },
+    common: { acquiredAt: "2019-10-05", notes: "93 元\n书房 · 第三层" },
     images: [image(600, 900, "rose")],
   },
   {
@@ -111,70 +109,56 @@ const DEMO_ITEMS = [
     title: "The Design of Everyday Things",
     work: { author: "Don Norman", originalLanguage: "英文" },
     edition: { publisher: "Basic Books", language: "en", binding: "hardcover" },
-    item: { condition: "like_new", signed: "yes" },
-    common: { price: "145" },
+    common: { notes: "近全新，有作者的签名，145 元" },
     images: [image(620, 930, "teal")],
   },
-  // 下面这些自由添加：不选类别，信息都写在“自己补充的信息”里
+  // 下面这些自由添加：不选类别，想记的都写在备注里
   {
     category: "other",
     title: "某角色 1/7 手办",
-    custom: [
-      { name: "角色", value: "某角色" },
-      { name: "出处作品", value: "某部动画" },
-      { name: "比例", value: "1/7" },
-      { name: "材质", value: "PVC、ABS" },
-      { name: "盒况", value: "轻微压痕" },
+    common: {
+      acquiredAt: "2025-01-18",
+      notes:
+        "某部动画的某角色，1/7，PVC、ABS\n盒况：轻微压痕\n1280 元，展示柜 · 上层",
+    },
+    images: [
+      image(900, 1200, "plum"),
+      image(1200, 900, "plum"),
+      image(900, 1200, "rose"),
     ],
-    common: { acquiredAt: "2025-01-18", price: "1280", location: "展示柜 · 上层" },
-    images: [image(900, 1200, "plum"), image(1200, 900, "plum"), image(900, 1200, "rose")],
   },
   {
     category: "other",
     title: "中世纪城堡积木",
-    custom: [
-      { name: "系列", value: "Icons" },
-      { name: "产品编号", value: "10305" },
-      { name: "发售年份", value: "2022" },
-    ],
-    common: { price: "3299" },
+    common: { notes: "Icons 10305，2022 年发售\n3299 元" },
     images: [image(1200, 900, "moss")],
   },
   {
     category: "other",
     title: "乾隆通宝",
-    custom: [
-      { name: "朝代", value: "清" },
-      { name: "面额", value: "当一文" },
-      { name: "铸局", value: "宝泉局" },
-      { name: "直径", value: "24.1 mm" },
-      { name: "重量", value: "4.2 g" },
-    ],
-    common: { acquiredAt: "2023-11-11", price: "35", location: "钱币册 · 第 3 页" },
+    common: {
+      acquiredAt: "2023-11-11",
+      notes:
+        "清，宝泉局铸，当一文\n直径 24.1 mm，重 4.2 g\n35 元，钱币册 · 第 3 页",
+    },
     images: [image(1000, 1000, "slate", { disc: "#b08d57", hole: "#3f3f46" })],
   },
   {
     category: "other",
     title: "马拉松完赛纪念章",
-    custom: [
-      { name: "授予机构", value: "某赛事组委会" },
-      { name: "年代", value: "2024" },
-      { name: "材质", value: "珐琅" },
-      { name: "绶带", value: "蓝色绶带" },
-    ],
-    common: { acquiredAt: "2024-10-20" },
+    common: {
+      acquiredAt: "2024-10-20",
+      notes: "某赛事组委会 2024 年授予\n珐琅，蓝色绶带",
+    },
     images: [image(900, 1200, "teal", { disc: "#e0b34a" })],
   },
   {
     category: "other",
     title: "手作木勺",
-    custom: [
-      { name: "制作日期", value: "2025-03-15" },
-      { name: "材料", value: "樟木" },
-      { name: "表面处理", value: "胡桃油" },
-      { name: "长度", value: "18 厘米" },
-    ],
-    common: { notes: "第一把自己做完的勺子，铲削的地方还不太平。" },
+    common: {
+      notes:
+        "2025-03-15 做的，樟木，胡桃油，18 厘米\n第一把自己做完的勺子，铲削的地方还不太平。",
+    },
     images: [image(1200, 900, "amber"), image(900, 1200, "amber")],
   },
   // 故意不放图片，用来看没有封面时的样子
@@ -184,8 +168,7 @@ const DEMO_ITEMS = [
     title: "沙丘",
     work: { author: "Frank Herbert" },
     edition: { publisher: "读客文化", language: "zh-hans", binding: "paperback" },
-    item: { condition: "good" },
-    common: { acquiredAt: "2018-07-01", price: "59" },
+    common: { acquiredAt: "2018-07-01", notes: "59 元" },
     images: [],
   },
 ];
@@ -214,11 +197,9 @@ async function pickOption(page, field, value) {
   await page.keyboard.press("Escape");
 }
 
-async function fillLayer(page, category, layer, values, format) {
+async function fillLayer(page, category, layer, values) {
   for (const [key, raw] of Object.entries(values)) {
-    // 形态是在表单最上面单选的，不在字段里填
-    if (key === FORMAT_KEY) continue;
-    const field = layerFields(category, layer, format).find((candidate) => candidate.key === key);
+    const field = layerFields(category, layer).find((candidate) => candidate.key === key);
     if (!field) throw new Error(`${category.id} 的 ${layer} 层没有字段 ${key}`);
     const value = Array.isArray(raw) ? raw : [raw];
     if (field.kind === "multiselect") {
@@ -231,7 +212,7 @@ async function fillLayer(page, category, layer, values, format) {
   }
 }
 
-// 选填的东西都收在“更多信息”里。新打开的表单它是收着的，填之前先点开。
+// 模板里的字段都是选填的，收在“更多信息”里。新打开的表单它是收着的，填之前先点开。
 async function openDetails(page) {
   const entry = page.getByText("更多信息", { exact: true });
   const open = await entry.locator("xpath=ancestor::details[1]").getAttribute("open");
@@ -252,46 +233,29 @@ async function pickDate(page, value) {
 
 async function addItem(page, item) {
   const free = item.category === "other";
-  // 自由添加没有模板，按 FREE_TEMPLATE 走，这样下面读字段的代码只有一套
+  // 自由添加没有模板，按 FREE_TEMPLATE 走：它没有作品和版本，名字那一栏叫“名称”
   const category = free ? FREE_TEMPLATE : BUILT_IN[item.category];
   await page.goto(`${base}/items/new`);
   await settle(page);
 
   // 自由添加是默认的，不用选
   if (!free) await page.getByRole("radio", { name: category.label }).click();
-  if (item.format) {
-    await page.getByRole("radio", { name: FORMAT_LABELS[item.format] }).click();
-  }
   await page.getByLabel(category.hasEdition ? "标题" : "名称", { exact: true }).fill(item.title);
   // 点一下标题栏，让联想列表收起来，免得挡住下面的控件
   await page.getByRole("heading", { name: "录入藏品" }).click();
-  // 下面要填的几乎都是选填的，收在“更多信息”里
+  // 模板里的字段都是选填的，收在“更多信息”里；形态也在里面，默认是实体。数字版的先改形态，再填版本
   await openDetails(page);
-
+  if (item.format === "digital") {
+    await page.getByRole("radio", { name: FORMAT_LABELS.digital }).click();
+  }
   if (category.hasEdition) {
     await fillLayer(page, category, "work", item.work ?? {});
     await fillLayer(page, category, "edition", item.edition ?? {});
-    await fillLayer(page, category, "item", item.item ?? {}, item.format);
-  }
-
-  for (const [index, row] of (item.custom ?? []).entries()) {
-    await page.getByRole("button", { name: "添加一条" }).click();
-    await page.getByLabel(`第 ${index + 1} 条的名称`).fill(row.name);
-    await page.getByLabel(`第 ${index + 1} 条的内容`).fill(row.value);
   }
 
   const common = item.common ?? {};
-  for (const [label, key] of [
-    ["入手日期", "acquiredAt"],
-    ["价格", "price"],
-    ["存放位置", "location"],
-    ["来源", "source"],
-    ["备注", "notes"],
-  ]) {
-    if (!common[key]) continue;
-    if (key === "acquiredAt") await pickDate(page, common[key]);
-    else await page.getByLabel(label, { exact: true }).fill(common[key]);
-  }
+  if (common.acquiredAt) await pickDate(page, common.acquiredAt);
+  if (common.notes) await page.getByLabel("备注", { exact: true }).fill(common.notes);
 
   if (item.images.length > 0) {
     await page.locator("input[type=file]").setInputFiles(item.images);

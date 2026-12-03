@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectSignedIn, login, logout, open, openDetails, openFilters, pickDate } from "./helpers";
+import {
+  brought,
+  expectSignedIn,
+  login,
+  logout,
+  open,
+  openDetails,
+  openFilters,
+  pickDate,
+} from "./helpers";
 import { photo } from "./images";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
@@ -41,6 +50,13 @@ const badge = (page: Page, text: string) =>
 const fact = (page: Page, value: string) =>
   page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
 
+// 详情页的备注里有这句（备注可以有好几行）
+const note = (page: Page, text: string) =>
+  page.locator("dl dd").filter({ hasText: text });
+
+// 录入表单里的备注。你手里这一份的事（价格、新旧、放在哪儿）都写在这儿
+const notes = (page: Page) => page.getByLabel("备注", { exact: true });
+
 // 等照片都传完：保存按钮可以点了，缩略图换成了服务器上的地址。
 async function waitForUploads(page: Page) {
   await expect(page.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
@@ -48,28 +64,34 @@ async function waitForUploads(page: Page) {
   await expect(images.first()).toHaveAttribute("src", /^\/media\//, { timeout: 15000 });
 }
 
-test("录入一个带三张照片的实体游戏", async ({ page }) => {
+test("选了游戏之后必填的只有标题：模板里的字段都是选填的，想填再填", async ({ page }) => {
   await open(page, "/items/new");
   await expectSignedIn(page);
 
-  // 表单一打开是自由添加，没有选类别；选了“游戏”之后实体是默认选好的
+  // 表单一打开是自由添加，没有选类别
   await expect(page.getByLabel("名称")).toBeVisible();
   await page.getByRole("radio", { name: "游戏" }).click();
   await expect(page.getByRole("radio", { name: "游戏" })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByRole("radio", { name: "实体" })).toHaveAttribute("aria-checked", "true");
 
   await page.getByLabel("标题").fill(GAME);
-  // 选填的收在“更多信息”里，点开再填
+  // 选了类别之后，明面上只有标题、入手日期、照片、备注：必须写的只有标题。模板里的字段（平台，连同开发商、
+  // 版本名、地区这些）都是选填的，收在“更多信息”里；价格、新旧、放在哪儿写在备注里
+  for (const gone of ["价格", "成色", "存放位置"]) {
+    await expect(page.getByLabel(gone)).toHaveCount(0);
+  }
+  for (const optional of ["开发商", "平台", "版本名", "地区"]) {
+    await expect(page.getByLabel(optional)).toBeHidden();
+  }
+  // 形态也收在“更多信息”里，默认是实体
+  await expect(page.getByRole("radio", { name: "实体" })).toBeHidden();
+  const entry = page.getByText("更多信息", { exact: true }).locator("..");
+  await expect(entry).toContainText("开发商");
+  await expect(entry).toContainText("形态、平台、版本名");
+  // 想填的照着模板填。平台记在版本上，和从目录里选中的游戏是同一个字段，卡片上的小标签、筛选都认它
   await openDetails(page);
-  await page.getByLabel("开发商").fill("Nintendo");
-  await page.getByLabel("首发年份").fill("2023");
   await pickOption(page, "平台", "Switch");
-  await page.getByLabel("版本名").fill("标准版");
-  await page.getByLabel("地区").selectOption("hk-zh");
-  await page.getByLabel("成色").selectOption("sealed");
   await pickDate(page, "入手日期", "2026-11-01");
-  await page.getByLabel("价格").fill("429");
-  await page.getByLabel("存放位置").fill("书房 A 架");
+  await notes(page).fill("标准版，港中版\n任天堂开发，2023 年首发\n全新未拆，429 元\n书房 A 架");
 
   await page.locator("input[type=file]").setInputFiles([photo(0), photo(1), photo(2)]);
   await waitForUploads(page);
@@ -80,15 +102,15 @@ test("录入一个带三张照片的实体游戏", async ({ page }) => {
   await expect(page).toHaveURL(ITEM_URL);
   physicalUrl = page.url();
   await expect(page.getByRole("heading", { level: 1, name: GAME })).toBeVisible();
-  await expect(badge(page, "Switch")).toBeVisible();
-  await expect(page.getByText("标准版", { exact: true })).toBeVisible();
+  // 形态默认是实体；自己填的平台和目录里的一样，是小标签，详情页上也有单独的一行。没填的开发商没有
   await expect(badge(page, "实体")).toBeVisible();
-
-  // 三层的信息分开显示
-  await expect(fact(page, "Nintendo")).toBeVisible();
-  await expect(fact(page, "港中版")).toBeVisible();
-  await expect(fact(page, "¥ 429")).toBeVisible();
-  await expect(fact(page, "书房 A 架")).toBeVisible();
+  await expect(badge(page, "Switch")).toBeVisible();
+  await expect(fact(page, "Switch")).toBeVisible();
+  await expect(page.locator("dl dt").filter({ hasText: "开发商" })).toHaveCount(0);
+  // 备注照写的样子显示，换行也在
+  await expect(note(page, "标准版")).toHaveText(
+    "标准版，港中版\n任天堂开发，2023 年首发\n全新未拆，429 元\n书房 A 架",
+  );
 
   // 三张照片都在，大图用的是服务器处理过的图片
   await expect(page.getByRole("button", { name: /^第 \d+ 张$/ })).toHaveCount(3);
@@ -109,10 +131,9 @@ test("录入一个带三张照片的实体游戏", async ({ page }) => {
   await expect(card).toHaveCount(1);
   await expect(card).toHaveAttribute("href", physicalUrl.replace(/^https?:\/\/[^/]+/, ""));
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
-  await expect(card.getByText("标准版 · 港中版")).toBeVisible();
 });
 
-test("同一个作品再录一个 Steam 数字版", async ({ page }) => {
+test("同一个作品再录一个数字版：形态在“更多信息”里改", async ({ page }) => {
   await open(page, "/items/new");
   await page.getByRole("radio", { name: "游戏" }).click();
   await page.getByLabel("标题").fill(GAME);
@@ -120,16 +141,23 @@ test("同一个作品再录一个 Steam 数字版", async ({ page }) => {
   // 标题联想里能找到刚才的作品。它现在只有一个版本，所以这一行就是那个版本；
   // 想再录一个新版本，点进去之后按“自己填一个新版本”
   await page.getByRole("option", { name: /1 个藏品$/ }).click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("Switch");
+  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
+  // 选中的版本带着资料（平台）：同一套字段带出来了，只能看，改不了
+  await expect(brought(page, "platform")).toHaveText(/Switch/);
+  await expect(page.getByLabel("平台")).toHaveCount(0);
+
+  // 想再录一个新版本，按“自己填一个新版本”：新版本是自己的，字段都能填。
+  // 形态默认实体，收在“更多信息”里（带出来了平台，它已经摊开着）
   await page.getByRole("button", { name: "自己填一个新版本" }).click();
   await expect(page.getByText("下的新版本")).toBeVisible();
-
   await page.getByRole("radio", { name: "数字" }).click();
+  await expect(page.getByRole("radio", { name: "数字" })).toHaveAttribute("aria-checked", "true");
   await pickOption(page, "平台", "Steam");
-  await openDetails(page);
-  await page.getByLabel("版本名").fill("终极版");
-  await page.getByLabel("购买的商店").selectOption("steam");
-  await page.getByLabel("价格").fill("199");
+  // 数字版从前有的“购买的商店”“账号”两项没有了，写在备注里
+  for (const gone of ["购买的商店", "账号"]) {
+    await expect(page.getByLabel(gone)).toHaveCount(0);
+  }
+  await notes(page).fill("Steam 上买的，199 元");
 
   // 数字版没有照片，传的是版本封面
   await expect(page.getByText("照片", { exact: true })).toHaveCount(0);
@@ -164,10 +192,13 @@ test("录入时可以选用已经录过的版本", async ({ page }) => {
   const chooser = page.getByRole("group", { name: "版本" });
   // 两个已录的版本，外加“自己填一个新版本”
   await expect(chooser.getByRole("button")).toHaveCount(3);
-  await chooser.getByRole("button", { name: "Switch · 标准版 · 港中版" }).click();
+  // 自己录的版本填了平台，卡片上就是平台
+  await chooser.getByRole("button", { name: "Switch", exact: true }).click();
 
   await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
-  // 选了已有版本之后就不用再填版本的信息了
+  // 选用已有版本时，它的字段带着值出现，只能看：平台有，是输入不了的那一种；没填的版本名不出
+  await expect(brought(page, "platform")).toHaveText(/Switch/);
+  await expect(page.getByLabel("平台")).toHaveCount(0);
   await expect(page.getByLabel("版本名")).toHaveCount(0);
 
   await pickDate(page, "入手日期", "2026-11-20");
@@ -184,8 +215,6 @@ test("日期是从面板上一层一层选的：可以只选到年或者年月",
   const title = `只选到年份的专辑 ${run}`;
   await open(page, "/items/new?category=music");
   await page.getByLabel("标题").fill(title);
-  await page.getByLabel("艺术家").fill("某人");
-  await page.getByLabel("媒体格式").selectOption("cd");
 
   // 入手日期就在名字下面，是一个按钮，不能打字；什么都不选也能存
   const acquired = page.getByLabel("入手日期", { exact: true });
@@ -204,52 +233,32 @@ test("日期是从面板上一层一层选的：可以只选到年或者年月",
   // 失去日期录入的时候不出：东西刚到手，谈不上失去
   await expect(page.getByLabel("失去日期", { exact: true })).toHaveCount(0);
 
-  // 模板里的日期（发行日期）收在“更多信息”里，一样从面板上选。只选到年月
-  await openDetails(page);
-  const released = page.getByLabel("发行日期", { exact: true });
-  await pickDate(page, "发行日期", "2008-10");
-  await expect(released).toHaveText("2008-10");
-
   // 再点开，接着往下选日子；选完面板自己收起
-  await released.click();
+  await acquired.click();
+  await picker.getByRole("button", { name: "10月", exact: true }).click();
   await picker.getByRole("button", { name: "5", exact: true }).click();
-  await expect(released).toHaveText("2008-10-05");
+  await expect(acquired).toHaveText("2017-10-05");
   await expect(picker).toBeHidden();
 
   // 回头换年份：原来选的日子留不住（2023 年没有 2 月 29 日）就去掉
-  await pickDate(page, "发行日期", "2024-02-29");
-  await released.click();
+  await pickDate(page, "入手日期", "2024-02-29");
+  await acquired.click();
   await picker.getByRole("button", { name: "2024年", exact: true }).click();
   await picker.getByRole("button", { name: "2023", exact: true }).click();
-  await expect(released).toHaveText("2023-02");
+  await expect(acquired).toHaveText("2023-02");
   await page.keyboard.press("Escape");
 
-  // 年份一页二十年，往早的翻页能翻到很早的年代
-  await pickDate(page, "发行日期", "1989-11-09");
-  await expect(released).toHaveText("1989-11-09");
-
   // 清除
-  await released.click();
+  await acquired.click();
   await picker.getByRole("button", { name: "清除", exact: true }).click();
-  await expect(released).toHaveText("选择日期");
+  await expect(acquired).toHaveText("选择日期");
   await expect(picker).toBeHidden();
 
-  // “更多信息”收着的时候，里面有写得不对的（比如价格不是数字），入口上会写
-  await pickDate(page, "发行日期", "2024");
-  await page.getByLabel("价格").fill("abc");
-  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
-  const entry = page.getByText("更多信息", { exact: true });
-  await entry.click();
-  await expect(page.getByText("有写得不对的地方")).toBeVisible();
-  await expect(page.getByLabel("价格")).toBeHidden();
-  await entry.click();
-  await page.getByLabel("价格").fill("");
-
+  await pickDate(page, "入手日期", "2017");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
-  // 详情页上照选的显示：入手日期只有年，发行日期也只有年
+  // 详情页上照选的显示：入手日期只有年
   await expect(fact(page, "2017")).toBeVisible();
-  await expect(fact(page, "2024")).toBeVisible();
 
   // 编辑的时候失去日期才出现，在入手日期旁边。只选到年月
   await page.getByRole("link", { name: "编辑" }).click();
@@ -268,16 +277,35 @@ test("日期是从面板上一层一层选的：可以只选到年或者年月",
   await expect(card.locator("img, .font-serif.text-5xl").first()).toHaveClass(/grayscale|opacity-40/);
 });
 
-test("必填项没填时会指出来", async ({ page }) => {
+test("选了类别之后只有名字是必须写的：别的都空着也能存", async ({ page }) => {
+  const bare = `只写了名字的游戏 ${run}`;
   await open(page, "/items/new");
   await page.getByRole("radio", { name: "游戏" }).click();
-  await page.getByLabel("标题").fill(`${GAME} 缺平台`);
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-
-  await expect(page.getByText("平台是必填的")).toBeVisible();
-  await expect(page).toHaveURL(/\/items\/new/);
 
   // 名字空着的时候，浏览器自带的必填检查会直接拦住提交，不会发到服务器
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(/\/items\/new/);
+  expect(
+    await page
+      .getByLabel("标题")
+      .evaluate(
+        (element) => (element as HTMLInputElement).validity.valueMissing,
+      ),
+  ).toBe(true);
+
+  // 平台、开发商这些从前必填的，现在一个都不用填；入手日期和备注也空着
+  await page.getByLabel("标题").fill(bare);
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(page.getByRole("heading", { level: 1, name: bare })).toBeVisible();
+  await expect(badge(page, "实体")).toBeVisible();
+  // 详情页的表里只有形态这一行：没有平台、开发商，入手日期和备注也空着
+  await expect(page.locator("dl dt")).toHaveText(["形态"]);
+
+  await open(page, `/?q=${encodeURIComponent(bare)}`);
+  await expect(page.getByRole("link", { name: bare, exact: true })).toHaveCount(1);
+
+  // 自由添加也一样：名字空着存不了
   await open(page, "/items/new");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(/\/items\/new/);
@@ -288,7 +316,7 @@ test("必填项没填时会指出来", async ({ page }) => {
   ).toBe(true);
 });
 
-test("不是标品的东西自由添加：起个名字，随意写几条名称和值，打上标签", async ({ page }) => {
+test("不是标品的东西自由添加：起个名字，随手写几句备注，打上标签", async ({ page }) => {
   const name = `木勺 ${run}`;
   await open(page, "/items/new");
 
@@ -298,39 +326,39 @@ test("不是标品的东西自由添加：起个名字，随意写几条名称�
   await expect(page.getByLabel("失去日期", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: "书籍" })).toHaveAttribute("aria-checked", "false");
   await page.getByLabel("名称").fill(name);
-  // 其余的都收在“更多信息”里，一开始是收着的，入口上写着里面有什么
+  // 备注就在明面上。从前的价格、存放位置、自己补充的信息都没有了，想记什么写什么
+  await expect(notes(page)).toBeVisible();
+  for (const gone of ["价格", "来源", "存放位置"]) {
+    await expect(page.getByLabel(gone)).toHaveCount(0);
+  }
+  await expect(page.getByRole("button", { name: "添加一条" })).toHaveCount(0);
+  await notes(page).fill("樟木，18 厘米\n80 块钱买的，放在厨房第二个抽屉");
+
+  // 其余的（条码、展示区、标签）收在“更多信息”里，一开始是收着的，入口上写着里面有什么
   const details = page.locator("main").filter({ visible: true }).locator("details");
   await expect(details).not.toHaveAttribute("open");
-  await expect(details).toContainText("价格");
+  await expect(details).toContainText("条码、展示区、标签");
   await expect(details).toContainText("选填");
   await openDetails(page);
-  await expect(page.getByLabel("价格")).toBeVisible();
-  await page.getByRole("button", { name: "添加一条" }).click();
-  await page.getByLabel("第 1 条的名称").fill("材质");
-  await page.getByLabel("第 1 条的内容").fill("樟木");
-  await page.getByLabel("价格").fill("abc");
-
-  // 价格不是数字，不让保存
-  await expect(page.getByText("价格要是数字")).toBeVisible();
-  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
+  await expect(page.getByLabel("条码", { exact: true })).toBeVisible();
 
   // 标签回车分隔，输到一半就点走了也算一个
   const tags = page.getByRole("textbox", { name: "标签" });
   await tags.fill("手作");
   await tags.press("Enter");
   await tags.fill("最爱");
-  await page.getByLabel("备注").click();
+  await notes(page).click();
   await expect(tags).toHaveValue("");
   await expect(page.getByRole("button", { name: "移除标签 手作" })).toBeVisible();
 
-  await page.getByLabel("价格").fill("80");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page).toHaveURL(ITEM_URL);
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  // 名称在左边一列，内容在右边一列
-  await expect(page.locator("dl").filter({ hasText: "材质" })).toBeVisible();
-  await expect(fact(page, "樟木")).toBeVisible();
+  // 备注照写的样子显示，换行也在
+  await expect(page.locator("dl").filter({ hasText: "备注" })).toContainText(
+    "樟木，18 厘米\n80 块钱买的，放在厨房第二个抽屉",
+  );
   // 自由添加的没有类别标签，但有刚才打的标签
   await expect(page.getByRole("link", { name: "手作", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "最爱", exact: true })).toBeVisible();
@@ -408,18 +436,23 @@ test("编辑藏品", async ({ page }) => {
   await open(page, physicalUrl);
   await page.getByRole("link", { name: "编辑" }).click();
 
-  // 选填的填过了，所以“更多信息”自己就摊开着
-  await expect(page.getByText("已填", { exact: false })).toHaveCount(0);
-  await expect(page.getByLabel("价格")).toHaveValue("429");
-  await page.getByLabel("价格").fill("500");
-  await page.getByLabel("版本名").fill("豪华版");
+  // 自己录的版本是自己的，字段照常能改。平台填过了，所以“更多信息”自己摊开着
+  await expect(page.getByLabel("开发商")).toBeVisible();
+  await expect(page.getByText("更多信息", { exact: true }).locator("..")).toContainText(
+    "形态、平台",
+  );
+  await expect(notes(page)).toHaveValue(
+    "标准版，港中版\n任天堂开发，2023 年首发\n全新未拆，429 元\n书房 A 架",
+  );
+  await notes(page).fill(
+    "标准版，港中版\n任天堂开发，2023 年首发\n近全新，500 元出给了朋友\n书房 A 架",
+  );
   // 是从详情页点“编辑”跳过来的，详情页还隐藏着，所以只数看得见的表单里的
   await expect(page.locator("form").filter({ visible: true }).locator("ul li img")).toHaveCount(3);
   await page.getByRole("button", { name: "保存修改" }).click();
 
   await expect(page).toHaveURL(physicalUrl);
-  await expect(fact(page, "¥ 500")).toBeVisible();
-  await expect(page.getByText("豪华版", { exact: true })).toBeVisible();
+  await expect(note(page, "500 元出给了朋友")).toBeVisible();
   // 编辑不会弄丢照片
   await expect(page.getByRole("button", { name: /^第 \d+ 张$/ })).toHaveCount(3);
 });

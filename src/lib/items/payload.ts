@@ -11,17 +11,6 @@ export const MAX_PHOTOS = 50;
 const blankToUndefined = (value: unknown) =>
   value === "" || value === null ? undefined : value;
 
-const optionalText = (max: number) =>
-  z.preprocess(
-    blankToUndefined,
-    z
-      .string({ error: "格式不对" })
-      .trim()
-      .min(1)
-      .max(max, { error: "太长了" })
-      .optional(),
-  );
-
 // 两个日期都可以不填，或者只写到年、年月
 const optionalDate = () => {
   const invalid = `日期格式不对，${DATE_HINT}`;
@@ -30,18 +19,6 @@ const optionalDate = () => {
     dateSchema(() => () => invalid, invalid).optional(),
   );
 };
-
-// 价格传最小货币单位的整数，比如分。
-const optionalPrice = () =>
-  z.preprocess(
-    blankToUndefined,
-    z
-      .number({ error: "价格要是数字" })
-      .int({ error: "价格最多精确到分" })
-      .min(0, { error: "价格不能是负数" })
-      .max(1_000_000_000_000, { error: "价格太大了" })
-      .optional(),
-  );
 
 export const itemPayloadSchema = z.object({
   // 编辑时带上要修改的藏品
@@ -89,14 +66,11 @@ export const itemPayloadSchema = z.object({
     .max(20, { error: "关联作品太多了" })
     .optional(),
 
-  // 所有类别共通的信息。两个日期可以只写到年或者年月，见 src/lib/partial-date.ts
+  // 所有类别共通的信息，也就是每个模板都有的默认字段（见 src/lib/templates/registry.ts 的 DEFAULT_FIELDS）。
+  // 两个日期可以只写到年或者年月，见 src/lib/partial-date.ts
   acquiredAt: optionalDate(),
   // 失去日期：不再拥有它的那一天。还留着的不传
   lostAt: optionalDate(),
-  price: optionalPrice(),
-  currency: optionalText(8),
-  source: optionalText(200),
-  location: optionalText(200),
   notes: z.preprocess(
     blankToUndefined,
     z.string().trim().max(5000, { error: "备注太长了" }).optional(),

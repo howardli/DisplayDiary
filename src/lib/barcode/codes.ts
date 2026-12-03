@@ -149,15 +149,9 @@ export function codeAliases(parsed: ParsedCode): string[] {
 }
 
 /**
- * 这个模板把条码记在版本层的哪个字段（书的 ISBN、唱片和游戏的条码）。
- * 模板上没有这样的字段，或者根本没选类别（自由添加）时是 null，条码记在自己补充的信息里。
+ * 这个模板把条码记在哪个字段：书的 ISBN、唱片的条码记在版本层，自由添加记在藏品层的“条码”
+ * （它在哪一层见 src/components/item-form/form-state.ts 的 barcodeLayer）。没有这样的字段时是 null。
  */
 export function barcodeField(template: TemplateDef | undefined): string | null {
   return template?.barcodeKey ?? null;
 }
-
-/** 自由添加的藏品把扫到的条码记成一条“条码：…”的补充信息，名字固定成这个。 */
-export const CODE_ROW_NAME = "条码";
-
-/** 这样的一行，可以直接放进表单的补充信息里。 */
-export const codeRow = (code: string) => ({ name: CODE_ROW_NAME, value: code });

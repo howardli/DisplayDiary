@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { PencilIcon, TagIcon } from "lucide-react";
 import { cn } from "cn";
-import { currencySymbol, fromMinorUnits } from "@/components/item-form/form-state";
 import { DeleteItemButton } from "@/components/delete-item-button";
 import { PageHeading } from "@/components/page-bits";
 import { PhotoGallery, type GalleryPhoto } from "@/components/photo-gallery";
@@ -18,6 +17,7 @@ import type { Media } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import {
   FORMAT_LABELS,
+  FREE_TEMPLATE,
   RELATION_TYPES,
   badgeLabels,
   defaultFieldLabel,
@@ -69,10 +69,11 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
   const { item, work, edition } = detail;
   // 没有照片时显示的封面：版本的官方封面，版本没有再用作品的
   const fallback = detail.editionCover ?? detail.workCover;
-  // 所在的类别用的模板。自由添加的没有
-  const template = templateOf(new TemplateSet(templates).forCategory(detail.category));
+  // 所在的类别用的模板。自由添加的没有，按 FREE_TEMPLATE 走，这样下面读字段的代码只有一套
+  const template =
+    templateOf(new TemplateSet(templates).forCategory(detail.category)) ?? FREE_TEMPLATE;
   // 画框的形状跟着类别用的模板走，和列表里这个类别的栏位一个形状
-  const slot = slotRatioFor(template?.id);
+  const slot = slotRatioFor(template.id);
   const format: Format | null = isFormat(edition?.attributes.format)
     ? edition.attributes.format
     : null;
@@ -123,12 +124,11 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
               {FORMAT_LABELS[format]}
             </Badge>
           )}
-          {template &&
-            badgeLabels(template, edition?.attributes).map((badge) => (
-              <Badge key={badge} variant="outline" className={badgeTouch}>
-                {badge}
-              </Badge>
-            ))}
+          {badgeLabels(template, edition?.attributes).map((badge) => (
+            <Badge key={badge} variant="outline" className={badgeTouch}>
+              {badge}
+            </Badge>
+          ))}
           {/* 放进了展示区的话，点一下回到首页上它所在的那个区 */}
           {detail.area && (
             <Badge asChild variant="secondary" className={badgeTouch}>
@@ -150,14 +150,14 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
         <Facts
           rows={[
             // 版本层空着的模板（手办这类）没有版本的信息
-            ...(template?.hasEdition
+            ...(template.hasEdition
               ? [
                   ...layerRows(detail, "work", template),
                   ...layerRows(detail, "edition", template),
                 ]
               : []),
+            // 自由添加的藏品层只有一个“条码”，扫到却没查到的条码记在那儿
             ...layerRows(detail, "item", template),
-            ...customRows(detail.item.attributes.custom),
             ...commonRows(detail),
           ]}
         />
@@ -203,9 +203,8 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
 function layerRows(
   detail: ItemDetail,
   layer: Layer,
-  template: TemplateDef | undefined,
+  template: TemplateDef,
 ): [string, string][] {
-  if (!template) return [];
   const format = isFormat(detail.edition?.attributes.format)
     ? detail.edition.attributes.format
     : undefined;
@@ -223,31 +222,12 @@ function layerRows(
   });
 }
 
-// 自己补充的"名称 – 值"存在 custom 这个键里
-function customRows(value: unknown): [string, string][] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((entry) =>
-    typeof entry === "object" && entry !== null &&
-    typeof entry.name === "string" && entry.name.trim() !== "" &&
-    typeof entry.value === "string"
-      ? [[entry.name, entry.value] as [string, string]]
-      : [],
-  );
-}
-
+/** 每个模板都有的默认字段：两个日期和备注。 */
 function commonRows({ item }: ItemDetail): [string, string][] {
   const rows: [string, string][] = [];
   if (item.acquiredAt) rows.push([defaultFieldLabel("acquiredAt"), item.acquiredAt]);
   if (item.lostAt) rows.push([defaultFieldLabel("lostAt"), item.lostAt]);
-  if (item.price !== null) {
-    rows.push([
-      "价格",
-      `${currencySymbol(item.currency)} ${fromMinorUnits(item.price, item.currency)}`,
-    ]);
-  }
-  if (item.source) rows.push(["来源", item.source]);
-  if (item.location) rows.push(["存放位置", item.location]);
-  if (item.notes) rows.push(["备注", item.notes]);
+  if (item.notes) rows.push([defaultFieldLabel("notes"), item.notes]);
   return rows;
 }
 

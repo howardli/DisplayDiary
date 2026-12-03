@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { solidPng } from "./images";
-import { closeFilters, login, logout, open, openDetails, openFilters } from "./helpers";
+import { brought, closeFilters, login, logout, open, openDetails, openFilters } from "./helpers";
 
 // 每次运行用一个不一样的书名，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
@@ -35,8 +35,11 @@ const versions = (page: Page) => page.getByRole("group", { name: "版本" });
 const version = (page: Page, text: string) =>
   versions(page).getByRole("button", { name: new RegExp(text) });
 
-// 表单里“形态”那一排：实体还是数字
+// 表单里“形态”那一排：实体还是数字。收在“更多信息”里；选中的版本带着形态时不出这一排，改成带出来的那一项
 const shape = (page: Page) => page.getByRole("radiogroup", { name: "形态" });
+
+// 录入表单里的备注
+const notes = (page: Page) => page.getByLabel("备注", { exact: true });
 
 // 目录里的专辑在标题联想里的那一行：它带着一个默认版本，点一下就选中
 const catalogAlbumOption = (page: Page, title: string) =>
@@ -148,17 +151,20 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
 
   await paperback.click();
   await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
-  // 作者和出版社都是目录里的，不用自己填
+  // 作者和出版社都是目录里带出来的：和能填的字段是同一套，带着值，只能看。
+  // 带出来了东西，所以“更多信息”自己就摊开着；作品是目录里的，关联不到别的作品上，所以没有“关联作品”
+  await expect(brought(page, "author")).toContainText(AUTHOR);
+  await expect(brought(page, "publisher")).toContainText("乙出版社");
+  for (const key of ["author", "publisher", "format"]) {
+    await expect(brought(page, key).locator("input, select, button, textarea")).toHaveCount(0);
+  }
   await expect(page.getByLabel("作者")).toHaveCount(0);
   await expect(page.getByLabel("出版社")).toHaveCount(0);
-  // 目录里的版本带着形态（实体），已经定了：这一排只能看
-  const physical = shape(page).getByRole("radio", { name: "实体" });
-  await expect(physical).toBeChecked();
-  await expect(physical).toBeDisabled();
-  // 作品和版本都是现成的，明面上只要填入手日期；其余的收在“更多信息”里
-  await expect(page.getByLabel("作者")).toHaveCount(0);
-  await openDetails(page);
-  await page.getByLabel("存放位置").fill("书房 A 架");
+  await expect(page.getByText("更多信息", { exact: true }).locator("..")).not.toContainText("关联作品");
+  // 目录里的版本带着形态（实体），已经定了：它也是带出来的，不是能点的那一排
+  await expect(brought(page, "format")).toContainText("实体");
+  await expect(shape(page)).toHaveCount(0);
+  await page.getByLabel("备注", { exact: true }).fill("书房 A 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page).toHaveURL(ITEM_URL);
@@ -194,9 +200,8 @@ test("公共目录里的条目只能引用，改不了", async ({ page }) => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   }, renamed);
 
-  // 藏品这一层照常能改
-  await openDetails(page);
-  await page.getByLabel("存放位置").fill("书房 B 架");
+  // 备注照常能改
+  await page.getByLabel("备注", { exact: true }).fill("书房 B 架");
   await page.getByRole("button", { name: "保存修改" }).click();
 
   await expect(page).toHaveURL(itemUrl);
@@ -227,7 +232,7 @@ test("删掉藏品后，公共目录里的条目和封面还在", async ({ page 
   expect(image.status()).toBe(200);
 });
 
-test("录入唱片时能选到目录里的专辑，艺术家已经填好，卡片用的是专辑封面", async ({ page }) => {
+test("录入唱片时能选到目录里的专辑：选上就行，封面用的是专辑的", async ({ page }) => {
   await open(page, "/items/new?category=music");
   await page.getByLabel("标题").fill(ALBUM);
 
@@ -236,21 +241,24 @@ test("录入唱片时能选到目录里的专辑，艺术家已经填好，卡�
   await expect(option.locator("img")).toHaveAttribute("src", /^\/media\//);
   await option.click();
 
-  // 目录里的专辑带着一个默认版本，点一下就选中了它。艺术家是目录里的，不用自己填
+  // 目录里的专辑带着一个默认版本，点一下就选中了它。艺术家是目录里带出来的：同一套字段，带着值，只能看；
+  // 默认版本上什么都没有，所以媒体格式不出。带出来了艺术家，“更多信息”自己就摊开着
   await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
+  await expect(brought(page, "artist")).toContainText(ALBUM_ARTIST);
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
+  await expect(page.getByLabel("媒体格式")).toHaveCount(0);
 
-  // 默认版本没带形态。在“形态”里选了一个，就是在同一个作品下自己填一个新版本：是 CD 还是黑胶照常要选
+  // 默认版本没带形态，形态那一排两个都不选；选了一个，就不再是用着现成的版本，
+  // 变成了在这个作品下填新版本：自己的版本，字段都能填
   const shapePicker = shape(page);
   await expect(shapePicker.getByRole("radio", { name: "实体" })).not.toBeChecked();
+  await expect(shapePicker.getByRole("radio", { name: "数字" })).not.toBeChecked();
   await shapePicker.getByRole("radio", { name: "实体" }).click();
   await expect(shapePicker.getByRole("radio", { name: "实体" })).toBeChecked();
-  // 不再是用着现成的版本，变成了在这个作品下填新版本
   await expect(page.getByText("用的是已经录过的版本")).toHaveCount(0);
   await expect(page.getByText("下的新版本")).toBeVisible();
   await page.getByLabel("媒体格式").selectOption("cd");
-  await openDetails(page);
-  await page.getByLabel("存放位置").fill("书房 C 架");
+  await notes(page).fill("书房 C 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page).toHaveURL(ITEM_URL);
@@ -267,19 +275,17 @@ test("录入唱片时能选到目录里的专辑，艺术家已经填好，卡�
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
 });
 
-test("引用了目录里的作品时标题只读，作品的信息不显示，自己的版本照常能改", async ({
-  page,
-}) => {
+test("引用了目录里的作品时标题只读，带出来的作品信息只能看，自己的版本照常能改", async ({ page }) => {
   await open(page, `${new URL(albumUrl).pathname}/edit`);
 
   await expect(page.getByLabel("标题")).toHaveAttribute("readonly", "");
+  await expect(brought(page, "artist")).toContainText(ALBUM_ARTIST);
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
   await expect(page.getByText("来自公共目录", { exact: false })).toBeVisible();
 
-  // 版本是自己的，可以改；藏品这一层也照常能改
+  // 版本是自己在作品下填的，照常能改；备注也是
   await page.getByLabel("媒体格式").selectOption("lp");
-  await openDetails(page);
-  await page.getByLabel("存放位置").fill("书房 E 架");
+  await page.getByLabel("备注", { exact: true }).fill("书房 E 架");
   await page.getByRole("button", { name: "保存修改" }).click();
 
   await expect(page).toHaveURL(albumUrl);
@@ -319,8 +325,9 @@ test("自己新建的类别用书籍的模板，也能搜到目录里的东西",
   await dialog.getByRole("button", { name: "新建", exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  // 新建的类别选好了，用的是书籍的模板：要填作者，标题联想里也有目录里的书
+  // 新建的类别选好了，用的是书籍的模板：字段和“书籍”一样（都是选填的），标题联想里也有目录里的书
   await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+  await openDetails(page);
   await expect(page.getByLabel("作者")).toBeVisible();
   await page.getByLabel("标题").fill(BOOK);
   await expect(catalogBookOption(page)).toContainText("2 个版本");

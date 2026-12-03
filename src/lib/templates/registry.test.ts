@@ -3,11 +3,13 @@ import {
   BUILT_IN,
   BUILT_IN_LIST,
   BUILT_IN_TEMPLATE_IDS,
+  DEFAULT_FIELDS,
   FORMAT_KEY,
   FREE_TEMPLATE,
   RELATION_TYPES,
   badgeLabels,
   builtInTemplate,
+  defaultFieldLabel,
   editionSummary,
   fieldValueLabel,
   filterableFields,
@@ -83,8 +85,8 @@ describe("模板的结构", () => {
     }
     expect(layerFields(FREE_TEMPLATE, "work")).toEqual([]);
     expect(layerFields(FREE_TEMPLATE, "edition")).toEqual([]);
-    // 自由添加没有自己的字段，信息都在自己补充的那一份里
-    expect(layerFields(FREE_TEMPLATE, "item")).toEqual([]);
+    // 自由添加在藏品层只自带一个“条码”，其余想记的都写在备注里
+    expect(layerFields(FREE_TEMPLATE, "item").map((field) => field.key)).toEqual(["barcode"]);
   });
 
   it("每一层里的字段名不重复，标签不为空", () => {
@@ -102,15 +104,29 @@ describe("模板的结构", () => {
   it("有形态的模板，版本层第一项固定是形态，藏品层按形态各有一套", () => {
     for (const template of ALL.filter((item) => item.hasFormat)) {
       expect(layerFields(template, "edition")[0].key).toBe(FORMAT_KEY);
-      const item = template.item;
-      if (Array.isArray(item)) {
+      if (Array.isArray(template.item)) {
         throw new Error(`${template.id} 的藏品层应该按形态分开`);
       }
-      expect(item.physical?.length).toBeGreaterThan(0);
-      expect(item.digital?.length).toBeGreaterThan(0);
     }
     for (const template of ALL.filter((item) => !item.hasFormat)) {
       expect(Array.isArray(template.item)).toBe(true);
+    }
+  });
+
+  it("自带的模板在藏品层一个字段都没有：价格、新旧、放在哪儿都写在备注里，不再一项一项地填", () => {
+    for (const template of BUILT_IN_LIST) {
+      expect(layerFields(template, "item", "physical"), template.id).toEqual([]);
+      expect(layerFields(template, "item", "digital"), template.id).toEqual([]);
+    }
+  });
+
+  it("自带的模板里，作品和版本上没有一个必填的字段：必须写的只有名字，其余想填再填", () => {
+    for (const template of BUILT_IN_LIST) {
+      for (const layer of ["work", "edition"] as const) {
+        for (const field of template[layer]) {
+          expect(field.required, `${template.id}.${layer}.${field.key}`).toBeUndefined();
+        }
+      }
     }
   });
 
@@ -158,12 +174,12 @@ describe("模板的结构", () => {
         expect(layerFields(template, layer, "physical").some((own) => own.key === field.key), `${template.id}.${layer}.${field.key}`).toBe(true);
       }
     }
-    // 游戏的形态、平台、地区在版本层，成色在藏品层，都能筛；开发商在作品层，是文本，不能筛
+    // 游戏的形态、平台、地区在版本层，都能筛；开发商在作品层，是文本，不能筛。
+    // 藏品层自带的没有字段，所以藏品层没什么可筛的
     expect(filterableFields(BUILT_IN.game, "physical").map(({ layer, field }) => `${layer}.${field.key}`)).toEqual([
       "edition.format",
       "edition.platform",
       "edition.region",
-      "item.condition",
     ]);
   });
 
@@ -192,6 +208,15 @@ describe("模板的结构", () => {
   });
 });
 
+describe("每个模板都有的默认字段", () => {
+  it("名称、入手日期、失去日期、备注四个，标签从这一份里取", () => {
+    expect(DEFAULT_FIELDS.map((field) => field.label)).toEqual(["名称", "入手日期", "失去日期", "备注"]);
+    expect(DEFAULT_FIELDS.map((field) => field.required).filter(Boolean)).toHaveLength(1);
+    expect(defaultFieldLabel("title")).toBe("名称");
+    expect(defaultFieldLabel("notes")).toBe("备注");
+  });
+});
+
 describe("取值的显示文字", () => {
   const platform = layerFields(BUILT_IN.game, "edition").find((f) => f.key === "platform")!;
 
@@ -207,11 +232,9 @@ describe("取值的显示文字", () => {
   });
 
   it("布尔值和带单位的数字", () => {
-    const unused = layerFields(BUILT_IN.game, "item", "physical").find(
-      (f) => f.key === "codesUnused",
-    )!;
-    expect(valueLabel(unused, true)).toBe("是");
-    expect(valueLabel(unused, false)).toBe("否");
+    const opened: FieldDef = { key: "opened", label: "开盒了吗", kind: "boolean" };
+    expect(valueLabel(opened, true)).toBe("是");
+    expect(valueLabel(opened, false)).toBe("否");
     const weight: FieldDef = { key: "weightG", label: "重量", kind: "number", unit: "g" };
     expect(valueLabel(weight, 3.7)).toBe("3.7 g");
   });

@@ -4,7 +4,6 @@
 import { z } from "zod";
 import { isPartialDate } from "../partial-date.ts";
 import {
-  CUSTOM_KEY,
   layerFields,
   type TemplateDef,
   type FieldDef,
@@ -19,7 +18,8 @@ export type ParseResult =
   | { ok: false; errors: Record<string, string> };
 
 const TEXT_MAX = 500;
-const CUSTOM_MAX = 50;
+// 多选最多选几项
+const CHOICES_MAX = 50;
 
 /** 日期写错时，告诉人可以怎么写 */
 export const DATE_HINT = "可以写成 2019、2019-10 或者 2019-10-05";
@@ -93,7 +93,7 @@ function fieldSchema(field: FieldDef): z.ZodType {
       base = z
         .array(single, { error: error(`请选择${field.label}`) })
         .min(1, { error: `${field.label}至少选一项` })
-        .max(CUSTOM_MAX, { error: `${field.label}选得太多了` });
+        .max(CHOICES_MAX, { error: `${field.label}选得太多了` });
       break;
     }
   }
@@ -104,55 +104,20 @@ function fieldSchema(field: FieldDef): z.ZodType {
   );
 }
 
-const customAttributeSchema = z.object({
-  name: z
-    .string({ error: "请填写名称" })
-    .trim()
-    .min(1, { error: "请填写名称" })
-    .max(50, { error: "名称太长了" }),
-  value: z
-    .string({ error: "请填写内容" })
-    .trim()
-    .min(1, { error: "请填写内容" })
-    .max(TEXT_MAX, { error: "内容太长了" }),
-});
-
-// 名称和内容都空着的行直接丢掉。
-function dropEmptyCustom(value: unknown) {
-  if (!Array.isArray(value)) return blankToUndefined(value);
-  const text = (entry: unknown, key: "name" | "value") =>
-    typeof entry === "object" && entry !== null
-      ? String((entry as Record<string, unknown>)[key] ?? "").trim()
-      : "";
-  return value.filter(
-    (entry) => text(entry, "name") !== "" || text(entry, "value") !== "",
-  );
-}
-
 /**
  * 某一层的字段取值规则。这一层里没有定义的键会被丢掉。
- * 藏品层除了模板里的字段，还收一份自己补充的“名称 – 值”，什么藏品都可以加。
  */
 export function layerSchema(template: TemplateDef, layer: Layer, format?: Format) {
   const shape: Record<string, z.ZodType> = {};
   for (const field of layerFields(template, layer, format)) {
     shape[field.key] = fieldSchema(field);
   }
-  if (layer === "item") {
-    shape[CUSTOM_KEY] = z.preprocess(
-      dropEmptyCustom,
-      z
-        .array(customAttributeSchema, { error: "自己补充的信息格式不对" })
-        .max(CUSTOM_MAX, { error: `自己补充的信息最多 ${CUSTOM_MAX} 条` })
-        .optional(),
-    );
-  }
   return z.object(shape);
 }
 
 /**
  * 校验某一层的字段取值，返回规范化后的取值，或者每个字段的错误信息。
- * 错误的键是字段名，自定义信息的是 custom.序号.name 这样的形式。
+ * 错误的键是字段名。
  */
 export function parseLayer(
   input: unknown,

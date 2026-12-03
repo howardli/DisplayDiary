@@ -160,11 +160,11 @@ describe("在库里找这个码", () => {
 });
 
 describe("条码记在哪个字段", () => {
-  it("书是 ISBN，唱片和游戏是条码，自由添加和没选类别都没有", () => {
+  it("书是 ISBN，唱片和游戏是版本上的条码，自由添加是藏品上的“条码”，没选模板就没有", () => {
     expect(barcodeField(BUILT_IN.book)).toBe("isbn");
     expect(barcodeField(BUILT_IN.music)).toBe("barcode");
     expect(barcodeField(BUILT_IN.game)).toBe("barcode");
-    expect(barcodeField(FREE_TEMPLATE)).toBeNull();
+    expect(barcodeField(FREE_TEMPLATE)).toBe("barcode");
     expect(barcodeField(undefined)).toBeNull();
   });
 });

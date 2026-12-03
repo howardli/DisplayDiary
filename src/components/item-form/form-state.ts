@@ -1,13 +1,37 @@
 // 录入表单内部的数据结构，以及把表单内容变成提交数据的规则。
-import { barcodeField, CODE_ROW_NAME } from "@/lib/barcode/codes";
+import { barcodeField } from "@/lib/barcode/codes";
 import { FREE_CATEGORY_ID } from "@/lib/categories/model";
-import type { TemplateDef, RelationType } from "@/lib/templates/registry";
+import {
+  FORMAT_KEY,
+  layerFields,
+  type FieldDef,
+  type Format,
+  type Layer,
+  type TemplateDef,
+  type RelationType,
+} from "@/lib/templates/registry";
 import type { Attributes } from "@/lib/templates/validation";
 import type { ItemPayload } from "@/lib/items/payload";
 import { mediaUrl } from "@/lib/media/url";
 import type { EditionSuggestion } from "./suggestions";
 import type { FieldValue, FormValues } from "@/components/item-form/fields";
 import type { PhotoDraft } from "@/components/item-form/photo-uploader";
+
+/** 填了东西的值。“否”也算填了。 */
+export const hasValue = (value: FieldValue | undefined) =>
+  Array.isArray(value)
+    ? value.length > 0
+    : typeof value === "boolean"
+      ? value
+      : value !== undefined && value !== "";
+
+/**
+ * 某一层里表单上出的字段：模板里定义了什么就是什么，自己录的和从目录里选中的用的是同一套。
+ * 形态是单独选的，不算在里面。
+ */
+export function entryFields(template: TemplateDef, layer: Layer, format?: Format): FieldDef[] {
+  return layerFields(template, layer, format).filter((field) => field.key !== FORMAT_KEY);
+}
 
 /**
  * 作品和版本从哪里来：
@@ -37,21 +61,12 @@ export interface RelationDraft {
   toWorkTitle: string;
 }
 
-/** 自己添加的一条“名称 – 值”。 */
-export interface CustomRow {
-  name: string;
-  value: string;
-}
-
+/** 每个模板都有的默认字段里，除去名称的那几个（见 src/lib/templates/registry.ts 的 DEFAULT_FIELDS）。 */
 export interface CommonValues {
   // 两个日期都是规范的写法（见 src/lib/partial-date.ts），空着是空串
   acquiredAt: string;
   lostAt: string;
-  // 按平时书写的金额保存，比如 129.9，提交时再换算成最小货币单位
-  price: string;
-  currency: string;
-  source: string;
-  location: string;
+  // 随便写。你手里这一份的价格、新旧、放在哪儿，都写在这儿
   notes: string;
 }
 
@@ -66,7 +81,6 @@ export interface FormState {
   work: FormValues;
   edition: FormValues;
   item: FormValues;
-  custom: CustomRow[];
   // 标签的名字
   tags: string[];
   relations: RelationDraft[];
@@ -132,10 +146,6 @@ export interface FormInitial {
 const EMPTY_COMMON: CommonValues = {
   acquiredAt: "",
   lostAt: "",
-  price: "",
-  currency: "CNY",
-  source: "",
-  location: "",
   notes: "",
 };
 
@@ -168,7 +178,6 @@ export function emptyState(category: string, template?: TemplateDef): FormState 
     // 有实体和数字之分的类别，默认先选实体
     edition: template?.hasFormat ? { format: "physical" } : {},
     item: {},
-    custom: [],
     tags: [],
     relations: [],
     photos: [],
@@ -184,19 +193,6 @@ export function emptyState(category: string, template?: TemplateDef): FormState 
     areaId: "",
     common: { ...EMPTY_COMMON },
   };
-}
-
-// 服务器存的自定义信息理论上都是“名称、内容”的文字，这里还是确认一下。
-function readCustomRows(value: unknown): CustomRow[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((entry) =>
-    typeof entry === "object" &&
-    entry !== null &&
-    typeof entry.name === "string" &&
-    typeof entry.value === "string"
-      ? [{ name: entry.name, value: entry.value }]
-      : [],
-  );
 }
 
 // 服务器存下来的字段取值都是这几种类型，这里确认一遍再交给输入框。
@@ -224,8 +220,6 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
     status: "done",
   }));
   const cover = initial.photos.find((photo) => photo.isCover);
-  // 自定义信息单独放着，不和别的字段混在一起
-  const { custom, ...item } = initial.item;
 
   return {
     id: initial.id,
@@ -243,8 +237,7 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
         : {}),
       ...toFormValues(initial.edition),
     },
-    item: toFormValues(item),
-    custom: readCustomRows(custom),
+    item: toFormValues(initial.item),
     tags: [...initial.tags],
     relations: initial.relations.map((relation) => ({ ...relation })),
     photos,
@@ -270,8 +263,12 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
   };
 }
 
-/** 换类别时把扫到的条码带到新类别该放的地方。
- * 标品有自己的条码字段（书的 ISBN、唱片的条码），自由添加记在“条码”那一行补充信息里。
+/** 条码记在哪一层：有作品和版本的标品记在版本上（书的 ISBN、唱片的条码），自由添加记在藏品上。 */
+export const barcodeLayer = (template: TemplateDef): Layer =>
+  template.hasEdition ? "edition" : "item";
+
+/**
+ * 换类别时把扫到的条码带到新类别该放的地方：标品记在版本的条码字段上，自由添加记在藏品的“条码”一栏。
  * next 是换好类别之后的表单，这里只管把条码挪过去。
  */
 export function carryCode(
@@ -280,54 +277,16 @@ export function carryCode(
   from?: TemplateDef,
   to?: TemplateDef,
 ): FormState {
-  const row = previous.custom.find((item) => item.name === CODE_ROW_NAME);
-  const fromField = barcodeField(from);
-  const code =
-    row?.value.trim() ||
-    (fromField && typeof previous.edition[fromField] === "string"
-      ? previous.edition[fromField].trim()
-      : "");
-  if (!code) return next;
+  const fromField = from && barcodeField(from);
+  const current = from && fromField ? previous[barcodeLayer(from)][fromField] : undefined;
+  const code = typeof current === "string" ? current.trim() : "";
+  const toField = to && barcodeField(to);
+  // 没有条码，或者换了类别之后没有地方放它，就原样交回去
+  if (!code || !to || !toField) return next;
 
-  const rest = previous.custom.filter((item) => item !== row);
-  const toField = barcodeField(to);
-  return toField
-    ? { ...next, edition: { ...next.edition, [toField]: code }, custom: rest }
-    : { ...next, custom: [{ name: CODE_ROW_NAME, value: code }, ...rest] };
-}
-
-// ---------- 金额 ----------
-
-export const CURRENCIES = [
-  { value: "CNY", label: "人民币 ¥", symbol: "¥" },
-  { value: "JPY", label: "日元 ¥", symbol: "¥" },
-  { value: "USD", label: "美元 $", symbol: "$" },
-  { value: "EUR", label: "欧元 €", symbol: "€" },
-  { value: "GBP", label: "英镑 £", symbol: "£" },
-  { value: "HKD", label: "港币 HK$", symbol: "HK$" },
-  { value: "TWD", label: "新台币 NT$", symbol: "NT$" },
-];
-
-export const currencySymbol = (currency: string) =>
-  CURRENCIES.find((item) => item.value === currency)?.symbol ?? currency;
-
-// 日元没有“分”，最小单位就是元。
-const minorDigits = (currency: string) => (currency === "JPY" ? 0 : 2);
-
-/**
- * 把平时书写的金额换算成最小货币单位，比如 129.9 元换成 12990 分。
- * 空着、不是数字、或者是负数时返回 undefined。
- */
-export function toMinorUnits(text: string, currency: string): number | undefined {
-  if (text.trim() === "") return undefined;
-  const value = Number(text.trim());
-  if (!Number.isFinite(value) || value < 0) return undefined;
-  return Math.round(value * 10 ** minorDigits(currency));
-}
-
-/** 反过来，把最小货币单位换成平时书写的金额。 */
-export function fromMinorUnits(minor: number, currency: string): string {
-  return String(minor / 10 ** minorDigits(currency));
+  const layer = barcodeLayer(to);
+  const values = { ...next[layer], [toField]: code };
+  return layer === "edition" ? { ...next, edition: values } : { ...next, item: values };
 }
 
 // ---------- 提交 ----------
@@ -341,10 +300,7 @@ export function fromMinorUnits(minor: number, currency: string): string {
 export function buildPayload(state: FormState, template?: TemplateDef): ItemPayload {
   const digital = state.edition.format === "digital";
   const common = state.common;
-  const price = toMinorUnits(common.price, common.currency);
   const editsWork = state.mode === "new" || state.mode === "edit";
-  // 名称和内容都空着的行不提交
-  const custom = state.custom.filter((row) => row.name.trim() !== "" || row.value.trim() !== "");
 
   return {
     id: state.mode === "edit" ? state.id : undefined,
@@ -357,7 +313,7 @@ export function buildPayload(state: FormState, template?: TemplateDef): ItemPayl
     workId: state.mode === "underWork" || state.mode === "pickVersion" ? state.workId : undefined,
     work: state.work,
     edition: state.edition,
-    item: custom.length > 0 ? { ...state.item, custom } : state.item,
+    item: state.item,
     relations:
       template?.hasEdition && editsWork
         ? state.relations
@@ -366,11 +322,6 @@ export function buildPayload(state: FormState, template?: TemplateDef): ItemPayl
         : undefined,
     acquiredAt: common.acquiredAt || undefined,
     lostAt: common.lostAt || undefined,
-    price,
-    currency: price === undefined ? undefined : common.currency,
-    source: common.source.trim() || undefined,
-    // 数字版没有存放位置
-    location: digital ? undefined : common.location.trim() || undefined,
     notes: common.notes.trim() || undefined,
     // 不传表示还没归类
     areaId: state.areaId || undefined,
