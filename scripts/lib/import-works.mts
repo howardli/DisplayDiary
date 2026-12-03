@@ -67,6 +67,8 @@ export async function importWorks<T, I extends { coverUrl: string | null }>(
         console.log(`${label} 已导入${cover}：《${name}》`);
       } else if (outcome.changed ?? true) {
         tally.updated++;
+        // 来源把这一条归到了另一个作品下：说出来是挪了，不是资料变了
+        if (outcome.moved) console.log(`${label} 挪到了另一个作品下：《${name}》`);
         // 换了封面和补上封面是两回事，分开说
         if (outcome.coverAdded) {
           console.log(

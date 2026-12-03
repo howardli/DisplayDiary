@@ -543,3 +543,69 @@ test("别名：中文名、简称都能搜到同一个作品，写在标题下�
   await open(page, `/?q=${encodeURIComponent(zh)}`);
   await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
 });
+
+test("来源改了条目的名字：版本挪到该在的作品下，藏品跟着走，腾空的作品删掉", async ({ page }) => {
+  if (!covers) throw new Error("封面的图片服务没有开起来");
+  const tag = stamp.toString(36);
+  const title = `改名测试游戏 ${tag}`;
+  const remake = `${title}：重制版`;
+  const base = covers.base;
+  const game = (index: number, platform: string, releaseDate: string) => ({
+    databaseId: `${stamp}9${index}`,
+    name: title,
+    platform,
+    releaseDate,
+    covers: [{ region: "North America", url: `${base}/rename-${index}-us.png` }],
+  });
+  const [pc, handheld, playstation] = [
+    game(1, "Windows", "2015-05-19"),
+    game(2, "Nintendo Switch", "2016-06-16"),
+    game(3, "Sony Playstation 5", "2017-03-03"),
+  ];
+  const titleInput = page.getByLabel("标题");
+  // 联想里这个作品的那一行（底下“新建”那一行也带着游戏名，所以要求名字后面跟着空格）
+  const work = (name: string) => listbox(page).getByRole("option", { name: new RegExp(`^${name} `) });
+
+  // 三个平台上的版本先都在同一个作品下，PS5 上录了一件
+  await importFromJson([pc, handheld, playstation], [
+    "--platform",
+    "Windows,Nintendo Switch,Sony Playstation 5",
+  ]);
+  await open(page, "/items/new?category=game");
+  await titleInput.fill(title);
+  await expect(work(title)).toContainText("3 个版本");
+  await work(title).click();
+  await version(page, "PS5").click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+
+  // 来源把 PS5 上的那一版拆出去，单成一个游戏：版本挪到新名字的作品下。
+  // 原来的作品名下少了它，作品资料在排头的版本上改；挪过去的那个版本自己记的名字也变了
+  const split = await importFromJson([pc, handheld, { ...playstation, name: remake }], ["--refresh"]);
+  expect(split.match(/挪到了另一个作品下：《[^》]* · PS5》/g)).toHaveLength(1);
+  expect(split).toMatch(/更新 2 个版本，1 个版本没有变化/);
+  await open(page, "/items/new?category=game");
+  await titleInput.fill(title);
+  await expect(work(title)).toContainText("2 个版本");
+  await titleInput.fill(remake);
+  // 只有一个版本的作品，那一行直接写着平台和藏品的件数：录的那一件跟着版本过来了
+  await expect(work(remake)).toContainText("PS5");
+  await expect(work(remake)).toContainText("1 个藏品");
+  // 藏品指着的是版本，跟着走：在新名字的作品里选中的就是录过的那一个
+  await work(remake).click();
+  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PS5");
+
+  // 又改了回去：两组并成一组，版本挪回来，新名字那个作品腾空了，删掉
+  const merged = await importFromJson([pc, handheld, playstation], ["--refresh"]);
+  expect(merged.match(/挪到了另一个作品下：《[^》]* · PS5》/g)).toHaveLength(1);
+  expect(merged).toContain("删掉 1 个一个版本都不剩的作品。");
+  await open(page, "/items/new?category=game");
+  await titleInput.fill(title);
+  await expect(work(title)).toContainText("3 个版本");
+  // 同一个游戏不再有两个作品：联想里只有它和底下的“新建”
+  await expect(listbox(page).getByRole("option")).toHaveCount(2);
+  // 录过的那一件还在 PS5 这个版本上
+  await work(title).click();
+  await version(page, "PS5").click();
+  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PS5");
+});

@@ -23,6 +23,7 @@ import {
   inFullScope,
   labelOf,
   planSync,
+  resolveWorks,
   summaryLine,
   type SyncPlan,
   type Uncovered,
@@ -32,6 +33,7 @@ import {
   importEdition,
   importedState,
   refreshPopularity,
+  removeEmptyWorks,
   removeUncovered,
   repairWorkCovers,
   type CatalogEditionInput,
@@ -301,7 +303,8 @@ export async function writeUncovered(
 
 /**
  * 挑出来的条目整理成要写进目录的版本，照作品的先后（热门的在前），同一个作品的排在一起。
- * 作品的编号在整份数据库里定（all），和这次选了哪些条目无关；目录里已经有这个作品的话用它当初的编号（known.workOf）。
+ * 每个作品用目录里的哪一个见 launchbox-sync.ts 的 resolveWorks：编号在整份数据库里定（all），
+ * 目录里已经有这个作品的沿用；来源改了条目的名字时，这一组的版本都归到该在的那个作品下，比对会把要挪的挑出来。
  * aliases 是中文名和简称，按作品名找；清单里没有它的就是空的。
  */
 export function catalogEditions(
@@ -310,17 +313,17 @@ export function catalogEditions(
   known: ImportedState,
   aliases: ReadonlyMap<string, readonly string[]>,
 ): CatalogEditionInput[] {
-  const ids = workIds(all);
-  return groupByTitle(picked).flatMap((group) =>
-    toEditions(
+  const groups = groupByTitle(picked);
+  const works = resolveWorks(groups, known, workIds(all));
+  return groups.flatMap((group) => {
+    const key = titleKey(group[0].name);
+    return toEditions(
       group,
-      known.workOf.get(group[0].databaseId) ??
-        ids.get(titleKey(group[0].name)) ??
-        group[0].databaseId,
+      works.get(key) ?? group[0].databaseId,
       // 同一个作品的条目名字一样，按排头的那个找别名就行
-      aliases.get(titleKey(group[0].name)) ?? [],
-    ),
-  );
+      aliases.get(key) ?? [],
+    );
+  });
 }
 
 // ---------- 比对、写入 ----------
@@ -362,6 +365,7 @@ const addTally = (a: Tally, b: Tally): Tally => ({
 /**
  * 和目录里已有的比一遍，把要写的写了，交回比对的结果（见 planSync）。
  * 新建的、资料变了的、封面缺着或换了图的才写，没变的一个都不碰；只变了评分的作品不算变了，只把热度刷一遍。
+ * 来源把条目改了名字的，版本挪到该在的作品下，腾空的作品删掉。
  * 什么都不用写时就什么都不写，目录原样不动。
  * 被图片服务器拦了、又不接着下（或者歇够了 maxWaits 回还是被拦）时抛出 BlockedError，调用方告诉使用者该怎么办。
  */
@@ -415,6 +419,9 @@ export async function applySync(run: SyncRun): Promise<SyncPlan> {
     }
   }
   run.tally.unchanged += current.kept;
+  // 版本挪到了别的作品下、一个版本都不剩的作品删掉（见 resolveWorks）
+  const emptied = await removeEmptyWorks(db, SOURCE);
+  if (emptied > 0) console.log(`删掉 ${emptied} 个一个版本都不剩的作品。`);
   // 只变了热度的作品不算变了，只把热度刷一遍
   await refreshPopularity(db, SOURCE, current.ratings);
   return current;

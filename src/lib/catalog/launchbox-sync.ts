@@ -6,7 +6,12 @@
 // 只把热度（联想排序用的评分数）刷一遍。
 
 import { attrLabel, BUILT_IN } from "../templates/registry.ts";
-import { entryCoverUrl, type LaunchBoxEntry } from "./launchbox.ts";
+import {
+  editionExternalId,
+  entryCoverUrl,
+  titleKey,
+  type LaunchBoxEntry,
+} from "./launchbox.ts";
 import { sameData, type CatalogEditionInput, type ImportedState, type ImportedWork } from "./store.ts";
 
 /** 报进度时怎么称呼一个版本，比如“The Witcher 3: Wild Hunt · Switch”。 */
@@ -173,6 +178,51 @@ export function rememberUncovered(
   return next;
 }
 
+// ---------- 每个作品用目录里的哪一个 ----------
+
+/**
+ * 每个作品（同名的条目归成的那一组）在目录里对应哪一个：交回 标题（titleKey）→ 作品的外部编号。
+ * groups 是这次要导的各组条目，known 是目录里现在存着的，preferred 是每个标题在整份数据库里编号最小的条目
+ * （见 launchbox.ts 的 workIds），作品本来就拿它当编号。
+ *
+ * 目录里已经有这个编号的作品就用它，哪怕它现在一个版本都没有。来源会把条目改名字：Windows 上的重制版
+ * 从原来的名字里拆出去单成一个游戏，同步给新名字建了作品，版本却还留在旧名字的作品下（以前不挪），
+ * 于是新作品一直空着。现在这一组的版本都归到它这里，由比对和 importEdition 挪过去。
+ *
+ * 没有这个编号的作品，多半是整个标题改了名：看哪个作品实际握着这一组的版本，握得最多的那个沿用
+ * （之后它会被改成新的名字）。别的组按编号认领的作品不能抢：那边的组还在，抢过来两组就并成一个了。
+ * 一个都没有就还用这个编号，由 importEdition 新建。
+ */
+export function resolveWorks(
+  groups: readonly (readonly LaunchBoxEntry[])[],
+  known: ImportedState,
+  preferred: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const wanted = groups.map((group) => {
+    const key = titleKey(group[0].name);
+    return { key, group, id: preferred.get(key) ?? group[0].databaseId };
+  });
+  const claimed = new Set(wanted.filter((item) => known.works.has(item.id)).map((item) => item.id));
+  const resolved = new Map<string, string>();
+  for (const { key, group, id } of wanted) {
+    if (known.works.has(id)) {
+      resolved.set(key, id);
+      continue;
+    }
+    const holding = new Map<string, number>();
+    for (const entry of group) {
+      const holder = known.editions.get(editionExternalId(entry))?.workExternalId;
+      if (holder && !claimed.has(holder)) holding.set(holder, (holding.get(holder) ?? 0) + 1);
+    }
+    // 握得最多的沿用；一样多时编号小的在前，每次排出来都一样
+    const [best] = [...holding].sort(
+      (a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0),
+    );
+    resolved.set(key, best?.[0] ?? id);
+  }
+  return resolved;
+}
+
 // ---------- 比对 ----------
 
 // 不参与比对的：评分和评分人数，只走热度
@@ -289,6 +339,8 @@ export function planSync(
       plan.todo.push(edition);
       continue;
     }
+    // 来源把这个条目归到了另一个作品下（多半是改了名字）：挪过去
+    if (knownEdition.workExternalId !== edition.workExternalId) fields.push("版本：作品");
     fields.push(
       ...changedKeys(knownEdition.attributes, edition.attributes).map(
         (key) => `版本：attributes.${key}`,

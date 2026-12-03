@@ -446,6 +446,13 @@ export function workIds(games: LaunchBoxEntry[]): Map<string, string> {
   return ids;
 }
 
+/**
+ * 一个条目导进来之后是一个版本，版本在外部数据库里的编号：条目的编号后面接上“:edition”，
+ * 和作品自己的编号（就是条目的编号）分开。
+ */
+export const editionExternalId = (entry: Pick<LaunchBoxEntry, "databaseId">): string =>
+  `${entry.databaseId}:edition`;
+
 // 评分数多的在前；一样多时编号小的在前，每次排出来都一样
 export const popularFirst = (a: LaunchBoxEntry, b: LaunchBoxEntry) =>
   b.ratingCount - a.ratingCount || Number(a.databaseId) - Number(b.databaseId);
@@ -572,7 +579,7 @@ export function toEditions(
     const cover = pickCover(entry);
     return {
       source: SOURCE,
-      externalId: `${entry.databaseId}:edition`,
+      externalId: editionExternalId(entry),
       attributes: editionAttributes(entry),
       coverUrl: coverUrl(cover),
       raw: editionRaw(entry, cover),

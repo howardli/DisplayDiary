@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Attributes } from "../templates/validation.ts";
-import { toEditions, type LaunchBoxEntry } from "./launchbox.ts";
+import { groupByTitle, toEditions, workIds, type LaunchBoxEntry } from "./launchbox.ts";
 import {
   archiveFingerprint,
   changedKeys,
@@ -10,13 +10,14 @@ import {
   planSync,
   readRemoteArchive,
   rememberUncovered,
+  resolveWorks,
   retryDue,
   skipUncovered,
   summaryLine,
   type RemoteArchive,
   type Uncovered,
 } from "./launchbox-sync.ts";
-import type { CatalogEditionInput, ImportedState } from "./store.ts";
+import type { CatalogEditionInput, ImportedState, ImportedWork } from "./store.ts";
 
 const entry = (game: Partial<LaunchBoxEntry>): LaunchBoxEntry => {
   return {
@@ -78,7 +79,6 @@ const editions = (...games: LaunchBoxEntry[]) => toEditions(games, "13353");
 function stored(inputs: CatalogEditionInput[], covers = true): ImportedState {
   const state: ImportedState = {
     editionIds: [],
-    workOf: new Map(),
     works: new Map(),
     editions: new Map(),
     coverUrls: new Map(),
@@ -90,6 +90,7 @@ function stored(inputs: CatalogEditionInput[], covers = true): ImportedState {
       id: editionId,
       attributes: structuredClone(edition.attributes) as Attributes,
       raw: structuredClone(edition.raw),
+      workExternalId: edition.workExternalId,
     });
     if (covers && edition.coverUrl) state.coverUrls.set(editionId, edition.coverUrl);
     if (!state.works.has(edition.workExternalId)) {
@@ -101,9 +102,6 @@ function stored(inputs: CatalogEditionInput[], covers = true): ImportedState {
         popularity: edition.work.popularity,
         raw: structuredClone(edition.work.raw),
       });
-      for (const id of edition.work.raw.databaseIds as string[]) {
-        state.workOf.set(String(id), edition.workExternalId);
-      }
     }
     if (covers && edition.workCoverUrl) {
       state.coverUrls.set(`work-${edition.workExternalId}`, edition.workCoverUrl);
@@ -111,6 +109,16 @@ function stored(inputs: CatalogEditionInput[], covers = true): ImportedState {
   }
   return state;
 }
+
+/** 目录里的一个作品，名下一个版本都没有（比如来源改了名字之后新建的那个）。 */
+const emptyWork = (workExternalId: string, title: string): ImportedWork => ({
+  id: `work-${workExternalId}`,
+  title,
+  attributes: {},
+  aliases: [],
+  popularity: null,
+  raw: {},
+});
 
 const labels = (inputs: CatalogEditionInput[]) => inputs.map((edition) => edition.externalId);
 
@@ -403,5 +411,105 @@ describe("没下到封面的条目", () => {
     expect(first.get("9")).toEqual({ at: new Date(triedAt).toISOString(), failures: 1, cover: null });
     expect(again.size).toBe(1);
     expect(again.get("20952")).toEqual({ at: new Date(at).toISOString(), failures: 2, cover: image("na.jpg") });
+  });
+});
+
+describe("每个作品用目录里的哪一个", () => {
+  // 同一个游戏的三个版本：N64、PS1 上的原版，Windows 上的重制版。来源后来把重制版拆出去单成了一个游戏
+  const n64 = entry({
+    databaseId: "397",
+    name: "Resident Evil 2",
+    platform: "Nintendo 64",
+    ratingCount: 184,
+    covers: [{ fileName: "n64.jpg", region: "North America" }],
+  });
+  const ps1 = entry({
+    databaseId: "2937",
+    name: "Resident Evil 2",
+    platform: "Sony Playstation",
+    ratingCount: 90,
+    covers: [{ fileName: "ps1.jpg", region: "North America" }],
+  });
+  const remake = entry({
+    databaseId: "417870",
+    name: "Resident Evil 2 (2019)",
+    platform: "Windows",
+    ratingCount: 139,
+    covers: [{ fileName: "pc.jpg", region: "North America" }],
+  });
+  const resolve = (all: LaunchBoxEntry[], known: ImportedState, picked = all) =>
+    resolveWorks(groupByTitle(picked), known, workIds(all));
+  /**
+   * 拆出去之前导的：三个版本都在“Resident Evil 2”（编号 397）名下。
+   * 之后同步给新名字建了作品（编号 417870，带着封面），版本却没挪过来，它一直空着。
+   */
+  const splitState = (): ImportedState => {
+    const known = stored(toEditions([{ ...remake, name: "Resident Evil 2" }, n64, ps1], "397"));
+    const newer = stored(toEditions([remake], "417870"));
+    for (const [key, work] of newer.works) known.works.set(key, work);
+    for (const [key, url] of newer.coverUrls) known.coverUrls.set(key, url);
+    return known;
+  };
+
+  it("目录里有这个编号的作品就用它，哪怕它一个版本都没有：版本还留在旧名字的作品下，也归到新名字这里", () => {
+    const resolved = resolve([n64, ps1, remake], splitState());
+    expect(resolved.get("resident evil 2")).toBe("397");
+    expect(resolved.get("resident evil 2 2019")).toBe("417870");
+  });
+
+  it("整个标题改了名：沿用实际握着这一组版本的那个作品，哪怕它的编号不是这个标题的", () => {
+    const id7 = entry({ databaseId: "7", name: "New Name", platform: "Windows" });
+    const id9 = entry({ databaseId: "9", name: "New Name", platform: "Nintendo Switch" });
+    // 以前叫 Old Name，连同编号更小的 3 一起导的，作品的编号是 3。3 后来从数据里没有了
+    const known = stored(toEditions([id7, id9], "3"));
+    known.works.get("3")!.title = "Old Name";
+
+    expect(resolve([id7, id9], known).get("new name")).toBe("3");
+  });
+
+  it("别的组按编号认领的作品不能抢：抢过来两组就并成一个了", () => {
+    const id3 = entry({ databaseId: "3", name: "Old Name", platform: "Windows" });
+    const id7 = entry({ databaseId: "7", name: "New Name", platform: "Nintendo Switch" });
+    // 7 以前也叫 Old Name，版本在作品 3 名下；现在改了名字，自己成了一组
+    const known = stored(toEditions([{ ...id7, name: "Old Name" }, id3], "3"));
+
+    const resolved = resolve([id3, id7], known);
+    expect(resolved.get("old name")).toBe("3");
+    // 没有编号 7 的作品，握着它的作品 3 又是 Old Name 那一组的：新建一个
+    expect(resolved.get("new name")).toBe("7");
+  });
+
+  it("握着的一样多时编号小的那个沿用；谁都没握过就用这个标题的编号新建", () => {
+    const id4 = entry({ databaseId: "4", name: "Merged", platform: "Windows" });
+    const id6 = entry({ databaseId: "6", name: "Merged", platform: "Nintendo Switch" });
+    const fresh = entry({ databaseId: "8", name: "Fresh", platform: "Windows" });
+    // 以前是两个游戏，各连着一个编号更小的条目（3、5，后来没有了）导的
+    const known = stored(toEditions([id4], "3"));
+    for (const [key, value] of stored(toEditions([id6], "5")).editions) {
+      known.editions.set(key, value);
+    }
+    known.works.set("5", emptyWork("5", "Other Old Name"));
+
+    const resolved = resolve([id4, id6, fresh], known);
+    expect(resolved.get("merged")).toBe("3");
+    expect(resolved.get("fresh")).toBe("8");
+  });
+
+  it("版本挂在别的作品下：比对报“版本：作品”，交给 importEdition 挪过去；作品自己的资料也在排头的版本上写", () => {
+    const plan = planSync(
+      [...toEditions([n64, ps1], "397"), ...toEditions([remake], "417870")],
+      splitState(),
+      { skipCover: false },
+    );
+
+    // 要写的只有两个：原版的排头版本（作品名下少了重制版那一条，作品资料跟着改）和挪过去的那一个。
+    // 新名字那个作品的资料和封面都是对的，差的只是版本没挪过来
+    expect(labels(plan.todo)).toEqual(["397:edition", "417870:edition"]);
+    expect(plan.changed[0]?.fields.join("、")).toBe("作品：raw.databaseIds、作品：raw.platforms");
+    // 条目自己的名字也变了（版本资料里记着），一并写
+    expect(plan.changed[1]?.fields).toEqual(["版本：作品", "版本：raw.name"]);
+    expect(plan.covers).toEqual([]);
+    // PS1 上的原版什么都没变：不动
+    expect(plan.kept).toBe(1);
   });
 });

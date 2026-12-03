@@ -48,6 +48,8 @@ export interface ImportOutcome {
   // 这一条这次有没有东西变了（新建、资料变了、封面换了）。
   // 只有 importEdition 做“没变就不动”，别的导入每次都写，没给就当是变了
   changed?: boolean;
+  // 这个版本这次挪到了另一个作品下。只有 importEdition 会挪，别的导入没给就是没有
+  moved?: boolean;
 }
 
 export interface ImportOptions {
@@ -542,7 +544,7 @@ export async function importEdition(
   input: CatalogEditionInput,
   options: ImportOptions = {},
 ): Promise<ImportOutcome> {
-  const { workId, editionId, created, changed } = await db.transaction(async (tx) => {
+  const { workId, editionId, created, changed, moved } = await db.transaction(async (tx) => {
     // 作品：导过就和手里的比一比，不一样才写；没导过就新建
     const [known] = await tx
       .select({ id: externalIds.id, workId: externalIds.workId, raw: externalIds.raw })
@@ -619,6 +621,7 @@ export async function importEdition(
         editionId: externalIds.editionId,
         raw: externalIds.raw,
         attributes: editions.attributes,
+        workId: editions.workId,
       })
       .from(externalIds)
       .innerJoin(editions, eq(externalIds.editionId, editions.id))
@@ -630,6 +633,14 @@ export async function importEdition(
       )
       .limit(1);
     if (existing?.editionId) {
+      // 来源把这个条目归到了另一个作品下（多半是改了名字）：挪过去。藏品指着的是版本，跟着走
+      const moved = existing.workId !== workId;
+      if (moved) {
+        await tx
+          .update(editions)
+          .set({ workId })
+          .where(eq(editions.id, existing.editionId));
+      }
       const same =
         sameData(existing.attributes, input.attributes) && sameData(existing.raw ?? {}, input.raw);
       if (!same) {
@@ -646,7 +657,8 @@ export async function importEdition(
         workId,
         editionId: existing.editionId,
         created: false,
-        changed: workChanged || !same,
+        changed: workChanged || !same || moved,
+        moved,
       };
     }
     const [edition] = await tx
@@ -662,7 +674,7 @@ export async function importEdition(
         raw: input.raw,
       })
       .onConflictDoNothing();
-    return { workId, editionId: edition.id, created: true, changed: true };
+    return { workId, editionId: edition.id, created: true, changed: true, moved: false };
   });
 
   // 作品的封面和排头那个版本的封面是同一张图：只下载一次
@@ -679,6 +691,7 @@ export async function importEdition(
     replacedCover: cover.replacedCover,
     created,
     changed: created || changed || cover.coverAdded || Boolean(workCover?.coverAdded),
+    moved,
   };
 }
 
@@ -779,6 +792,22 @@ export async function repairWorkCovers(db: Db, source: string): Promise<number> 
   return repaired;
 }
 
+/**
+ * 把这个来源里一个版本都不剩的作品从公共目录删掉（封面和外部编号跟着级联删掉），交回删了几个。
+ * 有作品就有版本，这样的作品是版本挪走了剩下的：来源把条目改了名字，一组条目并到了另一个作品下
+ * （见 launchbox-sync.ts 的 resolveWorks）。自己在这个作品下录的版本也算数，还有就不删。
+ */
+export async function removeEmptyWorks(db: Db, source: string): Promise<number> {
+  const empty = await db
+    .select({ id: works.id })
+    .from(works)
+    .innerJoin(externalIds, and(eq(externalIds.workId, works.id), eq(externalIds.source, source)))
+    .where(sql`not exists (select 1 from ${editions} where ${editions.workId} = ${works.id})`);
+  if (empty.length === 0) return 0;
+  await db.delete(works).where(inArray(works.id, empty.map((row) => row.id)));
+  return empty.length;
+}
+
 /** 目录里一个作品现在存着的资料。 */
 export interface ImportedWork {
   id: string;
@@ -794,16 +823,17 @@ export interface ImportedEdition {
   id: string;
   attributes: Record<string, unknown>;
   raw: Record<string, unknown>;
+  // 它现在挂在哪个作品下：那个作品的外部编号。作品没有这个来源的编号时是 null
+  workExternalId: string | null;
 }
 
 /**
  * 从某个来源导进来的东西，换了一份数据之后在内存里比对用（见 src/lib/catalog/launchbox-sync.ts）：
- * 每个版本的外部编号、每个条目属于哪个作品（条目编号 → 作品的外部编号）、
- * 每个作品和版本现在存着的资料，以及它们现在的封面是从哪个地址下来的（按库里的编号，没有封面的不在里面）。
+ * 每个版本的外部编号和它现在挂在哪个作品下、每个作品和版本现在存着的资料，
+ * 以及它们现在的封面是从哪个地址下来的（按库里的编号，没有封面的不在里面）。
  */
 export interface ImportedState {
   editionIds: string[];
-  workOf: Map<string, string>;
   works: Map<string, ImportedWork>;
   editions: Map<string, ImportedEdition>;
   coverUrls: Map<string, string | null>;
@@ -829,6 +859,11 @@ export async function importedState(db: Db, source: string): Promise<ImportedSta
       id: editions.id,
       attributes: editions.attributes,
       raw: externalIds.raw,
+      workExternalId: sql<string | null>`(
+        select ${externalIds.externalId} from ${externalIds}
+        where ${externalIds.workId} = ${editions.workId} and ${externalIds.source} = ${source}
+        limit 1
+      )`,
     })
     .from(externalIds)
     .innerJoin(editions, eq(externalIds.editionId, editions.id))
@@ -841,20 +876,12 @@ export async function importedState(db: Db, source: string): Promise<ImportedSta
 
   const state: ImportedState = {
     editionIds: [],
-    workOf: new Map(),
     works: new Map(),
     editions: new Map(),
     coverUrls: new Map(),
   };
   for (const { externalId, ...work } of workRows) {
     state.works.set(externalId, work);
-    // 作品的原始资料里记着它名下所有的条目
-    const entries = work.raw?.databaseIds;
-    if (Array.isArray(entries)) {
-      for (const entry of entries) {
-        if (typeof entry === "string") state.workOf.set(entry, externalId);
-      }
-    }
   }
   for (const { externalId, ...edition } of editionRows) {
     state.editionIds.push(externalId);
