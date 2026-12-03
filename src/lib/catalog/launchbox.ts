@@ -403,6 +403,11 @@ function pickCover(entry: LaunchBoxEntry): LaunchBoxCover | null {
   );
 }
 
+/** 这个条目挑中的那张封面的地址，一张都没有时是 null。 */
+export function entryCoverUrl(entry: LaunchBoxEntry): string | null {
+  return coverUrl(pickCover(entry));
+}
+
 // ---------- 归成作品和版本 ----------
 
 // 两个字母以上的罗马数字当阿拉伯数字：Final Fantasy VII 和 Final Fantasy 7 是同一个。

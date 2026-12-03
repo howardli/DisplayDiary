@@ -6,7 +6,7 @@
 // 只把热度（联想排序用的评分数）刷一遍。
 
 import { attrLabel, BUILT_IN } from "../templates/registry.ts";
-import type { LaunchBoxEntry } from "./launchbox.ts";
+import { entryCoverUrl, type LaunchBoxEntry } from "./launchbox.ts";
 import { sameData, type CatalogEditionInput, type ImportedState, type ImportedWork } from "./store.ts";
 
 /** 报进度时怎么称呼一个版本，比如“The Witcher 3: Wild Hunt · Switch”。 */
@@ -92,6 +92,85 @@ export function needDownload(
   if (archiveFingerprint(remote) === known) return false;
   // 第一次运行，没记过指纹：本地那份的大小对得上就当它是同一份，省得白下一遍
   return !(known === null && sameLength);
+}
+
+// ---------- 没下到封面的条目 ----------
+
+/**
+ * 一个条目没下到封面的记录。目录里不留没有封面的版本，没下到的当场就删了，
+ * 可条目还在来源的数据里，不记一笔的话每天都要把它重新导进来、再下一回那张下不到的图。
+ * 记在 launchbox/uncovered.json 里（见 scripts/lib/launchbox.mts 的 readUncovered）。
+ */
+export interface Uncovered {
+  // 最后一次试是什么时候
+  at: string;
+  // 连着几回没下到
+  failures: number;
+  // 试的时候来源上给的封面地址。换了就是来源换了图，不用等到日子
+  cover: string | null;
+}
+
+// 隔多久再试（小时）。头一回没下到，下次运行照试：多半是网络一时不好、图片服务器一时不肯给；
+// 连着两回没下到才隔 3 天，再往后隔 7 天。头一个写成 20 小时而不是 24，是给每天定时跑留的余量：
+// 上一次记下的时刻在那一回运行的末尾，这一次比对在开跑不久，按 24 小时算会差一两分钟、白白多等一天
+const RETRY_AFTER_HOURS: readonly number[] = [20, 72, 168];
+
+/** 这个条目现在该不该再试：来源换了图马上试，没换就等到了日子再试。 */
+export function retryDue(record: Uncovered, cover: string | null, now: number): boolean {
+  if (record.cover !== cover) return true;
+  const hours = RETRY_AFTER_HOURS[Math.min(record.failures, RETRY_AFTER_HOURS.length) - 1];
+  return now - Date.parse(record.at) >= hours * 3_600_000;
+}
+
+/**
+ * 把上次没下到封面的条目从这次要导的里面去掉，还没到再试的时候就不导。
+ * 已经在目录里的不去掉（有藏品的版本指着它时没删，它的资料照样更新）。
+ * 交回剩下的条目，和这次跳过去的条目的编号：它们的记录要接着记着，同步完了往回写（见 rememberUncovered）。
+ */
+export function skipUncovered(
+  picked: readonly LaunchBoxEntry[],
+  imported: ReadonlySet<string>,
+  uncovered: ReadonlyMap<string, Uncovered>,
+  now = Date.now(),
+): { picked: LaunchBoxEntry[]; skipped: Set<string> } {
+  const kept: LaunchBoxEntry[] = [];
+  const skipped = new Set<string>();
+  for (const game of picked) {
+    const record = uncovered.get(game.databaseId);
+    if (record && !imported.has(game.databaseId) && !retryDue(record, entryCoverUrl(game), now)) {
+      skipped.add(game.databaseId);
+    } else {
+      kept.push(game);
+    }
+  }
+  return { picked: kept, skipped };
+}
+
+/**
+ * 同步完了记一笔。uncovered 是开跑时读出来的全部记录，skipped 是这次跳过去的条目（见 skipUncovered），照旧记着；
+ * keys 是这次没下到封面、被删掉的版本在外部数据库里的编号（“123:edition”）：它们连着没下到的回数加一、日子换成现在。
+ * 剩下的记录不用再留：到了日子试了一回、下到了的，数据里已经没有了的。
+ * all 是这次读出来的全部条目，按编号找它们现在的封面地址。
+ */
+export function rememberUncovered(
+  uncovered: ReadonlyMap<string, Uncovered>,
+  skipped: ReadonlySet<string>,
+  keys: readonly string[],
+  all: readonly LaunchBoxEntry[],
+  now = Date.now(),
+): Map<string, Uncovered> {
+  const byId = new Map(all.map((game) => [game.databaseId, game]));
+  const next = new Map([...uncovered].filter(([id]) => skipped.has(id)));
+  for (const key of keys) {
+    const id = key.slice(0, key.indexOf(":"));
+    const game = byId.get(id);
+    next.set(id, {
+      at: new Date(now).toISOString(),
+      failures: (uncovered.get(id)?.failures ?? 0) + 1,
+      cover: game ? entryCoverUrl(game) : null,
+    });
+  }
+  return next;
 }
 
 // ---------- 比对 ----------

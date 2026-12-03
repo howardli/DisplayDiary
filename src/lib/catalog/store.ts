@@ -10,6 +10,7 @@ import type {
 import {
   editions,
   externalIds,
+  items,
   media,
   works,
   type Media,
@@ -181,6 +182,7 @@ export class CoverRefusedError extends Error {}
 
 /**
  * 下载一张封面。图不存在、打不开或者太大时返回 null，网络错误照常抛出。
+ * 服务器一报大小就超过上限的，不等它传完，内容都不下。
  * 被图片服务器拒绝时抛出 CoverRefusedError，调用方好停下来，别一张接一张地再去要。
  */
 export async function downloadCover(
@@ -198,6 +200,11 @@ export async function downloadCover(
     throw new CoverRefusedError(`图片服务器拒绝了封面（${response.status}）：${url}`);
   }
   if (!response.ok) return null;
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES) {
+    await response.body?.cancel();
+    return null;
+  }
   const data = Buffer.from(await response.arrayBuffer());
   return data.byteLength <= MAX_UPLOAD_BYTES && data.byteLength > 0 ? data : null;
 }
@@ -673,6 +680,103 @@ export async function importEdition(
     created,
     changed: created || changed || cover.coverAdded || Boolean(workCover?.coverAdded),
   };
+}
+
+/** 目录里没有封面的版本，删掉了多少。 */
+export interface Removed {
+  editions: number;
+  // 一个版本都不剩、一并删掉的作品
+  works: number;
+  // 没有封面、可有藏品的版本指着它：删了那件藏品就没有版本了，所以留着
+  kept: number;
+  // 删掉（预演时是会删掉）的版本在外部数据库里的编号，调用方拿它记下哪些条目没下到封面
+  keys: string[];
+}
+
+/**
+ * 把这个来源里没有封面的版本从公共目录删掉，一个版本都不剩的作品一并删掉（它们的外部编号跟着级联删掉）。
+ * 目录只收有封面的条目，可来源上的图有时拿不到：撤了、太大、格式认不出、这次没下到。
+ * 有藏品的版本指着它时不删，数在 kept 里，由调用方说出来。自己录的作品和版本不归这个来源管，碰不到。
+ * dryRun 时只数不删。
+ */
+export async function removeUncovered(
+  db: Db,
+  source: string,
+  { dryRun = false }: { dryRun?: boolean } = {},
+): Promise<Removed> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: editions.id,
+        workId: editions.workId,
+        key: externalIds.externalId,
+        used: sql<boolean>`exists (select 1 from ${items} where ${items.editionId} = ${editions.id})`,
+      })
+      .from(editions)
+      .innerJoin(externalIds, and(eq(externalIds.editionId, editions.id), eq(externalIds.source, source)))
+      .where(
+        sql`not exists (select 1 from ${media} where ${media.editionId} = ${editions.id} and ${media.spaceId} is null)`,
+      );
+    const doomed = rows.filter((row) => !row.used);
+    const result: Removed = {
+      editions: doomed.length,
+      works: 0,
+      kept: rows.length - doomed.length,
+      keys: doomed.map((row) => row.key),
+    };
+    if (doomed.length === 0) return result;
+
+    // 一个版本都不剩的作品：有作品就有版本，这样的作品是删版本剩下的
+    const doomedIds = new Set(doomed.map((row) => row.id));
+    const workIds = [...new Set(doomed.map((row) => row.workId))];
+    const left = await tx
+      .select({ id: editions.id, workId: editions.workId })
+      .from(editions)
+      .where(inArray(editions.workId, workIds));
+    const surviving = new Set(left.filter((row) => !doomedIds.has(row.id)).map((row) => row.workId));
+    const orphanIds = workIds.filter((id) => !surviving.has(id));
+    result.works = orphanIds.length;
+    if (dryRun) return result;
+
+    await tx.delete(editions).where(inArray(editions.id, [...doomedIds]));
+    if (orphanIds.length > 0) await tx.delete(works).where(inArray(works.id, orphanIds));
+    return result;
+  });
+}
+
+/**
+ * 给没有封面的作品补上封面：取它名下排在最前面的那个有封面的版本的图，和导入时一个规矩（见 launchbox.ts 的 toEditions）。
+ * 删掉没有封面的版本之后用得上：作品的封面跟着排头那个版本走，排头的删了，就从剩下的版本里重新取。
+ * 交回补上了几个。图这次没下到的留着，下次再补。
+ */
+export async function repairWorkCovers(db: Db, source: string): Promise<number> {
+  const bare = await db
+    .select({ id: works.id })
+    .from(works)
+    .innerJoin(externalIds, and(eq(externalIds.workId, works.id), eq(externalIds.source, source)))
+    .where(sql`not exists (select 1 from ${media} where ${media.workId} = ${works.id} and ${media.spaceId} is null)`);
+  let repaired = 0;
+  for (const { id } of bare) {
+    const candidates = await db
+      .select({
+        entryId: externalIds.externalId,
+        ratingCount: sql<number>`coalesce((${externalIds.raw}->>'ratingCount')::float8, 0)`,
+        sourceUrl: media.sourceUrl,
+      })
+      .from(editions)
+      .innerJoin(externalIds, and(eq(externalIds.editionId, editions.id), eq(externalIds.source, source)))
+      .innerJoin(media, and(eq(media.editionId, editions.id), isNull(media.spaceId)))
+      .where(eq(editions.workId, id));
+    // 评分数多的在前，一样多时编号小的在前
+    candidates.sort(
+      (a, b) => b.ratingCount - a.ratingCount || Number(a.entryId.split(":")[0]) - Number(b.entryId.split(":")[0]),
+    );
+    const top = candidates[0];
+    if (!top?.sourceUrl) continue;
+    const cover = await ensureCover(db, { workId: id }, top.sourceUrl, {}, true);
+    if (cover.coverAdded) repaired++;
+  }
+  return repaired;
 }
 
 /** 目录里一个作品现在存着的资料。 */

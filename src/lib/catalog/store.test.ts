@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_UPLOAD_BYTES } from "../images/config.ts";
 import { CATALOG_USER_AGENT } from "./user-agent.ts";
 import { CoverRefusedError, downloadCover, sameData } from "./store.ts";
 
@@ -52,6 +53,27 @@ describe("下载封面", () => {
         fetchImpl: fakeServer(200, new ArrayBuffer(0)).fetchImpl,
       }),
     ).toBeNull();
+  });
+
+  it("服务器一报大小就超过上限的，内容都不下，当没有封面", async () => {
+    // 图是一边下一边给的：只有真去读内容时才会来要（highWaterMark 为 0，建出来时不预读）
+    let pulled = false;
+    const fetchImpl = (async () =>
+      new Response(
+        new ReadableStream<Uint8Array>(
+          {
+            pull(controller) {
+              pulled = true;
+              controller.enqueue(new Uint8Array(1024));
+            },
+          },
+          { highWaterMark: 0 },
+        ),
+        { status: 200, headers: { "content-length": String(MAX_UPLOAD_BYTES + 1) } },
+      )) as unknown as typeof fetch;
+
+    expect(await downloadCover("https://img.example.com/huge.jpg", { fetchImpl })).toBeNull();
+    expect(pulled).toBe(false);
   });
 });
 

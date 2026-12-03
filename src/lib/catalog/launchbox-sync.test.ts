@@ -9,8 +9,12 @@ import {
   needDownload,
   planSync,
   readRemoteArchive,
+  rememberUncovered,
+  retryDue,
+  skipUncovered,
   summaryLine,
   type RemoteArchive,
+  type Uncovered,
 } from "./launchbox-sync.ts";
 import type { CatalogEditionInput, ImportedState } from "./store.ts";
 
@@ -331,5 +335,73 @@ describe("报出来", () => {
       "  ……还有 1 个",
       "  ……还有 2 个",
     ]);
+  });
+});
+
+describe("没下到封面的条目", () => {
+  const hour = 3_600_000;
+  const image = (file: string) => `https://images.launchbox-app.com/${file}`;
+  const triedAt = Date.parse("2026-12-03T14:15:00.000Z");
+  const record = (failures: number, cover: string | null = image("na.jpg")): Uncovered => ({
+    at: new Date(triedAt).toISOString(),
+    failures,
+    cover,
+  });
+  const broken = entry({
+    databaseId: "7",
+    name: "Broken",
+    covers: [{ fileName: "bad.png", region: "World" }],
+  });
+
+  it("头一回没下到，下次运行照试；连着两回隔 3 天，再往后隔 7 天", () => {
+    const cover = image("na.jpg");
+    expect(retryDue(record(1), cover, triedAt + 19 * hour)).toBe(false);
+    expect(retryDue(record(1), cover, triedAt + 20 * hour)).toBe(true);
+    expect(retryDue(record(2), cover, triedAt + 72 * hour - 1)).toBe(false);
+    expect(retryDue(record(2), cover, triedAt + 72 * hour)).toBe(true);
+    expect(retryDue(record(3), cover, triedAt + 168 * hour - 1)).toBe(false);
+    expect(retryDue(record(9), cover, triedAt + 168 * hour)).toBe(true);
+  });
+
+  it("来源换了图就不用等，马上再试", () => {
+    expect(retryDue(record(5), image("jp.jpg"), triedAt)).toBe(true);
+    expect(retryDue(record(5, null), image("na.jpg"), triedAt)).toBe(true);
+  });
+
+  it("还没到日子的条目不导，在目录里的照样导；跳过的记录交回去接着记着", () => {
+    const uncovered = new Map([
+      // 在目录里：记录再新也照样导，它的资料要更新
+      ["20952", record(1)],
+      ["7", record(4, image("bad.png"))],
+    ]);
+    const result = skipUncovered([computer, playstation, broken], new Set(["20952"]), uncovered, triedAt + 12 * hour);
+
+    expect(result.picked.map((game) => game.databaseId)).toEqual(["20952", "218978"]);
+    expect([...result.skipped]).toEqual(["7"]);
+  });
+
+  it("同步完了记一笔：没下到的回数从一数起，跳过的照旧，别的不再记", () => {
+    // 20952 在目录里，试过也没下到，可有藏品指着它，没删：不用再记。9 是数据里已经没有了的
+    const uncovered = new Map([
+      ["20952", record(3)],
+      ["7", record(2, image("bad.png"))],
+      ["9", record(1)],
+    ]);
+    const at = triedAt + 60_000;
+    const next = rememberUncovered(uncovered, new Set(["7"]), ["218978:edition"], [computer, playstation], at);
+
+    expect(next.get("218978")).toEqual({ at: new Date(at).toISOString(), failures: 1, cover: image("jp.jpg") });
+    expect(next.get("7")).toEqual(record(2, image("bad.png")));
+    expect([...next.keys()].sort()).toEqual(["218978", "7"]);
+  });
+
+  it("到了日子又没下到：接着那一笔记，回数加一、日子换成现在；数据里没有了的，封面地址记成空的", () => {
+    const first = rememberUncovered(new Map(), new Set(), ["20952:edition", "9:edition"], [computer], triedAt);
+    const at = triedAt + 8 * 24 * hour;
+    const again = rememberUncovered(first, new Set(), ["20952:edition"], [computer], at);
+
+    expect(first.get("9")).toEqual({ at: new Date(triedAt).toISOString(), failures: 1, cover: null });
+    expect(again.size).toBe(1);
+    expect(again.get("20952")).toEqual({ at: new Date(at).toISOString(), failures: 2, cover: image("na.jpg") });
   });
 });

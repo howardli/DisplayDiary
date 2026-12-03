@@ -8,20 +8,24 @@
 //   3. 处理差距，只处理差距：新建的、资料变了的写进去，要补要换的封面下了。
 //      上一次没做完的（被图片服务器拦下的、下载断了的、中途停掉的）都在差距里，这次接着做。
 //      没有差距就什么都不写，目录原样不动。
+//      目录里不留没有封面的版本：开始前和结束后各清一次（见 lib/launchbox.mts 的 dropUncoveredBefore、dropUncoveredAfter）。
+//      来源把图撤了、图太大、格式认不出、这次没下到的都算，下次图能下了会重新导进来；有藏品的版本指着它时不删。
+//      没下到封面的条目记在 launchbox/uncovered.json 里：头一回没下到，下次运行照试；连着两回没下到就隔 3 天、
+//      再往后隔 7 天再试，来源换了图不用等。不记的话，来源上那几张坏图天天要重新导一遍、再删一遍，日志里天天报错。
 //
 // 用法：
 //   npm run catalog:sync                  拿最新的、找差距、处理
 //   npm run catalog:sync -- --dry-run     只看会改什么，目录不动（新的压缩包照样会下下来放好）
 //   npm run catalog:sync -- --offline     不去服务器上看，只按本地那份 launchbox/Metadata.zip 找差距
 //   npm run catalog:sync -- --file <文件>  按这份文件找差距（.zip、.xml 或 .json），不去服务器上拿，适合试东西
-//   都可以加 --no-covers（只写资料，不下载封面）和 --no-wait（被图片服务器拦了就停，不歇着等）。
+//   都可以加 --no-covers（只写资料，不下载封面；这时也不删没有封面的版本）和 --no-wait（被图片服务器拦了就停，不歇着等）。
 //
 // 被图片服务器拦了默认歇两个小时再接着下，连着歇了三回还被拦才停，下次运行会接着补。
 // 同时只能有一个导入在跑（和 catalog:games 共用一把锁，记在数据库里）：别的导入还在跑时这次不跑。
 //
 // 服务器上那份是哪一次记在 launchbox/sync-state.json 里，删了也不要紧，顶多把压缩包重新下一遍。
 // 退出码：0 是正常，包括没有变化、别的导入还在跑所以这次没跑；1 是有没做完的，下次运行会接着做：
-// 没拿到或者没核实到最新的数据、有版本出错、被图片服务器拦停了。定时跑的写法见 README。
+// 没拿到或者没核实到最新的数据、有版本出错、被图片服务器拦停了。拿不到封面、被删掉的版本不算出错。定时跑的写法见 README。
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -30,9 +34,12 @@ import {
   archiveFingerprint,
   needDownload,
   readRemoteArchive,
+  rememberUncovered,
+  skipUncovered,
   type RemoteArchive,
   type SyncPlan,
   type SyncState,
+  type Uncovered,
 } from "../src/lib/catalog/launchbox-sync.ts";
 import { importedState } from "../src/lib/catalog/store.ts";
 import { CATALOG_USER_AGENT } from "../src/lib/catalog/user-agent.ts";
@@ -41,10 +48,13 @@ import { BlockedError, reportBlocked } from "./lib/douban-page.mts";
 import { tallyLine } from "./lib/import-works.mts";
 import {
   DEFAULT_ALIASES,
+  DEFAULT_UNCOVERED,
   DEFAULT_ZIP,
   applySync,
   catalogEditions,
   countWorks,
+  dropUncoveredAfter,
+  dropUncoveredBefore,
   goneCount,
   isMetadataZip,
   missingTitles,
@@ -52,7 +62,9 @@ import {
   readAliases,
   readGames,
   readPlatforms,
+  readUncovered,
   sleep,
+  writeUncovered,
   type SyncRun,
 } from "./lib/launchbox.mts";
 
@@ -76,6 +88,8 @@ const given = option("--file");
 // 自己给了文件、或者加了 --offline，就不去服务器上拿
 const online = !given && !process.argv.includes("--offline");
 const file = given ?? DEFAULT_ZIP;
+// 没下到封面的条目记在压缩包旁边，下回不天天去试。按 --file 给的文件比时不记：测试数据和真数据的编号不通用
+const uncoveredPath = file === DEFAULT_ZIP ? DEFAULT_UNCOVERED : null;
 
 // ---------- 说出来 ----------
 
@@ -254,6 +268,8 @@ async function run(locked: boolean): Promise<void> {
   const all = await readGames(file);
   const categories = await readPlatforms(file);
   console.log(`一共 ${all.length} 个条目。`);
+  // 目录里不留没有封面的版本：先把以前留下的删掉，再读目录里现在有什么。只写资料（--no-covers）时不动
+  if (!skipCover) await dropUncoveredBefore(db, dryRun);
   const known = await importedState(db, SOURCE);
   // 以前导过的条目。它们即使现在不在范围内了也跟着更新，不删
   const imported = new Set(known.editionIds.map((id) => id.slice(0, id.indexOf(":"))));
@@ -272,7 +288,13 @@ async function run(locked: boolean): Promise<void> {
   if (categories.size === 0) {
     console.log("这份文件里没有 Platforms.xml，全量只按平台名认 Windows 和 Mac。");
   }
-  const picked = pickFull(all, imported, categories);
+  // 上回没下到封面的条目，来源没换图、还没到再试的时候，这次不导
+  const uncovered = uncoveredPath ? await readUncovered(uncoveredPath) : new Map<string, Uncovered>();
+  const waiting = skipUncovered(pickFull(all, imported, categories), imported, uncovered);
+  const picked = waiting.picked;
+  if (waiting.skipped.size > 0) {
+    console.log(`${waiting.skipped.size} 个条目上回没下到封面，来源也没换图、还没到再试的时候，这次先不导。`);
+  }
   const editions = catalogEditions(picked, all, known, aliases.byTitle);
   const { works, aliased } = countWorks(picked, aliases.byTitle);
   console.log(
@@ -282,7 +304,7 @@ async function run(locked: boolean): Promise<void> {
   );
 
   // 3. 处理差距。没人守着，日志里得看得出改了什么，所以正式运行也把差距列出来
-  sync = {
+  const run: SyncRun = {
     db,
     editions,
     known,
@@ -296,7 +318,16 @@ async function run(locked: boolean): Promise<void> {
     listChanges: true,
     tally: undefined,
   };
-  plan = await applySync(sync);
+  sync = run;
+  plan = await applySync(run);
+  // 这次没下到封面的不留到下次，记下来隔几天再试。删掉的不算出了错：目录里没留下没做完的
+  if (!skipCover && !dryRun) {
+    const removed = await dropUncoveredAfter(run, uncoveredPath !== null);
+    // 记录有增有减才写：没下到的记上新的一笔，上回记着的这回下到了、或者数据里没有了的销掉
+    if (uncoveredPath && (removed.keys.length > 0 || waiting.skipped.size !== uncovered.size)) {
+      await writeUncovered(uncoveredPath, rememberUncovered(uncovered, waiting.skipped, removed.keys, all));
+    }
+  }
   // 同步完了记下这一笔。预演不算同步过
   if (latest && !dryRun) {
     await writeState({ ...latest, syncedAt: new Date().toISOString() });

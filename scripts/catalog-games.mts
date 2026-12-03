@@ -18,6 +18,10 @@
 // 脚本把整包读出来和目录里已有的逐个比，新建的、资料变了的、封面缺着或换了图的才写，没变的一个不碰；
 // 评分不参与比对，只把热度刷一遍。全量最省心：范围是定死的，不用记当初是怎么挑的，
 // 新包里符合范围、库里没有的就是新增。
+// 全量只留有封面的版本：同步开始前和结束后都会把没有封面的版本从目录里删掉（来源把图撤了、图太大、
+// 格式认不出、这次没下到的都算），一个版本都不剩的作品一并删掉；有藏品的版本指着它时不删。加 --no-covers 只写资料时不删。
+// 没下到封面的条目记在 launchbox/uncovered.json 里：头一回没下到，下次运行照试；连着两回没下到就隔 3 天、
+// 再往后隔 7 天再试，来源换了图不用等。不记的话，来源上那几张坏图天天要重新导一遍、再删一遍。
 //
 // 都可以加 --dry-run（只报比对的结果，什么都不写）、--limit 50（本次最多新导入多少个版本）、
 // --no-covers（只写资料，不下载封面）。挑着导的时候还可以加 --min-ratings 50（评分数至少这么多）
@@ -43,17 +47,21 @@
 // 可以重复运行：导过的，资料和库里的一模一样就不动，变了才更新；封面换了图才重新下载。
 import { existsSync } from "node:fs";
 import { popularFirst, SOURCE, titleKey, type LaunchBoxEntry } from "../src/lib/catalog/launchbox.ts";
+import { rememberUncovered, skipUncovered, type Uncovered } from "../src/lib/catalog/launchbox-sync.ts";
 import { importedState } from "../src/lib/catalog/store.ts";
 import { openDb, openImportLock, option } from "./lib/cli.mts";
 import { BlockedError, reportBlocked } from "./lib/douban-page.mts";
 import { tallyLine } from "./lib/import-works.mts";
 import {
   DEFAULT_ALIASES,
+  DEFAULT_UNCOVERED,
   DEFAULT_XML,
   DEFAULT_ZIP,
   applySync,
   catalogEditions,
   countWorks,
+  dropUncoveredAfter,
+  dropUncoveredBefore,
   goneCount,
   missingTitles,
   pickFull,
@@ -61,6 +69,8 @@ import {
   readGames,
   readNames,
   readPlatforms,
+  readUncovered,
+  writeUncovered,
   type SyncRun,
 } from "./lib/launchbox.mts";
 
@@ -103,6 +113,9 @@ const platforms = list(option("--platform"))?.map((platform) => platform.toLower
 const types = list(option("--types")) ?? ["Released"];
 const search = option("--search")?.trim().toLowerCase();
 const skipCover = process.argv.includes("--no-covers");
+// 没下到封面的条目记在它旁边，下回不天天去试。只有全量、读默认的数据库文件时才用：挑着导是当场要看结果的，
+// 换了 --file 的测试数据和真数据的编号不通用，不记
+const uncoveredPath = full && file === DEFAULT_ZIP ? DEFAULT_UNCOVERED : null;
 if (
   [top, minRatings, limit].some((count) => Number.isNaN(count) || count < 0) ||
   // 刷新和全量看哪些条目是定好的，挑平台的那些条件就用不上了
@@ -138,6 +151,9 @@ async function importGames(): Promise<void> {
   const all = await readGames(file);
   const categories = await readPlatforms(file);
   console.log(`一共 ${all.length} 个条目。`);
+
+  // 全量只留有封面的版本：先把以前留下的没有封面的删掉，再读目录里现在有什么。只写资料（--no-covers）时不动
+  if (full && !skipCover) await dropUncoveredBefore(db, dryRun);
 
   // 目录里已经有的。全量和刷新靠它认出导过的条目，比对也用它
   const known = await importedState(db, SOURCE);
@@ -191,6 +207,16 @@ async function importGames(): Promise<void> {
       console.log(`别名清单里有 ${unknown.length} 个作品名在数据里没找到：${unknown.join("、")}`);
   }
 
+  // 全量时，上回没下到封面的条目来源没换图、还没到再试的时候，这次不导
+  const uncovered = uncoveredPath ? await readUncovered(uncoveredPath) : new Map<string, Uncovered>();
+  const waiting = full
+    ? skipUncovered(picked, imported, uncovered)
+    : { picked, skipped: new Set<string>() };
+  picked = waiting.picked;
+  if (waiting.skipped.size > 0) {
+    console.log(`${waiting.skipped.size} 个条目上回没下到封面，来源也没换图、还没到再试的时候，这次先不导。`);
+  }
+
   // 只要有封面的：没封面的条目整个不要，有封面的条目里没图的那些封面也不算
   if (coveredOnly) {
     const before = picked.length;
@@ -212,8 +238,17 @@ async function importGames(): Promise<void> {
   // 以前导过、新数据里没有了的条目，库里的保持原样。挑着导的时候不算：没选中的并不是没有了
   const gone = full || refresh ? goneCount(imported, picked) : 0;
 
-  sync = { db, editions, known, gone, skipCover, dryRun, limit, keepGoing, tally: undefined };
-  await applySync(sync);
+  const run: SyncRun = { db, editions, known, gone, skipCover, dryRun, limit, keepGoing, tally: undefined };
+  sync = run;
+  await applySync(run);
+  // 这次没下到封面的不留到下次，记下来隔几天再试。删掉的不算出了错：目录里没留下没做完的
+  if (full && !skipCover && !dryRun) {
+    const removed = await dropUncoveredAfter(run, uncoveredPath !== null);
+    // 记录有增有减才写：没下到的记上新的一笔，上回记着的这回下到了、或者数据里没有了的销掉
+    if (uncoveredPath && (removed.keys.length > 0 || waiting.skipped.size !== uncovered.size)) {
+      await writeUncovered(uncoveredPath, rememberUncovered(uncovered, waiting.skipped, removed.keys, all));
+    }
+  }
 }
 
 try {

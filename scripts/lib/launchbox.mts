@@ -3,7 +3,7 @@
 // 读的是本地的压缩包（launchbox/Metadata.zip），不解压；去服务器上拿新的那一份在 scripts/catalog-sync.mts。
 import { randomInt } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import {
@@ -25,15 +25,19 @@ import {
   planSync,
   summaryLine,
   type SyncPlan,
+  type Uncovered,
 } from "../../src/lib/catalog/launchbox-sync.ts";
 import { aliasesBy, parseAliases, type AliasEntry } from "../../src/lib/catalog/aliases.ts";
 import {
   importEdition,
   importedState,
   refreshPopularity,
+  removeUncovered,
+  repairWorkCovers,
   type CatalogEditionInput,
   type ImportedState,
   type ImportOptions,
+  type Removed,
 } from "../../src/lib/catalog/store.ts";
 import { findZipEntry, readZipEntry, type ZipEntry } from "../../src/lib/zip.ts";
 import { BlockedError } from "./douban-page.mts";
@@ -47,6 +51,8 @@ const METADATA_XML = "Metadata.xml";
 const PLATFORMS_XML = "Platforms.xml";
 // 中文名和简称的清单。读默认的数据库文件时顺便读它，所以换了 --file 的测试数据不会沾上真游戏的别名
 export const DEFAULT_ALIASES = "scripts/data/game-aliases.txt";
+// 没下到封面的条目记在这里，和压缩包放在一起。也是只在读默认的数据库文件时用，各份数据的编号不通用
+export const DEFAULT_UNCOVERED = "launchbox/uncovered.json";
 
 // 被图片服务器拦了、又接着下时，歇这么久
 export const BLOCKED_WAIT_MS = 2 * 60 * 60 * 1000;
@@ -200,6 +206,97 @@ export function goneCount(
   picked: LaunchBoxEntry[],
 ): number {
   return imported.size - new Set(picked.map((game) => game.databaseId)).size;
+}
+
+// ---------- 没下到封面的版本、没下到封面的条目 ----------
+
+/**
+ * 同步开始前：先把以前留下的没有封面的版本删掉（上一回中途停掉的、这条规矩之前导进来的），
+ * 再读目录里现在有什么。它们不在记录里（记的是同步完了还没下到的），这一回比对会当成新条目重新导。
+ * 预演只数不删。
+ */
+export async function dropUncoveredBefore(db: Db, dryRun: boolean): Promise<void> {
+  await dropUncovered(db, "before", dryRun, false);
+}
+
+/**
+ * 同步结束后：这次没下到封面的不留到下次。删掉的不算“没做完的”，从汇总里出错和没有封面的数目里减掉，
+ * 省得来源上有毛病的那几张图天天报错。交回删了多少、是哪些条目（keys），调用方把它们记下来，隔几天再试。
+ * noted 说的是调用方记不记，只影响怎么说。
+ */
+export async function dropUncoveredAfter(run: SyncRun, noted: boolean): Promise<Removed> {
+  const removed = await dropUncovered(run.db, "after", false, noted);
+  if (run.tally) {
+    run.tally.failed = Math.max(0, run.tally.failed - removed.editions);
+    run.tally.noCover = Math.max(0, run.tally.noCover - removed.editions);
+  }
+  return removed;
+}
+
+/**
+ * 目录里不留没有封面的版本（见 store.ts 的 removeUncovered）：全量的范围是“有封面的条目”，
+ * 可来源上的图有时拿不到，光看数据里列没列封面不够。
+ */
+async function dropUncovered(
+  db: Db,
+  stage: "before" | "after",
+  dryRun: boolean,
+  noted: boolean,
+): Promise<Removed> {
+  const removed = await removeUncovered(db, SOURCE, { dryRun });
+  // 排头那个版本删掉之后，作品的封面从剩下的版本里重新取。开始前那一次不用管，接下来的比对会把它算成要补的封面
+  const repaired = stage === "after" && !dryRun ? await repairWorkCovers(db, SOURCE) : 0;
+  if (removed.editions > 0 || removed.kept > 0) {
+    const works = removed.works > 0 ? `，其中 ${removed.works} 个作品一个版本都不剩，一并删掉` : "";
+    const kept = removed.kept > 0 ? `；${removed.kept} 个有藏品的版本指着，留着` : "";
+    const verb = stage === "before" ? (dryRun ? "会先删掉" : "先删掉") : "这次没下到封面的，删掉";
+    console.log(`目录里不留没有封面的版本：${verb} ${removed.editions} 个${works}${kept}。`);
+    if (stage === "after" && noted && removed.editions > 0) {
+      console.log(`记在 ${DEFAULT_UNCOVERED} 里，下回先不导它们：来源换了图、或者隔些日子再试。`);
+    }
+  }
+  if (repaired > 0) console.log(`给 ${repaired} 个作品从剩下的版本里重新取了封面。`);
+  return removed;
+}
+
+/** 读出没下到封面的记录，按条目编号找。文件没有、或者读不出来，就当没记过：顶多把那些图再试一遍。 */
+export async function readUncovered(path: string): Promise<Map<string, Uncovered>> {
+  let rows: unknown;
+  try {
+    rows = JSON.parse(await readFile(path, "utf8"));
+  } catch {
+    return new Map();
+  }
+  const records = new Map<string, Uncovered>();
+  if (typeof rows !== "object" || rows === null) return records;
+  for (const [id, value] of Object.entries(rows)) {
+    const row = value as Partial<Uncovered> | null;
+    if (
+      typeof row?.at === "string" &&
+      Number.isFinite(Date.parse(row.at)) &&
+      typeof row.failures === "number" &&
+      row.failures > 0
+    ) {
+      records.set(id, {
+        at: row.at,
+        failures: Math.floor(row.failures),
+        cover: typeof row.cover === "string" ? row.cover : null,
+      });
+    }
+  }
+  return records;
+}
+
+/** 记下来。先写到旁边的临时文件再改名，写到一半断了也不会留下半截。条目按编号排好，内容没变时文件也不变。 */
+export async function writeUncovered(
+  path: string,
+  records: ReadonlyMap<string, Uncovered>,
+): Promise<void> {
+  const sorted = Object.fromEntries(
+    [...records].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+  await writeFile(`${path}.tmp`, `${JSON.stringify(sorted, null, 2)}\n`);
+  await rename(`${path}.tmp`, path);
 }
 
 /**
