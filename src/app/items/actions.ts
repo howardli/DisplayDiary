@@ -5,6 +5,7 @@ import { withSaved } from "@/lib/add/flow";
 import { getSession } from "@/lib/auth";
 import { deleteItem } from "@/lib/items/queries";
 import { itemPayloadSchema } from "@/lib/items/payload";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { saveItem } from "@/lib/items/save";
 import { getDefaultSpaceId } from "@/lib/spaces";
 
@@ -54,6 +55,10 @@ export async function saveItemAction(
   redirect(`/items/${result.id}`);
 }
 
+/**
+ * 删除藏品。表单里带了 back（站内的一个地址）就回到那儿，比如这件藏品所在的盒子；
+ * 没带就回首页。地址只认站内的，带了别的网站的地址也回首页。
+ */
 export async function deleteItemAction(formData: FormData): Promise<void> {
   if (!(await getSession())) {
     redirect("/login");
@@ -62,5 +67,6 @@ export async function deleteItemAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   if (id) await deleteItem(await getDefaultSpaceId(), id);
 
-  redirect("/");
+  const back = formData.get("back");
+  redirect(back ? safeNextPath(back) : "/");
 }

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "陈列架",
 };
 
-// 陈列架视图：同样的卡片排在一条条搁板上，带一点透视。
+// 陈列架：所有藏品的封面排在一条条搁板上，带一点透视。不分盒子，一眼看全。
 export default function ShelfPage({ searchParams }: PageProps<"/shelf">) {
   return (
     <Suspense fallback={<ListSkeleton />}>

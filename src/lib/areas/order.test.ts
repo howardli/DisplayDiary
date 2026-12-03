@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AREA_SORT_LABELS, AREA_SORTS, insertAt, isAreaSort } from "./order";
 
-describe("展示区里的卡片按什么排", () => {
+describe("盒子里的卡片按什么排", () => {
   it("只有这几种，别的值不认", () => {
     expect(AREA_SORTS).toEqual(["manual", "recent", "acquired", "title"]);
     for (const sort of AREA_SORTS) expect(isAreaSort(sort), sort).toBe(true);

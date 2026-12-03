@@ -16,7 +16,15 @@ export interface MoveOption {
   label: string;
 }
 
-/** 整理时卡片下面那一行：拖动手柄和“移到…”下拉框。 */
+interface DragHandle {
+  attributes: DraggableAttributes;
+  listeners: DraggableSyntheticListeners;
+}
+
+/**
+ * 整理时卡片下面那一行：一个“移到…”下拉框；能拖着排顺序的盒子还带一个手柄。
+ * 手柄只在按住它时才触发拖动，不影响页面上下滑动。
+ */
 function ArrangeControls({
   moveOptions,
   onMove,
@@ -24,24 +32,23 @@ function ArrangeControls({
 }: {
   moveOptions: MoveOption[];
   onMove: (target: string) => void;
-  dragHandle: {
-    attributes: DraggableAttributes;
-    listeners: DraggableSyntheticListeners;
-  };
+  dragHandle?: DragHandle;
 }) {
   return (
     <div className="mt-1.5 flex items-center gap-1.5">
-      {/* touch-none：手指按在手柄上拖动时，不让页面跟着滚动 */}
-      <button
-        type="button"
-        {...dragHandle.attributes}
-        {...dragHandle.listeners}
-        aria-label="拖动调整顺序"
-        title="按住拖动可以调整顺序，也能拖到别的区"
-        className="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground outline-none transition-colors select-none hover:bg-foreground/[0.1] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing pointer-coarse:min-size-10"
-      >
-        <GripVerticalIcon className="size-4" />
-      </button>
+      {dragHandle && (
+        // touch-none：手指按在手柄上拖动时，不让页面跟着滚动
+        <button
+          type="button"
+          {...dragHandle.attributes}
+          {...dragHandle.listeners}
+          aria-label="拖动调整顺序"
+          title="按住拖动可以调整顺序"
+          className="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground outline-none transition-colors select-none hover:bg-foreground/[0.1] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing pointer-coarse:min-size-10"
+        >
+          <GripVerticalIcon className="size-4" />
+        </button>
+      )}
       <NativeSelect
         aria-label="移到…"
         className="h-8 min-w-0 flex-1 rounded-full px-3 text-xs pointer-coarse:min-h-10"
@@ -61,7 +68,7 @@ function ArrangeControls({
   );
 }
 
-/** 整理时的卡片：可以拖着调整顺序，也可以拖到别的区，或者用“移到…”移走。 */
+/** 整理时的卡片：按住手柄拖着调整顺序，也可以用“移到…”挪到别的盒子。 */
 export function SortableCard({
   id,
   children,
@@ -88,6 +95,24 @@ export function SortableCard({
         onMove={onMove}
         dragHandle={{ attributes, listeners }}
       />
+    </li>
+  );
+}
+
+/** 不能拖着排顺序时的卡片（未装盒，或者按时间、名称自动排的盒子）：只有“移到…”。 */
+export function MoveableCard({
+  children,
+  moveOptions,
+  onMove,
+}: {
+  children: ReactNode;
+  moveOptions: MoveOption[];
+  onMove: (target: string) => void;
+}) {
+  return (
+    <li className="flex flex-col">
+      {children}
+      <ArrangeControls moveOptions={moveOptions} onMove={onMove} />
     </li>
   );
 }

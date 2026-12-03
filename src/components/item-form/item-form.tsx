@@ -64,7 +64,7 @@ interface ItemFormProps {
   action: (state: SaveState, formData: FormData) => Promise<SaveState>;
   initial: FormInitial;
   cancelHref: string;
-  // 可以放进哪些展示区
+  // 可以放进哪些盒子
   areas: { id: string; name: string }[];
   // 这个空间能用的类别，连藏起来的也在里面
   categories: CategoryInfo[];
@@ -147,7 +147,7 @@ function detailLabels(
     ...(withFormat ? ["形态"] : []),
     ...fields.edition.map((field) => field.label),
     ...fields.item.map((field) => field.label),
-    "展示区",
+    "盒子",
     "标签",
   ];
 }
@@ -168,7 +168,7 @@ function detailLabels(
  * 作品和版本是从目录里或者录过的里面选中的时，同样的字段带着值出现，只能看不能改；自己录的可以填、可以改。
  * 形态跟着明面上有没有别的要填走：有，它就摆在明面上；没有（自带的模板就是这样），它收进“更多信息”，默认实体。
  * 失去日期也是默认字段，但录的时候东西刚到手，谈不上失去，所以只在编辑时出现在入手日期旁边。
- * 其余的（自建模板里选填的字段、形态、选中的作品和版本带出来的资料、关联作品、展示区、标签）都收在“更多信息”里，
+ * 其余的（自建模板里选填的字段、形态、选中的作品和版本带出来的资料、关联作品、盒子、标签）都收在“更多信息”里，
  * 一开始里面就有内容的（编辑一件录好的藏品、选中了带着资料的作品）、或者里面有填错的时候，它自己会摊开。
  */
 export function ItemForm({
@@ -953,7 +953,7 @@ export function ItemForm({
             <Section title="归类和标签">
               <FieldGrid>
                 <Field
-                  label="展示区"
+                  label="盒子"
                   error={errorFor("areaId")}
                   render={(id) => (
                     <NativeSelect
@@ -961,7 +961,7 @@ export function ItemForm({
                       value={form.areaId}
                       onChange={(event) => set({ areaId: event.target.value })}
                     >
-                      <option value="">未归类</option>
+                      <option value="">未装盒</option>
                       {areas.map((area) => (
                         <option key={area.id} value={area.id}>
                           {area.name}

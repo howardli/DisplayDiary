@@ -60,13 +60,13 @@ interface CoverMetrics {
   srcSet: string;
 }
 
-// 网格、陈列架和搜索结果里，一张卡片是列表项里的一个链接：第一层是栏位，栏位里的图是封面
+// 网格、陈列架、盒子和搜索结果里，一张卡片是列表项里的一个链接：第一层是栏位，栏位里的图是封面
 const CARDS = "ul.cover-row > li > a";
 const CARD_SCOPE = `main ${CARDS}`;
-// 首页上某个区里的卡片
-const sectionCards = (selector: string) => `${selector} ${CARDS}`;
+// 还没放进任何盒子的藏品都在这一页，别的测试文件也会往里录东西
+const UNASSIGNED = "/boxes/unassigned";
 
-// 所有测试共用一个数据库，别的测试文件也往里录东西。所以看列表时不看整个首页：
+// 所有测试共用一个数据库，别的测试文件也往里录东西。所以看列表时不看整个页面：
 // 按这次运行独有的标题搜，搜索结果里就只有自己录的那几件
 const search = (view: "" | "/shelf", query: string) => `${view}?q=${encodeURIComponent(query)}`;
 const GAME_QUERY = search("", GAME);
@@ -450,9 +450,13 @@ async function savePhotoItem(
   remember(page, key);
 }
 
-/** 新建一个展示区，可以顺便把“未归类”里某个类别的藏品一次性放进去。 */
-async function createArea(page: Page, name: string, fillCategory?: string) {
-  await page.getByRole("button", { name: "新建展示区" }).click();
+/**
+ * 新建一个盒子，可以顺便把“未装盒”里某个类别的藏品一次性放进去。
+ * 返回这个盒子的地址：首页上多出来的一格是个链接。
+ */
+async function createBox(page: Page, name: string, fillCategory?: string): Promise<string> {
+  await open(page, "/");
+  await page.getByRole("button", { name: "新建盒子" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(name);
   if (fillCategory) {
@@ -460,6 +464,11 @@ async function createArea(page: Page, name: string, fillCategory?: string) {
   }
   await dialog.getByRole("button", { name: "新建" }).click();
   await expect(dialog).toBeHidden();
+  const tile = page.getByRole("main").getByRole("link", { name: new RegExp(`^${name}，`) });
+  await expect(tile).toBeVisible();
+  const href = await tile.getAttribute("href");
+  expect(href).toMatch(/^\/boxes\/[0-9a-f-]{36}$/);
+  return href ?? "";
 }
 
 const shapeOf = (label: string): Shape => Object.values(SHAPES).find((entry) => entry.label === label)!;
@@ -555,25 +564,22 @@ test("再录三本书和一张带照片的唱片", async ({ page }) => {
 });
 
 test("栏位的形状按类别来定：书 7:10，唱片是方的，混着几类的一行用 3:4", async ({ page }) => {
-  // 首页：建两个区，分别把书和唱片的类别放进去。每个区里都是同一类，栏位就是那个类别的形状
-  await open(page, "/");
-  await createArea(page, `封面测试·书 ${run}`, "book");
-  await createArea(page, `封面测试·唱片 ${run}`, "music");
-  await page.reload();
-  await page.waitForLoadState("networkidle");
+  // 建两个盒子，分别把书和唱片的类别放进去。点开一个盒子，里面都是同一类，栏位就是那个类别的形状
+  const bookBox = await createBox(page, `封面测试·书 ${run}`, "book");
+  const musicBox = await createBox(page, `封面测试·唱片 ${run}`, "music");
 
-  const bookCards = sectionCards(`section[aria-label="封面测试·书 ${run}"]`);
+  await open(page, bookBox);
   // 这几本书没有封面：栏位照样在，是一块带首字的占位
-  const books = await measureCovers(page, bookCards);
+  const books = await measureCovers(page, CARD_SCOPE);
   expect(books.length).toBeGreaterThanOrEqual(3);
   expectUniformSlots(books, SLOT_BOOK);
   for (const key of ["书一", "书二", "书三"]) {
     expect(books.find((cover) => cover.href === itemUrls.get(key))?.hasImage).toBe(false);
   }
 
-  const musicCards = sectionCards(`section[aria-label="封面测试·唱片 ${run}"]`);
-  await coversLoaded(page, musicCards);
-  const music = await measureCovers(page, musicCards);
+  await open(page, musicBox);
+  await coversLoaded(page, CARD_SCOPE);
+  const music = await measureCovers(page, CARD_SCOPE);
   expect(music.length).toBeGreaterThanOrEqual(1);
   expectUniformSlots(music, SLOT_MUSIC);
   for (const cover of music) expectFilled(cover);
@@ -583,10 +589,10 @@ test("栏位的形状按类别来定：书 7:10，唱片是方的，混着几类
   expect(near(drawn.width, disc.innerWidth, 0.01)).toBe(true);
   expect(near(drawn.height, disc.innerHeight, 0.01)).toBe(true);
 
-  // 游戏的栏位是 3:4。未归类里是四件游戏和别的测试录的东西，谁也不占多数
-  const unassigned = sectionCards("#area-unassigned");
+  // 游戏的栏位是 3:4。“未装盒”里是四件游戏和别的测试录的东西，谁也不占多数
+  await open(page, UNASSIGNED);
   for (const label of GAME_LABELS) await coversLoaded(page, cardOf(label));
-  const games = (await measureCovers(page, unassigned)).filter((cover) => isGame(cover.href));
+  const games = (await measureCovers(page, CARD_SCOPE)).filter((cover) => isGame(cover.href));
   expect(games).toHaveLength(4);
   expectUniformSlots(games, SLOT_DEFAULT);
 
@@ -726,8 +732,8 @@ test("自己拍的照片放在 3:4 的栏位里：横的贴着左右，竖的贴
     { name: "portrait.png", width: 600, height: 800 },
   ]);
 
-  // 没选类别的用默认的 3:4。未归类里混着游戏和照片，谁也不占多数
-  await open(page, "/");
+  // 没选类别的用默认的 3:4。“未装盒”里混着游戏和照片，谁也不占多数
+  await open(page, UNASSIGNED);
   await coversLoaded(page, cardOf("横"));
   await coversLoaded(page, cardOf("竖"));
   const landscape = (await measureCovers(page, cardOf("横")))[0];
@@ -794,31 +800,34 @@ test("多张照片的藏品：缩略图也显示整张，点哪张放大哪张",
   await page.keyboard.press("Escape");
 
   // 列表的卡片右上角标着照片的张数
-  await open(page, "/");
+  await open(page, UNASSIGNED);
   const card = page.locator(cardOf(key));
   await coversLoaded(page, cardOf(key));
   await expect(card.locator("span").filter({ hasText: /^2$/ })).toBeVisible();
 });
 
 test("整理的时候栏位和封面都不变", async ({ page }) => {
-  await open(page, "/");
-  // 整理只在首页上有，而且要有了展示区才出现（前面建过两个）。首页上还有别的测试录的东西，所以只看这次运行录的那几件
-  const mine = [...itemUrls.values()];
-  expect(mine.length).toBeGreaterThanOrEqual(11);
-  for (const url of mine) await coversLoaded(page, `${CARD_SCOPE}[href="${url}"]`);
-  const before = await measureCovers(page, CARD_SCOPE, mine);
-  expect(before).toHaveLength(mine.length);
+  // 在“未装盒”里整理。前面建的两个盒子把书和唱片装走了，别的测试文件也会装走一些，所以只看还在“未装盒”里的那几件
+  await open(page, UNASSIGNED);
+  const present: string[] = [];
+  for (const url of itemUrls.values()) {
+    if ((await page.locator(`${CARD_SCOPE}[href="${url}"]`).count()) > 0) present.push(url);
+  }
+  expect(present.length).toBeGreaterThanOrEqual(2);
+  for (const url of present) await coversLoaded(page, `${CARD_SCOPE}[href="${url}"]`);
+  const before = await measureCovers(page, CARD_SCOPE, present);
+  expect(before).toHaveLength(present.length);
 
   await page.getByRole("button", { name: "整理" }).click();
-  // 整理时每张卡片下面多了一行手柄和“移到…”，栏位还是那么大，封面还是完整的
+  // 整理时每张卡片下面多了一行“移到…”，栏位还是那么大，封面还是完整的
   const shellOf = (url: string) =>
     page.locator("main ul.cover-row > li").filter({ has: page.locator(`a[href="${url}"]`) });
-  for (const url of mine) {
+  for (const url of present) {
     await expect(shellOf(url).getByRole("combobox", { name: "移到…" })).toBeVisible();
     await coversLoaded(page, `${CARD_SCOPE}[href="${url}"]`);
   }
-  const arranged = await measureCovers(page, CARD_SCOPE, mine);
-  expect(arranged).toHaveLength(mine.length);
+  const arranged = await measureCovers(page, CARD_SCOPE, present);
+  expect(arranged).toHaveLength(present.length);
   const sizeOf = (cover: CoverMetrics) => `${cover.href} ${cover.slotWidth}x${cover.slotHeight}`;
   expect(arranged.map(sizeOf).sort()).toEqual(before.map(sizeOf).sort());
   for (const cover of arranged) if (cover.hasImage) expectFilled(cover);

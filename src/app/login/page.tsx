@@ -18,7 +18,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <span aria-hidden="true" className="h-px w-10 bg-gold/70" />
           {/* 字距会在最后一个字后面多留一段，用缩进补回来，看起来才是居中的 */}
           <h1 className="indent-[0.3em] font-serif text-4xl font-medium tracking-[0.3em]">
-            陈列日记
+            小物盒
           </h1>
           <p className="text-[13px] tracking-[0.2em] text-muted-foreground">
             把喜欢的物件，好好安放

@@ -1,10 +1,10 @@
 // 往一个正在运行的应用里放一批示例藏品，用来看展示效果。
 // 走的是真实的录入界面，所以图片会经过正常的上传和处理。
 //
-// 用法：npm run seed:demo -- http://localhost:3000 "登录密码" [--areas]
+// 用法：npm run seed:demo -- http://localhost:3000 "登录密码" [--boxes]
 //
 // 图片是代码生成的渐变色块，长宽比各不相同，用来看排版够用了。
-// 加上 --areas 会顺便建几个展示区，按类别把示例藏品分进去，用来看分区陈列的效果。
+// 加上 --boxes 会顺便建几个盒子，按类别把示例藏品装进去，用来看首页一格格盒子的效果。
 // 注意：它会往你指定的那个应用的数据里加十几条示例藏品，想清楚了再跑。
 import { chromium } from "@playwright/test";
 import {
@@ -16,20 +16,20 @@ import {
 import { gradientPng } from "./lib/demo-images.mjs";
 
 const args = process.argv.slice(2);
-const withAreas = args.includes("--areas");
-const [base, password] = args.filter((arg) => arg !== "--areas");
+const withBoxes = args.includes("--boxes");
+const [base, password] = args.filter((arg) => arg !== "--boxes");
 if (!base || !password) {
-  console.error('用法：npm run seed:demo -- http://localhost:3000 "登录密码" [--areas]');
+  console.error('用法：npm run seed:demo -- http://localhost:3000 "登录密码" [--boxes]');
   process.exit(2);
 }
 
-// --areas 时建的展示区。category 是顺便放进去的类别，不放的类别留在未归类。
-// 选了类别的按类别放进对应的区，其余的都是自由添加（other）。
-const DEMO_AREAS = [
-  { name: "唱片墙", category: "music" },
-  { name: "游戏架", category: "game" },
-  { name: "书架", category: "book" },
-  { name: "杂物架", category: "other" },
+// --boxes 时建的盒子。category 是顺便放进去的类别，不放的类别留在未装盒。
+// 选了类别的按类别装进对应的盒子，其余的都是自由添加（other）。
+const DEMO_BOXES = [
+  { name: "唱片", category: "music" },
+  { name: "游戏", category: "game" },
+  { name: "书", category: "book" },
+  { name: "杂物", category: "other" },
 ];
 
 // 每张图的 [宽, 高, 渐变色, 选项]
@@ -278,21 +278,23 @@ async function alreadyAdded(page, title) {
   return (await page.getByRole("link", { name: title, exact: true }).count()) > 0;
 }
 
-// 通过首页上的“新建展示区”建一个区，顺便把未归类里某个类别的藏品放进去。
-async function createArea(page, { name, category }) {
+// 通过首页上的“新建盒子”建一个盒子，顺便把未装盒里某个类别的藏品放进去。
+async function createBox(page, { name, category }) {
   await page.goto(`${base}/`);
   await settle(page);
-  if ((await page.getByRole("region", { name, exact: true }).count()) > 0) {
-    console.log(`已经有了，跳过：展示区“${name}”`);
+  // 首页上每个盒子是一格链接，读出来的名字是“盒子名，几件”
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if ((await page.getByRole("link", { name: new RegExp(`^${escape(name)}，`) }).count()) > 0) {
+    console.log(`已经有了，跳过：盒子“${name}”`);
     return;
   }
-  await page.getByRole("button", { name: "新建展示区" }).click();
+  await page.getByRole("button", { name: "新建盒子" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(name);
   await dialog.getByLabel("顺便放进一些藏品").selectOption(category);
   await dialog.getByRole("button", { name: "新建" }).click();
   await dialog.waitFor({ state: "hidden" });
-  console.log(`已建展示区：${name}`);
+  console.log(`已建盒子：${name}`);
 }
 
 const browser = await chromium.launch();
@@ -318,8 +320,8 @@ try {
   }
   console.log(`完成，新录入 ${added} 件示例藏品。`);
 
-  if (withAreas) {
-    for (const area of DEMO_AREAS) await createArea(page, area);
+  if (withBoxes) {
+    for (const box of DEMO_BOXES) await createBox(page, box);
   }
 } finally {
   await browser.close();

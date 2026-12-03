@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -25,12 +24,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/item-form/fields";
 
-interface AreaDialogProps {
+interface BoxDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-type AreaOutcome = { ok: true } | { ok: false; error: string };
+type BoxOutcome = { ok: true } | { ok: false; error: string };
 
 const NAME_MAX = 40;
 
@@ -50,7 +49,7 @@ function NameForm({
   submitLabel: string;
   // 名字下面可以多放一个选项
   extra?: React.ReactNode;
-  onSubmit: (name: string) => Promise<AreaOutcome>;
+  onSubmit: (name: string) => Promise<BoxOutcome>;
   onClose: () => void;
 }) {
   const [name, setName] = useState(initialName);
@@ -65,7 +64,7 @@ function NameForm({
       if (result.ok) onClose();
       else setError(result.error);
     } catch (error) {
-      console.error("保存展示区没有成功", error);
+      console.error("保存盒子没有成功", error);
       setError("没有保存成功，请稍后再试");
     } finally {
       setPending(false);
@@ -86,14 +85,14 @@ function NameForm({
       </DialogHeader>
 
       <div className="flex flex-col gap-2">
-        <Label htmlFor="area-name">名字</Label>
+        <Label htmlFor="box-name">名字</Label>
         <Input
-          id="area-name"
+          id="box-name"
           value={name}
           maxLength={NAME_MAX}
           autoFocus
           required
-          placeholder="比如 唱片区、游戏架、最爱的几件"
+          placeholder="比如 书、游戏、常听的唱片"
           onChange={(event) => setName(event.target.value)}
         />
       </div>
@@ -113,15 +112,15 @@ function NameForm({
   );
 }
 
-/** 新建展示区。可以顺便把未归类里某个类别的藏品放进去。 */
-export function NewAreaDialog({
+/** 新建盒子。可以顺便把未装盒里某个类别的藏品放进去。 */
+export function NewBoxDialog({
   open,
   onOpenChange,
   categories,
   onCreate,
-}: AreaDialogProps & {
+}: BoxDialogProps & {
   categories: { id: string; label: string }[];
-  onCreate: (name: string, categoryId?: string) => Promise<AreaOutcome>;
+  onCreate: (name: string, categoryId?: string) => Promise<BoxOutcome>;
 }) {
   const [categoryId, setCategoryId] = useState("");
 
@@ -129,24 +128,24 @@ export function NewAreaDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <NameForm
-          title="新建展示区"
-          description="首页会多出一个区，把藏品放进去之后按你定的顺序显示。"
+          title="新建盒子"
+          description="首页会多出一个盒子。把藏品放进去，点开盒子就能看到它们。"
           initialName=""
           submitLabel="新建"
           onClose={() => onOpenChange(false)}
           onSubmit={(name) => onCreate(name, categoryId || undefined)}
           extra={
             <div className="flex flex-col gap-2">
-              <Label htmlFor="area-fill">顺便放进一些藏品</Label>
+              <Label htmlFor="box-fill">顺便放进一些藏品</Label>
               <NativeSelect
-                id="area-fill"
+                id="box-fill"
                 value={categoryId}
                 onChange={(event) => setCategoryId(event.target.value)}
               >
                 <option value="">先空着，之后自己整理</option>
                 {categories.map((category) => (
                   <option key={category.id} value={category.id}>
-                    未归类里的“{category.label}”
+                    未装盒里的“{category.label}”
                   </option>
                 ))}
               </NativeSelect>
@@ -158,15 +157,15 @@ export function NewAreaDialog({
   );
 }
 
-/** 重命名展示区。 */
-export function RenameAreaDialog({
+/** 重命名盒子。 */
+export function RenameBoxDialog({
   open,
   onOpenChange,
   currentName,
   onRename,
-}: AreaDialogProps & {
+}: BoxDialogProps & {
   currentName: string;
-  onRename: (name: string) => Promise<AreaOutcome>;
+  onRename: (name: string) => Promise<BoxOutcome>;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -174,7 +173,7 @@ export function RenameAreaDialog({
         {/* 只在打开时才渲染，所以每次打开都是一个新的表单，名字从当前的名字开始 */}
         {open && (
           <NameForm
-            title="重命名展示区"
+            title="重命名盒子"
             description="改个名字，藏品和顺序都不变。"
             initialName={currentName}
             submitLabel="保存"
@@ -187,14 +186,14 @@ export function RenameAreaDialog({
   );
 }
 
-/** 删除展示区之前先确认。 */
-export function DeleteAreaDialog({
+/** 删除盒子之前先确认。 */
+export function DeleteBoxDialog({
   open,
   onOpenChange,
   name,
   itemCount,
   onDelete,
-}: AreaDialogProps & {
+}: BoxDialogProps & {
   name: string;
   itemCount: number;
   onDelete: () => Promise<void>;
@@ -203,10 +202,10 @@ export function DeleteAreaDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>删除“{name}”这个展示区？</AlertDialogTitle>
+          <AlertDialogTitle>删除“{name}”这个盒子？</AlertDialogTitle>
           <AlertDialogDescription>
             {itemCount > 0
-              ? `里面的 ${itemCount} 件藏品不会被删，会回到“未归类”。`
+              ? `里面的 ${itemCount} 件藏品不会被删，会回到“未装盒”。`
               : "里面现在没有藏品。"}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -218,15 +217,5 @@ export function DeleteAreaDialog({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  );
-}
-
-/** 触发新建弹窗的按钮。 */
-export function NewAreaButton({ onClick, className }: { onClick: () => void; className?: string }) {
-  return (
-    <Button variant="ghost" className={className} onClick={onClick}>
-      <PlusIcon />
-      新建展示区
-    </Button>
   );
 }

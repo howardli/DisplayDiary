@@ -102,7 +102,7 @@ const categoryTemplateId = sql<string | null>`(
 const contains = (column: AnyPgColumn, value: object) =>
   sql`${column} @> ${JSON.stringify(value)}::jsonb`;
 
-// 卡片需要的数据。展示区的页面也要用，所以导出。
+// 卡片需要的数据。盒子的查询也要用，所以导出。
 export const cardColumns = {
   id: items.id,
   title: items.title,
@@ -182,11 +182,11 @@ const cardQuery = () =>
 
 /**
  * 按名称排：中文按拼音、英文按字母、不分大小写，不是字符编码的顺序。
- * 规则是一条建的排序规则（迁移 0011），搜索结果、展示区和联想列表都用它，排出来才是一致的。
+ * 规则是一条建的排序规则（迁移 0011），搜索结果、盒子和联想列表都用它，排出来才是一致的。
  */
 const byTitle = (column: SQLWrapper | AnyPgColumn) => sql`${column} collate "pinyin"`;
 
-/** 按排序方式排出先后。搜索结果、还没归类的藏品和选了自动排序的展示区都用这个。 */
+/** 按排序方式排出先后。搜索结果、还没装盒的藏品和选了自动排序的盒子都用这个。 */
 export function sortItems(sort: SortKey): SQL[] {
   if (sort === "title") return [byTitle(items.title)];
   if (sort === "acquired") {
@@ -195,10 +195,14 @@ export function sortItems(sort: SortKey): SQL[] {
   return [desc(items.createdAt)];
 }
 
-/** 一页藏品，按筛选条件和排序给出卡片需要的数据。 */
+/**
+ * 一页藏品，按筛选条件和排序给出卡片需要的数据。
+ * inArea 限定在一个盒子里找：null 是还没放进任何盒子的那些，不传就是全部藏品。
+ */
 export async function listItems(
   spaceId: string,
   filters: ItemFilters,
+  inArea?: string | null,
 ): Promise<ItemPage> {
   // 模板里的字段的筛选要按这个类别用的模板来认
   const template = filters.template;
@@ -206,6 +210,9 @@ export async function listItems(
   const templates = new TemplateSet(await listTemplates(spaceId));
 
   const where: SQL[] = [eq(items.spaceId, spaceId)];
+  if (inArea !== undefined) {
+    where.push(inArea === null ? isNull(items.areaId) : eq(items.areaId, inArea));
+  }
   // 作品层、版本层的筛选要连上这两张表，所以单独收在一起。
   const editionWhere: SQL[] = [];
   const workWhere: SQL[] = [];
@@ -625,7 +632,7 @@ export interface ItemDetail {
   editionCover: Media | null;
   // 作品的官方封面，比如公共目录里的游戏封面。版本没有封面时用它
   workCover: Media | null;
-  // 放在哪个展示区里，没归类时是 null
+  // 放在哪个盒子里，没装盒时是 null
   area: Pick<Area, "id" | "name"> | null;
   // 这个作品指向别的作品的关系
   outgoing: WorkRelationView[];

@@ -215,7 +215,7 @@ test("拍照入口：先拍下来再起名，保存之后能接着拍下一个",
   await expect(page).toHaveURL(ITEM_URL);
   await expect(page.getByRole("heading", { level: 1, name: second })).toBeVisible();
 
-  await open(page, "/");
+  await open(page, "/boxes/unassigned");
   await expect(page.getByRole("link", { name: first })).toHaveCount(1);
   await expect(page.getByRole("link", { name: second })).toHaveCount(1);
 });

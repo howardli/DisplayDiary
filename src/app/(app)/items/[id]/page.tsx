@@ -9,6 +9,7 @@ import { DeleteItemButton } from "@/components/delete-item-button";
 import { PageHeading } from "@/components/page-bits";
 import { PhotoGallery, type GalleryPhoto } from "@/components/photo-gallery";
 import { slotRatioFor } from "@/lib/images/layout";
+import { boxHref } from "@/lib/areas/links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -77,6 +78,8 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
   const format: Format | null = isFormat(edition?.attributes.format)
     ? edition.attributes.format
     : null;
+  // 在盒子里的藏品，返回和“所在的盒”都指向那个盒子；不在的回首页
+  const box = detail.area ? boxHref(detail.area.id) : undefined;
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:gap-10 sm:px-6 sm:py-8 lg:flex-row lg:gap-14 lg:px-8">
@@ -94,7 +97,7 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
         {/* 类别像一张小标签，放在标题上面。自由添加的没有类别，就不放 */}
         <PageHeading
           title={item.title}
-          backHref="/"
+          backHref={box ?? "/"}
           kicker={detail.category && !isFreeCategory(detail.category) ? detail.category.name : undefined}
           // 标题是外文原名时，靠别名（中文名、简称）认
           subtitle={work && work.aliases.length > 0 ? work.aliases.join(" / ") : undefined}
@@ -105,10 +108,10 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
               编辑
             </Link>
           </Button>
-          <DeleteItemButton itemId={item.id} title={item.title} />
+          <DeleteItemButton itemId={item.id} title={item.title} backHref={box} />
         </PageHeading>
 
-        {/* 形态、版本上的小标签、所在的区和标签排成一行。触屏上徽标高一点，手指才点得中 */}
+        {/* 形态、版本上的小标签、所在的盒和标签排成一行。触屏上徽标高一点，手指才点得中 */}
         <div className="flex flex-wrap items-center gap-1.5">
           {/* 已经不在手里的，标题下面第一眼就是它 */}
           {item.lostAt && (
@@ -129,10 +132,10 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
               {badge}
             </Badge>
           ))}
-          {/* 放进了展示区的话，点一下回到首页上它所在的那个区 */}
+          {/* 放进了盒子的话，点一下打开那个盒子 */}
           {detail.area && (
             <Badge asChild variant="secondary" className={badgeTouch}>
-              <Link href={`/#area-${detail.area.id}`}>{detail.area.name}</Link>
+              <Link href={boxHref(detail.area.id)}>{detail.area.name}</Link>
             </Badge>
           )}
           {/* 点一下标签，到首页看打着同一个标签的藏品 */}

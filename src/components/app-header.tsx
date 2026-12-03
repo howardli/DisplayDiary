@@ -85,7 +85,7 @@ export function AppHeader() {
           href="/"
           className="mr-2 rounded-lg font-serif text-lg font-medium tracking-[0.25em] outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          陈列日记
+          小物盒
         </Link>
 
         <div className="flex-1" />

@@ -84,6 +84,21 @@ export const SHELF_ROW_CLASS =
 
 const px = (value: number) => `${Math.round(value)}px`;
 
+/** 首页的盒子卡片上，从盒子里露出来的封面有多高。它们下面一小截挡在盒子的正面后面，看不见。 */
+export const PEEK = { base: 72, sm: 92 } as const;
+
+/**
+ * 和 PEEK 对应的类名，放在露出来的那一排封面上：高度写进 --peek，每张封面的宽度按它和自己的形状算（见 box-tile.tsx）。
+ * 必须一个字一个字写在这儿，不能由上面的数字拼出来：Tailwind 只认写在源码里的完整类名，拼出来的它看不见，样式根本不会生成。
+ * layout.test.ts 盯着这里的数字和 PEEK 是不是一致。
+ */
+export const PEEK_CLASS = "[--peek:72px] sm:[--peek:92px] h-(--peek)";
+
+/** 盒子卡片上露出来的封面的 sizes：比列表里的卡片小得多，照实写，浏览器才不会去取大图。 */
+export function peekSizes(slot: number): string {
+  return [`(max-width: 639px) ${px(PEEK.base * slot)}`, px(PEEK.sm * slot)].join(", ");
+}
+
 /**
  * 列表卡片上的 sizes：各个屏宽下栏位最宽是多少（高度按上限算）。
  * 浏览器按它从 srcset 里挑一档，写小了会挑到不清楚的，所以宁可写大一点。

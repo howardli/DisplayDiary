@@ -4,11 +4,11 @@ import { ROW_CLASS, SHELF_ROW_CLASS, type RowPlan } from "@/lib/images/layout";
 
 /**
  * 卡片的两种排法，只管排，不管里面放什么。
- * 首页、搜索结果和各个展示区都用它们，所以所有地方看起来是一致的。
+ * 陈列架、搜索结果和各个盒子里都用它们，所以所有地方看起来是一致的。
  *
  * 两种都是一行行一样大的栏位，图片在栏位里按比例尽量填满。
  * 栏位的形状按这一行的卡片来定（见 layout.ts 的 planRow），每张卡片拿着同一个形状各画各的栏位。
- * 高度按这一行的宽度现算（见 globals.css 的 .cover-row）：东西少的区把这一行撑大，东西多时退回最小高度。
+ * 高度按这一行的宽度现算（见 globals.css 的 .cover-row）：东西少的盒子把这一行撑大，东西多时退回最小高度。
  */
 
 interface RowProps {

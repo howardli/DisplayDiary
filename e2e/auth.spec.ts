@@ -7,7 +7,7 @@ test("没登录时访问首页会被带到登录页", async ({ page }) => {
   await open(page, "/");
 
   await expectSignedOut(page);
-  await expect(page.getByRole("heading", { name: "陈列日记" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "小物盒" })).toBeVisible();
   await expect(page.getByLabel("密码")).toBeVisible();
 });
 

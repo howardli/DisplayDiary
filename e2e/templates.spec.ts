@@ -146,8 +146,8 @@ test("自建的模板三层都能加字段；版本层空着时录入不出“�
   await expect(fact(page, "否")).toBeVisible();
   await expect(page.getByRole("heading", { name: "版本", exact: true })).toHaveCount(0);
 
-  // 首页的卡片：标题下面那一行是作品层的字段
-  await open(page, "/");
+  // “未装盒”里的卡片：标题下面那一行是作品层的字段
+  await open(page, "/boxes/unassigned");
   await expect(page.getByRole("link", { name: work })).toContainText("雷姆 · Good Smile");
 
   // 再录一件同款：这个作品只有一个（默认）版本，联想里点一下就选中它，直接填藏品
@@ -224,7 +224,7 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   await expect(fact(page, "纯白")).toBeVisible();
 
   // 卡片角标是版本层第一个单选字段
-  await open(page, "/");
+  await open(page, "/boxes/unassigned");
   const cards = page.getByRole("link", { name: work });
   await expect(cards).toHaveCount(2);
   await expect(cards.filter({ hasText: "纯白" })).toHaveCount(1);

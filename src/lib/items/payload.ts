@@ -76,10 +76,10 @@ export const itemPayloadSchema = z.object({
     z.string().trim().max(5000, { error: "备注太长了" }).optional(),
   ),
 
-  // 放进哪个展示区。不传表示还没归类。
+  // 放进哪个盒子。不传表示还没装盒。
   areaId: z.preprocess(
     blankToUndefined,
-    z.uuid({ error: "展示区的编号不对" }).optional(),
+    z.uuid({ error: "盒子的编号不对" }).optional(),
   ),
 
   // 照片的顺序就是显示顺序

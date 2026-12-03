@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  PEEK,
+  PEEK_CLASS,
   ROW,
   ROW_CLASS,
   SHELF_HMIN,
@@ -7,6 +9,7 @@ import {
   SLOT,
   cardSizes,
   frameSizes,
+  peekSizes,
   planRow,
   rowSlotRatio,
   slotRatioFor,
@@ -100,5 +103,23 @@ describe("一行卡片的数字", () => {
   it("详情页画框的 sizes：手机上差不多占满一栏，电脑上宽度按形状来", () => {
     expect(frameSizes(0.75)).toBe("(max-width: 1023px) 92vw, 390px");
     expect(frameSizes(1)).toBe("(max-width: 1023px) 92vw, 520px");
+  });
+});
+
+describe("盒子卡片上露出来的封面", () => {
+  it("类名里的高度和 PEEK 里的一致：类名是一字一字写在源码里的，改了数字两处要一起改", () => {
+    expect(PEEK_CLASS).toBe(
+      `[--peek:${PEEK.base}px] sm:[--peek:${PEEK.sm}px] h-(--peek)`,
+    );
+  });
+
+  it("手机上比电脑上矮，但也不能矮得认不出是什么", () => {
+    expect(PEEK.base).toBeLessThan(PEEK.sm);
+    expect(PEEK.base).toBeGreaterThanOrEqual(56);
+  });
+
+  it("sizes 照露出来的高度写", () => {
+    expect(peekSizes(0.75)).toBe("(max-width: 639px) 54px, 69px");
+    expect(peekSizes(1)).toBe("(max-width: 639px) 72px, 92px");
   });
 });

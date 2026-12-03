@@ -103,7 +103,7 @@ export interface FormState {
   coverMediaId: string | null;
   // 选中的版本已经有几件藏品在用，最近的那件是哪个。没录过时是 null
   existingUse: { count: number; itemId: string | null } | null;
-  // 放进哪个展示区，空字符串表示还没归类
+  // 放进哪个盒子，空字符串表示还没装盒
   areaId: string;
   common: CommonValues;
 }

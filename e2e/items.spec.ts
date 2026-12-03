@@ -125,8 +125,8 @@ test("选了游戏之后必填的只有标题：模板里的字段都是选填�
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
 
-  // 网格里出现了它，而且有图
-  await open(page, "/");
+  // 没放进盒子的藏品出现在“未装盒”里，而且有图
+  await open(page, "/boxes/unassigned");
   const card = page.getByRole("link", { name: GAME });
   await expect(card).toHaveCount(1);
   await expect(card).toHaveAttribute("href", physicalUrl.replace(/^https?:\/\/[^/]+/, ""));
@@ -173,8 +173,8 @@ test("同一个作品再录一个数字版：形态在“更多信息”里改",
   await expect(badge(page, "Steam")).toBeVisible();
   await expect(page.locator("main img").first()).toHaveAttribute("src", /^\/media\//);
 
-  // 网格里同一个作品有两张卡片，都有图
-  await open(page, "/");
+  // “未装盒”里同一个作品有两张卡片，都有图
+  await open(page, "/boxes/unassigned");
   const cards = page.getByRole("link", { name: GAME });
   await expect(cards).toHaveCount(2);
   for (const image of await cards.locator("img").all()) {
@@ -207,7 +207,7 @@ test("录入时可以选用已经录过的版本", async ({ page }) => {
   await expect(page).toHaveURL(ITEM_URL);
   await expect(page.getByRole("heading", { level: 1, name: GAME })).toBeVisible();
 
-  await open(page, "/");
+  await open(page, "/boxes/unassigned");
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(3);
 });
 
@@ -334,10 +334,10 @@ test("不是标品的东西自由添加：起个名字，随手写几句备注�
   await expect(page.getByRole("button", { name: "添加一条" })).toHaveCount(0);
   await notes(page).fill("樟木，18 厘米\n80 块钱买的，放在厨房第二个抽屉");
 
-  // 其余的（条码、展示区、标签）收在“更多信息”里，一开始是收着的，入口上写着里面有什么
+  // 其余的（条码、盒子、标签）收在“更多信息”里，一开始是收着的，入口上写着里面有什么
   const details = page.locator("main").filter({ visible: true }).locator("details");
   await expect(details).not.toHaveAttribute("open");
-  await expect(details).toContainText("条码、展示区、标签");
+  await expect(details).toContainText("条码、盒子、标签");
   await expect(details).toContainText("选填");
   await openDetails(page);
   await expect(page.getByLabel("条码", { exact: true })).toBeVisible();
@@ -367,7 +367,7 @@ test("不是标品的东西自由添加：起个名字，随手写几句备注�
   await expect(visible).not.toContainText("undefined");
   await expect(visible.locator("img")).toHaveCount(0);
 
-  await open(page, "/");
+  await open(page, "/boxes/unassigned");
   await expect(page.getByRole("link", { name })).toHaveCount(1);
 
   // 点标签到首页，按标签筛选
@@ -411,6 +411,9 @@ test("搜索和筛选", async ({ page }) => {
   await sheet.getByRole("link", { name: "清除筛选" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("searchbox")).toHaveValue("");
+  // 条件清掉了，首页回到一格格盒子；卡片在“未装盒”里
+  await expect(page.getByRole("main").getByRole("link", { name: "未装盒" })).toBeVisible();
+  await open(page, "/boxes/unassigned");
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(3);
 
   // 收起面板之后，选了的条件列在搜索框下面，点一下就能去掉
@@ -475,6 +478,7 @@ test("删除藏品要确认，删除后网格里没有了", async ({ page }) => 
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
 
   await expect(page).toHaveURL(/\/$/);
+  await open(page, "/boxes/unassigned");
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(2);
 
   // 删掉的藏品打不开了，它用过的图片也读不到了

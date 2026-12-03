@@ -249,8 +249,9 @@ export const editions = pgTable(
 );
 
 /**
- * 展示区：首页上的一个陈列区，比如“唱片区”“游戏区”。
- * 哪些藏品放进哪个区、区里的先后顺序都由使用者自己定。
+ * 盒子：首页上的一个个盒子，比如“书”“游戏”，里面放着藏品。
+ * 表和列的名字里还是 area（以前叫“展示区”），界面上叫盒子。
+ * 哪些藏品放进哪个盒子、盒子里的先后、盒子本身的先后都由使用者自己定。
  */
 export const areas = pgTable(
   "areas",
@@ -260,9 +261,9 @@ export const areas = pgTable(
       .notNull()
       .references(() => spaces.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    // 展示区在首页上从上到下的顺序
+    // 盒子在首页上从上到下、从左到右的顺序
     sortOrder: integer("sort_order").notNull().default(0),
-    // 区里的藏品按什么排：manual 是手动拖出来的顺序，其余和搜索结果的排序一样，见 src/lib/areas/order.ts
+    // 盒里的藏品按什么排：manual 是手动拖出来的顺序，其余和搜索结果的排序一样，见 src/lib/areas/order.ts
     sort: text("sort").notNull().default("manual"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -292,9 +293,9 @@ export const items = pgTable(
       onDelete: "set null",
     }),
     attributes: attributes(),
-    // 属于哪个展示区。空表示还没归类。展示区被删除后藏品自动回到未归类。
+    // 属于哪个盒子。空表示还没装盒。盒子被删除后藏品自动回到未装盒。
     areaId: uuid("area_id").references(() => areas.id, { onDelete: "set null" }),
-    // 在展示区里的位置，从 0 开始。没归类时这个值没有意义。
+    // 在盒子里的位置，从 0 开始。没装盒时这个值没有意义。
     position: integer("position").notNull().default(0),
     // 以下为所有类别共通的信息。其中的标题、入手日期、失去日期、备注是每个模板都有的四个默认字段
     // （见 src/lib/templates/registry.ts 的 DEFAULT_FIELDS），不在模板的字段清单里，也删不掉、改不了。

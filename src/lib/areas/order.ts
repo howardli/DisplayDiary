@@ -1,7 +1,7 @@
 import { SORT_LABELS, type SortKey } from "@/lib/items/types";
 
 /**
- * 展示区里的藏品按什么排。manual 是手动拖出来的顺序（默认）；
+ * 盒子里的藏品按什么排。manual 是手动拖出来的顺序（默认）；
  * 其余三种和搜索结果的排序是同一套（见 src/lib/items/queries.ts 的 sortItems）。
  */
 export type AreaSort = "manual" | SortKey;

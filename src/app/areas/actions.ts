@@ -15,12 +15,12 @@ import { isAreaSort } from "@/lib/areas/order";
 import { getSession } from "@/lib/auth";
 import { getDefaultSpaceId } from "@/lib/spaces";
 
-// 展示区的改动会反映在首页、陈列架和详情页上，所以把整个站点刷新一遍。
+// 盒子的改动会反映在首页、盒子的页面、陈列架和详情页上，所以把整个站点刷新一遍。
 const refreshAll = () => revalidatePath("/", "layout");
 
 const expired = (): AreaResult => ({ ok: false, error: "登录状态已过期，请重新登录" });
 
-/** 新建展示区。可以选择把未归类里某个类别的藏品一次性放进去。 */
+/** 新建盒子。可以选择把未装盒里某个类别的藏品一次性放进去。 */
 export async function createAreaAction(
   name: string,
   fillWithCategory?: string,
@@ -52,15 +52,15 @@ export async function deleteAreaAction(areaId: string): Promise<void> {
   refreshAll();
 }
 
-/** direction 是 -1 往上、1 往下。 */
-export async function moveAreaAction(areaId: string, direction: -1 | 1): Promise<void> {
+/** 把一个盒子挪到首页上的第 index 位（从 0 开始）。上下移一格和拖着放到别处都是它。 */
+export async function moveAreaAction(areaId: string, index: number): Promise<void> {
   if (!(await getSession())) return;
 
-  await moveArea(await getDefaultSpaceId(), areaId, direction);
+  await moveArea(await getDefaultSpaceId(), areaId, index);
   refreshAll();
 }
 
-/** 改一个展示区里的藏品按什么排。认不来的值当手动排列。 */
+/** 改一个盒子里的藏品按什么排。认不来的值当手动排列。 */
 export async function setAreaSortAction(areaId: string, sort: unknown): Promise<AreaResult> {
   if (!(await getSession())) return expired();
 
@@ -73,7 +73,7 @@ export async function setAreaSortAction(areaId: string, sort: unknown): Promise<
   return result;
 }
 
-/** 把一件藏品放进某个展示区的第几位，areaId 为 null 是移回未归类。 */
+/** 把一件藏品放进某个盒子的第几位，areaId 为 null 是移回未装盒。 */
 export async function placeItemAction(itemId: string, placement: Placement): Promise<void> {
   if (!(await getSession())) return;
 

@@ -1,16 +1,16 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { CollectionView } from "@/components/collection-view";
-import { ListSkeleton } from "@/components/page-bits";
+import { BoxesSkeleton } from "@/components/page-bits";
 
 export const metadata: Metadata = {
-  title: "我的藏品",
+  title: "我的盒子",
 };
 
-// 统一的网络视图：所有藏品的封面排在整齐的格子里。
-export default function GridPage({ searchParams }: PageProps<"/">) {
+// 首页：一个个盒子，点开就是里面的东西。搜索或者筛选时是跨所有盒子的平铺列表。
+export default function HomePage({ searchParams }: PageProps<"/">) {
   return (
-    <Suspense fallback={<ListSkeleton />}>
+    <Suspense fallback={<BoxesSkeleton />}>
       <CollectionView view="grid" searchParams={searchParams} />
     </Suspense>
   );

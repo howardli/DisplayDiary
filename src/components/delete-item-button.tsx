@@ -15,8 +15,19 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-/** 删除按钮。点了之后先弹窗确认，确认了才真的删除。 */
-export function DeleteItemButton({ itemId, title }: { itemId: string; title: string }) {
+/**
+ * 删除按钮。点了之后先弹窗确认，确认了才真的删除。
+ * backHref 是删完以后回到哪儿，比如这件藏品所在的盒子；不给就回首页。
+ */
+export function DeleteItemButton({
+  itemId,
+  title,
+  backHref,
+}: {
+  itemId: string;
+  title: string;
+  backHref?: string;
+}) {
   const formId = `delete-${itemId}`;
   return (
     <AlertDialog>
@@ -40,6 +51,7 @@ export function DeleteItemButton({ itemId, title }: { itemId: string; title: str
         {/* 按钮通过 form 属性关联到这个表单上，确认时提交 */}
         <form id={formId} action={deleteItemAction}>
           <input type="hidden" name="id" value={itemId} />
+          {backHref && <input type="hidden" name="back" value={backHref} />}
         </form>
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>

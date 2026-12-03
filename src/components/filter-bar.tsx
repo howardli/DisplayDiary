@@ -33,8 +33,12 @@ import {
 type Patch = Record<string, string | number | null>;
 
 interface FilterBarProps {
-  // 当前是哪个视图。切换到另一个视图时带上同样的筛选条件
+  // 当前是哪个视图
   view: "grid" | "shelf";
+  // 切到另一个视图时去哪儿，都带着同样的筛选条件。
+  // pages 是在两页之间切换：网格是首页，陈列架是 /shelf。
+  // inPlace 是留在这一页上换排法（盒子里），用网址上的 view 记着是哪一种
+  viewMode: "pages" | "inPlace";
   filters: ItemFilters;
   total: number;
   // 这个空间能用的类别和正在用的标签
@@ -85,7 +89,7 @@ const segmentClass = (on: boolean) =>
  * 明面上只有搜索框和一个“筛选”。类别、标签、形态、模板里的字段、排序、视图都收在筛选面板里，
  * 手机上它贴着屏幕底边弹出来。选了的条件列在搜索框下面，每一条都能单独去掉。
  */
-export function FilterBar({ view, filters, total, categories, tags }: FilterBarProps) {
+export function FilterBar({ view, viewMode, filters, total, categories, tags }: FilterBarProps) {
   const router = useRouter();
   const path = usePathname();
   const searchParams = useSearchParams();
@@ -157,6 +161,15 @@ export function FilterBar({ view, filters, total, categories, tags }: FilterBarP
     const option = field?.options?.find((item) => item.value === attribute.value);
     active.push({ key, label: option?.label ?? attribute.value, clear: { [key]: null } });
   }
+
+  // 切换视图时去的两个地址
+  const viewHrefs =
+    viewMode === "pages"
+      ? { grid: buildUrl("/", params), shelf: buildUrl("/shelf", params) }
+      : {
+          grid: buildUrl(path, { ...params, view: null }),
+          shelf: buildUrl(path, { ...params, view: "shelf" }),
+        };
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-3">
@@ -304,8 +317,8 @@ export function FilterBar({ view, filters, total, categories, tags }: FilterBarP
                 <Segmented label="视图">
                   {(
                     [
-                      { id: "grid", href: "/", label: "网格", icon: LayoutGridIcon },
-                      { id: "shelf", href: "/shelf", label: "陈列架", icon: Rows3Icon },
+                      { id: "grid", href: viewHrefs.grid, label: "网格", icon: LayoutGridIcon },
+                      { id: "shelf", href: viewHrefs.shelf, label: "陈列架", icon: Rows3Icon },
                     ] as const
                   ).map(({ id, href, label, icon: Icon }) => (
                     <Link

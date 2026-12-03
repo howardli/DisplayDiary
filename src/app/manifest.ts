@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 // 让这个应用可以像原生应用一样添加到手机的主屏幕上。
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "陈列日记",
-    short_name: "陈列日记",
-    description: "陈列和管理你的藏品",
+    name: "小物盒",
+    short_name: "小物盒",
+    description: "把喜欢的小物收进盒子",
     lang: "zh-CN",
     start_url: "/",
     display: "standalone",

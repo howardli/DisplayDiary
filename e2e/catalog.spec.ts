@@ -175,8 +175,8 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   await expect(fact(page, AUTHOR)).toBeVisible();
   await expect(fact(page, "乙出版社")).toBeVisible();
 
-  // 网格里的卡片也有图
-  await open(page, "/");
+  // “未装盒”里的卡片也有图
+  await open(page, "/boxes/unassigned");
   const card = page.getByRole("link", { name: BOOK, exact: true });
   await expect(card).toHaveCount(1);
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
@@ -269,7 +269,7 @@ test("录入唱片时能选到目录里的专辑：选上就行，封面用的�
   await expect(fact(page, ALBUM_ARTIST)).toBeVisible();
   await expect(fact(page, "CD")).toBeVisible();
 
-  await open(page, "/");
+  await open(page, "/boxes/unassigned");
   const card = page.getByRole("link", { name: ALBUM, exact: true });
   await expect(card).toHaveCount(1);
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);

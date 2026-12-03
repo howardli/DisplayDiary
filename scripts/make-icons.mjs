@@ -2,7 +2,7 @@
 // 改了下面的图形之后重新运行：npm run make:icons
 import sharp from "sharp";
 
-// 一面暖色的深色墙，一条木质搁板，上面立着三件高矮不一的藏品。
+// 一面暖色的深色墙，前面一个纸盒，里面立着三件高矮不一的藏品，露出上半截。
 function artwork(size, { padded = false, corners = "112" } = {}) {
   // 添加到主屏幕时系统可能会裁掉边缘，所以留出一圈空白
   const scale = padded ? 0.78 : 1;
@@ -11,11 +11,13 @@ function artwork(size, { padded = false, corners = "112" } = {}) {
     <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">
       <rect width="512" height="512" rx="${corners}" fill="#1c1612" />
       <g transform="translate(${offset} ${offset}) scale(${scale})">
-        <rect x="124" y="150" width="92" height="200" rx="12" fill="#c9554f" />
-        <rect x="228" y="212" width="92" height="138" rx="12" fill="#e3b341" />
-        <rect x="332" y="180" width="76" height="170" rx="12" fill="#4e9b6f" />
-        <rect x="96" y="348" width="320" height="24" rx="8" fill="#b08a5c" />
-        <rect x="96" y="372" width="320" height="16" rx="8" fill="#000000" opacity="0.3" />
+        <rect x="104" y="392" width="304" height="14" rx="7" fill="#000000" opacity="0.35" />
+        <rect x="104" y="166" width="304" height="110" rx="10" fill="#6b4f36" />
+        <rect x="140" y="118" width="80" height="170" rx="12" fill="#c9554f" />
+        <rect x="236" y="148" width="84" height="140" rx="12" fill="#e3b341" />
+        <rect x="334" y="130" width="64" height="158" rx="12" fill="#4e9b6f" />
+        <rect x="96" y="262" width="320" height="130" rx="14" fill="#b08a5c" />
+        <rect x="96" y="262" width="320" height="14" rx="7" fill="#d6b083" />
       </g>
     </svg>
   `;

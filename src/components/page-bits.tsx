@@ -50,7 +50,7 @@ export function Pagination({
 export const pageShellClass =
   "mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 pt-4 pb-12 sm:gap-8 sm:px-6 sm:py-8 lg:px-8";
 
-/** 内容还在读取时显示的占位格子。版式和首页一致：搜索和筛选一行，区名一行，然后是卡片。 */
+/** 列表（陈列架、搜索结果、盒子里的东西）还在读取时显示的占位格子。版式：搜索和筛选一行，然后是卡片。 */
 export function ListSkeleton() {
   // 按六个最常见的 3:4 栏位来占位：和真的一样按这一行的宽度定高度，内容到了高度不会差太远
   const plan = planRow(Array.from({ length: 6 }, () => ({ slot: SLOT.default })));
@@ -61,7 +61,6 @@ export function ListSkeleton() {
         <Skeleton className="h-10 min-w-0 flex-1 rounded-full sm:max-w-xs pointer-coarse:h-11" />
         <Skeleton className="h-9 w-20 rounded-full pointer-coarse:h-11" />
       </div>
-      <Skeleton className="h-11 w-full rounded-full" />
       <div className="@container">
         <ul
           className={cn("cover-row flex flex-wrap gap-x-(--gap) gap-y-7", ROW_CLASS)}
@@ -80,6 +79,24 @@ export function ListSkeleton() {
             </li>
           ))}
         </ul>
+      </div>
+    </div>
+  );
+}
+
+/** 首页的盒子还在读取时显示的占位：搜索和筛选一行，然后是几格空盒子。高度和真的盒子卡片一样。 */
+export function BoxesSkeleton() {
+  return (
+    <div className={pageShellClass} aria-busy="true">
+      <div className="flex items-center gap-4 sm:gap-6">
+        <Skeleton className="hidden h-8 w-32 rounded-lg sm:block" />
+        <Skeleton className="h-10 min-w-0 flex-1 rounded-full sm:max-w-xs pointer-coarse:h-11" />
+        <Skeleton className="h-9 w-20 rounded-full pointer-coarse:h-11" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={index} className="h-34 rounded-3xl sm:h-43" />
+        ))}
       </div>
     </div>
   );

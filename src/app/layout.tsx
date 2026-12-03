@@ -5,10 +5,10 @@ import { Toaster } from "@/components/ui/sonner";
 
 export const metadata: Metadata = {
   title: {
-    default: "陈列日记",
-    template: "%s · 陈列日记",
+    default: "小物盒",
+    template: "%s · 小物盒",
   },
-  description: "陈列和管理你的藏品",
+  description: "把喜欢的小物收进盒子",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/icons/icon-192.png",
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "陈列日记",
+    title: "小物盒",
   },
 };
 

@@ -250,7 +250,7 @@ export async function saveItem(
 
   if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors };
 
-  // ---------- 展示区 ----------
+  // ---------- 盒子 ----------
   const areaId = payload.areaId ?? null;
   if (areaId) {
     const [area] = await db
@@ -258,7 +258,7 @@ export async function saveItem(
       .from(areas)
       .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
       .limit(1);
-    if (!area) return fail("选中的展示区不存在了，请刷新页面重试");
+    if (!area) return fail("选中的盒子不存在了，请刷新页面重试");
   }
 
   // ---------- 写入 ----------
@@ -353,7 +353,7 @@ export async function saveItem(
 
     if (tagNames) await setItemTags(tx, spaceId, itemId, tagNames);
 
-    // 新放进一个展示区，或者换了一个：排到那个区的最后。展示区没变的话位置不动。
+    // 新放进一个盒子，或者换了一个：排到那个盒子的最后。盒子没变的话位置不动。
     // SET 的左边不能带表名，所以直接写列名。
     if (areaId && areaId !== current?.areaId) {
       await tx.execute(sql`update ${items}

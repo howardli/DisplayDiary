@@ -1,6 +1,7 @@
-// 展示区：首页上的一个个陈列区。只能在服务器端使用。
+// 盒子：首页上的一个个盒子，里面放着藏品。只能在服务器端使用。
+// 表、列和函数的名字里还是 area（以前叫“展示区”），界面上一律叫盒子。
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, lt, max, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { areas, editions, items, works, type Area } from "@/db/schema";
 import { findCategory } from "@/lib/categories/queries";
@@ -18,7 +19,7 @@ const fail = (error: string): AreaResult => ({ ok: false, error });
 
 export type AreaOption = Pick<Area, "id" | "name" | "sort">;
 
-/** 展示区的清单，按在首页上的先后顺序。 */
+/** 盒子的清单，按在首页上的先后顺序。 */
 export async function listAreas(spaceId: string): Promise<AreaOption[]> {
   return db
     .select({ id: areas.id, name: areas.name, sort: areas.sort })
@@ -27,88 +28,183 @@ export async function listAreas(spaceId: string): Promise<AreaOption[]> {
     .orderBy(asc(areas.sortOrder), asc(areas.name));
 }
 
-export interface AreaView {
+// 首页的盒子卡片上，每个盒子露出排在最前面的几件
+export const BOX_PREVIEW_COUNT = 3;
+
+/** 首页上的一张盒子卡片要的：名字、件数，和露出来的那几件。 */
+export interface BoxSummary {
+  id: string;
+  name: string;
+  sort: AreaSort;
+  count: number;
+  preview: ItemCard[];
+}
+
+export interface BoxesOverview {
+  boxes: BoxSummary[];
+  // 还没放进任何盒子的藏品：几件，和露出来的那几件
+  unassigned: { count: number; preview: ItemCard[] };
+  total: number;
+}
+
+/** 一个盒子和它里面全部的卡片。 */
+export interface BoxView {
   id: string;
   name: string;
   sort: AreaSort;
   items: ItemCard[];
 }
 
-export interface DisplayBoardData {
-  areas: AreaView[];
-  // 还没放进任何展示区的藏品
-  unassigned: ItemCard[];
-  total: number;
-}
-
 type PlacedRow = CardRow & { areaId: string | null };
 
+// 卡片要带上版本和作品的信息，所以查询都要连上这两张表
+const cardQuery = () =>
+  db
+    .select({ ...cardColumns, areaId: items.areaId })
+    .from(items)
+    .leftJoin(editions, eq(items.editionId, editions.id))
+    .leftJoin(works, eq(editions.workId, works.id));
+
+// 库里记的排序方式认不出来时（比如以后改了取值），当手动排列
+const sortOf = (area: AreaOption): AreaSort => (isAreaSort(area.sort) ? area.sort : "manual");
+
+/** 盒子里的卡片按什么排：手动排列的按拖出来的位置，其余的和搜索结果用同一套排序。 */
+const orderOf = (sort: AreaSort): SQL[] =>
+  sort === "manual" ? [asc(items.position), desc(items.createdAt)] : sortItems(sort);
+
 /**
- * 首页分区显示要的全部数据：每个展示区和它里面的卡片，以及还没归类的卡片（按排序方式）。
- * 区里的卡片按区自己定的方式排：手动排列的按拖出来的位置，其余的和搜索结果用同一套排序。
+ * 这几个盒子里各自排在最前面的几件。
+ * 先给每个盒子里的藏品各编一遍号（窗口函数），只留前几个，所以盒子再大也只读那几行出来。
  */
-export async function getDisplayBoard(
+async function previewsIn(
+  spaceId: string,
+  ids: string[],
+  order: SQL[],
+): Promise<PlacedRow[]> {
+  if (ids.length === 0) return [];
+  const ranked = db
+    .select({
+      id: items.id,
+      rank: sql<number>`row_number() over (partition by ${items.areaId} order by ${sql.join(order, sql`, `)})`.as(
+        "rank",
+      ),
+    })
+    .from(items)
+    .where(and(eq(items.spaceId, spaceId), inArray(items.areaId, ids)))
+    .as("ranked");
+
+  return db
+    .select({ ...cardColumns, areaId: items.areaId })
+    .from(items)
+    .leftJoin(editions, eq(items.editionId, editions.id))
+    .leftJoin(works, eq(editions.workId, works.id))
+    .innerJoin(ranked, eq(ranked.id, items.id))
+    .where(lt(ranked.rank, BOX_PREVIEW_COUNT + 1))
+    .orderBy(asc(items.areaId), asc(ranked.rank));
+}
+
+/**
+ * 首页要的全部数据：每个盒子的件数和露出来的那几件，还有没放进任何盒子的藏品。
+ * 盒子里的卡片按盒子自己定的方式排。首页上只露出几件，所以不把所有的卡片都读出来；
+ * 点开一个盒子时再用 getBox 读那个盒子的。
+ */
+export async function listBoxesOverview(
   spaceId: string,
   sort: SortKey,
-): Promise<DisplayBoardData> {
+): Promise<BoxesOverview> {
   const areaRows = await listAreas(spaceId);
   // 卡片上的角标和副标题要按模板算
   const templates = new TemplateSet(await listTemplates(spaceId));
 
-  // 卡片要带上版本和作品的信息，所以查询都要连上这两张表。没归类的卡片 areaId 自然是空的
-  const query = () =>
-    db
-      .select({ ...cardColumns, areaId: items.areaId })
-      .from(items)
-      .leftJoin(editions, eq(items.editionId, editions.id))
-      .leftJoin(works, eq(editions.workId, works.id));
-  // 放进了给定那几个区的卡片。一个区都没有就不用查了
-  const placedIn = (ids: string[], order: SQL[]) =>
-    ids.length === 0
-      ? Promise.resolve([] as PlacedRow[])
-      : query()
-          .where(and(eq(items.spaceId, spaceId), inArray(items.areaId, ids)))
-          .orderBy(...order);
-
-  // 库里记的排序方式认不出来时（比如以后改了取值），当手动排列
-  const sortOf = (area: AreaOption): AreaSort =>
-    isAreaSort(area.sort) ? area.sort : "manual";
-  // 同一种排序的区一次查出来
+  // 同一种排序的盒子一次查出来
   const manualIds = areaRows.flatMap((area) => (sortOf(area) === "manual" ? [area.id] : []));
   const bySort = (["recent", "acquired", "title"] as const).map((key) => ({
     key,
     ids: areaRows.flatMap((area) => (sortOf(area) === key ? [area.id] : [])),
   }));
 
-  const [unassignedRows, manualRows, ...sortedRows] = await Promise.all([
-    query()
+  const [countRows, previewGroups, unassignedRows] = await Promise.all([
+    db
+      .select({ areaId: items.areaId, total: count() })
+      .from(items)
+      .where(eq(items.spaceId, spaceId))
+      .groupBy(items.areaId),
+    Promise.all([
+      previewsIn(spaceId, manualIds, orderOf("manual")),
+      ...bySort.map(({ key, ids }) => previewsIn(spaceId, ids, orderOf(key))),
+    ]),
+    // 未装盒的跟着顶上“排序”走
+    cardQuery()
       .where(and(eq(items.spaceId, spaceId), isNull(items.areaId)))
-      .orderBy(...sortItems(sort)),
-    placedIn(manualIds, [asc(items.position), desc(items.createdAt)]),
-    ...bySort.map(({ key, ids }) => placedIn(ids, sortItems(key))),
+      .orderBy(...sortItems(sort))
+      .limit(BOX_PREVIEW_COUNT),
   ]);
 
-  const byArea = new Map<string, ItemCard[]>(areaRows.map((area) => [area.id, []]));
-  for (const row of [...manualRows, ...sortedRows.flat()]) {
-    const list = row.areaId ? byArea.get(row.areaId) : undefined;
+  const previews = new Map<string, ItemCard[]>(areaRows.map((area) => [area.id, []]));
+  for (const row of previewGroups.flat()) {
+    const list = row.areaId ? previews.get(row.areaId) : undefined;
     list?.push(toCard(row, templates));
   }
+  const totals = new Map<string | null, number>(countRows.map((row) => [row.areaId, row.total]));
 
-  const sections = areaRows.map((area) => ({
+  const boxes = areaRows.map((area) => ({
     id: area.id,
     name: area.name,
     sort: sortOf(area),
-    items: byArea.get(area.id) ?? [],
+    count: totals.get(area.id) ?? 0,
+    preview: previews.get(area.id) ?? [],
   }));
-  const unassigned = unassignedRows.map((row) => toCard(row, templates));
+  const unassigned = {
+    count: totals.get(null) ?? 0,
+    preview: unassignedRows.map((row) => toCard(row, templates)),
+  };
 
   return {
-    areas: sections,
+    boxes,
     unassigned,
-    total:
-      sections.reduce((sum, section) => sum + section.items.length, 0) +
-      unassigned.length,
+    total: boxes.reduce((sum, box) => sum + box.count, 0) + unassigned.count,
   };
+}
+
+/**
+ * 一个盒子和它里面全部的卡片，按盒子自己定的方式排。
+ * 找不到或者不属于这个空间时返回 null。
+ */
+export async function getBox(spaceId: string, boxId: string): Promise<BoxView | null> {
+  const [box] = await db
+    .select({ id: areas.id, name: areas.name, sort: areas.sort })
+    .from(areas)
+    .where(and(eq(areas.id, boxId), eq(areas.spaceId, spaceId)))
+    .limit(1);
+  if (!box) return null;
+
+  const sort = sortOf(box);
+  const [rows, templates] = await Promise.all([
+    cardQuery()
+      .where(and(eq(items.spaceId, spaceId), eq(items.areaId, boxId)))
+      .orderBy(...orderOf(sort)),
+    listTemplates(spaceId),
+  ]);
+  const set = new TemplateSet(templates);
+
+  return {
+    id: box.id,
+    name: box.name,
+    sort,
+    items: rows.map((row) => toCard(row, set)),
+  };
+}
+
+/** 还没放进任何盒子的藏品，按顶上“排序”选的方式排。它没有自己的顺序。 */
+export async function getUnassigned(spaceId: string, sort: SortKey): Promise<ItemCard[]> {
+  const [rows, templates] = await Promise.all([
+    cardQuery()
+      .where(and(eq(items.spaceId, spaceId), isNull(items.areaId)))
+      .orderBy(...sortItems(sort)),
+    listTemplates(spaceId),
+  ]);
+  const set = new TemplateSet(templates);
+  return rows.map((row) => toCard(row, set));
 }
 
 // 名字去掉首尾空白、把连续的空白合成一个之后，不能是空的，也不能太长。
@@ -137,8 +233,8 @@ async function nameTaken(
 }
 
 /**
- * 新建展示区，放在所有展示区的最后。
- * 可以选择把未归类里某个类别的藏品一次性放进去，方便一开始建“唱片区”“游戏区”这样的区。
+ * 新建盒子，放在所有盒子的最后。
+ * 可以选择把未装盒里某个类别的藏品一次性放进去，方便一开始建“书”“游戏”这样的盒子。
  */
 export async function createArea(
   spaceId: string,
@@ -148,7 +244,7 @@ export async function createArea(
   const name = cleanName(rawName);
   if (!name) return fail(`名字要在 1 到 ${AREA_NAME_MAX} 个字之间`);
   if (await nameTaken(spaceId, name)) {
-    return fail("已经有一个叫这个名字的展示区了");
+    return fail("已经有一个叫这个名字的盒子了");
   }
 
   const [last] = await db
@@ -180,7 +276,7 @@ export async function createArea(
   return { ok: true, id: created.id };
 }
 
-/** 把一个展示区里的藏品改成按某种方式排。 */
+/** 把一个盒子里的藏品改成按某种方式排。 */
 export async function setAreaSort(
   spaceId: string,
   areaId: string,
@@ -191,7 +287,7 @@ export async function setAreaSort(
     .set({ sort })
     .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
     .returning({ id: areas.id });
-  return updated ? { ok: true, id: areaId } : fail("这个展示区不存在了，请刷新页面");
+  return updated ? { ok: true, id: areaId } : fail("这个盒子不存在了，请刷新页面");
 }
 
 export async function renameArea(
@@ -202,7 +298,7 @@ export async function renameArea(
   const name = cleanName(rawName);
   if (!name) return fail(`名字要在 1 到 ${AREA_NAME_MAX} 个字之间`);
   if (await nameTaken(spaceId, name, areaId)) {
-    return fail("已经有一个叫这个名字的展示区了");
+    return fail("已经有一个叫这个名字的盒子了");
   }
 
   const [updated] = await db
@@ -210,24 +306,24 @@ export async function renameArea(
     .set({ name })
     .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
     .returning({ id: areas.id });
-  if (!updated) return fail("这个展示区不存在了，请刷新页面");
+  if (!updated) return fail("这个盒子不存在了，请刷新页面");
 
   return { ok: true, id: areaId };
 }
 
-/** 删除展示区。里面的藏品不会被删，会自动回到未归类。 */
+/** 删除盒子。里面的藏品不会被删，会自动回到未装盒。 */
 export async function deleteArea(spaceId: string, areaId: string): Promise<void> {
   await db.delete(areas).where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)));
 }
 
 /**
- * 把一个展示区往上或者往下挪一位。
- * 挪完之后把所有展示区的顺序号重新排一遍，免得出现两个一样的。
+ * 把一个盒子挪到首页上的第 index 位（从 0 开始）。上下移一格和拖着放到别处都是它。
+ * 挪完之后把所有盒子的顺序号重新排一遍，免得出现两个一样的。
  */
 export async function moveArea(
   spaceId: string,
   areaId: string,
-  direction: -1 | 1,
+  index: number,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const rows = await tx
@@ -235,31 +331,29 @@ export async function moveArea(
       .from(areas)
       .where(eq(areas.spaceId, spaceId))
       .orderBy(asc(areas.sortOrder), asc(areas.name));
-    const from = rows.findIndex((row) => row.id === areaId);
-    // 已经在最前或者最后了，不用动
-    if (from < 0 || from + direction < 0 || from + direction >= rows.length) return;
+    if (!rows.some((row) => row.id === areaId)) return;
 
     const order = insertAt(
       rows.map((row) => row.id),
       areaId,
-      from + direction,
+      index,
     );
-    for (const [index, id] of order.entries()) {
-      await tx.update(areas).set({ sortOrder: index }).where(eq(areas.id, id));
+    for (const [position, id] of order.entries()) {
+      await tx.update(areas).set({ sortOrder: position }).where(eq(areas.id, id));
     }
   });
 }
 
 export interface Placement {
-  // 放进哪个展示区。null 表示移出展示区，回到未归类。
+  // 放进哪个盒子。null 表示移出盒子，回到未装盒。
   areaId: string | null;
-  // 放在那个区的第几位，从 0 开始。回到未归类时不用管。
+  // 放在那个盒子的第几位，从 0 开始。回到未装盒时不用管。
   index: number;
 }
 
 /**
- * 把一件藏品放进某个展示区的第几位。拖动、“移到…”下拉框都用它。
- * 目标展示区里的顺序会重新排成 0, 1, 2…，中间不留空位。
+ * 把一件藏品放进某个盒子的第几位。拖动、“移到…”下拉框都用它。
+ * 目标盒子里的顺序会重新排成 0, 1, 2…，中间不留空位。
  */
 export async function placeItem(
   spaceId: string,
@@ -273,7 +367,7 @@ export async function placeItem(
     .limit(1);
   if (!item) throw new Error("要移动的藏品不存在");
 
-  // 回到未归类
+  // 回到未装盒
   if (!areaId) {
     if (item.areaId) {
       await db.update(items).set({ areaId: null }).where(eq(items.id, itemId));
@@ -286,10 +380,10 @@ export async function placeItem(
     .from(areas)
     .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
     .limit(1);
-  if (!target) throw new Error("目标展示区不存在");
+  if (!target) throw new Error("目标盒子不存在");
 
   await db.transaction(async (tx) => {
-    // 目标区里现在的成员，按位置排好。要移动的藏品如果本来就在里面，先把它拿出来。
+    // 目标盒子里现在的成员，按位置排好。要移动的藏品如果本来就在里面，先把它拿出来。
     const members = await tx
       .select({ id: items.id })
       .from(items)
@@ -305,7 +399,7 @@ export async function placeItem(
 type Executor = Pick<typeof db, "execute">;
 
 /**
- * 让展示区里的藏品正好是 order 这一些，并按这个顺序写上位置。
+ * 让盒子里的藏品正好是 order 这一些，并按这个顺序写上位置。
  * 只会动属于这个空间的藏品。
  */
 async function writePositions(

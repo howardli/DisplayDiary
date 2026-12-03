@@ -2,6 +2,7 @@
 //
 // 用法：npm run screenshots -- http://localhost:3000 "登录密码" [输出目录]
 // 默认保存到项目下的 screenshots/ 目录（不进仓库）。
+// 想看到盒子里有东西，先用 npm run seed:demo -- <地址> "<密码>" --boxes 放一批示例藏品。
 import { mkdirSync } from "node:fs";
 import { chromium } from "@playwright/test";
 
@@ -27,6 +28,7 @@ async function login(page) {
 
 // 图片是滚到跟前才加载的，所以先从头滚到底，再等它们都加载完。
 // 页面开了平滑滚动，这里一律直接跳，不然每一步都在等动画。
+// 藏起来不显示的图（比如手机上盒子里露出的第三张封面）浏览器不会去加载，等不到，所以只等画出来的那些；等太久也先往下走。
 async function loadAllImages(page) {
   await page.evaluate(async () => {
     const jump = (y) => window.scrollTo({ top: y, left: 0, behavior: "instant" });
@@ -37,8 +39,14 @@ async function loadAllImages(page) {
     jump(0);
     await Promise.all(
       [...document.images]
-        .filter((img) => !img.complete)
-        .map((img) => new Promise((resolve) => (img.onload = img.onerror = resolve))),
+        .filter((img) => !img.complete && img.getClientRects().length > 0)
+        .map(
+          (img) =>
+            new Promise((resolve) => {
+              img.onload = img.onerror = resolve;
+              setTimeout(resolve, 15000);
+            }),
+        ),
     );
   });
 }
@@ -70,6 +78,40 @@ const waitForContent = (page) =>
     .first()
     .waitFor({ state: "visible", timeout: 30000 });
 
+// 打开一个地址，等真正的内容出来
+async function open(page, path) {
+  await page.goto(`${base}${path}`);
+  await settle(page);
+  await waitForContent(page);
+}
+
+// 首页上的盒子。每格是一个链接，读出来是“盒子名，几件”
+const boxLinks = (page) =>
+  page.getByRole("main").getByRole("link", { name: /，(\d+ 件|还是空的)$/ });
+
+// 盒子里第一张带图的卡片的地址
+const firstImageCardPath = async (page) => {
+  const firstCard = page
+    .getByRole("main")
+    .getByRole("link")
+    .filter({ has: page.locator("img") })
+    .first();
+  return firstCard.getAttribute("href");
+};
+
+// 进到首页上第一个里面有带图藏品的盒子，返回它的地址。一个都没有时返回 null
+async function openFirstBoxWithImages(page) {
+  await open(page, "/");
+  const links = boxLinks(page);
+  for (let index = 0; index < (await links.count()); index++) {
+    const path = await links.nth(index).getAttribute("href");
+    await open(page, path);
+    if ((await firstImageCardPath(page)) !== null) return path;
+    await open(page, "/");
+  }
+  return null;
+}
+
 async function shoot(page, name) {
   await loadAllImages(page);
   await page.screenshot({ path: `${outDir}/${name}.png`, fullPage: true });
@@ -87,54 +129,63 @@ try {
   page.setDefaultTimeout(30_000);
   await login(page);
 
-  await page.goto(`${base}/`);
-  await settle(page);
-  await shoot(page, "desktop-grid-dark");
+  // 首页：一格格盒子，最后是“新建盒子”
+  await open(page, "/");
+  await shoot(page, "desktop-boxes-dark");
 
-  await page.goto(`${base}/shelf`);
-  await settle(page);
+  await open(page, "/shelf");
   await shoot(page, "desktop-shelf-dark");
 
-  // 打开第一张带图的卡片看详情
-  await page.goto(`${base}/`);
-  await settle(page);
-  const firstCard = page.getByRole("link").filter({ has: page.locator("img") }).first();
-  const detailPath = await firstCard.getAttribute("href");
-  // 直接打开详情页的网址。在页面里点过去的话，内容是后送到的，容易截到占位块。
-  await page.goto(`${base}${detailPath}`);
-  await settle(page);
-  await waitForContent(page);
-  await shoot(page, "desktop-detail-dark");
-  const detailUrl = page.url();
+  const boxPath = await openFirstBoxWithImages(page);
+  if (boxPath) {
+    // 点开一个盒子：里面东西的列表
+    await shoot(page, "desktop-box-dark");
 
-  await page.goto(`${base}/items/new`);
-  await settle(page);
+    // 同一个盒子换成陈列架
+    await open(page, `${boxPath}?view=shelf`);
+    await shoot(page, "desktop-box-shelf-dark");
+
+    // 盒子里的整理模式：卡片带拖动手柄和“移到…”
+    await open(page, boxPath);
+    await page.getByRole("button", { name: "整理", exact: true }).click();
+    await expectVisible(page, page.getByRole("combobox", { name: "移到…" }).first());
+    await shoot(page, "desktop-box-arrange-dark");
+    await page.getByRole("button", { name: "完成整理" }).click();
+    await expectVisible(page, page.getByRole("button", { name: "整理", exact: true }));
+
+    // 打开第一张带图的卡片看详情
+    await open(page, boxPath);
+    const detailPath = await firstImageCardPath(page);
+    // 直接打开详情页的网址。在页面里点过去的话，内容是后送到的，容易截到占位块。
+    await open(page, detailPath);
+    await shoot(page, "desktop-detail-dark");
+  } else {
+    console.log("没有里面带图的盒子，跳过盒子页和详情页");
+  }
+
+  await open(page, "/items/new");
   await shoot(page, "desktop-form-dark");
 
-  // 整理模式：卡片带拖动手柄和“移到…”，区名旁有管理按钮
-  await page.goto(`${base}/`);
-  await settle(page);
+  // 首页的整理模式：盒子可以拖着排先后，下面有上移、下移、重命名、删除
+  await open(page, "/");
   await page.getByRole("button", { name: "整理", exact: true }).click();
   await expectVisible(page, page.getByRole("button", { name: "拖动调整顺序" }).first());
-  await shoot(page, "desktop-arrange-dark");
+  await shoot(page, "desktop-boxes-arrange-dark");
   await page.getByRole("button", { name: "完成整理" }).click();
 
-  // 新建展示区的弹窗
-  await page.getByRole("button", { name: "新建展示区" }).click();
+  // 新建盒子的弹窗
+  await page.getByRole("button", { name: "新建盒子" }).click();
   await expectVisible(page, page.getByRole("dialog"));
   await settleAnimations(page);
-  await page.screenshot({ path: `${outDir}/desktop-new-area-dialog.png` });
-  console.log("已保存 desktop-new-area-dialog.png");
+  await page.screenshot({ path: `${outDir}/desktop-new-box-dialog.png` });
+  console.log("已保存 desktop-new-box-dialog.png");
   await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
 
-  await page.goto(`${base}/`);
-  await settle(page);
   await page.getByRole("button", { name: "切换深色和浅色" }).click();
   await page.waitForFunction(() => !document.documentElement.classList.contains("dark"));
-  await shoot(page, "desktop-grid-light");
+  await shoot(page, "desktop-boxes-light");
 
-  await page.goto(`${base}/shelf`);
-  await settle(page);
+  await open(page, "/shelf");
   await shoot(page, "desktop-shelf-light");
   await desktop.close();
 
@@ -150,9 +201,8 @@ try {
   phone.setDefaultTimeout(30_000);
   await login(phone);
 
-  await phone.goto(`${base}/`);
-  await settle(phone);
-  await shoot(phone, "mobile-grid");
+  await open(phone, "/");
+  await shoot(phone, "mobile-boxes");
 
   // 手机上类别、排序这些收在筛选面板里，它贴着屏幕底边弹出来
   await phone.getByRole("button", { name: /^筛选/ }).tap();
@@ -170,23 +220,31 @@ try {
   console.log("已保存 mobile-more-menu.png");
   await phone.keyboard.press("Escape");
 
-  await phone.goto(`${base}/shelf`);
-  await settle(phone);
+  await open(phone, "/shelf");
   await shoot(phone, "mobile-shelf");
 
-  await phone.goto(`${base}/`);
-  await settle(phone);
+  await open(phone, "/");
   await phone.getByRole("button", { name: "整理", exact: true }).tap();
   await expectVisible(phone, phone.getByRole("button", { name: "拖动调整顺序" }).first());
-  await shoot(phone, "mobile-arrange");
+  await shoot(phone, "mobile-boxes-arrange");
+  await phone.getByRole("button", { name: "完成整理" }).tap();
 
-  await phone.goto(detailUrl);
-  await settle(phone);
-  await waitForContent(phone);
-  await shoot(phone, "mobile-detail");
+  if (boxPath) {
+    await open(phone, boxPath);
+    await shoot(phone, "mobile-box");
 
-  await phone.goto(`${base}/items/new`);
-  await settle(phone);
+    await phone.getByRole("button", { name: "整理", exact: true }).tap();
+    await expectVisible(phone, phone.getByRole("combobox", { name: "移到…" }).first());
+    await shoot(phone, "mobile-box-arrange");
+    await phone.getByRole("button", { name: "完成整理" }).tap();
+
+    await open(phone, boxPath);
+    const detailPath = await firstImageCardPath(phone);
+    await open(phone, detailPath);
+    await shoot(phone, "mobile-detail");
+  }
+
+  await open(phone, "/items/new");
   await shoot(phone, "mobile-form");
   await mobile.close();
 } finally {

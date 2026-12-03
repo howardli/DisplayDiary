@@ -132,7 +132,8 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
   await openFilters(page);
   await expect(page.getByRole("combobox", { name: "类别" }).locator(`option:has-text("${renamed}")`)).toHaveCount(0);
   await closeFilters(page);
-  // 里面的藏品不受影响，照样显示
+  // 里面的藏品不受影响，照样显示（首页上现在是一格格盒子，卡片在“未装盒”里）
+  await open(page, "/boxes/unassigned");
   await expect(page.getByRole("link", { name: title })).toHaveCount(1);
 
   // 放出来
