@@ -1,14 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import {
-  brought,
-  expectSignedIn,
-  login,
-  logout,
-  open,
-  openDetails,
-  openFilters,
-  pickDate,
-} from "./helpers";
+import { brought, expectSignedIn, login, logout, open, openDetails, openFilters, openForm, openSharedBox, pickDate, sharedBox } from "./helpers";
 import { photo } from "./images";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
@@ -65,7 +56,7 @@ async function waitForUploads(page: Page) {
 }
 
 test("选了游戏之后必填的只有标题：模板里的字段都是选填的，想填再填", async ({ page }) => {
-  await open(page, "/items/new");
+  await openForm(page);
   await expectSignedIn(page);
 
   // 表单一打开是自由添加，没有选类别
@@ -125,8 +116,8 @@ test("选了游戏之后必填的只有标题：模板里的字段都是选填�
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
 
-  // 没放进盒子的藏品出现在“未装盒”里，而且有图
-  await open(page, "/boxes/unassigned");
+  // 藏品出现在共用的测试盒子里，而且有图
+  await openSharedBox(page);
   const card = page.getByRole("link", { name: GAME });
   await expect(card).toHaveCount(1);
   await expect(card).toHaveAttribute("href", physicalUrl.replace(/^https?:\/\/[^/]+/, ""));
@@ -134,7 +125,7 @@ test("选了游戏之后必填的只有标题：模板里的字段都是选填�
 });
 
 test("同一个作品再录一个数字版：形态在“更多信息”里改", async ({ page }) => {
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("radio", { name: "游戏" }).click();
   await page.getByLabel("标题").fill(GAME);
 
@@ -173,8 +164,8 @@ test("同一个作品再录一个数字版：形态在“更多信息”里改",
   await expect(badge(page, "Steam")).toBeVisible();
   await expect(page.locator("main img").first()).toHaveAttribute("src", /^\/media\//);
 
-  // “未装盒”里同一个作品有两张卡片，都有图
-  await open(page, "/boxes/unassigned");
+  // 共用的测试盒子里同一个作品有两张卡片，都有图
+  await openSharedBox(page);
   const cards = page.getByRole("link", { name: GAME });
   await expect(cards).toHaveCount(2);
   for (const image of await cards.locator("img").all()) {
@@ -183,7 +174,7 @@ test("同一个作品再录一个数字版：形态在“更多信息”里改",
 });
 
 test("录入时可以选用已经录过的版本", async ({ page }) => {
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("radio", { name: "游戏" }).click();
   await page.getByLabel("标题").fill(GAME);
 
@@ -207,13 +198,13 @@ test("录入时可以选用已经录过的版本", async ({ page }) => {
   await expect(page).toHaveURL(ITEM_URL);
   await expect(page.getByRole("heading", { level: 1, name: GAME })).toBeVisible();
 
-  await open(page, "/boxes/unassigned");
+  await openSharedBox(page);
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(3);
 });
 
 test("日期是从面板上一层一层选的：可以只选到年或者年月", async ({ page }) => {
   const title = `只选到年份的专辑 ${run}`;
-  await open(page, "/items/new?category=music");
+  await openForm(page, "category=music");
   await page.getByLabel("标题").fill(title);
 
   // 入手日期就在名字下面，是一个按钮，不能打字；什么都不选也能存
@@ -279,7 +270,7 @@ test("日期是从面板上一层一层选的：可以只选到年或者年月",
 
 test("选了类别之后只有名字是必须写的：别的都空着也能存", async ({ page }) => {
   const bare = `只写了名字的游戏 ${run}`;
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("radio", { name: "游戏" }).click();
 
   // 名字空着的时候，浏览器自带的必填检查会直接拦住提交，不会发到服务器
@@ -306,7 +297,7 @@ test("选了类别之后只有名字是必须写的：别的都空着也能存",
   await expect(page.getByRole("link", { name: bare, exact: true })).toHaveCount(1);
 
   // 自由添加也一样：名字空着存不了
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(/\/items\/new/);
   expect(
@@ -318,7 +309,7 @@ test("选了类别之后只有名字是必须写的：别的都空着也能存",
 
 test("不是标品的东西自由添加：起个名字，随手写几句备注，打上标签", async ({ page }) => {
   const name = `木勺 ${run}`;
-  await open(page, "/items/new");
+  await openForm(page);
 
   // 没有选类别，只要起个名字；入手日期也可以不写。失去日期录入的时候不出
   await expect(page.getByLabel("名称")).toBeVisible();
@@ -367,7 +358,7 @@ test("不是标品的东西自由添加：起个名字，随手写几句备注�
   await expect(visible).not.toContainText("undefined");
   await expect(visible.locator("img")).toHaveCount(0);
 
-  await open(page, "/boxes/unassigned");
+  await openSharedBox(page);
   await expect(page.getByRole("link", { name })).toHaveCount(1);
 
   // 点标签到首页，按标签筛选
@@ -411,9 +402,11 @@ test("搜索和筛选", async ({ page }) => {
   await sheet.getByRole("link", { name: "清除筛选" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("searchbox")).toHaveValue("");
-  // 条件清掉了，首页回到一格格盒子；卡片在“未装盒”里
-  await expect(page.getByRole("main").getByRole("link", { name: "未装盒" })).toBeVisible();
-  await open(page, "/boxes/unassigned");
+  // 条件清掉了，首页回到一格格盒子；卡片在共用的测试盒子里
+  await expect(
+    page.getByRole("main").getByRole("link", { name: /^测试盒子，/ }),
+  ).toBeVisible();
+  await openSharedBox(page);
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(3);
 
   // 收起面板之后，选了的条件列在搜索框下面，点一下就能去掉
@@ -461,6 +454,8 @@ test("编辑藏品", async ({ page }) => {
 });
 
 test("删除藏品要确认，删除后网格里没有了", async ({ page }) => {
+  // 这件藏品在共用的测试盒子里：删掉以后回到那个盒子
+  const box = `/boxes/${await sharedBox(page)}`;
   await open(page, digitalUrl);
   const cover = page.locator("main img").first();
   const coverSrc = await cover.getAttribute("src");
@@ -477,8 +472,8 @@ test("删除藏品要确认，删除后网格里没有了", async ({ page }) => 
   await page.getByRole("button", { name: "删除" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
 
-  await expect(page).toHaveURL(/\/$/);
-  await open(page, "/boxes/unassigned");
+  await expect(page).toHaveURL((url) => url.pathname === box);
+  await openSharedBox(page);
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(2);
 
   // 删掉的藏品打不开了，它用过的图片也读不到了

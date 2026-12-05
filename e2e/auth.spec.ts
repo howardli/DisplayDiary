@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectSignedIn, expectSignedOut, login, logout, open } from "./helpers";
+import { expectSignedIn, expectSignedOut, login, logout, open, sharedBox } from "./helpers";
 
 const WRONG_PASSWORD = "definitely-wrong-password";
 
@@ -59,13 +59,20 @@ test("首页不用记回跳地址", async ({ page }) => {
 });
 
 test("登录后回到原本要去的页面", async ({ page }) => {
-  await open(page, "/items/new?category=game");
-  await expect(page).toHaveURL(/\/login\?next=%2Fitems%2Fnew%3Fcategory%3Dgame$/);
+  // 录入表单的网址上要带着盒子，所以先登录着把共用的盒子备好，再退出来
+  await login(page);
+  const target = `/items/new?box=${await sharedBox(page)}&category=game`;
+  await logout(page);
+
+  await open(page, target);
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/login" && url.searchParams.get("next") === target,
+  );
 
   await page.getByLabel("密码").fill("display-diary-e2e");
   await page.getByRole("button", { name: "登录" }).click();
 
-  await expect(page).toHaveURL(/\/items\/new\?category=game$/);
+  await expect(page).toHaveURL((url) => url.pathname + url.search === target);
   await expectSignedIn(page);
 
   await logout(page);

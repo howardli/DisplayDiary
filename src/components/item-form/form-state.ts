@@ -103,7 +103,7 @@ export interface FormState {
   coverMediaId: string | null;
   // 选中的版本已经有几件藏品在用，最近的那件是哪个。没录过时是 null
   existingUse: { count: number; itemId: string | null } | null;
-  // 放进哪个盒子，空字符串表示还没装盒
+  // 放进哪个盒子。空字符串表示还没选（只有以前没装盒的旧藏品才会这样）
   areaId: string;
   common: CommonValues;
 }
@@ -138,7 +138,7 @@ export interface FormInitial {
   workAliases?: string[];
   // 挑版本那一步的卡片。页面已经读好时直接给，表单就不用再去取
   editions?: EditionSuggestion[];
-  // 现在所在的展示区，没归类时不填
+  // 现在所在的盒子。以前没装盒的旧藏品不填
   areaId?: string;
   common: Partial<CommonValues>;
 }
@@ -323,7 +323,7 @@ export function buildPayload(state: FormState, template?: TemplateDef): ItemPayl
     acquiredAt: common.acquiredAt || undefined,
     lostAt: common.lostAt || undefined,
     notes: common.notes.trim() || undefined,
-    // 不传表示还没归类
+    // 不传表示还没选盒子（只有以前没装盒的旧藏品会这样，服务器会拦下来）
     areaId: state.areaId || undefined,
     photos: digital
       ? []

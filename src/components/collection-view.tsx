@@ -12,7 +12,6 @@ import { getDefaultSpaceId } from "@/lib/spaces";
 import { listUsedTags } from "@/lib/tags/queries";
 import { BoxesHome } from "@/components/boxes/boxes-home";
 import { FilterBar } from "@/components/filter-bar";
-import { EmptyCollection } from "@/components/item-card";
 import { ItemGrid } from "@/components/item-grid";
 import { ItemShelf } from "@/components/item-shelf";
 import { Pagination, pageShellClass } from "@/components/page-bits";
@@ -140,15 +139,8 @@ export async function CollectionView({
     filtered ? listItems(spaceId, filters) : null,
   ]);
 
-  // 一件藏品都没有、也没有盒子：显示“还没有藏品”。没什么可搜的，搜索和筛选也不放
-  if (overview && overview.total === 0 && overview.boxes.length === 0) {
-    return (
-      <main className={pageShellClass}>
-        <h1 className="sr-only">我的盒子</h1>
-        <EmptyCollection filtered={false} createHref="/add" />
-      </main>
-    );
-  }
+  // 一件藏品都没有、也没有盒子时也一样渲染：让人先建盒子（BoxesHome 里写着）
+  const total = page?.total ?? overview?.total ?? 0;
 
   return (
     <main className={pageShellClass}>
@@ -157,14 +149,11 @@ export async function CollectionView({
         boxes={overview?.boxes ?? []}
         unassigned={overview?.unassigned ?? { count: 0, preview: [] }}
         categories={categories.map((category) => ({ id: category.id, label: category.name }))}
+        // 一件藏品都没有、也没在搜索筛选时，没什么可搜的，搜索和筛选就不放
         toolbar={
-          <FilterBar
-            view="grid"
-            viewMode="pages"
-            filters={filters}
-            total={page?.total ?? overview?.total ?? 0}
-            {...options}
-          />
+          filtered || total > 0 ? (
+            <FilterBar view="grid" viewMode="pages" filters={filters} total={total} {...options} />
+          ) : null
         }
         flat={
           page ? (

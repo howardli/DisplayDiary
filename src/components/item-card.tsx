@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { ImageIcon, PlusIcon } from "lucide-react";
+import { ImageIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
 import { cardSizes } from "@/lib/images/layout";
@@ -173,26 +173,22 @@ export function ItemCard({
   );
 }
 
-/** 还没有藏品时显示的内容。 */
-export function EmptyCollection({
-  filtered,
-  createHref,
-}: {
-  filtered: boolean;
-  createHref: string;
-}) {
+/**
+ * 一件都没有时显示的内容。filtered 是搜索、筛选之后没有符合条件的。
+ * 这里不放“录入”：录入只能在盒子里进行，所以只带人回盒子那儿。
+ */
+export function EmptyCollection({ filtered }: { filtered: boolean }) {
   return (
     <div className="flex flex-col items-center gap-4 rounded-3xl bg-foreground/[0.03] px-6 py-20 text-center">
       <p className="font-serif text-2xl">{filtered ? "没有符合条件的藏品" : "还没有藏品"}</p>
       <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-        {filtered ? "换个关键词，或者放宽筛选条件试试。" : "从第一件开始，把它拍下来放进来。"}
+        {filtered ? "换个关键词，或者放宽筛选条件试试。" : "回到盒子里，点开一个盒子就能录入。"}
       </p>
-      <Button asChild className="mt-2">
-        <Link href={createHref}>
-          <PlusIcon />
-          录入藏品
-        </Link>
-      </Button>
+      {!filtered && (
+        <Button asChild variant="outline" className="mt-2">
+          <Link href="/">回盒子</Link>
+        </Button>
+      )}
     </div>
   );
 }

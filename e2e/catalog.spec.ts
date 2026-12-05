@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { solidPng } from "./images";
-import { brought, closeFilters, login, logout, open, openDetails, openFilters } from "./helpers";
+import { brought, closeFilters, login, logout, open, openDetails, openFilters, openForm, openSharedBox, sharedBox } from "./helpers";
 
 // 每次运行用一个不一样的书名，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
@@ -133,7 +133,7 @@ test.afterEach(async ({ page }) => {
 });
 
 test("录入时能选到公共目录里的版本，卡片用的是目录里的封面", async ({ page }) => {
-  await open(page, "/items/new?category=book");
+  await openForm(page, "category=book");
   await page.getByLabel("标题").fill(BOOK);
 
   // 联想里这本书只有一行，点进去再挑是哪个版本
@@ -175,8 +175,8 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   await expect(fact(page, AUTHOR)).toBeVisible();
   await expect(fact(page, "乙出版社")).toBeVisible();
 
-  // “未装盒”里的卡片也有图
-  await open(page, "/boxes/unassigned");
+  // 共用的测试盒子里的卡片也有图
+  await openSharedBox(page);
   const card = page.getByRole("link", { name: BOOK, exact: true });
   await expect(card).toHaveCount(1);
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
@@ -213,15 +213,17 @@ test("公共目录里的条目只能引用，改不了", async ({ page }) => {
 });
 
 test("删掉藏品后，公共目录里的条目和封面还在", async ({ page }) => {
+  // 这件藏品在共用的测试盒子里：删掉以后回到那个盒子
+  const box = `/boxes/${await sharedBox(page)}`;
   await open(page, itemUrl);
   const coverSrc = await page.locator("main img").first().getAttribute("src");
 
   await page.getByRole("button", { name: "删除" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL((url) => url.pathname === box);
 
   // 目录里的两个版本还在，可以被别的藏品继续引用
-  await open(page, "/items/new?category=book");
+  await openForm(page, "category=book");
   await page.getByLabel("标题").fill(BOOK);
   await catalogBookOption(page).click();
   await expect(version(page, "出版社")).toHaveCount(2);
@@ -233,7 +235,7 @@ test("删掉藏品后，公共目录里的条目和封面还在", async ({ page 
 });
 
 test("录入唱片时能选到目录里的专辑：选上就行，封面用的是专辑的", async ({ page }) => {
-  await open(page, "/items/new?category=music");
+  await openForm(page, "category=music");
   await page.getByLabel("标题").fill(ALBUM);
 
   const option = catalogAlbumOption(page, ALBUM);
@@ -269,7 +271,7 @@ test("录入唱片时能选到目录里的专辑：选上就行，封面用的�
   await expect(fact(page, ALBUM_ARTIST)).toBeVisible();
   await expect(fact(page, "CD")).toBeVisible();
 
-  await open(page, "/boxes/unassigned");
+  await openSharedBox(page);
   const card = page.getByRole("link", { name: ALBUM, exact: true });
   await expect(card).toHaveCount(1);
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
@@ -296,15 +298,17 @@ test("引用了目录里的作品时标题只读，带出来的作品信息只�
 });
 
 test("删掉藏品后，目录里的作品和封面还在", async ({ page }) => {
+  // 这件藏品在共用的测试盒子里：删掉以后回到那个盒子
+  const box = `/boxes/${await sharedBox(page)}`;
   await open(page, albumUrl);
   const coverSrc = await page.locator("main img").first().getAttribute("src");
 
   await page.getByRole("button", { name: "删除" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL((url) => url.pathname === box);
 
   // 目录里的作品还在，它的默认版本也还在，可以被别的藏品继续引用
-  await open(page, "/items/new?category=music");
+  await openForm(page, "category=music");
   await page.getByLabel("标题").fill(ALBUM);
   await expect(catalogAlbumOption(page, ALBUM)).toBeVisible();
 
@@ -317,7 +321,7 @@ test("删掉藏品后，目录里的作品和封面还在", async ({ page }) => 
 test("自己新建的类别用书籍的模板，也能搜到目录里的东西", async ({ page }) => {
   const name = `画册 ${stamp.toString(36)}`;
 
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("button", { name: "新建类别" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(name);

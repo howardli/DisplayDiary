@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { areas, editions, items, works, type Area } from "@/db/schema";
 import { findCategory } from "@/lib/categories/queries";
 import { cardColumns, sortItems, toCard, type CardRow } from "@/lib/items/queries";
+import { BOX_ID } from "./links";
 import { TemplateSet } from "@/lib/templates/model";
 import { listTemplates } from "@/lib/templates/queries";
 import type { ItemCard, SortKey } from "@/lib/items/types";
@@ -311,9 +312,66 @@ export async function renameArea(
   return { ok: true, id: areaId };
 }
 
-/** 删除盒子。里面的藏品不会被删，会自动回到未装盒。 */
-export async function deleteArea(spaceId: string, areaId: string): Promise<void> {
-  await db.delete(areas).where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)));
+/**
+ * 删除盒子。里面的藏品不会被删：每件藏品都要在一个盒子里，所以先把它们整体挪到另一个盒子的最后，再删盒子。
+ * 里面有东西时 moveTo 必须是这个空间里别的盒子，不然报错，什么都不动。
+ */
+export async function deleteArea(
+  spaceId: string,
+  areaId: string,
+  moveTo?: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const own = (id: string) => and(eq(areas.id, id), eq(areas.spaceId, spaceId));
+    if (!(await tx.select({ id: areas.id }).from(areas).where(own(areaId)).limit(1)).length) {
+      return;
+    }
+
+    // 盒子里现在的成员，按平时看到的顺序
+    const members = (boxId: string) =>
+      tx
+        .select({ id: items.id })
+        .from(items)
+        .where(and(eq(items.spaceId, spaceId), eq(items.areaId, boxId)))
+        .orderBy(asc(items.position), desc(items.createdAt));
+
+    const moving = await members(areaId);
+    if (moving.length > 0) {
+      const nowhere =
+        "这个盒子里还有藏品，要先选一个别的盒子把它们挪过去";
+      if (moveTo === undefined || moveTo === areaId) throw new Error(nowhere);
+      const target = await tx
+        .select({ id: areas.id })
+        .from(areas)
+        .where(own(moveTo))
+        .limit(1);
+      if (target.length === 0) throw new Error(nowhere);
+
+      // 排到目标盒子的最后
+      const kept = await members(moveTo);
+      await writePositions(
+        tx,
+        spaceId,
+        moveTo,
+        [...kept, ...moving].map((row) => row.id),
+      );
+    }
+
+    await tx.delete(areas).where(own(areaId));
+  });
+}
+
+/**
+ * 录入的三个页面（添加页、扫码页、表单）网址上带着的盒子：要是个编号的样子，而且是这个空间里的盒子才认。
+ * 认不出时返回 null，调用方让用户回首页去挑一个盒子。
+ */
+export async function requireEntryBox(
+  spaceId: string,
+  value: string | string[] | undefined,
+): Promise<AreaOption | null> {
+  const id = Array.isArray(value) ? value[0] : value;
+  if (!id || !BOX_ID.test(id)) return null;
+  return (await listAreas(spaceId)).find((area) => area.id === id) ?? null;
 }
 
 /**
@@ -345,9 +403,9 @@ export async function moveArea(
 }
 
 export interface Placement {
-  // 放进哪个盒子。null 表示移出盒子，回到未装盒。
-  areaId: string | null;
-  // 放在那个盒子的第几位，从 0 开始。回到未装盒时不用管。
+  // 放进哪个盒子。每件藏品都要在一个盒子里，没有“移出盒子”这一说
+  areaId: string;
+  // 放在那个盒子的第几位，从 0 开始。
   index: number;
 }
 
@@ -361,19 +419,11 @@ export async function placeItem(
   { areaId, index }: Placement,
 ): Promise<void> {
   const [item] = await db
-    .select({ id: items.id, areaId: items.areaId })
+    .select({ id: items.id })
     .from(items)
     .where(and(eq(items.id, itemId), eq(items.spaceId, spaceId)))
     .limit(1);
   if (!item) throw new Error("要移动的藏品不存在");
-
-  // 回到未装盒
-  if (!areaId) {
-    if (item.areaId) {
-      await db.update(items).set({ areaId: null }).where(eq(items.id, itemId));
-    }
-    return;
-  }
 
   const [target] = await db
     .select({ id: areas.id })

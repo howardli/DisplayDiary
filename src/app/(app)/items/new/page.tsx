@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { after, connection } from "next/server";
+import { redirect } from "next/navigation";
 import { saveItemAction } from "@/app/items/actions";
 import { SavedNotice } from "@/components/saved-notice";
 import { LookingUpCode } from "@/components/scan/looking-up-code";
@@ -14,7 +15,8 @@ import {
 import { FormSkeleton, PageHeading } from "@/components/page-bits";
 import { parseEntry, parsePhotoIds } from "@/lib/add/flow";
 import { resolveBarcode } from "@/lib/barcode/resolve";
-import { listAreas } from "@/lib/areas/queries";
+import { addHref, newItemsHref, scanHref } from "@/lib/areas/links";
+import { listAreas, requireEntryBox, type AreaOption } from "@/lib/areas/queries";
 import { categoryForTemplate, FREE_CATEGORY_ID } from "@/lib/categories/model";
 import { listAllCategories } from "@/lib/categories/queries";
 import { requireSession } from "@/lib/auth";
@@ -41,13 +43,13 @@ export const metadata: Metadata = {
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-// “保存并再来一个”回到哪里：从哪个入口来的，就回到哪里
-const AGAIN: Record<FormEntry, { href: string; label: string } | null> = {
+// “保存并再来一个”回到哪里：从哪个入口来的，就回到哪里，还是在这个盒子里
+const againFrom = (boxId: string): Record<FormEntry, { href: string; label: string } | null> => ({
   manual: null,
-  photo: { href: "/items/new?entry=photo", label: "保存并再拍一个" },
-  scan: { href: "/add/scan", label: "保存并再扫一个" },
-  search: { href: "/add", label: "保存并再搜一个" },
-};
+  photo: { href: newItemsHref(boxId, { entry: "photo" }), label: "保存并再拍一个" },
+  scan: { href: scanHref(boxId), label: "保存并再扫一个" },
+  search: { href: addHref(boxId), label: "保存并再搜一个" },
+});
 
 export default function NewItemPage({ searchParams }: PageProps<"/items/new">) {
   return (
@@ -64,7 +66,8 @@ export default function NewItemPage({ searchParams }: PageProps<"/items/new">) {
  * - photos：已经在添加页拍好的照片；
  * - q：搜索没找到，带着关键词来新建；
  * - imported：从添加页贴了一个豆瓣的链接，刚刚收录进目录。表单顶上说一声（nocover 是封面没下到）；
- * - entry：从哪个入口来的，决定照片放在哪儿、保存之后回到哪里。
+ * - entry：从哪个入口来的，决定照片放在哪儿、保存之后回到哪里；
+ * - box：在哪个盒子里录。录入只能从盒子进，新藏品放进它（表单里还能换成别的盒子）。
  *
  * 页面分两步发出来：先出标题和已经拍好的照片，表单等条码查完再出。
  * 带着条码来的时候可能要去一趟豆瓣，等几秒，中间先说一声在查什么。
@@ -76,6 +79,10 @@ async function NewItemShell({ searchParams }: { searchParams: Promise<SearchPara
   const params = await searchParams;
   const spaceId = await getDefaultSpaceId();
 
+  // 录入只能在盒子里进行。网址上没带盒子、或者盒子已经不在了，回首页去挑一个
+  const box = await requireEntryBox(spaceId, params.box);
+  if (!box) redirect("/");
+
   // 顺手清理上传了却没有保存的图片。等页面发出去之后再做，不拖慢打开的速度。
   after(() => deleteOrphanMedia());
 
@@ -86,12 +93,12 @@ async function NewItemShell({ searchParams }: { searchParams: Promise<SearchPara
   return (
     <main className="px-4 py-8 sm:px-6">
       <div className="mx-auto mb-9 w-full max-w-3xl">
-        <PageHeading title="录入藏品" backHref="/add" />
+        <PageHeading title="录入藏品" backHref={addHref(box.id)} />
       </div>
       <Suspense
         fallback={lookingUp && typeof typedCode === "string" ? <LookingUpCode code={typedCode} /> : <FormSkeleton />}
       >
-        <NewItemBody spaceId={spaceId} params={params} photoIds={photoIds} />
+        <NewItemBody spaceId={spaceId} box={box} params={params} photoIds={photoIds} />
       </Suspense>
     </main>
   );
@@ -100,10 +107,12 @@ async function NewItemShell({ searchParams }: { searchParams: Promise<SearchPara
 /** 表单本身。带着条码来的时候，这里要先找到它对应的东西。 */
 async function NewItemBody({
   spaceId,
+  box,
   params,
   photoIds,
 }: {
   spaceId: string;
+  box: AreaOption;
   params: SearchParams;
   photoIds: string[];
 }) {
@@ -209,8 +218,10 @@ async function NewItemBody({
     const query = first(params.q);
     if (typeof query === "string") initial.title = query.trim().slice(0, 300);
   }
+  // 新录的藏品放进进来的这个盒子。表单里还能换成别的
+  initial = { ...initial, areaId: box.id };
 
-  const again = AGAIN[entry];
+  const again = againFrom(box.id)[entry];
   const savedId = first(params.saved);
   const savedTitle = first(params.savedTitle);
 
@@ -224,6 +235,7 @@ async function NewItemBody({
     barcode: typedCode ?? "",
     photos: photoIds,
     q: first(params.q) ?? "",
+    box: box.id,
   });
 
   return (
@@ -236,7 +248,7 @@ async function NewItemBody({
         categories={categories}
         templates={templates}
         usedTags={tags.map((tag) => tag.name)}
-        cancelHref="/add"
+        cancelHref={addHref(box.id)}
         entry={entry}
         continueHref={again?.href}
         continueLabel={again?.label}

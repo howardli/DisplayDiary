@@ -248,18 +248,21 @@ export async function saveItem(
     return fail("有照片没有上传成功，请删掉它重新上传");
   }
 
-  if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors };
-
   // ---------- 盒子 ----------
+  // 每件藏品都要在一个盒子里
   const areaId = payload.areaId ?? null;
-  if (areaId) {
+  if (!areaId) {
+    fieldErrors.areaId ??= "要放进一个盒子";
+  } else {
     const [area] = await db
       .select({ id: areas.id })
       .from(areas)
       .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
       .limit(1);
-    if (!area) return fail("选中的盒子不存在了，请刷新页面重试");
+    if (!area) fieldErrors.areaId ??= "选中的盒子不存在了，请刷新页面重试";
   }
+
+  if (Object.keys(fieldErrors).length > 0) return { ok: false, fieldErrors };
 
   // ---------- 写入 ----------
   const itemId = current?.itemId ?? randomUUID();

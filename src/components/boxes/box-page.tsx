@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -18,10 +19,11 @@ import {
   rectSortingStrategy,
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
-import { CheckIcon, SlidersHorizontalIcon } from "lucide-react";
+import { CheckIcon, PlusIcon, SlidersHorizontalIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { placeItemAction, setAreaSortAction } from "@/app/areas/actions";
+import { addHref } from "@/lib/areas/links";
 import { AREA_SORT_LABELS, AREA_SORTS, insertAt, type AreaSort } from "@/lib/areas/order";
 import { planRow } from "@/lib/images/layout";
 import { NativeSelect } from "@/components/item-form/fields";
@@ -58,18 +60,20 @@ interface BoxViewProps {
 }
 
 // “移到…”下拉框里各个选项的值
-const TO_UNASSIGNED = "unassigned";
 const TO_START = "start";
 const TO_END = "end";
 const TO_AREA = "area:";
 
-/** 藏品要去的地方：哪个盒子的第几位。areaId 为 null 是移出盒子，回到未装盒。 */
+/** 藏品要去的地方：哪个盒子的第几位。每件藏品都要在一个盒子里，没有“移出盒子”这一说。 */
 interface Target {
-  areaId: string | null;
+  areaId: string;
   index: number;
 }
 
-/** 在本地的数据里挪动一张卡片：还在这个盒子里就是换位置，去别的盒子就是从这里拿走。 */
+/**
+ * 在本地的数据里挪动一张卡片：还在这个盒子里就是换位置，去别的盒子就是从这里拿走。
+ * boxId 为 null 是在“未装盒”里整理：那儿的藏品只能挪进盒子，一律从这儿拿走。
+ */
 function moveInDraft(list: BoxCard[], cardId: string, boxId: string | null, target: Target): BoxCard[] {
   const card = list.find((entry) => entry.id === cardId);
   if (!card) return list;
@@ -195,7 +199,7 @@ export function BoxView({ box, cards, others, view, toolbar, flat, flatCount }: 
       return;
     }
     const index = latest.current.findIndex((card) => card.id === String(over.id));
-    if (index < 0 || index === origin) return;
+    if (index < 0 || index === origin || box.id === null) return;
     moveCard(id, { areaId: box.id, index });
   };
 
@@ -215,19 +219,20 @@ export function BoxView({ box, cards, others, view, toolbar, flat, flatCount }: 
         ]
       : []),
     ...others.map((other) => ({ value: `${TO_AREA}${other.id}`, label: `移到「${other.name}」` })),
-    // 去未装盒的单列一项。未装盒自己没有这一项
-    ...(isBox ? [{ value: TO_UNASSIGNED, label: "移到未装盒" }] : []),
   ];
-  // 没有能挪去的地方、也拖不了（比如只有未装盒、还没有别的盒子）时，就不放“整理”
+  // 没有能挪去的地方、也拖不了（比如在未装盒里、还没有别的盒子）时，就不放“整理”
   const canArrange = sortable || moveOptions.length > 0;
 
   const handleMove = (cardId: string, target: string) => {
-    if (target === TO_START) moveCard(cardId, { areaId: box.id, index: 0 });
-    else if (target === TO_END) {
-      // 一个足够大的数，服务器会把它截到最后
-      moveCard(cardId, { areaId: box.id, index: Number.MAX_SAFE_INTEGER });
-    } else if (target === TO_UNASSIGNED) moveCard(cardId, { areaId: null, index: 0 });
-    else if (target.startsWith(TO_AREA)) {
+    if (target === TO_START || target === TO_END) {
+      // “最前、最后”只出现在手动排列的盒子里，那一定是个真的盒子（未装盒没有编号）
+      if (box.id === null) return;
+      // “最后”给一个足够大的数，服务器会把它截到最后
+      moveCard(cardId, {
+        areaId: box.id,
+        index: target === TO_START ? 0 : Number.MAX_SAFE_INTEGER,
+      });
+    } else if (target.startsWith(TO_AREA)) {
       const areaId = target.slice(TO_AREA.length);
       if (areaId !== box.id) moveCard(cardId, { areaId, index: Number.MAX_SAFE_INTEGER });
     }
@@ -267,7 +272,7 @@ export function BoxView({ box, cards, others, view, toolbar, flat, flatCount }: 
     content = (
       <p className="flex min-h-32 items-center justify-center rounded-3xl bg-foreground/[0.03] px-6 text-center text-sm leading-relaxed text-muted-foreground">
         {isBox
-          ? "这个盒还是空的。录入或编辑藏品时选这个盒子，或者在别的盒子里用“移到…”挪过来。"
+          ? "这个盒还是空的。点“录入”把东西放进来；别的盒子里的东西，整理时用“移到…”挪过来。"
           : "没有还没装盒的藏品。"}
       </p>
     );
@@ -347,6 +352,15 @@ export function BoxView({ box, cards, others, view, toolbar, flat, flatCount }: 
         <PageHeading title={box.name} backHref="/" subtitle={`${flatCount ?? shown.length} 件`}>
           {sort !== null && !filtered && (
             <AreaSortSelect name={box.name} sort={sort} onChange={changeSort} />
+          )}
+          {/* 录入只能在盒子里进行。“未装盒”只留着以前没装盒的旧藏品，不往里录 */}
+          {box.id !== null && !active && (
+            <Button asChild>
+              <Link href={addHref(box.id)}>
+                <PlusIcon />
+                录入
+              </Link>
+            </Button>
           )}
           {canArrange &&
             !filtered &&

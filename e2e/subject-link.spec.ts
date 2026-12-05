@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DOUBAN_PORT } from "../playwright.config";
 import { ean13, solidPng } from "./images";
-import { login, logout, open, workCard } from "./helpers";
+import { login, logout, openAdd, openForm, workCard } from "./helpers";
 
 // 贴一个豆瓣的条目链接，把书或唱片收录进公共目录。问的是一台假的豆瓣，不碰真的。
 //
@@ -171,7 +171,7 @@ function musicPage(title: string, artist: string) {
 
 test("添加页贴书的链接：收进目录，直接进表单，顶上说一声；以后搜得到", async ({ page }) => {
   asked.length = 0;
-  await open(page, "/add");
+  await openAdd(page);
   await searchBox(page).fill(`https://book.douban.com/subject/${BOOK_ID}/`);
   const row = importRow(page, "这本书");
   await expect(row).toContainText("收进目录，以后搜得到");
@@ -201,7 +201,7 @@ test("添加页贴书的链接：收进目录，直接进表单，顶上说一�
   await expect(fact(page, BOOK_ISBN)).toBeVisible();
 
   // 以后在添加页按书名搜得到它（底下“新建”那一行也带着书名，所以按开头认）
-  await open(page, "/add");
+  await openAdd(page);
   await searchBox(page).fill(BOOK_TITLE);
   await expect(
     page.getByRole("option", { name: new RegExp(`^${BOOK_TITLE} `) }).filter({ visible: true }),
@@ -210,7 +210,7 @@ test("添加页贴书的链接：收进目录，直接进表单，顶上说一�
 
 test("同一个链接再贴一次：目录里已经有了，不再去问豆瓣", async ({ page }) => {
   asked.length = 0;
-  await open(page, "/add");
+  await openAdd(page);
   await searchBox(page).fill(`https://book.douban.com/subject/${BOOK_ID}/`);
   await importRow(page, "这本书").click();
   await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
@@ -224,7 +224,7 @@ test("书的 ISBN 链接也行：跟着跳到条目页。已经按条目收录�
   page,
 }) => {
   asked.length = 0;
-  await open(page, "/add");
+  await openAdd(page);
   await searchBox(page).fill(`https://book.douban.com/isbn/${ISBN_BOOK_ISBN}/`);
   await importRow(page, "这本书").click();
   await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
@@ -233,7 +233,7 @@ test("书的 ISBN 链接也行：跟着跳到条目页。已经按条目收录�
 
   // 第一本书是按条目链接收录的，条目页上带着 ISBN：贴它的 ISBN 链接也不用再问豆瓣
   asked.length = 0;
-  await open(page, "/add");
+  await openAdd(page);
   await searchBox(page).fill(`https://book.douban.com/isbn/${BOOK_ISBN}/`);
   await importRow(page, "这本书").click();
   await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
@@ -243,7 +243,7 @@ test("书的 ISBN 链接也行：跟着跳到条目页。已经按条目收录�
 
 test("添加页贴唱片的链接：收进目录，艺术家在作品层", async ({ page }) => {
   asked.length = 0;
-  await open(page, "/add");
+  await openAdd(page);
   // 手机网页上的地址也认
   await searchBox(page).fill(`https://m.douban.com/music/subject/${ALBUM_ID}/`);
   await importRow(page, "这张唱片").click();
@@ -266,13 +266,13 @@ test("添加页贴唱片的链接：收进目录，艺术家在作品层", async
 
 test("表单里贴链接：原地选好，不跳页；自由添加时自动换成它那个类别", async ({ page }) => {
   asked.length = 0;
-  await open(page, "/items/new");
+  await openForm(page);
   await nameBox(page).fill(`https://music.douban.com/subject/${ALBUM2_ID}/`);
   await importRow(page, "这张唱片").click();
 
   // 还在原来的页面上，作品卡已经选好。选好了作品类别那一栏就不出了；
   // 卡上写着艺术家，说明类别已经换成唱片（书的模板上没有这个字段）
-  await expect(page).toHaveURL(/\/items\/new$/);
+  await expect(page).toHaveURL(/\/items\/new\?box=[0-9a-f-]{36}$/);
   const main = visible(page);
   await expect(main.getByText(ALBUM2_TITLE, { exact: true })).toBeVisible();
   await expect(workCard(page).getByText(ALBUM_ARTIST)).toBeVisible();
@@ -288,7 +288,7 @@ test("表单里贴链接：原地选好，不跳页；自由添加时自动换�
 
 test("在书籍里贴了一张唱片的链接：先换成唱片的类别再选它", async ({ page }) => {
   asked.length = 0;
-  await open(page, "/items/new?category=book");
+  await openForm(page, "category=book");
   await page.getByLabel("标题").fill(`https://music.douban.com/subject/${ALBUM2_ID}/`);
   await importRow(page, "这张唱片").click();
 
@@ -310,7 +310,7 @@ test("搜不到的时候有一行带你去豆瓣找：新标签页里打开豆�
   page,
 }) => {
   const name = `目录里没有的东西 ${run}`;
-  await open(page, "/add");
+  await openAdd(page);
   await searchBox(page).fill(name);
   const hint = page.getByRole("link", { name: /目录里没有？去豆瓣找/ }).filter({ visible: true });
   await expect(hint).toBeVisible();
@@ -342,7 +342,7 @@ test("搜不到的时候有一行带你去豆瓣找：新标签页里打开豆�
 
 test("豆瓣的地址，但不是书或唱片的条目页：说一声只认条目页，不去问它", async ({ page }) => {
   asked.length = 0;
-  await open(page, "/add");
+  await openAdd(page);
   await searchBox(page).fill("https://movie.douban.com/subject/1292052/");
   await expect(page.getByText("豆瓣的地址只认书和唱片的条目页。").filter({ visible: true })).toBeVisible();
   await expect(importRow(page, "")).toHaveCount(0);
@@ -351,7 +351,7 @@ test("豆瓣的地址，但不是书或唱片的条目页：说一声只认条�
 
 test("条目已经不在了：说一声没找到，链接留着", async ({ page }) => {
   asked.length = 0;
-  await open(page, "/add");
+  await openAdd(page);
   await searchBox(page).fill(`https://book.douban.com/subject/${GONE_ID}/`);
   await importRow(page, "这本书").click();
 
@@ -366,7 +366,7 @@ test("条目已经不在了：说一声没找到，链接留着", async ({ page 
 
 test("豆瓣拒绝访问：说明原因；之后两个小时内不再去问（这个用例要放在最后）", async ({ page }) => {
   asked.length = 0;
-  await open(page, "/add");
+  await openAdd(page);
   await searchBox(page).fill(`https://book.douban.com/subject/${BLOCKED_ID}/`);
   await importRow(page, "这本书").click();
   const list = page.getByRole("listbox", { name: "已经录过的作品" });
@@ -377,7 +377,7 @@ test("豆瓣拒绝访问：说明原因；之后两个小时内不再去问（�
 
   // 再贴一个没见过的条目：直接说在歇着，不去问豆瓣
   asked.length = 0;
-  await open(page, "/add");
+  await openAdd(page);
   await searchBox(page).fill(`https://book.douban.com/subject/${stamp}17/`);
   await importRow(page, "这本书").click();
   await expect(list.getByText("豆瓣刚才拒绝了访问")).toBeVisible();

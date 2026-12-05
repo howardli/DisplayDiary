@@ -12,7 +12,7 @@ export function ItemGrid({
   filtered: boolean;
 }) {
   if (items.length === 0) {
-    return <EmptyCollection filtered={filtered} createHref="/items/new" />;
+    return <EmptyCollection filtered={filtered} />;
   }
   // 这一行里栏位的形状，每张卡片都按它画自己的栏位
   const plan = planRow(items);

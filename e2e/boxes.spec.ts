@@ -1,5 +1,17 @@
+import postgres from "postgres";
 import { expect, test, type Page } from "@playwright/test";
-import { expectSignedIn, login, logout, open, openDetails, pickDate } from "./helpers";
+import { E2E_DATABASE_URL } from "../playwright.config";
+import {
+  expectSignedIn,
+  forgetSharedBox,
+  login,
+  logout,
+  open,
+  openDetails,
+  openForm,
+  pickDate,
+} from "./helpers";
+import { wipeTestSpace } from "./wipe-test-space";
 
 // 每次运行用不一样的名字，反复跑也不会互相干扰。
 const run = Date.now().toString(36);
@@ -9,6 +21,8 @@ const BOX2 = `游戏 ${run}`;
 const ALBUM = (n: number) => `专辑 ${n} ${run}`;
 const GAME = (n: number) => `游戏 ${n} ${run}`;
 const SORTED_BOX = `排序 ${run}`;
+const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
+const BOX_URL = /^\/boxes\/[0-9a-f-]{36}$/;
 
 // 拖动的时候要同时看见起点和终点，所以把窗口开得高一些。
 const VIEWPORT = { width: 1280, height: 1500 };
@@ -80,67 +94,16 @@ const isBefore = async (page: Page, first: string, second: string) => {
   return order.indexOf(first) < order.indexOf(second);
 };
 
-// 把首页上所有的盒子删掉，里面的藏品回到未装盒。
-async function removeAllBoxes(page: Page) {
-  await open(page, "/");
-  const arrange = page.getByRole("button", { name: "整理", exact: true });
-  if (!(await arrange.isVisible().catch(() => false))) return;
-  await arrange.click();
-  const remove = page.getByRole("listitem").getByRole("button", { name: "删除", exact: true });
-  // 每删一个盒子页面都会重新渲染，所以每次都重新找第一个
-  for (let i = 0; i < 30 && (await remove.first().isVisible().catch(() => false)); i++) {
-    await remove.first().click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
-    await expect(page.getByRole("alertdialog")).toBeHidden();
-  }
-  await page.getByRole("button", { name: "完成整理" }).click();
-}
+// 这个文件要从“一件藏品、一个盒子都没有”开始：把前面几个文件留下的东西清掉，后面的人什么都得重新建。
+// 结束后再清一次，不留垃圾
+const reset = async () => {
+  await wipeTestSpace();
+  forgetSharedBox();
+};
+test.beforeAll(reset);
+test.afterAll(reset);
 
-// 把这次运行创建的藏品都删掉，测试数据库不会越跑越大。先删盒子再调用它：藏品都不在盒子里，删完回到首页。
-async function removeOwnItems(page: Page) {
-  await open(page, `/?q=${run}`);
-  for (let i = 0; i < 20; i++) {
-    // 名字以 run 结尾的才是这次运行的
-    const first = page.locator(`main a[aria-label$="${run}"]`).first();
-    if (!(await first.isVisible().catch(() => false))) return;
-    // 直接打开藏品的地址，比点卡片稳
-    const href = await first.getAttribute("href");
-    if (!href) return;
-    await open(page, href);
-    await page.getByRole("button", { name: "删除", exact: true }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
-    await expect(page).toHaveURL(/\/$/);
-    await open(page, `/?q=${run}`);
-  }
-}
-
-// 开始前清一次，保证一开始是“没有盒子”的状态；结束后再清一次，不留垃圾。
-async function cleanup(page: Page) {
-  await open(page, "/");
-  await removeAllBoxes(page);
-  await removeOwnItems(page);
-}
-
-test.beforeAll(async ({ browser }) => {
-  const page = await browser.newPage({ viewport: VIEWPORT });
-  try {
-    await login(page);
-    await cleanup(page);
-  } finally {
-    await page.close();
-  }
-});
-
-test.afterAll(async ({ browser }) => {
-  const page = await browser.newPage({ viewport: VIEWPORT });
-  try {
-    await login(page);
-    await cleanup(page);
-  } finally {
-    await page.close();
-  }
-});
-
+// 在 box 这个盒子里直接录一件。录入只能在盒子里进行，所以表单的网址上带着盒子
 async function addItem(
   page: Page,
   {
@@ -148,9 +111,10 @@ async function addItem(
     title,
     box,
     acquired,
-  }: { category: "游戏" | "唱片"; title: string; box?: string; acquired?: string },
+  }: { category: "游戏" | "唱片"; title: string; box: string; acquired?: string },
 ) {
-  await open(page, "/items/new");
+  const path = await boxPath(page, box);
+  await openForm(page, "", boxIdOf(path));
   await page.getByRole("radio", { name: category }).click();
   await page.getByLabel("标题", { exact: true }).fill(title);
   // 点一下标题栏，让联想列表收起来
@@ -158,25 +122,37 @@ async function addItem(
   // 选了类别之后别的都不用填：艺术家、平台这些是选填的
   // 入手日期是从面板上选的
   if (acquired) await pickDate(page, "入手日期", acquired);
-  // 盒子是选填的，收在“更多信息”里
-  if (box) {
-    await openDetails(page);
-    await page.getByLabel("盒子", { exact: true }).selectOption({ label: box });
-  }
   await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page).toHaveURL(/\/items\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(ITEM_URL);
 }
 
-async function createBox(page: Page, name: string, fillCategory?: string) {
+// 在首页上新建一个盒子，返回它的地址
+async function createBox(page: Page, name: string): Promise<string> {
   await open(page, "/");
   await page.getByRole("button", { name: "新建盒子" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(name);
-  if (fillCategory) {
-    await dialog.getByLabel("顺便放进一些藏品").selectOption(fillCategory);
-  }
   await dialog.getByRole("button", { name: "新建" }).click();
   await expect(dialog).toBeHidden();
+  const href = await tile(page, name).getAttribute("href");
+  expect(href).toMatch(BOX_URL);
+  return href ?? "";
+}
+
+// 盒子页面的地址是 /boxes/编号，表单的网址上要的是编号
+const boxIdOf = (boxPath: string) => boxPath.split("/").pop() ?? "";
+
+/**
+ * 把一件藏品变成“以前没装盒的旧藏品”。应用里已经没有不放进盒子的路了，所以只能直接改数据库。
+ * 表里 area_id 还允许为空，就是为这些旧数据留的。
+ */
+async function unbox(title: string) {
+  const sql = postgres(E2E_DATABASE_URL, { max: 1 });
+  try {
+    await sql`update items set area_id = null where title = ${title}`;
+  } finally {
+    await sql.end({ timeout: 2 });
+  }
 }
 
 // 等拖动真正开始：原来位置上的卡片会变淡。
@@ -303,81 +279,118 @@ async function openOnPhone(page: Page) {
   return { phone, mobile };
 }
 
-test("首页是一个个盒子：点开是里面的东西，再点是详情；新建盒子时可以顺手放进一个类别", async ({ page }) => {
-  await addItem(page, { category: "唱片", title: ALBUM(1) });
-  await addItem(page, { category: "唱片", title: ALBUM(2) });
-  await addItem(page, { category: "游戏", title: GAME(1) });
+test("还没有盒子时录不了：首页让你先建盒子，表头没有录入，表单、添加页、扫码页都回首页", async ({ page }) => {
+  await open(page, "/");
+  await expectSignedIn(page);
+  await expect(page.getByText("还没有盒子", { exact: true })).toBeVisible();
+  await expect(page.getByText("先建一个盒子，再把喜欢的小物收进去。", { exact: false })).toBeVisible();
+  // 录入只能在盒子里进行：表头上没有它，页面上也没有别的入口。没什么可搜的，搜索和筛选也不出
+  await expect(page.getByRole("link", { name: /录入/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^筛选/ })).toHaveCount(0);
+
+  // 硬写网址也进不去：没带盒子、带的盒子不存在，都回首页
+  for (const path of [
+    "/items/new",
+    "/items/new?category=game",
+    "/items/new?box=00000000-0000-4000-8000-000000000000",
+    "/add",
+    "/add/scan",
+  ]) {
+    await open(page, path);
+    await expect(page).toHaveURL(/\/$/);
+  }
+
+  // 新建盒子的弹窗里没有“顺便放进一些藏品”：没有旧藏品可放
+  await open(page, "/");
+  await page.getByRole("button", { name: "新建盒子" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("顺便放进一些藏品")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "取消" }).click();
+  await expect(dialog).toBeHidden();
+
+  // 建了盒子，点开它就能录了
+  const created = await createBox(page, BOX);
+  await openBox(page, BOX);
+  await expect(page.getByText("这个盒还是空的", { exact: false })).toBeVisible();
+  await page.getByRole("link", { name: "录入", exact: true }).click();
+  await expect(page).toHaveURL(/\/add\?box=[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: /手动填写/ }).click();
+  await expect(page).toHaveURL(/\/items\/new\?box=[0-9a-f-]{36}$/);
+  await openDetails(page);
+  // 表单上的盒子就是进来的那个
+  await expect(page.getByLabel("盒子", { exact: true })).toHaveValue(boxIdOf(created));
+});
+
+test("首页是一个个盒子：点开是里面的东西，再点一件是详情，返回箭头回那个盒子", async ({ page }) => {
+  await addItem(page, { category: "唱片", title: ALBUM(1), box: BOX });
+  await addItem(page, { category: "唱片", title: ALBUM(2), box: BOX });
+  await addItem(page, { category: "游戏", title: GAME(1), box: BOX });
 
   await open(page, "/");
   await expectSignedIn(page);
-  // 首页上不摊开卡片：没放进盒子的藏品归在“未装盒”那一格里
+  // 首页上不摊开卡片，只有盒子。新录的都在盒子里，所以没有“未装盒”这一格
   await expect(page.locator("main ul.cover-row")).toHaveCount(0);
-  const unassigned = tile(page, "未装盒");
-  await expect(unassigned).toBeVisible();
-  await expect(unassigned).toHaveAccessibleName(/，\d+ 件$/);
+  await expect(tile(page, "未装盒")).toHaveCount(0);
 
-  // 点开“未装盒”是里面东西的列表
-  await unassigned.click();
-  await expect(page).toHaveURL(/\/boxes\/unassigned$/);
-  await expect(page.getByRole("heading", { level: 1, name: "未装盒" })).toBeVisible();
-  await expect(page.getByRole("link", { name: ALBUM(1), exact: true })).toBeVisible();
-
-  // 再点一件是详情。它还不在任何盒子里，返回箭头回首页
-  await page.getByRole("link", { name: ALBUM(1), exact: true }).click();
-  await expect(page).toHaveURL(/\/items\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("link", { name: "返回" })).toHaveAttribute("href", "/");
-
-  // 新建盒子，顺便把未装盒里的唱片放进去
-  await createBox(page, BOX, "music");
+  // 盒子上写着件数
   const records = tile(page, BOX);
-  await expect(records).toBeVisible();
-  // 卡片上写着件数
-  await expect(records).toHaveAccessibleName(/，\d+ 件$/);
-  const count = Number((await records.getAttribute("aria-label"))!.match(/，(\d+) 件/)![1]);
-  expect(count).toBeGreaterThanOrEqual(2);
+  await expect(records).toHaveAccessibleName(new RegExp(`^${escape(BOX)}，3 件$`));
+  const path = await records.getAttribute("href");
+  expect(path).toMatch(BOX_URL);
 
-  // 点开盒子：这次运行的两张唱片都在，最近录入的在前
+  // 点开盒子是里面东西的列表：新放进来的排在最后，也就是录入的先后
   await records.click();
   await expect(page).toHaveURL(/\/boxes\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1, name: BOX, exact: true })).toBeVisible();
-  expect(own(await titlesIn(page))).toEqual([ALBUM(2), ALBUM(1)]);
-  // 别的类别留在未装盒
-  await open(page, "/boxes/unassigned");
-  expect(own(await titlesIn(page))).toEqual([GAME(1)]);
+  expect(own(await titlesIn(page))).toEqual([ALBUM(1), ALBUM(2), GAME(1)]);
+
+  // 再点一件是详情。返回箭头和盒子名都指回这个盒子
+  await page.getByRole("link", { name: ALBUM(1), exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(page.getByRole("link", { name: "返回" })).toHaveAttribute("href", path!);
+  await expect(page.getByRole("link", { name: BOX, exact: true })).toHaveAttribute("href", path!);
 });
 
-test("录入时可以选盒子，详情页上能回到那个盒子，删掉以后也回到那儿", async ({ page }) => {
-  await addItem(page, { category: "游戏", title: GAME(2), box: BOX });
+test("录入时能换成别的盒子，详情页上能回到那个盒子，删掉以后也回到那儿", async ({ page }) => {
+  await createBox(page, BOX2);
+  const from = await boxPath(page, BOX);
+  const target = await boxPath(page, BOX2);
+
+  // 从“唱片”盒进来录一件游戏：表单上的盒子默认是进来的那个，可以换成别的，没有“未装盒”这一项
+  await openForm(page, "category=game", boxIdOf(from));
+  await openDetails(page);
+  const select = page.getByLabel("盒子", { exact: true });
+  await expect(select).toHaveValue(boxIdOf(from));
+  await expect(select.getByRole("option")).toHaveText(["选一个盒子", BOX, BOX2]);
+  await select.selectOption({ label: BOX2 });
+  await page.getByLabel("标题", { exact: true }).fill(GAME(2));
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+
   // 保存后跳到的详情页上有盒子名，点它打开那个盒子；返回箭头也指回那儿
-  await expect(page.getByRole("link", { name: BOX, exact: true })).toHaveAttribute(
-    "href",
-    /^\/boxes\/[0-9a-f-]{36}$/,
-  );
-  await expect(page.getByRole("link", { name: "返回" })).toHaveAttribute(
-    "href",
-    /^\/boxes\/[0-9a-f-]{36}$/,
-  );
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(page.getByRole("link", { name: BOX2, exact: true })).toHaveAttribute("href", target);
+  await expect(page.getByRole("link", { name: "返回" })).toHaveAttribute("href", target);
 
   // 新放进来的排在盒子的最后
-  await openBox(page, BOX);
-  expect(own(await titlesIn(page))).toEqual([ALBUM(2), ALBUM(1), GAME(2)]);
+  await open(page, target);
+  expect(own(await titlesIn(page))).toEqual([GAME(2)]);
 
   // 在盒子里的一件，从详情页删掉以后回到那个盒子，它也不在里面了
-  await addItem(page, { category: "游戏", title: GAME(3), box: BOX });
+  await addItem(page, { category: "游戏", title: GAME(3), box: BOX2 });
   await page.getByRole("button", { name: "删除", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
-  await expect(page).toHaveURL(/\/boxes\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("heading", { level: 1, name: BOX, exact: true })).toBeVisible();
-  expect(own(await titlesIn(page))).toEqual([ALBUM(2), ALBUM(1), GAME(2)]);
+  await expect(page).toHaveURL((url) => url.pathname === target);
+  await expect(page.getByRole("heading", { level: 1, name: BOX2, exact: true })).toBeVisible();
+  expect(own(await titlesIn(page))).toEqual([GAME(2)]);
 });
 
 test("盒子里拖动卡片调整顺序，刷新后保持", async ({ page }) => {
   await openBox(page, BOX);
   await page.getByRole("button", { name: "整理", exact: true }).click();
 
-  // 把“专辑 1”拖到“专辑 2”的位置上，它就排到了前面
-  await dragCard(page, ALBUM(1), ALBUM(2));
-  await expect.poll(async () => own(await titlesIn(page))).toEqual([ALBUM(1), ALBUM(2), GAME(2)]);
+  // 把“专辑 2”拖到“专辑 1”的位置上，它就排到了前面
+  await dragCard(page, ALBUM(2), ALBUM(1));
+  await expect.poll(async () => own(await titlesIn(page))).toEqual([ALBUM(2), ALBUM(1), GAME(1)]);
 
   await page.getByRole("button", { name: "完成整理" }).click();
   await expect(page.getByRole("button", { name: "整理", exact: true })).toBeVisible();
@@ -385,36 +398,34 @@ test("盒子里拖动卡片调整顺序，刷新后保持", async ({ page }) => 
 
   // 顺序是存下来的，刷新之后还在
   await openBox(page, BOX);
-  expect(own(await titlesIn(page))).toEqual([ALBUM(1), ALBUM(2), GAME(2)]);
+  expect(own(await titlesIn(page))).toEqual([ALBUM(2), ALBUM(1), GAME(1)]);
 });
 
-test("用“移到…”把卡片挪到别的盒子", async ({ page }) => {
-  await createBox(page, BOX2);
-  await openBox(page, BOX2);
-  await expect(page.getByText("这个盒还是空的")).toBeVisible();
-
+test("用“移到…”把卡片挪到别的盒子；“移到…”里没有未装盒", async ({ page }) => {
   await openBox(page, BOX);
   await page.getByRole("button", { name: "整理", exact: true }).click();
-  await cardOf(page, ALBUM(2))
-    .getByRole("combobox", { name: "移到…" })
-    .selectOption({ label: `移到「${BOX2}」` });
-  await expect.poll(async () => own(await titlesIn(page))).toEqual([ALBUM(1), GAME(2)]);
+
+  // 每件藏品都要在一个盒子里，所以只能挪到别的盒子，没有“移到未装盒”
+  const move = cardOf(page, ALBUM(2)).getByRole("combobox", { name: "移到…" });
+  await expect(move.getByRole("option", { name: /未装盒/ })).toHaveCount(0);
+  await move.selectOption({ label: `移到「${BOX2}」` });
+  await expect.poll(async () => own(await titlesIn(page))).toEqual([ALBUM(1), GAME(1)]);
 
   await page.getByRole("button", { name: "完成整理" }).click();
   await openBox(page, BOX2);
-  expect(await titlesIn(page)).toEqual([ALBUM(2)]);
+  expect(await titlesIn(page)).toEqual([GAME(2), ALBUM(2)]);
 });
 
 test("手机上用“移到…”和手指拖动", async ({ page }) => {
   const { phone, mobile } = await openOnPhone(page);
   try {
-    // 空盒子之外都有“本盒最前、最后”和去别的盒子；“游戏”盒里的那张移回未装盒
+    // “本盒最前、最后”和去别的盒子都有
     await openBox(mobile, BOX2);
     await mobile.getByRole("button", { name: "整理", exact: true }).tap();
     const move = cardOf(mobile, ALBUM(2)).getByRole("combobox", { name: "移到…" });
     await expect(move.getByRole("option", { name: "本盒最前" })).toHaveCount(1);
-    await move.selectOption("unassigned");
-    await expect.poll(() => titlesIn(mobile)).toEqual([]);
+    await move.selectOption({ label: `移到「${BOX}」` });
+    await expect.poll(() => titlesIn(mobile)).toEqual([GAME(2)]);
     await mobile.getByRole("button", { name: "完成整理" }).tap();
 
     await openBox(mobile, BOX);
@@ -422,26 +433,23 @@ test("手机上用“移到…”和手指拖动", async ({ page }) => {
 
     // “本盒最后”
     await cardOf(mobile, ALBUM(1)).getByRole("combobox", { name: "移到…" }).selectOption("end");
-    await expect.poll(async () => own(await titlesIn(mobile))).toEqual([GAME(2), ALBUM(1)]);
+    await expect.poll(async () => own(await titlesIn(mobile))).toEqual([GAME(1), ALBUM(2), ALBUM(1)]);
 
-    // 手指按住手柄拖动：“专辑 1”拖到“游戏 2”上，回到前面
-    await touchDrag(mobile, ALBUM(1), GAME(2));
-    await expect.poll(async () => own(await titlesIn(mobile))).toEqual([ALBUM(1), GAME(2)]);
+    // 手指按住手柄拖动：“专辑 1”拖到“游戏 1”上，回到前面
+    await touchDrag(mobile, ALBUM(1), GAME(1));
+    await expect.poll(async () => own(await titlesIn(mobile))).toEqual([ALBUM(1), GAME(1), ALBUM(2)]);
 
     // 去别的盒子
-    await cardOf(mobile, GAME(2))
+    await cardOf(mobile, GAME(1))
       .getByRole("combobox", { name: "移到…" })
       .selectOption({ label: `移到「${BOX2}」` });
-    await expect.poll(async () => own(await titlesIn(mobile))).toEqual([ALBUM(1)]);
+    await expect.poll(async () => own(await titlesIn(mobile))).toEqual([ALBUM(1), ALBUM(2)]);
     await mobile.getByRole("button", { name: "完成整理" }).tap();
 
     await openBox(mobile, BOX);
-    expect(own(await titlesIn(mobile))).toEqual([ALBUM(1)]);
+    expect(own(await titlesIn(mobile))).toEqual([ALBUM(1), ALBUM(2)]);
     await openBox(mobile, BOX2);
-    expect(own(await titlesIn(mobile))).toEqual([GAME(2)]);
-    await open(mobile, "/boxes/unassigned");
-    // 未装盒按最近录入排，和它们原来在哪个盒子里无关
-    expect(own(await titlesIn(mobile))).toEqual([GAME(1), ALBUM(2)]);
+    expect(own(await titlesIn(mobile))).toEqual([GAME(2), GAME(1)]);
   } finally {
     await phone.close();
   }
@@ -519,23 +527,46 @@ test("每个盒子可以按最近录入、最近入手或者名称来排，也�
   expect(await order()).toEqual([T[2], T[3], T[1], T[4]]);
 });
 
-test("未装盒里只能用“移到…”把藏品放进盒子", async ({ page }) => {
-  await open(page, "/boxes/unassigned");
+test("以前没装盒的旧藏品：首页留着“未装盒”那一格，里面不能录入，只能挪进盒子，挪完那一格就没了", async ({ page }) => {
+  await unbox(ALBUM(2));
+
+  await open(page, "/");
+  const unassigned = tile(page, "未装盒");
+  await expect(unassigned).toHaveAccessibleName(/^未装盒，1 件$/);
+
+  // 还有旧藏品没装盒时，新建盒子可以顺便把其中一类放进去
+  await page.getByRole("button", { name: "新建盒子" }).click();
+  await expect(page.getByRole("dialog").getByLabel("顺便放进一些藏品")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
+
+  await unassigned.click();
+  await expect(page).toHaveURL(/\/boxes\/unassigned$/);
+  await expect(page.getByRole("heading", { level: 1, name: "未装盒" })).toBeVisible();
+  await expect(page.getByRole("link", { name: ALBUM(2), exact: true })).toBeVisible();
+  // 不能往“未装盒”里录
+  await expect(page.getByRole("link", { name: /录入/ })).toHaveCount(0);
+
   await page.getByRole("button", { name: "整理", exact: true }).click();
   // 它没有自己的顺序，所以没有手柄
   await expect(page.getByRole("button", { name: "拖动调整顺序" })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "把藏品放进盒子" })).toBeVisible();
-  await cardOf(page, GAME(1))
-    .getByRole("combobox", { name: "移到…" })
-    .selectOption({ label: `移到「${BOX}」` });
-  await expect
-    .poll(async () => own(await titlesIn(page)).includes(GAME(1)))
-    .toBe(false);
+  // “移到…”里只有各个盒子
+  const move = cardOf(page, ALBUM(2)).getByRole("combobox", { name: "移到…" });
+  await expect(move.getByRole("option")).toHaveText([
+    "移到…",
+    `移到「${BOX}」`,
+    `移到「${BOX2}」`,
+    `移到「${SORTED_BOX}」`,
+  ]);
+  await move.selectOption({ label: `移到「${BOX}」` });
+  await expect(page.getByRole("link", { name: ALBUM(2), exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "完成整理" }).click();
 
-  // 排在那个盒子的最后
+  // 挪完之后首页上不再有“未装盒”；它排在那个盒子的最后
+  await open(page, "/");
+  await expect(tile(page, "未装盒")).toHaveCount(0);
   await openBox(page, BOX);
-  expect(own(await titlesIn(page))).toEqual([ALBUM(1), GAME(1)]);
+  expect(own(await titlesIn(page))).toEqual([ALBUM(1), ALBUM(2)]);
 });
 
 test("搜索和筛选时还是跨所有盒子的平铺列表；在盒子里搜只找这个盒子", async ({ page }) => {
@@ -560,7 +591,7 @@ test("搜索和筛选时还是跨所有盒子的平铺列表；在盒子里搜�
   await expect(page.getByText("没有符合条件的藏品")).toBeVisible();
 });
 
-test("首页整理盒子：重命名、上下挪、拖着排、删除", async ({ page }) => {
+test("首页整理盒子：重命名、上下挪、拖着排", async ({ page }) => {
   await open(page, "/");
   // 建得早的盒子排在前面
   expect(await isBefore(page, BOX, BOX2)).toBe(true);
@@ -584,7 +615,7 @@ test("首页整理盒子：重命名、上下挪、拖着排、删除", async ({
   ).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
 
-  // 挪到“排序”盒的后面……先把“黑胶”往下挪：它排在“游戏”的后面了
+  // 先把“黑胶”往下挪：它排到“游戏”的后面了
   await tileItem(page, BOX_RENAMED).getByRole("button", { name: "下移" }).click();
   await expect.poll(() => isBefore(page, BOX2, BOX_RENAMED)).toBe(true);
 
@@ -596,21 +627,43 @@ test("首页整理盒子：重命名、上下挪、拖着排、删除", async ({
   // 先后是存下来的
   await open(page, "/");
   expect(await isBefore(page, BOX_RENAMED, BOX2)).toBe(true);
+});
 
-  // 删除“游戏”盒，里面的藏品回到未装盒
+test("删除里面还有东西的盒子要先选挪到哪儿，东西整体挪过去；没有别的盒子时不让删", async ({ page }) => {
+  // “游戏”盒里有两件。选好挪到哪儿之前不能删
+  await open(page, "/");
   await page.getByRole("button", { name: "整理", exact: true }).click();
   await tileItem(page, BOX2).getByRole("button", { name: "删除", exact: true }).click();
   const confirm = page.getByRole("alertdialog");
-  await expect(confirm).toContainText("1 件藏品不会被删");
-  await confirm.getByRole("button", { name: "删除" }).click();
+  await expect(confirm).toContainText("2 件藏品不会被删");
+  const remove = confirm.getByRole("button", { name: "删除" });
+  await expect(remove).toBeDisabled();
+  await confirm.getByLabel("挪到哪个盒子").selectOption({ label: BOX_RENAMED });
+  await remove.click();
   await expect(tile(page, BOX2)).toHaveCount(0);
+
+  // 东西整体挪到了“黑胶”盒的最后，顺序不变
+  await openBox(page, BOX_RENAMED);
+  expect(own(await titlesIn(page))).toEqual([ALBUM(1), ALBUM(2), GAME(2), GAME(1)]);
+
+  // 把“排序”盒也删了，东西照样挪过去。之后就只剩一个盒子了
+  await open(page, "/");
+  await page.getByRole("button", { name: "整理", exact: true }).click();
+  await tileItem(page, SORTED_BOX).getByRole("button", { name: "删除", exact: true }).click();
+  await confirm.getByLabel("挪到哪个盒子").selectOption({ label: BOX_RENAMED });
+  await confirm.getByRole("button", { name: "删除" }).click();
+  await expect(tile(page, SORTED_BOX)).toHaveCount(0);
+
+  // 只剩这一个盒子、里面还有东西：没有别的地方能放它们，不让删
+  await tileItem(page, BOX_RENAMED).getByRole("button", { name: "删除", exact: true }).click();
+  await expect(confirm).toContainText("没有别的盒子能放它们");
+  await expect(confirm.getByRole("button", { name: "删除" })).toBeDisabled();
+  await confirm.getByRole("button", { name: "取消" }).click();
+  await expect(confirm).toBeHidden();
 
   await page.getByRole("button", { name: "完成整理" }).click();
   await openBox(page, BOX_RENAMED);
-  expect(own(await titlesIn(page))).toEqual([ALBUM(1), GAME(1)]);
-  await open(page, "/boxes/unassigned");
-  // 未装盒按最近录入排，和它们原来在哪个盒子里无关
-  expect(own(await titlesIn(page))).toEqual([GAME(2), ALBUM(2)]);
+  expect(own(await titlesIn(page))).toHaveLength(8);
 });
 
 test("手机上首页一打开就是盒子，“新建盒子”就在格子里，其余的收在面板和菜单里", async ({ page }) => {
@@ -622,8 +675,9 @@ test("手机上首页一打开就是盒子，“新建盒子”就在格子里�
     await expect(first).toBeInViewport();
     expect((await first.boundingBox())!.y).toBeLessThan(844 / 3);
 
-    // 表头只留“录入”一个动作，带上字；换主题和退出登录收在“⋯”里
-    await expect(mobile.getByRole("link", { name: "录入" })).toBeVisible();
+    // 表头上没有“录入”：录入只能在盒子里进行，入口在每个盒子的页面上。
+    // 换主题和退出登录收在“⋯”里
+    await expect(mobile.getByRole("link", { name: "录入" })).toHaveCount(0);
     await expect(mobile.getByRole("button", { name: "退出登录" })).toHaveCount(0);
     await mobile.getByRole("button", { name: "更多" }).tap();
     const menu = mobile.getByRole("menu");

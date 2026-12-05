@@ -19,7 +19,7 @@ import { cn } from "cn";
 import { parseCode } from "@/lib/barcode/codes";
 import { loadDetector, type Detector } from "@/lib/barcode/detector";
 import { UPLOAD_ACCEPT } from "@/lib/images/config";
-import { buildUrl } from "@/lib/items/filters";
+import { addHref, newItemsHref } from "@/lib/areas/links";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -32,6 +32,8 @@ type Stage =
   | "failed"; // 别的原因没打开
 
 interface BarcodeScannerProps {
+  // 在哪个盒子里扫码。扫到了带着它进表单，表单知道新藏品放进哪儿；返回也回这个盒子
+  box: { id: string; name: string };
   // 从表单过来时已经拍好的照片，扫到了也带着走
   photoIds: string[];
 }
@@ -107,7 +109,7 @@ async function read(detector: Detector, canvas: HTMLCanvasElement | null): Promi
  * 扫条形码。开着摄像头一帧一帧地看，连着两帧读到同一个码才认，然后带着它进表单。
  * 拿不到摄像头时，可以拍一张条形码的照片来认，或者把号码输进去。
  */
-export function BarcodeScanner({ photoIds }: BarcodeScannerProps) {
+export function BarcodeScanner({ box, photoIds }: BarcodeScannerProps) {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
   // 看之前先把画面画在这里：缩小、转方向
@@ -132,7 +134,7 @@ export function BarcodeScanner({ photoIds }: BarcodeScannerProps) {
   const locked = useRef(false);
 
   const photos = photoIds.length > 0 ? photoIds.join(",") : undefined;
-  const backHref = buildUrl("/add", { photos });
+  const backHref = addHref(box.id, { photos });
 
   const stopCamera = () => {
     releaseCamera(streamRef.current);
@@ -148,7 +150,7 @@ export function BarcodeScanner({ photoIds }: BarcodeScannerProps) {
     beep();
     setFlash(true);
     window.setTimeout(
-      () => router.replace(buildUrl("/items/new", { entry: "scan", barcode: code, photos })),
+      () => router.replace(newItemsHref(box.id, { entry: "scan", barcode: code, photos })),
       350,
     );
   };
@@ -377,7 +379,10 @@ export function BarcodeScanner({ photoIds }: BarcodeScannerProps) {
         >
           <XIcon className="size-5" />
         </Link>
-        <p className="font-serif text-lg tracking-wide">扫码</p>
+        <div className="flex flex-col items-center gap-0.5">
+          <p className="font-serif text-lg leading-tight tracking-wide">扫码</p>
+          <p className="text-xs text-white/70">录到「{box.name}」</p>
+        </div>
         <span className="size-10" />
       </div>
 

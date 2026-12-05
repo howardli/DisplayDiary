@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL, E2E_DATA_DIR } from "../playwright.config";
 import { solidPng } from "./images";
-import { login, logout, open, openDetails } from "./helpers";
+import { login, logout, open, openDetails, openForm, openSharedBox } from "./helpers";
 
 // 封面的显示规矩：
 // - 栏位是固定大小的：一行里的栏位都一样，形状按类别来定（书 7:10、唱片方、其余 3:4；混着几类的一行用 3:4）。
@@ -63,8 +63,12 @@ interface CoverMetrics {
 // 网格、陈列架、盒子和搜索结果里，一张卡片是列表项里的一个链接：第一层是栏位，栏位里的图是封面
 const CARDS = "ul.cover-row > li > a";
 const CARD_SCOPE = `main ${CARDS}`;
-// 还没放进任何盒子的藏品都在这一页，别的测试文件也会往里录东西
-const UNASSIGNED = "/boxes/unassigned";
+// 录入只能在盒子里进行。别的测试文件的东西都录在共用的“测试盒子”里（helpers.ts），这一页相当于以前的“未装盒”。
+// 书和唱片另外有自己的盒子：一个盒子里都是同一类，栏位才是那个类别的形状
+let bookBox = "";
+let musicBox = "";
+// 盒子页面的地址是 /boxes/编号，表单的网址上要的是编号
+const boxIdOf = (boxPath: string) => boxPath.split("/").pop() ?? "";
 
 // 所有测试共用一个数据库，别的测试文件也往里录东西。所以看列表时不看整个页面：
 // 按这次运行独有的标题搜，搜索结果里就只有自己录的那几件
@@ -388,7 +392,7 @@ const remember = (page: Page, key: string) =>
 
 /** 从录入表单选一个版本存下来，回到它的详情页。 */
 async function saveVersion(page: Page, shape: Shape) {
-  await open(page, "/items/new?category=game");
+  await openForm(page, "category=game");
   await page.getByLabel("标题").fill(GAME);
   // 联想里这个游戏的那一行，上面写着它有几个版本（底下“新建”那一行也带着游戏名，所以按“个版本”认）
   await page.getByRole("option").filter({ hasText: `${GAME_LABELS.length} 个版本` }).click();
@@ -418,7 +422,7 @@ async function waitForUploads(page: Page) {
 
 /** 录一本书：自己填的，没有封面。 */
 async function saveBook(page: Page, key: string, title: string) {
-  await open(page, "/items/new?category=book");
+  await openForm(page, "category=book", boxIdOf(bookBox));
   await fillTitle(page, title);
   await openDetails(page);
   await page.getByLabel("作者").fill("某人");
@@ -434,7 +438,7 @@ async function savePhotoItem(
   title: string,
   files: { name: string; width: number; height: number }[],
 ) {
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByLabel("名称").fill(title);
   await page.locator("input[type=file]").setInputFiles(
     files.map((file) => ({
@@ -450,18 +454,12 @@ async function savePhotoItem(
   remember(page, key);
 }
 
-/**
- * 新建一个盒子，可以顺便把“未装盒”里某个类别的藏品一次性放进去。
- * 返回这个盒子的地址：首页上多出来的一格是个链接。
- */
-async function createBox(page: Page, name: string, fillCategory?: string): Promise<string> {
+/** 新建一个盒子，返回这个盒子的地址：首页上多出来的一格是个链接。 */
+async function createBox(page: Page, name: string): Promise<string> {
   await open(page, "/");
   await page.getByRole("button", { name: "新建盒子" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(name);
-  if (fillCategory) {
-    await dialog.getByLabel("顺便放进一些藏品").selectOption(fillCategory);
-  }
   await dialog.getByRole("button", { name: "新建" }).click();
   await expect(dialog).toBeHidden();
   const tile = page.getByRole("main").getByRole("link", { name: new RegExp(`^${name}，`) });
@@ -543,13 +541,17 @@ test("东西不多时栏位撑大；手机上放不下就换行", async ({ page 
 });
 
 test("再录三本书和一张带照片的唱片", async ({ page }) => {
+  // 录入只能在盒子里进行：先给书和唱片各建一个盒子，直接录进去
+  bookBox = await createBox(page, `封面测试·书 ${run}`);
+  musicBox = await createBox(page, `封面测试·唱片 ${run}`);
+
   // 书：自己填的，没有封面。三本是给陈列架用的：手机上一行放三本
   await saveBook(page, "书一", `${BOOK} 一`);
   await saveBook(page, "书二", `${BOOK} 二`);
   await saveBook(page, "书三", `${BOOK} 三`);
 
   // 唱片：拍了一张方形的照片当封面
-  await open(page, "/items/new?category=music");
+  await openForm(page, "category=music", boxIdOf(musicBox));
   await fillTitle(page, MUSIC);
   await openDetails(page);
   await page.getByLabel("艺术家").fill("某人");
@@ -564,10 +566,7 @@ test("再录三本书和一张带照片的唱片", async ({ page }) => {
 });
 
 test("栏位的形状按类别来定：书 7:10，唱片是方的，混着几类的一行用 3:4", async ({ page }) => {
-  // 建两个盒子，分别把书和唱片的类别放进去。点开一个盒子，里面都是同一类，栏位就是那个类别的形状
-  const bookBox = await createBox(page, `封面测试·书 ${run}`, "book");
-  const musicBox = await createBox(page, `封面测试·唱片 ${run}`, "music");
-
+  // 点开一个盒子，里面都是同一类（书、唱片是前面直接录进去的），栏位就是那个类别的形状
   await open(page, bookBox);
   // 这几本书没有封面：栏位照样在，是一块带首字的占位
   const books = await measureCovers(page, CARD_SCOPE);
@@ -589,8 +588,8 @@ test("栏位的形状按类别来定：书 7:10，唱片是方的，混着几类
   expect(near(drawn.width, disc.innerWidth, 0.01)).toBe(true);
   expect(near(drawn.height, disc.innerHeight, 0.01)).toBe(true);
 
-  // 游戏的栏位是 3:4。“未装盒”里是四件游戏和别的测试录的东西，谁也不占多数
-  await open(page, UNASSIGNED);
+  // 游戏的栏位是 3:4。共用的“测试盒子”里是四件游戏和别的用例录的东西，谁也不占多数
+  await openSharedBox(page);
   for (const label of GAME_LABELS) await coversLoaded(page, cardOf(label));
   const games = (await measureCovers(page, CARD_SCOPE)).filter((cover) => isGame(cover.href));
   expect(games).toHaveLength(4);
@@ -732,8 +731,8 @@ test("自己拍的照片放在 3:4 的栏位里：横的贴着左右，竖的贴
     { name: "portrait.png", width: 600, height: 800 },
   ]);
 
-  // 没选类别的用默认的 3:4。“未装盒”里混着游戏和照片，谁也不占多数
-  await open(page, UNASSIGNED);
+  // 没选类别的用默认的 3:4。共用的“测试盒子”里混着游戏和照片，谁也不占多数
+  await openSharedBox(page);
   await coversLoaded(page, cardOf("横"));
   await coversLoaded(page, cardOf("竖"));
   const landscape = (await measureCovers(page, cardOf("横")))[0];
@@ -800,15 +799,15 @@ test("多张照片的藏品：缩略图也显示整张，点哪张放大哪张",
   await page.keyboard.press("Escape");
 
   // 列表的卡片右上角标着照片的张数
-  await open(page, UNASSIGNED);
+  await openSharedBox(page);
   const card = page.locator(cardOf(key));
   await coversLoaded(page, cardOf(key));
   await expect(card.locator("span").filter({ hasText: /^2$/ })).toBeVisible();
 });
 
 test("整理的时候栏位和封面都不变", async ({ page }) => {
-  // 在“未装盒”里整理。前面建的两个盒子把书和唱片装走了，别的测试文件也会装走一些，所以只看还在“未装盒”里的那几件
-  await open(page, UNASSIGNED);
+  // 在共用的“测试盒子”里整理。别的用例也往里录东西，所以只看这个文件录的、还在这个盒子里的那几件
+  await openSharedBox(page);
   const present: string[] = [];
   for (const url of itemUrls.values()) {
     if ((await page.locator(`${CARD_SCOPE}[href="${url}"]`).count()) > 0) present.push(url);

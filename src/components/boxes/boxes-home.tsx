@@ -54,7 +54,7 @@ interface BoxesHomeProps {
   // 还没放进任何盒子的藏品。没有就不占一格
   unassigned: { count: number; preview: BoxTileData["preview"] };
   categories: { id: string; label: string }[];
-  // 顶上那一行里的搜索和筛选
+  // 顶上那一行里的搜索和筛选。一件藏品都没有时是 null
   toolbar: ReactNode;
   // 搜索或者筛选时的平铺列表。有它就不显示盒子，也没有整理。
   // 它和盒子放在同一个壳里，搜索那一行在两种情况下是同一个，换了条件开着的那一块才不会重新画一遍
@@ -257,6 +257,16 @@ export function BoxesHome({ title, boxes, unassigned, categories, toolbar, flat 
         </p>
       )}
 
+      {/* 录入只能在盒子里进行，所以先得有一个盒子。下面紧接着就是“新建盒子”那一格 */}
+      {boxes.length === 0 && unassigned.count === 0 && flat === undefined && (
+        <div className="flex flex-col items-center gap-3 rounded-3xl bg-foreground/[0.03] px-6 py-12 text-center">
+          <p className="font-serif text-2xl">还没有盒子</p>
+          <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+            先建一个盒子，再把喜欢的小物收进去。点开盒子，里面就能录入。
+          </p>
+        </div>
+      )}
+
       {flat ??
         (active ? (
           <DndContext
@@ -316,6 +326,7 @@ export function BoxesHome({ title, boxes, unassigned, categories, toolbar, flat 
           if (!open) setDialog(null);
         }}
         categories={categories}
+        unassignedCount={unassigned.count}
         onCreate={async (name, categoryId) => {
           const result = await createAreaAction(name, categoryId);
           return result.ok ? { ok: true } : { ok: false, error: result.error };
@@ -349,11 +360,15 @@ export function BoxesHome({ title, boxes, unassigned, categories, toolbar, flat 
           }}
           name={dialog.box.name}
           itemCount={dialog.box.count}
-          onDelete={async () => {
+          // 里面还有东西时要先选一个挪过去的盒子
+          others={boxes
+            .filter((box) => box.id !== dialog.box.id)
+            .map((box) => ({ id: box.id, name: box.name }))}
+          onDelete={async (moveTo) => {
             const id = dialog.box.id;
             setDialog(null);
             setDraft((previous) => (previous ?? boxes.map((box) => box.id)).filter((entry) => entry !== id));
-            await runAction(() => deleteAreaAction(id));
+            await runAction(() => deleteAreaAction(id, moveTo));
           }}
         />
       )}

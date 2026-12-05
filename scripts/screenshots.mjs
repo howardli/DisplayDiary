@@ -22,8 +22,8 @@ async function login(page) {
   await settle(page);
   await page.getByLabel("密码").fill(password);
   await page.getByRole("button", { name: "登录" }).click();
-  // 等表头的“录入”出现。不用“退出登录”判断：手机上它收在“⋯”菜单里，不在明面上
-  await page.getByRole("link", { name: "录入" }).waitFor();
+  // 等表头的“小物盒”出现（登录后回到了应用里）。不用“退出登录”判断：手机上它收在“⋯”菜单里，不在明面上
+  await page.getByRole("banner").getByRole("link", { name: "小物盒" }).waitFor();
 }
 
 // 图片是滚到跟前才加载的，所以先从头滚到底，再等它们都加载完。
@@ -88,6 +88,9 @@ async function open(page, path) {
 // 首页上的盒子。每格是一个链接，读出来是“盒子名，几件”
 const boxLinks = (page) =>
   page.getByRole("main").getByRole("link", { name: /，(\d+ 件|还是空的)$/ });
+
+// 盒子页面的地址是 /boxes/编号，表单的网址上要的是编号
+const boxIdOf = (boxPath) => boxPath.split("/").pop();
 
 // 盒子里第一张带图的卡片的地址
 const firstImageCardPath = async (page) => {
@@ -163,8 +166,17 @@ try {
     console.log("没有里面带图的盒子，跳过盒子页和详情页");
   }
 
-  await open(page, "/items/new");
-  await shoot(page, "desktop-form-dark");
+  // 录入只能在盒子里进行：添加页和表单的网址上都带着盒子。没有盒子就跳过（它们会把人送回首页）
+  if (boxPath) {
+    // 盒子里的添加页：录入的起点，标题下写着录到哪个盒子
+    await open(page, `/add?box=${boxIdOf(boxPath)}`);
+    await shoot(page, "desktop-add-dark");
+
+    await open(page, `/items/new?box=${boxIdOf(boxPath)}`);
+    await shoot(page, "desktop-form-dark");
+  } else {
+    console.log("没有盒子，跳过表单");
+  }
 
   // 首页的整理模式：盒子可以拖着排先后，下面有上移、下移、重命名、删除
   await open(page, "/");
@@ -244,8 +256,15 @@ try {
     await shoot(phone, "mobile-detail");
   }
 
-  await open(phone, "/items/new");
-  await shoot(phone, "mobile-form");
+  if (boxPath) {
+    await open(phone, `/add?box=${boxIdOf(boxPath)}`);
+    await shoot(phone, "mobile-add");
+
+    await open(phone, `/items/new?box=${boxIdOf(boxPath)}`);
+    await shoot(phone, "mobile-form");
+  } else {
+    console.log("没有盒子，跳过表单（手机）");
+  }
   await mobile.close();
 } finally {
   await browser.close();

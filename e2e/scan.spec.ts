@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL, E2E_DOUBAN_PORT } from "../playwright.config";
 import { barcodeImage, ean13, solidPng } from "./images";
-import { login, logout, open, workCard } from "./helpers";
+import { login, logout, open, openScan, sharedBox, workCard } from "./helpers";
 
 // 每次运行用不一样的号码，这样反复跑也不会和上次的数据混在一起。
 // 公共目录是留着不清的，所以 ISBN 也要每次都不一样。
@@ -89,7 +89,7 @@ const notice = (page: Page, text: string | RegExp) =>
 
 /** 在扫码页把号码输进去查。 */
 async function typeCode(page: Page, code: string) {
-  await open(page, "/add/scan");
+  await openScan(page);
   await page.getByRole("button", { name: "手输号码" }).click();
   await page.getByLabel("条码下面那一串号码").fill(code);
   await page.getByRole("button", { name: "查一下", exact: true }).click();
@@ -196,7 +196,7 @@ test("解码程序从自己这里给，不用登录也能拿到", async ({ page 
 });
 
 test("没有摄像头时说明原因，还能拍一张来认、从图片里认，或者手输", async ({ page }) => {
-  await open(page, "/add/scan");
+  await openScan(page);
   await expect(page.getByText("扫码", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "返回" })).toHaveAttribute("href", /^\/add/);
   // 无头浏览器没有摄像头：不会一直卡在“正在打开”
@@ -229,7 +229,7 @@ test("目录里有的书，输 ISBN 就对上了；10 位和 13 位两种写法�
 });
 
 test("从一张条形码的图片里认出来；没查到的先记在唱片上，再扫就认得", async ({ page }) => {
-  await open(page, "/add/scan");
+  await openScan(page);
   // 第二个输入框是“从图片里认”用的（第一个是手机上直接调摄像头的）
   await page.locator("input[type=file]").nth(1).setInputFiles(barcodeImage(DISC));
   await expect(page).toHaveURL(new RegExp(`/items/new\\?entry=scan&barcode=${DISC}`));
@@ -297,8 +297,9 @@ test("浏览器没有自带识别时用解码库：Safari、Firefox 走的是这
   });
 
   const code = ean13("400638133393");
-  // 这个环境不是 Playwright 按配置建的，没有默认的地址，要自己拼
+  // 这个环境不是 Playwright 按配置建的，没有默认的地址，要自己拼。扫码页的网址上要带着盒子
   const baseURL = test.info().project.use.baseURL!;
+  const scanUrl = new URL(`/add/scan?box=${await sharedBox(page)}`, baseURL).href;
   const bare = await context.newPage();
   // 解码那一边要是出了错，把它打出来
   bare.on("console", (message) => {
@@ -306,7 +307,7 @@ test("浏览器没有自带识别时用解码库：Safari、Firefox 走的是这
   });
   bare.on("pageerror", (error) => console.log("[解码库] 页面出错：", error.message));
   try {
-    await bare.goto(new URL("/add/scan", baseURL).href);
+    await bare.goto(scanUrl);
     // 和 helpers.ts 里的 open 一样：等浏览器接管完页面，否则输入框上还没有挂事件
     await expect(bare.locator("[id^='S:'], [id^='B:']")).toHaveCount(0);
     await bare.waitForLoadState("networkidle");
@@ -393,11 +394,11 @@ test("豆瓣拒绝访问：说明原因，ISBN 照常记下，之后两个小时
 
 test("校验位不对的号码不会被拿去查", async ({ page }) => {
   asked.length = 0;
-  await open(page, "/add/scan");
+  await openScan(page);
   await page.getByRole("button", { name: "手输号码" }).click();
   await page.getByLabel("条码下面那一串号码").fill("4006381333932");
   await page.getByRole("button", { name: "查一下", exact: true }).click();
 
   await expect(page.getByRole("status").filter({ hasText: "这个号码没读对" })).toBeVisible();
-  await expect(page).toHaveURL(/\/add\/scan$/);
+  await expect(page).toHaveURL(/\/add\/scan\?box=[0-9a-f-]{36}$/);
 });

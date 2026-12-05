@@ -1,6 +1,6 @@
 "use client";
 
-import { EllipsisIcon, LogOutIcon, MoonIcon, PlusIcon, SunIcon } from "lucide-react";
+import { EllipsisIcon, LogOutIcon, MoonIcon, SunIcon } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { logout } from "@/app/login/actions";
@@ -90,13 +90,8 @@ export function AppHeader() {
 
         <div className="flex-1" />
 
-        <Button variant="ghost" asChild className="-ml-1">
-          <Link href="/add">
-            <PlusIcon />
-            录入
-          </Link>
-        </Button>
-        {/* 电脑上换主题和退出登录是两个图标；手机上只留“录入”这一个动作，它们收进“⋯” */}
+        {/* 这里不放“录入”：录入只能在盒子里进行，入口在每个盒子的页面上。
+            电脑上换主题和退出登录是两个图标；手机上都收进“⋯” */}
         <ThemeToggle className="hidden sm:inline-flex" />
         <form action={logout} className="hidden sm:block">
           <Button type="submit" variant="ghost" size="icon" aria-label="退出登录" title="退出登录">

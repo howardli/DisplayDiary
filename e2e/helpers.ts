@@ -53,10 +53,98 @@ export async function closeFilters(page: Page) {
  */
 export async function open(page: Page, path: string) {
   await page.goto(path);
+  await settle(page);
+}
+
+// 等页面稳定下来：接管完成、网络静下来
+async function settle(page: Page) {
   // S: 是服务器先送来的那份内容，B: 是等着被替换的占位。
   await expect(page.locator("[id^='S:'], [id^='B:']")).toHaveCount(0);
   // 内容有时要等浏览器接管之后才画出来，所以再等网络静下来（脚本都加载完了）。
   await page.waitForLoadState("networkidle");
+}
+
+// ---------- 录入只能在盒子里进行 ----------
+
+/**
+ * 很多用例都要往表单里录东西，而录入只能在盒子里进行：表单、添加页、扫码页的网址上都要带着盒子。
+ * 所以整套测试共用一个盒子：谁先用谁建，之后都用它，用例录的东西也都落在它里面。
+ * 每次运行之前盒子会被清空，所以名字不用带时间戳。别的用例把它删了的话，再建一个就是。
+ */
+const SHARED_BOX = "测试盒子";
+// 记着共用的盒子的编号，免得每用一次都回首页去认
+let sharedBoxId: string | undefined;
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const sharedBoxLink = (page: Page) =>
+  page
+    .getByRole("main")
+    .getByRole("link", { name: new RegExp(`^${escapeRegExp(SHARED_BOX)}，`) });
+
+/** 测试库被整个清过之后调用：记着的那个盒子已经不在了，下次用到时重新认。 */
+export function forgetSharedBox(): void {
+  sharedBoxId = undefined;
+}
+
+/** 共用的那个盒子的编号。首页上还没有就在“新建盒子”里建一个。 */
+export async function sharedBox(page: Page): Promise<string> {
+  if (sharedBoxId) return sharedBoxId;
+  await open(page, "/");
+  if ((await sharedBoxLink(page).count()) === 0) {
+    await page.getByRole("button", { name: "新建盒子" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("名字").fill(SHARED_BOX);
+    await dialog.getByRole("button", { name: "新建" }).click();
+    await dialog.waitFor({ state: "hidden" });
+  }
+  const href = await sharedBoxLink(page).getAttribute("href");
+  sharedBoxId = (href ?? "").split("/").pop();
+  if (!sharedBoxId) throw new Error("共用的盒子没建出来");
+  return sharedBoxId;
+}
+
+/**
+ * 打开一个只能在盒子里进行的页面，网址上带着共用的盒子。pathOf 收到盒子的编号，返回地址。
+ * 盒子被别的用例删了的话，页面会把人送回首页（或者报找不到）：这时重建一个再来一次。
+ */
+async function openInSharedBox(page: Page, pathOf: (boxId: string) => string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const boxId = await sharedBox(page);
+    const response = await page.goto(pathOf(boxId));
+    await settle(page);
+    if (response?.status() !== 404 && new URL(page.url()).pathname !== "/") return;
+    sharedBoxId = undefined;
+  }
+  throw new Error("共用的盒子建不出来，进不去要在盒子里才能打开的页面");
+}
+
+const withQuery = (prefix: string, query: string) => (query ? `${prefix}&${query}` : prefix);
+
+/** 共用的那个盒子的页面。用例录的东西都在它里面，以前是去“未装盒”里找的。 */
+export async function openSharedBox(page: Page) {
+  await openInSharedBox(page, (boxId) => `/boxes/${boxId}`);
+}
+
+/**
+ * 在盒子里打开录入表单，新录的藏品会放进这个盒子。
+ * query 是接在网址后面的查询参数，比如 "category=game"。不给盒子就用共用的那个。
+ */
+export async function openForm(page: Page, query = "", boxId?: string) {
+  const path = (id: string) => withQuery(`/items/new?box=${id}`, query);
+  if (!boxId) return openInSharedBox(page, path);
+  await page.goto(path(boxId));
+  await settle(page);
+}
+
+/** 在共用的盒子里打开添加页：搜索、扫码、拍照、手动填写的入口。 */
+export async function openAdd(page: Page, query = "") {
+  await openInSharedBox(page, (boxId) => withQuery(`/add?box=${boxId}`, query));
+}
+
+/** 在共用的盒子里打开扫码页。 */
+export async function openScan(page: Page, query = "") {
+  await openInSharedBox(page, (boxId) => withQuery(`/add/scan?box=${boxId}`, query));
 }
 
 /**

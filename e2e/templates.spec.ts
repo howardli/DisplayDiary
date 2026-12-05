@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeFilters, login, logout, open, openDetails, openFilters, pickDate } from "./helpers";
+import { closeFilters, login, logout, open, openDetails, openFilters, openForm, openSharedBox, pickDate } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
@@ -23,7 +23,7 @@ const fact = (page: Page, value: string) =>
 
 /** 打开“管理类别和模板”，里面分两段：类别和模板。 */
 async function openManage(page: Page) {
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("button", { name: "管理类别和模板" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "管理类别和模板" })).toBeVisible();
@@ -87,7 +87,7 @@ async function saveFields(editor: Locator) {
 
 /** 新建一个自建的模板，再建一个用它的类别，建好之后类别就选上了。 */
 async function createOwnTemplate(page: Page, name: string) {
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("button", { name: "新建类别" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "新建一个模板" }).click();
   const editor = page.getByRole("dialog");
@@ -146,12 +146,12 @@ test("自建的模板三层都能加字段；版本层空着时录入不出“�
   await expect(fact(page, "否")).toBeVisible();
   await expect(page.getByRole("heading", { name: "版本", exact: true })).toHaveCount(0);
 
-  // “未装盒”里的卡片：标题下面那一行是作品层的字段
-  await open(page, "/boxes/unassigned");
+  // 共用的测试盒子里的卡片：标题下面那一行是作品层的字段
+  await openSharedBox(page);
   await expect(page.getByRole("link", { name: work })).toContainText("雷姆 · Good Smile");
 
   // 再录一件同款：这个作品只有一个（默认）版本，联想里点一下就选中它，直接填藏品
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("radio", { name }).click();
   await page.getByLabel("标题").fill(work);
   await page.getByRole("option").filter({ hasText: "个藏品" }).first().click();
@@ -211,7 +211,7 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   await expect(page.getByRole("heading", { name: "版本", exact: true })).toBeVisible();
 
   // 再录一件：同一个作品，这时可以自己填一个新版本了
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("radio", { name }).click();
   await page.getByLabel("标题").fill(work);
   await page.getByRole("option").filter({ hasText: "个藏品" }).first().click();
@@ -224,7 +224,7 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   await expect(fact(page, "纯白")).toBeVisible();
 
   // 卡片角标是版本层第一个单选字段
-  await open(page, "/boxes/unassigned");
+  await openSharedBox(page);
   const cards = page.getByRole("link", { name: work });
   await expect(cards).toHaveCount(2);
   await expect(cards.filter({ hasText: "纯白" })).toHaveCount(1);
@@ -348,14 +348,14 @@ test("自带的模板只能往藏品上加字段，加了之后用它的类别�
   await saveFields(editor);
 
   // 内置的“书籍”类别里有这两个字段。它们是选填的，收在“更多信息”里
-  await open(page, "/items/new?category=book");
+  await openForm(page, "category=book");
   await expect(page.getByLabel("书衣状态")).toBeHidden();
   await openDetails(page);
   await expect(page.getByLabel("书衣状态")).toBeVisible();
   await expect(page.getByLabel("成色", { exact: true })).toBeVisible();
 
   // 自己新建的、也用书籍模板的类别里也有
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("button", { name: "新建类别" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(`画册 ${run}`);

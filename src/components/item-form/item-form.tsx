@@ -6,6 +6,7 @@ import { CameraIcon, ChevronRightIcon, Loader2Icon } from "lucide-react";
 import { cn } from "cn";
 import { photoParam } from "@/lib/add/flow";
 import { logout } from "@/app/login/actions";
+import { addHref, scanHref } from "@/lib/areas/links";
 import type { SaveState } from "@/app/items/actions";
 import { mediaUrl } from "@/lib/media/url";
 import {
@@ -32,7 +33,6 @@ import {
   type Format,
   type Layer,
 } from "@/lib/templates/registry";
-import { buildUrl } from "@/lib/items/filters";
 import { suggestionsFor } from "@/lib/tags/suggestions";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -64,7 +64,7 @@ interface ItemFormProps {
   action: (state: SaveState, formData: FormData) => Promise<SaveState>;
   initial: FormInitial;
   cancelHref: string;
-  // 可以放进哪些盒子
+  // 这个空间里的盒子。每件藏品都要放在一个盒子里
   areas: { id: string; name: string }[];
   // 这个空间能用的类别，连藏起来的也在里面
   categories: CategoryInfo[];
@@ -127,7 +127,7 @@ function filledDetails(form: FormState, fields: FieldsByLayer): number {
   for (const layer of LAYERS) {
     for (const field of fields[layer]) if (hasValue(form[layer][field.key])) count += 1;
   }
-  if (form.areaId) count += 1;
+  // 盒子不算：新录的藏品总是带着进来的那个盒子，它是默认值，不是人填过的东西
   if (form.tags.length > 0) count += 1;
   return count;
 }
@@ -493,9 +493,10 @@ export function ItemForm({
   const uploadedIds = form.photos.flatMap((photo) =>
     photo.status === "done" && photo.mediaId ? [photo.mediaId] : [],
   );
+  // 去目录里找、去扫码，都还在当前选的这个盒子里录，照片和名字跟着走
   const carry = { photos: photoParam(uploadedIds), q: form.title.trim() || undefined };
-  const searchHref = buildUrl("/add", carry);
-  const scanHref = buildUrl("/add/scan", carry);
+  const searchLink = addHref(form.areaId, carry);
+  const scanLink = scanHref(form.areaId, carry);
 
   // “更多信息”里面有没有错的：收在里面的字段被服务器指了出来。形态收在里面时，它的错也算里面
   const outsideErrors = new Set([
@@ -724,7 +725,7 @@ export function ItemForm({
                         : "这是已经录过的作品和版本，带出来的信息只能看；这里只填你自己这一份。"}
                 </p>
                 <Link
-                  href={searchHref}
+                  href={searchLink}
                   className="self-start rounded text-xs text-muted-foreground underline decoration-gold/60 underline-offset-4 outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   不是它？重新搜
@@ -803,14 +804,14 @@ export function ItemForm({
               <p className="text-sm leading-relaxed text-muted-foreground">
                 是书、唱片或者游戏？
                 <Link
-                  href={scanHref}
+                  href={scanLink}
                   className="ml-1 rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   扫一下条码
                 </Link>
                 ，或者
                 <Link
-                  href={searchHref}
+                  href={searchLink}
                   className="ml-1 rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   搜一下目录
@@ -950,18 +951,23 @@ export function ItemForm({
               </Section>
             )}
 
-            <Section title="归类和标签">
+            <Section title="盒子和标签">
               <FieldGrid>
                 <Field
                   label="盒子"
                   error={errorFor("areaId")}
+                  // 只有以前没装盒的旧藏品才会碰上“一个盒子都没有”
+                  hint={areas.length === 0 ? "还没有盒子。先回首页新建一个，再来选。" : undefined}
                   render={(id) => (
                     <NativeSelect
                       id={id}
                       value={form.areaId}
                       onChange={(event) => set({ areaId: event.target.value })}
                     >
-                      <option value="">未装盒</option>
+                      {/* 新录的藏品总是带着一个盒子进来；这项只给以前没装盒的旧藏品留着 */}
+                      <option value="" disabled>
+                        选一个盒子
+                      </option>
                       {areas.map((area) => (
                         <option key={area.id} value={area.id}>
                           {area.name}

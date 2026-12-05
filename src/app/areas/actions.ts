@@ -20,7 +20,7 @@ const refreshAll = () => revalidatePath("/", "layout");
 
 const expired = (): AreaResult => ({ ok: false, error: "登录状态已过期，请重新登录" });
 
-/** 新建盒子。可以选择把未装盒里某个类别的藏品一次性放进去。 */
+/** 新建盒子。可以选择把“未装盒”里某个类别的藏品一次性放进去（那儿只留着以前没装盒的旧藏品）。 */
 export async function createAreaAction(
   name: string,
   fillWithCategory?: string,
@@ -45,10 +45,13 @@ export async function renameAreaAction(
   return result;
 }
 
-export async function deleteAreaAction(areaId: string): Promise<void> {
+/**
+ * 删除盒子。里面有藏品时要带上 moveTo（别的盒子），它们整体挪过去；没带服务器会报错，什么都不动。
+ */
+export async function deleteAreaAction(areaId: string, moveTo?: string): Promise<void> {
   if (!(await getSession())) return;
 
-  await deleteArea(await getDefaultSpaceId(), areaId);
+  await deleteArea(await getDefaultSpaceId(), areaId, moveTo);
   refreshAll();
 }
 
@@ -73,7 +76,7 @@ export async function setAreaSortAction(areaId: string, sort: unknown): Promise<
   return result;
 }
 
-/** 把一件藏品放进某个盒子的第几位，areaId 为 null 是移回未装盒。 */
+/** 把一件藏品放进某个盒子的第几位。每件藏品都要在一个盒子里，所以总要带着盒子。 */
 export async function placeItemAction(itemId: string, placement: Placement): Promise<void> {
   if (!(await getSession())) return;
 

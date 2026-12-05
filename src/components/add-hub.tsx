@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import { CameraIcon, Loader2Icon, ScanBarcodeIcon, SquarePenIcon } from "lucide-react";
 import { cn } from "cn";
 import { photoParam } from "@/lib/add/flow";
+import { newItemsHref, scanHref } from "@/lib/areas/links";
 import { UPLOAD_ACCEPT } from "@/lib/images/config";
-import { buildUrl } from "@/lib/items/filters";
 import { TitlePicker } from "@/components/item-form/title-picker";
 import { uploadPhoto } from "@/components/item-form/upload";
 
@@ -19,6 +19,8 @@ const tileIconClass =
   "flex size-11 shrink-0 items-center justify-center rounded-full bg-background text-muted-foreground transition-colors group-hover:text-foreground";
 
 interface AddHubProps {
+  // 在哪个盒子里添加：进去的每条路都带着它，新录的藏品放进这个盒子
+  box: { id: string; name: string };
   // 从表单过来时输了一半的名字，先放在搜索框里
   initialQuery: string;
   // 从表单过来时已经拍好的照片，三条路都会带着走
@@ -26,11 +28,11 @@ interface AddHubProps {
 }
 
 /**
- * 添加藏品的起点。最上面是搜索：目录里的和录过的一起找，跨着所有标品；
+ * 在盒子里添加藏品的起点。最上面是搜索：目录里的和录过的一起找，跨着所有类别；
  * 贴一个豆瓣的书或唱片的条目链接，就现场把它收进目录、进表单。
- * 下面三个入口：扫码、拍照、手动填写。
+ * 下面三个入口：扫码、拍照、手动填写。每条路都带着盒子走。
  */
-export function AddHub({ initialQuery, photoIds }: AddHubProps) {
+export function AddHub({ box, initialQuery, photoIds }: AddHubProps) {
   const router = useRouter();
   const [keyword, setKeyword] = useState(initialQuery);
   const [uploading, setUploading] = useState(false);
@@ -40,7 +42,7 @@ export function AddHub({ initialQuery, photoIds }: AddHubProps) {
   const photos = photoParam(photoIds);
   // 选了现成的版本或作品，带着照片进表单
   const toForm = (params: Record<string, string | undefined>) =>
-    router.push(buildUrl("/items/new", { entry: "search", photos, ...params }));
+    router.push(newItemsHref(box.id, { entry: "search", photos, ...params }));
 
   // 拍完先传上去，再带着照片的编号进表单。照片在服务器上，刷新或者后退都不会丢
   const takePhoto = async (file: File) => {
@@ -49,7 +51,7 @@ export function AddHub({ initialQuery, photoIds }: AddHubProps) {
     try {
       const { id } = await uploadPhoto(file);
       router.push(
-        buildUrl("/items/new", { entry: "photo", photos: photos ? `${photos},${id}` : id }),
+        newItemsHref(box.id, { entry: "photo", photos: photos ? `${photos},${id}` : id }),
       );
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : "上传失败");
@@ -83,7 +85,7 @@ export function AddHub({ initialQuery, photoIds }: AddHubProps) {
       />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Link href={buildUrl("/add/scan", { photos })} className={cn(tileClass, "group")}>
+        <Link href={scanHref(box.id, { photos })} className={cn(tileClass, "group")}>
           <span className={tileIconClass}>
             <ScanBarcodeIcon className="size-5" />
           </span>
@@ -121,7 +123,7 @@ export function AddHub({ initialQuery, photoIds }: AddHubProps) {
           />
         </button>
 
-        <Link href={buildUrl("/items/new", { photos })} className={cn(tileClass, "group")}>
+        <Link href={newItemsHref(box.id, { photos })} className={cn(tileClass, "group")}>
           <span className={tileIconClass}>
             <SquarePenIcon className="size-5" />
           </span>

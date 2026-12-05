@@ -1,10 +1,10 @@
 // 往一个正在运行的应用里放一批示例藏品，用来看展示效果。
 // 走的是真实的录入界面，所以图片会经过正常的上传和处理。
 //
-// 用法：npm run seed:demo -- http://localhost:3000 "登录密码" [--boxes]
+// 用法：npm run seed:demo -- http://localhost:3000 "登录密码"
 //
 // 图片是代码生成的渐变色块，长宽比各不相同，用来看排版够用了。
-// 加上 --boxes 会顺便建几个盒子，按类别把示例藏品装进去，用来看首页一格格盒子的效果。
+// 录入只能在盒子里进行，所以先按类别建四个盒子（唱片、游戏、书、杂物），再把示例藏品录进各自的盒子。
 // 注意：它会往你指定的那个应用的数据里加十几条示例藏品，想清楚了再跑。
 import { chromium } from "@playwright/test";
 import {
@@ -16,15 +16,13 @@ import {
 import { gradientPng } from "./lib/demo-images.mjs";
 
 const args = process.argv.slice(2);
-const withBoxes = args.includes("--boxes");
-const [base, password] = args.filter((arg) => arg !== "--boxes");
+const [base, password] = args;
 if (!base || !password) {
-  console.error('用法：npm run seed:demo -- http://localhost:3000 "登录密码" [--boxes]');
+  console.error('用法：npm run seed:demo -- http://localhost:3000 "登录密码"');
   process.exit(2);
 }
 
-// --boxes 时建的盒子。category 是顺便放进去的类别，不放的类别留在未装盒。
-// 选了类别的按类别装进对应的盒子，其余的都是自由添加（other）。
+// 示例藏品按类别装在这四个盒子里。选了类别的进对应的盒子，其余的都是自由添加（other），进“杂物”
 const DEMO_BOXES = [
   { name: "唱片", category: "music" },
   { name: "游戏", category: "game" },
@@ -231,11 +229,12 @@ async function pickDate(page, value) {
   await picker.waitFor({ state: "hidden" });
 }
 
-async function addItem(page, item) {
+async function addItem(page, item, boxId) {
   const free = item.category === "other";
   // 自由添加没有模板，按 FREE_TEMPLATE 走：它没有作品和版本，名字那一栏叫“名称”
   const category = free ? FREE_TEMPLATE : BUILT_IN[item.category];
-  await page.goto(`${base}/items/new`);
+  // 录入只能在盒子里进行：表单的网址上带着盒子，新藏品放进它
+  await page.goto(`${base}/items/new?box=${boxId}`);
   await settle(page);
 
   // 自由添加是默认的，不用选
@@ -278,23 +277,32 @@ async function alreadyAdded(page, title) {
   return (await page.getByRole("link", { name: title, exact: true }).count()) > 0;
 }
 
-// 通过首页上的“新建盒子”建一个盒子，顺便把未装盒里某个类别的藏品放进去。
-async function createBox(page, { name, category }) {
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// 首页上每个盒子是一格链接，读出来的名字是“盒子名，几件”，地址是 /boxes/编号。返回编号，没有这个盒子时返回 null
+async function boxId(page, name) {
+  const link = page.getByRole("link", { name: new RegExp(`^${escapeRegExp(name)}，`) });
+  if ((await link.count()) === 0) return null;
+  return (await link.getAttribute("href")).split("/").pop();
+}
+
+// 通过首页上的“新建盒子”建一个盒子，返回它的编号。已经有了（重复运行时）就用那个。
+async function ensureBox(page, name) {
   await page.goto(`${base}/`);
   await settle(page);
-  // 首页上每个盒子是一格链接，读出来的名字是“盒子名，几件”
-  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if ((await page.getByRole("link", { name: new RegExp(`^${escape(name)}，`) }).count()) > 0) {
+  const existing = await boxId(page, name);
+  if (existing) {
     console.log(`已经有了，跳过：盒子“${name}”`);
-    return;
+    return existing;
   }
   await page.getByRole("button", { name: "新建盒子" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(name);
-  await dialog.getByLabel("顺便放进一些藏品").selectOption(category);
   await dialog.getByRole("button", { name: "新建" }).click();
   await dialog.waitFor({ state: "hidden" });
   console.log(`已建盒子：${name}`);
+  await page.getByRole("link", { name: new RegExp(`^${escapeRegExp(name)}，`) }).waitFor();
+  return boxId(page, name);
 }
 
 const browser = await chromium.launch();
@@ -307,6 +315,10 @@ try {
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByRole("button", { name: "退出登录" }).waitFor();
 
+  // 先有盒子才能录入
+  const boxes = new Map();
+  for (const box of DEMO_BOXES) boxes.set(box.category, await ensureBox(page, box.name));
+
   let added = 0;
   for (const [index, item] of DEMO_ITEMS.entries()) {
     const progress = `(${index + 1}/${DEMO_ITEMS.length})`;
@@ -314,15 +326,11 @@ try {
       console.log(`${progress} 已经有了，跳过：${item.title}`);
       continue;
     }
-    await addItem(page, item);
+    await addItem(page, item, boxes.get(item.category));
     added += 1;
     console.log(`${progress} 已录入：${item.title}`);
   }
   console.log(`完成，新录入 ${added} 件示例藏品。`);
-
-  if (withBoxes) {
-    for (const box of DEMO_BOXES) await createBox(page, box);
-  }
 } finally {
   await browser.close();
 }

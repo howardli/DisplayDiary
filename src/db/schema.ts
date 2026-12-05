@@ -293,7 +293,8 @@ export const items = pgTable(
       onDelete: "set null",
     }),
     attributes: attributes(),
-    // 属于哪个盒子。空表示还没装盒。盒子被删除后藏品自动回到未装盒。
+    // 属于哪个盒子。新录的藏品都必须在盒子里；为空的只有以前没装盒的旧藏品（首页的“未装盒”就是它们）。
+    // 盒子删除前应用会先把里面的藏品挪走，这里的 set null 只是数据库层面的兜底，正常不会触发。
     areaId: uuid("area_id").references(() => areas.id, { onDelete: "set null" }),
     // 在盒子里的位置，从 0 开始。没装盒时这个值没有意义。
     position: integer("position").notNull().default(0),

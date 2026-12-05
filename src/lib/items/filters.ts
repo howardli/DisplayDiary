@@ -12,7 +12,7 @@ import type {
 export type SearchParams = Record<string, string | string[] | undefined>;
 
 // 拼网址时页码是数字，所以允许的值比 SearchParams 多一种
-type UrlParams = Record<string, string | string[] | number | undefined | null>;
+export type UrlParams = Record<string, string | string[] | number | undefined | null>;
 
 const SORT_KEYS: readonly SortKey[] = ["recent", "acquired", "title"];
 const FILTER_LAYERS = ["work", "edition", "item"] as const;

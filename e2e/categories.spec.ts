@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeFilters, login, logout, open, openDetails, openFilters } from "./helpers";
+import { closeFilters, login, logout, open, openDetails, openFilters, openForm, openSharedBox, sharedBox } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
@@ -34,7 +34,7 @@ async function createCategory(page: Page, name: string, template: string) {
 
 test("自由添加的藏品，编辑时可以改成标品", async ({ page }) => {
   const name = `杯子 ${run}`;
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByLabel("名称").fill(name);
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
@@ -72,7 +72,7 @@ test("自由添加的藏品，编辑时可以改成标品", async ({ page }) => 
 test("字段相同的类别之间可以互换，作品和版本的信息都留着", async ({ page }) => {
   const name = `唱片 ${run}`;
   const category = `黑胶 ${run}`;
-  await open(page, "/items/new?category=music");
+  await openForm(page, "category=music");
   await page.getByLabel("标题").fill(name);
   // 模板里的字段都是选填的，收在“更多信息”里
   await openDetails(page);
@@ -100,7 +100,7 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
   const name = `杂志 ${run}`;
   const renamed = `期刊 ${run}`;
   const title = `某本杂志 ${run}`;
-  await open(page, "/items/new");
+  await openForm(page);
   await createCategory(page, name, "书籍");
   await page.getByLabel("标题").fill(title);
   await openDetails(page);
@@ -108,7 +108,7 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
 
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("button", { name: "管理类别" }).click();
   const dialog = page.getByRole("dialog");
 
@@ -132,12 +132,12 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
   await openFilters(page);
   await expect(page.getByRole("combobox", { name: "类别" }).locator(`option:has-text("${renamed}")`)).toHaveCount(0);
   await closeFilters(page);
-  // 里面的藏品不受影响，照样显示（首页上现在是一格格盒子，卡片在“未装盒”里）
-  await open(page, "/boxes/unassigned");
+  // 里面的藏品不受影响，照样显示（首页上是一格格盒子，卡片在共用的测试盒子里）
+  await openSharedBox(page);
   await expect(page.getByRole("link", { name: title })).toHaveCount(1);
 
   // 放出来
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("button", { name: "管理类别" }).click();
   await page.getByRole("dialog").getByRole("button", { name: `把“${renamed}”放出来` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "完成" }).click();
@@ -145,7 +145,7 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
 });
 
 test("名字不能重复，内置的类别不能改名和删除", async ({ page }) => {
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByRole("button", { name: "新建类别" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill("书籍");
@@ -164,7 +164,7 @@ test("名字不能重复，内置的类别不能改名和删除", async ({ page 
 test("删掉藏品之后，没有别的藏品在用的标签也跟着没了", async ({ page }) => {
   const name = `明信片 ${run}`;
   const tag = `纪念 ${run}`;
-  await open(page, "/items/new");
+  await openForm(page);
   await page.getByLabel("名称").fill(name);
   await openDetails(page);
   await page.getByRole("textbox", { name: "标签" }).fill(tag);
@@ -178,10 +178,12 @@ test("删掉藏品之后，没有别的藏品在用的标签也跟着没了", as
   await expect(page.getByRole("combobox", { name: "标签" })).toBeVisible();
   await closeFilters(page);
 
+  // 这件藏品在共用的测试盒子里：删掉以后回到那个盒子
+  const box = `/boxes/${await sharedBox(page)}`;
   await open(page, url);
   await page.getByRole("button", { name: "删除" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL((url) => url.pathname === box);
 
   // 筛选面板里找不到这个标签的选项了
   await openFilters(page);

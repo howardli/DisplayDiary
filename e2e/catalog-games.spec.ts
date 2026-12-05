@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL, E2E_DATA_DIR } from "../playwright.config";
 import { solidPng } from "./images";
-import { login, logout, open } from "./helpers";
+import { login, logout, open, openForm } from "./helpers";
 
 type Rgb = [number, number, number];
 
@@ -87,7 +87,7 @@ const thumbOf = async (page: Page, text: string) => {
 
 /** 从录入表单一路走到“你手里的是哪一个？”。 */
 async function openChooser(page: Page) {
-  await open(page, "/items/new?category=game");
+  await openForm(page, "category=game");
   await page.getByLabel("标题").fill(GAME);
   await expect(workRow(page)).toContainText(`${VERSIONS} 个版本`);
   await workRow(page).click();
@@ -190,7 +190,7 @@ test.afterEach(async ({ page }) => {
 test("联想里一个作品只占一行；每个平台的版本在表单里各是一张卡片，各有各的封面", async ({
   page,
 }) => {
-  await open(page, "/items/new?category=game");
+  await openForm(page, "category=game");
   await page.getByLabel("标题").fill(GAME);
 
   // 联想里只有这个游戏的一行和底下的“新建”，不再一个版本一行（表单里的下拉框也有 option，所以只数联想列表）
@@ -400,7 +400,7 @@ test("预演：先报比对的结果，库里一点不动；只变了评分的�
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   await expect(releaseDate).toHaveText(dateBefore);
-  await open(page, "/items/new?category=game");
+  await openForm(page, "category=game");
   await page.getByLabel("标题").fill(newcomer);
   await expect(listbox(page).getByRole("option")).toHaveCount(1);
 });
@@ -447,7 +447,7 @@ test("按名单导：一个作品在所有平台上的条目都要，没封面�
 
   // 名单上的那个导进来了：只有 Switch 这一个版本，没封面的 PS4 没有。
   // 只有一个版本的作品，联想里那一行就是它，点一下直接选中
-  await open(page, "/items/new?category=game");
+  await openForm(page, "category=game");
   await title.fill(listed);
   const row = listbox(page).getByRole("option", { name: new RegExp(`^${listed} `) });
   await expect(row).toContainText("Switch");
@@ -459,7 +459,7 @@ test("按名单导：一个作品在所有平台上的条目都要，没封面�
 
   // 名单上但没封面的、不在名单上的，都没导进来，联想里只剩“新建”
   for (const name of [bare, unlisted]) {
-    await open(page, "/items/new?category=game");
+    await openForm(page, "category=game");
     await title.fill(name);
     await expect(listbox(page).getByRole("option", { name: `新建《${name}》` })).toBeVisible();
     await expect(listbox(page).getByRole("option")).toHaveCount(1);
@@ -504,7 +504,7 @@ test("别名：中文名、简称都能搜到同一个作品，写在标题下�
 
   // 输中文名、输简称（不分大小写）、输英文原名，找到的都是同一个作品，行里写着中文名和简称
   for (const keyword of [zh, short.toLowerCase(), title]) {
-    await open(page, "/items/new?category=game");
+    await openForm(page, "category=game");
     await page.getByLabel("标题").fill(keyword);
     await expect(listbox(page).getByRole("option")).toHaveCount(2);
     await expect(row()).toContainText(title);
@@ -537,7 +537,7 @@ test("别名：中文名、简称都能搜到同一个作品，写在标题下�
     [`${title} = ${zh}改`],
   );
   expect(refreshed).toMatch(/新导入 0 个版本，更新 1 个版本/);
-  await open(page, "/items/new?category=game");
+  await openForm(page, "category=game");
   await page.getByLabel("标题").fill(zh);
   await expect(row()).toContainText(`${zh}改`);
   await open(page, `/?q=${encodeURIComponent(zh)}`);
@@ -571,7 +571,7 @@ test("来源改了条目的名字：版本挪到该在的作品下，藏品跟�
     "--platform",
     "Windows,Nintendo Switch,Sony Playstation 5",
   ]);
-  await open(page, "/items/new?category=game");
+  await openForm(page, "category=game");
   await titleInput.fill(title);
   await expect(work(title)).toContainText("3 个版本");
   await work(title).click();
@@ -584,7 +584,7 @@ test("来源改了条目的名字：版本挪到该在的作品下，藏品跟�
   const split = await importFromJson([pc, handheld, { ...playstation, name: remake }], ["--refresh"]);
   expect(split.match(/挪到了另一个作品下：《[^》]* · PS5》/g)).toHaveLength(1);
   expect(split).toMatch(/更新 2 个版本，1 个版本没有变化/);
-  await open(page, "/items/new?category=game");
+  await openForm(page, "category=game");
   await titleInput.fill(title);
   await expect(work(title)).toContainText("2 个版本");
   await titleInput.fill(remake);
@@ -599,7 +599,7 @@ test("来源改了条目的名字：版本挪到该在的作品下，藏品跟�
   const merged = await importFromJson([pc, handheld, playstation], ["--refresh"]);
   expect(merged.match(/挪到了另一个作品下：《[^》]* · PS5》/g)).toHaveLength(1);
   expect(merged).toContain("删掉 1 个一个版本都不剩的作品。");
-  await open(page, "/items/new?category=game");
+  await openForm(page, "category=game");
   await titleInput.fill(title);
   await expect(work(title)).toContainText("3 个版本");
   // 同一个游戏不再有两个作品：联想里只有它和底下的“新建”
