@@ -4,11 +4,13 @@
 //
 // 评分不参与比对：评分和评分人数每天都有人改，真正会变的资料却很少。只变了几分的作品不算“变了”，
 // 只把热度（联想排序用的评分数）刷一遍。
+//
+// 入了库的版本不删：没下到封面的留在目录里，界面上显示无图，记一笔隔几天再试封面（见下面的 Uncovered）。
+// 中文名、别名也不在这里比：它们是目录自己的资料，来源的数据里没有。
 
 import { attrLabel, BUILT_IN } from "../templates/registry.ts";
 import {
   editionExternalId,
-  entryCoverUrl,
   titleKey,
   type LaunchBoxEntry,
 } from "./launchbox.ts";
@@ -102,9 +104,8 @@ export function needDownload(
 // ---------- 没下到封面的条目 ----------
 
 /**
- * 一个条目没下到封面的记录。目录里不留没有封面的版本，没下到的当场就删了，
- * 可条目还在来源的数据里，不记一笔的话每天都要把它重新导进来、再下一回那张下不到的图。
- * 记在 launchbox/uncovered.json 里（见 scripts/lib/launchbox.mts 的 readUncovered）。
+ * 一个条目没下到封面的记录。没下到封面的版本留在目录里（界面上显示无图），可条目还在来源的数据里，
+ * 不记一笔的话每天都要把它那张下不到的图重新下一遍。记在 launchbox/uncovered.json 里（见 scripts/lib/launchbox.mts 的 readUncovered）。
  */
 export interface Uncovered {
   // 最后一次试是什么时候
@@ -127,52 +128,27 @@ export function retryDue(record: Uncovered, cover: string | null, now: number): 
   return now - Date.parse(record.at) >= hours * 3_600_000;
 }
 
-/**
- * 把上次没下到封面的条目从这次要导的里面去掉，还没到再试的时候就不导。
- * 已经在目录里的不去掉（有藏品的版本指着它时没删，它的资料照样更新）。
- * 交回剩下的条目，和这次跳过去的条目的编号：它们的记录要接着记着，同步完了往回写（见 rememberUncovered）。
- */
-export function skipUncovered(
-  picked: readonly LaunchBoxEntry[],
-  imported: ReadonlySet<string>,
-  uncovered: ReadonlyMap<string, Uncovered>,
-  now = Date.now(),
-): { picked: LaunchBoxEntry[]; skipped: Set<string> } {
-  const kept: LaunchBoxEntry[] = [];
-  const skipped = new Set<string>();
-  for (const game of picked) {
-    const record = uncovered.get(game.databaseId);
-    if (record && !imported.has(game.databaseId) && !retryDue(record, entryCoverUrl(game), now)) {
-      skipped.add(game.databaseId);
-    } else {
-      kept.push(game);
-    }
-  }
-  return { picked: kept, skipped };
-}
+// 版本的外部编号（“123:edition”）前面那一段就是条目的编号，记录按它找
+const entryIdOf = (externalId: string): string => externalId.slice(0, externalId.indexOf(":"));
 
 /**
- * 同步完了记一笔。uncovered 是开跑时读出来的全部记录，skipped 是这次跳过去的条目（见 skipUncovered），照旧记着；
- * keys 是这次没下到封面、被删掉的版本在外部数据库里的编号（“123:edition”）：它们连着没下到的回数加一、日子换成现在。
+ * 同步完了记一笔。uncovered 是开跑时读出来的全部记录，waiting 是这次没到再试的日子、封面先没补的条目（见 planSync），照旧记着；
+ * coverless 是这次去找过封面、还是没下到的版本：连着没下到的回数加一、日子换成现在，记下它试的那张图的地址。
  * 剩下的记录不用再留：到了日子试了一回、下到了的，数据里已经没有了的。
- * all 是这次读出来的全部条目，按编号找它们现在的封面地址。
  */
 export function rememberUncovered(
   uncovered: ReadonlyMap<string, Uncovered>,
-  skipped: ReadonlySet<string>,
-  keys: readonly string[],
-  all: readonly LaunchBoxEntry[],
+  waiting: ReadonlySet<string>,
+  coverless: readonly CatalogEditionInput[],
   now = Date.now(),
 ): Map<string, Uncovered> {
-  const byId = new Map(all.map((game) => [game.databaseId, game]));
-  const next = new Map([...uncovered].filter(([id]) => skipped.has(id)));
-  for (const key of keys) {
-    const id = key.slice(0, key.indexOf(":"));
-    const game = byId.get(id);
+  const next = new Map([...uncovered].filter(([id]) => waiting.has(id)));
+  for (const edition of coverless) {
+    const id = entryIdOf(edition.externalId);
     next.set(id, {
       at: new Date(now).toISOString(),
       failures: (uncovered.get(id)?.failures ?? 0) + 1,
-      cover: game ? entryCoverUrl(game) : null,
+      cover: edition.coverUrl,
     });
   }
   return next;
@@ -252,14 +228,13 @@ export function changedKeys(
   });
 }
 
-/** 作品的哪里变了。什么都没变时是空数组。热度不在这里，单独走 ratings。 */
+/** 作品的哪里变了。什么都没变时是空数组。热度不在这里，单独走 ratings；中文名、别名不归来源管，不比。 */
 function workChanges(
   known: ImportedWork,
   work: CatalogEditionInput["work"],
 ): string[] {
   const fields: string[] = [];
   if (known.title !== work.title) fields.push("标题");
-  if (!sameData(known.aliases, work.aliases)) fields.push("别名");
   fields.push(
     ...changedKeys(known.attributes, work.attributes).map((key) => `attributes.${key}`),
   );
@@ -296,6 +271,8 @@ export interface SyncPlan {
   covers: CatalogEditionInput[];
   // 什么都没变的
   kept: number;
+  // 上回就没下到封面、还没到再试的日子，这次封面先没补的条目（记的是条目的编号）。它们的记录要接着记着
+  waiting: Set<string>;
   // 只有热度变了的作品：作品的外部编号 → 新的热度
   ratings: Map<string, number | null>;
 }
@@ -304,11 +281,21 @@ export interface SyncPlan {
  * 把整理好的版本和目录里已有的比一遍。
  * editions 是这次要写的全部版本，同一个作品的排在一起；known 是目录里现在存着的（见 store.ts 的 importedState）。
  * 比的规矩和 importEdition 一样：作品只在它的第一个版本上比，写库时也是在那个版本上写的。
+ * 只写资料（skipCover）时不看封面。uncovered 是没下到封面的记录（见 Uncovered）：已经在目录里、还没有封面的版本，
+ * 记录没到再试的日子、来源也没换图的，这次不去补封面，记进 waiting。资料变了的照常更新，还没导过的条目有记录也照样新建。
  */
 export function planSync(
   editions: CatalogEditionInput[],
   known: ImportedState,
-  { skipCover }: { skipCover: boolean },
+  {
+    skipCover,
+    uncovered = new Map(),
+    now = Date.now(),
+  }: {
+    skipCover: boolean;
+    uncovered?: ReadonlyMap<string, Uncovered>;
+    now?: number;
+  },
 ): SyncPlan {
   const plan: SyncPlan = {
     todo: [],
@@ -316,6 +303,7 @@ export function planSync(
     changed: [],
     covers: [],
     kept: 0,
+    waiting: new Set(),
     ratings: new Map(),
   };
   const worksSeen = new Set<string>();
@@ -357,6 +345,20 @@ export function planSync(
       continue;
     }
 
+    // 上回就没下到、还没到再试的日子、来源也没换图的：这次先不补，省得天天去要那张下不到的图
+    const entryId = entryIdOf(edition.externalId);
+    const record = uncovered.get(entryId);
+    if (
+      !skipCover &&
+      record &&
+      !known.coverUrls.has(knownEdition.id) &&
+      !retryDue(record, edition.coverUrl, now)
+    ) {
+      plan.waiting.add(entryId);
+      plan.kept++;
+      continue;
+    }
+
     // 资料没变，看封面：带着作品封面的那个版本，作品的封面也要看
     if (
       !skipCover &&
@@ -375,9 +377,11 @@ export function planSync(
 /** 比对结果的一句话汇总。gone 是以前导过、新数据里没有了的条目数。 */
 export function summaryLine(plan: SyncPlan, gone: number): string {
   const ratings = plan.ratings.size;
+  const waiting = plan.waiting.size;
   return (
     `新导入 ${plan.created.length} 个版本，资料变了 ${plan.changed.length} 个，` +
     `封面要补或要换 ${plan.covers.length} 个，${plan.kept} 个没变` +
+    (waiting > 0 ? `（其中 ${waiting} 个上回没下到封面、还没到再试的时候，这次先不补）` : "") +
     (ratings > 0 ? `；只有热度变了的作品 ${ratings} 个` : "") +
     (gone > 0 ? `；${gone} 个条目在新数据里没有了，保持原样` : "")
   );

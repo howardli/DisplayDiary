@@ -31,6 +31,8 @@ export interface ImportBehavior<I> {
   missingCoverNote?: string;
   // 报进度时怎么称呼这一条。不给就是作品的标题
   labelOf?: (input: I) => string;
+  // 某一条去找过封面、还是没下到时叫一声。没下到的留在目录里，想记下来隔几天再试的用（见 launchbox.mts 的 applySync）
+  onCoverless?: (input: I) => void;
 }
 
 /**
@@ -62,8 +64,15 @@ export async function importWorks<T, I extends { coverUrl: string | null }>(
       refusedInARow = 0;
       if (outcome.created) {
         tally.created++;
-        // 只在真的去找过封面时才说“没有封面”
-        const cover = outcome.coverMediaId || options.skipCover ? "" : missingCoverNote;
+        // 只在真的去找过封面时才说“没有封面”。来源上有图却没弄成的（没下到、图认不出），和来源上就没有图的，是两回事
+        const cover =
+          outcome.coverMediaId || options.skipCover
+            ? ""
+            : outcome.coverFailed
+              ? `（封面没有弄成：${outcome.coverFailed}，界面上先显示无图）`
+              : input.coverUrl
+                ? "（封面没有下到，界面上先显示无图）"
+                : missingCoverNote;
         console.log(`${label} 已导入${cover}：《${name}》`);
       } else if (outcome.changed ?? true) {
         tally.updated++;
@@ -83,10 +92,21 @@ export async function importWorks<T, I extends { coverUrl: string | null }>(
       // 这一轮去找过封面（下到了一张，或者去找了没下到）：歇一会儿再要下一张
       const triedCover =
         !options.skipCover && Boolean(input.coverUrl) && (outcome.coverAdded || !outcome.coverMediaId);
+      if (triedCover && !outcome.coverMediaId) {
+        behavior.onCoverless?.(input);
+        // 新导入的那一条在“已导入”后面已经说了；这里说的是导过的那一回又没补上
+        if (!outcome.created) {
+          console.warn(
+            outcome.coverFailed
+              ? `${label} 封面还是没弄成（${outcome.coverFailed}），界面上先显示无图：《${name}》`
+              : `${label} 封面还是没下到，界面上先显示无图：《${name}》`,
+          );
+        }
+      }
       if (triedCover) await pause();
       if (outcome.created && limit && tally.created >= limit) break;
     } catch (error) {
-      // 资料已经写进库里了，只是封面没有下到。连着几张都被图片服务器拒绝，
+      // 资料已经写进库里了，只是封面没有下到：版本留在目录里，界面上显示无图。连着几张都被图片服务器拒绝，
       // 就是它开始限制这台机器了：停下来，别一张接一张地再去要
       if (error instanceof CoverRefusedError) {
         tally.noCover++;
@@ -95,10 +115,11 @@ export async function importWorks<T, I extends { coverUrl: string | null }>(
             `图片服务器连着拒绝了 ${MAX_REFUSED_IN_A_ROW} 张封面（最后一张：${error.message}），看起来是被限制访问了。`,
           );
         }
-        console.warn(`${label} 封面没有下到：《${name}》`);
+        behavior.onCoverless?.(input);
+        console.warn(`${label} 封面没有下到，先留在目录里、界面上显示无图：《${name}》`);
         continue;
       }
-      // 其余的出错多半是封面下载到一半断了。再运行一次会补上封面。
+      // 剩下的出错是资料没写进去：封面没弄成的不算出错（见上）。多半是下载到一半断了，再运行一次会接着做
       tally.failed++;
       console.warn(
         `${label} 《${name}》出了问题：`,

@@ -187,6 +187,10 @@ export const works = pgTable(
     // 七万多个作品、只在一个模板里找时全扫一遍大约四十毫秒（几乎全中的词接近六十毫秒），够快；
     // 真嫌慢了再给别名单独建一张表、加上索引
     aliases: text("aliases").array().notNull().default([]),
+    // 中文名和别名是什么时候核对过的：空的是还没核对过，catalog:aliases 把它们列出来等着核对。
+    // 别名只由 catalog:aliases --apply 写，写的时候记上这一笔；核对过、确认没有的也记上。
+    // 这只是我们自己记的账：界面上不显示，导入和同步也不碰它（中文名不在来源的数据里）。
+    aliasesCheckedAt: timestamp("aliases_checked_at", { mode: "date", withTimezone: true }),
     // 热度，比如豆瓣的评价人数、LaunchBox 的评分数。录入时联想用它把热门的排在前面。
     popularity: integer("popularity"),
     createdAt: createdAt(),

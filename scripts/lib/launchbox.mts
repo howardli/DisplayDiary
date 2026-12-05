@@ -23,23 +23,21 @@ import {
   inFullScope,
   labelOf,
   planSync,
+  rememberUncovered,
   resolveWorks,
   summaryLine,
   type SyncPlan,
   type Uncovered,
 } from "../../src/lib/catalog/launchbox-sync.ts";
-import { aliasesBy, parseAliases, type AliasEntry } from "../../src/lib/catalog/aliases.ts";
 import {
   importEdition,
   importedState,
   refreshPopularity,
   removeEmptyWorks,
-  removeUncovered,
   repairWorkCovers,
   type CatalogEditionInput,
   type ImportedState,
   type ImportOptions,
-  type Removed,
 } from "../../src/lib/catalog/store.ts";
 import { findZipEntry, readZipEntry, type ZipEntry } from "../../src/lib/zip.ts";
 import { BlockedError } from "./douban-page.mts";
@@ -51,8 +49,6 @@ export const DEFAULT_XML = "launchbox/Metadata.xml";
 // 压缩包里要读的两个文件：条目在 Metadata.xml，每个平台的类别在 Platforms.xml
 const METADATA_XML = "Metadata.xml";
 const PLATFORMS_XML = "Platforms.xml";
-// 中文名和简称的清单。读默认的数据库文件时顺便读它，所以换了 --file 的测试数据不会沾上真游戏的别名
-export const DEFAULT_ALIASES = "scripts/data/game-aliases.txt";
 // 没下到封面的条目记在这里，和压缩包放在一起。也是只在读默认的数据库文件时用，各份数据的编号不通用
 export const DEFAULT_UNCOVERED = "launchbox/uncovered.json";
 
@@ -181,25 +177,9 @@ export function missingTitles(all: LaunchBoxEntry[], titles: readonly string[]):
   return titles.filter((title) => !inData.has(titleKey(title)));
 }
 
-/**
- * 读别名清单（“Grand Theft Auto V = 侠盗猎车手5, GTA5”，一行一个作品）。交回每一行，和按作品名找别名的表。
- * 写错的行直接报错（见 parseAliases），不会悄悄地让整份清单不生效。
- */
-export async function readAliases(path: string): Promise<{
-  entries: AliasEntry[];
-  byTitle: Map<string, readonly string[]>;
-}> {
-  const entries = parseAliases(await readFile(path, "utf8"));
-  return { entries, byTitle: aliasesBy(entries, titleKey) };
-}
-
-/** 挑出来的条目按名字归成几个作品（works），其中有别名的是几个（aliased）。 */
-export function countWorks(
-  picked: LaunchBoxEntry[],
-  aliases: ReadonlyMap<string, readonly string[]>,
-): { works: number; aliased: number } {
-  const titles = [...new Set(picked.map((game) => titleKey(game.name)))];
-  return { works: titles.length, aliased: titles.filter((key) => aliases.has(key)).length };
+/** 挑出来的条目按名字归成几个作品（works）。 */
+export function countWorks(picked: LaunchBoxEntry[]): number {
+  return new Set(picked.map((game) => titleKey(game.name))).size;
 }
 
 /** 以前导过、这次的数据里没有了的条目数。库里的保持原样，只在汇总里报一声。 */
@@ -210,58 +190,13 @@ export function goneCount(
   return imported.size - new Set(picked.map((game) => game.databaseId)).size;
 }
 
-// ---------- 没下到封面的版本、没下到封面的条目 ----------
+// ---------- 没下到封面的条目 ----------
 
 /**
- * 同步开始前：先把以前留下的没有封面的版本删掉（上一回中途停掉的、这条规矩之前导进来的），
- * 再读目录里现在有什么。它们不在记录里（记的是同步完了还没下到的），这一回比对会当成新条目重新导。
- * 预演只数不删。
+ * 没下到封面的版本留在目录里（界面上显示无图），不删。记在 launchbox/uncovered.json 里的是“隔几天再试它的封面”：
+ * 不记的话，来源上那几张坏图每天都要重新下一遍。
+ * 读出记录，按条目编号找。文件没有、或者读不出来，就当没记过：顶多把那些图再试一遍。
  */
-export async function dropUncoveredBefore(db: Db, dryRun: boolean): Promise<void> {
-  await dropUncovered(db, "before", dryRun, false);
-}
-
-/**
- * 同步结束后：这次没下到封面的不留到下次。删掉的不算“没做完的”，从汇总里出错和没有封面的数目里减掉，
- * 省得来源上有毛病的那几张图天天报错。交回删了多少、是哪些条目（keys），调用方把它们记下来，隔几天再试。
- * noted 说的是调用方记不记，只影响怎么说。
- */
-export async function dropUncoveredAfter(run: SyncRun, noted: boolean): Promise<Removed> {
-  const removed = await dropUncovered(run.db, "after", false, noted);
-  if (run.tally) {
-    run.tally.failed = Math.max(0, run.tally.failed - removed.editions);
-    run.tally.noCover = Math.max(0, run.tally.noCover - removed.editions);
-  }
-  return removed;
-}
-
-/**
- * 目录里不留没有封面的版本（见 store.ts 的 removeUncovered）：全量的范围是“有封面的条目”，
- * 可来源上的图有时拿不到，光看数据里列没列封面不够。
- */
-async function dropUncovered(
-  db: Db,
-  stage: "before" | "after",
-  dryRun: boolean,
-  noted: boolean,
-): Promise<Removed> {
-  const removed = await removeUncovered(db, SOURCE, { dryRun });
-  // 排头那个版本删掉之后，作品的封面从剩下的版本里重新取。开始前那一次不用管，接下来的比对会把它算成要补的封面
-  const repaired = stage === "after" && !dryRun ? await repairWorkCovers(db, SOURCE) : 0;
-  if (removed.editions > 0 || removed.kept > 0) {
-    const works = removed.works > 0 ? `，其中 ${removed.works} 个作品一个版本都不剩，一并删掉` : "";
-    const kept = removed.kept > 0 ? `；${removed.kept} 个有藏品的版本指着，留着` : "";
-    const verb = stage === "before" ? (dryRun ? "会先删掉" : "先删掉") : "这次没下到封面的，删掉";
-    console.log(`目录里不留没有封面的版本：${verb} ${removed.editions} 个${works}${kept}。`);
-    if (stage === "after" && noted && removed.editions > 0) {
-      console.log(`记在 ${DEFAULT_UNCOVERED} 里，下回先不导它们：来源换了图、或者隔些日子再试。`);
-    }
-  }
-  if (repaired > 0) console.log(`给 ${repaired} 个作品从剩下的版本里重新取了封面。`);
-  return removed;
-}
-
-/** 读出没下到封面的记录，按条目编号找。文件没有、或者读不出来，就当没记过：顶多把那些图再试一遍。 */
 export async function readUncovered(path: string): Promise<Map<string, Uncovered>> {
   let rows: unknown;
   try {
@@ -305,25 +240,17 @@ export async function writeUncovered(
  * 挑出来的条目整理成要写进目录的版本，照作品的先后（热门的在前），同一个作品的排在一起。
  * 每个作品用目录里的哪一个见 launchbox-sync.ts 的 resolveWorks：编号在整份数据库里定（all），
  * 目录里已经有这个作品的沿用；来源改了条目的名字时，这一组的版本都归到该在的那个作品下，比对会把要挪的挑出来。
- * aliases 是中文名和简称，按作品名找；清单里没有它的就是空的。
  */
 export function catalogEditions(
   picked: LaunchBoxEntry[],
   all: LaunchBoxEntry[],
   known: ImportedState,
-  aliases: ReadonlyMap<string, readonly string[]>,
 ): CatalogEditionInput[] {
   const groups = groupByTitle(picked);
   const works = resolveWorks(groups, known, workIds(all));
-  return groups.flatMap((group) => {
-    const key = titleKey(group[0].name);
-    return toEditions(
-      group,
-      works.get(key) ?? group[0].databaseId,
-      // 同一个作品的条目名字一样，按排头的那个找别名就行
-      aliases.get(key) ?? [],
-    );
-  });
+  return groups.flatMap((group) =>
+    toEditions(group, works.get(titleKey(group[0].name)) ?? group[0].databaseId),
+  );
 }
 
 // ---------- 比对、写入 ----------
@@ -349,6 +276,12 @@ export interface SyncRun {
   maxWaits?: number;
   // 正式运行时也把差距列出来（预演本来就列）。没人守着的定时任务要靠日志知道改了什么
   listChanges?: boolean;
+  // 没下到封面的记录记在这个文件里（见 readUncovered），比对和同步完了记一笔都用它。
+  // 不给就是不记：挑着导是当场要看结果的，换了 --file 的测试数据和真数据的编号不通用
+  uncoveredPath: string | null;
+  // 这一回去找过封面、还是没下到的版本，被拦之后接着下的几轮累在一起。同步完了记进 uncoveredPath；
+  // 没写（预演，或者什么都不用写）时一直是空的
+  coverless: CatalogEditionInput[];
   // 已经写了多少。没写（预演，或者什么都不用写）时一直是 undefined；
   // 被拦下来、没写完时它记着写到哪儿了，调用方在最后报出来
   tally: Tally | undefined;
@@ -365,14 +298,20 @@ const addTally = (a: Tally, b: Tally): Tally => ({
 /**
  * 和目录里已有的比一遍，把要写的写了，交回比对的结果（见 planSync）。
  * 新建的、资料变了的、封面缺着或换了图的才写，没变的一个都不碰；只变了评分的作品不算变了，只把热度刷一遍。
- * 来源把条目改了名字的，版本挪到该在的作品下，腾空的作品删掉。
+ * 入了库的不删：没下到封面的版本留在目录里，记进 uncoveredPath，隔几天再试它的封面（见 readUncovered）。
+ * 来源把条目改了名字的，版本挪到该在的作品下，腾空的作品删掉（它的中文名挪版本时已经带过去了）。
  * 什么都不用写时就什么都不写，目录原样不动。
  * 被图片服务器拦了、又不接着下（或者歇够了 maxWaits 回还是被拦）时抛出 BlockedError，调用方告诉使用者该怎么办。
  */
 export async function applySync(run: SyncRun): Promise<SyncPlan> {
   const { db, editions, known, skipCover, dryRun, limit } = run;
+  // 上回没下到封面的记录。只写资料时不看封面，也就不用它
+  const uncovered =
+    run.uncoveredPath && !skipCover ? await readUncovered(run.uncoveredPath) : new Map<string, Uncovered>();
+  const compare = (state: ImportedState): SyncPlan =>
+    planSync(editions, state, { skipCover, uncovered });
   // 和库里比一遍，没变的不碰
-  let current = planSync(editions, known, { skipCover });
+  let current = compare(known);
   console.log(
     `比对完了${dryRun ? "（预演，什么都不写）" : ""}：${summaryLine(current, run.gone)}。`,
   );
@@ -388,6 +327,10 @@ export async function applySync(run: SyncRun): Promise<SyncPlan> {
     pauseBetweenCovers: () => sleep(randomInt(200, 500)),
     missingCoverNote: "（LaunchBox 上没有封面）",
     labelOf,
+    // 去找过封面、还是没下到的：同步完了记一笔，隔几天再试
+    onCoverless: (edition: CatalogEditionInput) => {
+      run.coverless.push(edition);
+    },
   };
   run.tally = { created: 0, updated: 0, unchanged: 0, noCover: 0, failed: 0 };
   for (let round = 1; ; round++) {
@@ -415,13 +358,27 @@ export async function applySync(run: SyncRun): Promise<SyncPlan> {
       console.error(`歇两个小时再接着下（这是第 ${round} 次被拦）…`);
       await sleep(BLOCKED_WAIT_MS);
       // 重新比一遍：上一轮下到一半的封面已经在库里了，这一轮不会再要
-      current = planSync(editions, await importedState(db, SOURCE), { skipCover });
+      current = compare(await importedState(db, SOURCE));
     }
   }
   run.tally.unchanged += current.kept;
+  // 记录有增有减才写：没下到的记上新的一笔，上回记着的这回下到了、或者数据里没有了的销掉
+  if (run.uncoveredPath && !skipCover) {
+    const next = rememberUncovered(uncovered, current.waiting, run.coverless);
+    if (run.coverless.length > 0 || next.size !== uncovered.size) {
+      await writeUncovered(run.uncoveredPath, next);
+    }
+  }
+  // 作品的封面跟着排头的版本走。排头那张没下到时，从别的版本里取一张，界面上不至于没有图
+  if (!skipCover) {
+    const repaired = await repairWorkCovers(db, SOURCE);
+    if (repaired > 0) console.log(`给 ${repaired} 个作品从它的版本里取了封面。`);
+  }
   // 版本挪到了别的作品下、一个版本都不剩的作品删掉（见 resolveWorks）
   const emptied = await removeEmptyWorks(db, SOURCE);
-  if (emptied > 0) console.log(`删掉 ${emptied} 个一个版本都不剩的作品。`);
+  if (emptied > 0) {
+    console.log(`删掉 ${emptied} 个一个版本都不剩的作品。来源改了名字，版本和中文名都挪到了新名字的作品下。`);
+  }
   // 只变了热度的作品不算变了，只把热度刷一遍
   await refreshPopularity(db, SOURCE, current.ratings);
   return current;

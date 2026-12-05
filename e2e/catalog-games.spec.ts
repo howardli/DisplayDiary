@@ -96,10 +96,21 @@ async function openChooser(page: Page) {
 
 /**
  * 封面从本地的图片服务上拿，不访问外网。日版是红的，美版是蓝的，换了图的（文件名以 -jp2 结尾）是绿的。
+ * 地址里带 missing 的是故意不给的（404），当作来源上的图下不到；带 broken 的是给了、给的却不是图，当下到了一张认不出的图。
  */
 async function startCoverServer() {
   const server: Server = createServer((request, response) => {
     const file = request.url ?? "";
+    if (file.includes("missing")) {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
+    if (file.includes("broken")) {
+      response.writeHead(200, { "content-type": "image/png" });
+      response.end("not an image");
+      return;
+    }
     const color: Rgb = file.endsWith("-us.png")
       ? [60, 60, 200]
       : file.endsWith("-jp2.png")
@@ -116,17 +127,26 @@ async function startCoverServer() {
   };
 }
 
-/**
- * 走真实的导入脚本，连的是测试数据库，不碰开发数据。交回它打印的话。
- * names 是按名单导时用的名单，一行一个；aliases 是别名清单，每行“英文名 = 中文名, 简称”。
- */
-async function importFromJson(
-  rows: unknown[],
-  flags: string[] = [],
-  names?: string[],
-  aliases?: string[],
-) {
+/** 走真实的脚本，连的是测试数据库，不碰开发数据。交回它打印的话。 */
+async function runScript(script: string, args: string[]) {
   // 必须异步等它：封面所在的图片服务跑在这个进程里，同步等待的话它就没法应答了。
+  const { stdout, stderr } = await promisify(execFile)(
+    process.execPath,
+    ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", script, ...args],
+    {
+      cwd: process.cwd(),
+      env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, DATA_DIR: E2E_DATA_DIR },
+    },
+  );
+  // 封面没下到这类提醒走的是标准错误，一并收着
+  return stdout + stderr;
+}
+
+/**
+ * 走真实的导入脚本（catalog:games），连的是测试数据库，不碰开发数据。交回它打印的话。
+ * names 是按名单导时用的名单，一行一个。
+ */
+async function importFromJson(rows: unknown[], flags: string[] = [], names?: string[]) {
   const dir = await mkdtemp(path.join(tmpdir(), "display-diary-catalog-games-"));
   try {
     const file = path.join(dir, "games.json");
@@ -137,29 +157,33 @@ async function importFromJson(
       await writeFile(list, names.join("\n"));
       nameFlags.push("--names", list);
     }
-    const aliasFlags: string[] = [];
+    return await runScript("scripts/catalog-games.mts", ["--file", file, ...flags, ...nameFlags]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * 核对中文名的命令（catalog:aliases），连的也是测试数据库。
+ * aliases 是核对的结果，每行“英文名 = 中文名, 简称”；without 是核对过、确认没有的，一行一个名字。
+ * 都不给就是列出还没核对过的，什么都不改。
+ */
+async function catalogAliases(aliases?: string[], without?: string[]) {
+  if (!aliases && !without) return runScript("scripts/catalog-aliases.mts", []);
+  const dir = await mkdtemp(path.join(tmpdir(), "display-diary-catalog-aliases-"));
+  try {
+    const flags: string[] = [];
     if (aliases) {
       const list = path.join(dir, "aliases.txt");
       await writeFile(list, aliases.join("\n"));
-      aliasFlags.push("--aliases", list);
+      flags.push("--apply", list);
     }
-    const { stdout } = await promisify(execFile)(
-      process.execPath,
-      [
-        "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
-        "scripts/catalog-games.mts",
-        "--file",
-        file,
-        ...flags,
-        ...nameFlags,
-        ...aliasFlags,
-      ],
-      {
-        cwd: process.cwd(),
-        env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, DATA_DIR: E2E_DATA_DIR },
-      },
-    );
-    return stdout;
+    if (without) {
+      const list = path.join(dir, "without.txt");
+      await writeFile(list, without.join("\n"));
+      flags.push("--without", list);
+    }
+    return await runScript("scripts/catalog-aliases.mts", flags);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -466,7 +490,7 @@ test("按名单导：一个作品在所有平台上的条目都要，没封面�
   }
 });
 
-test("别名：中文名、简称都能搜到同一个作品，写在标题下面；改了清单再刷新就更新", async ({
+test("中文名是目录自己的资料：新进来的作品列在待核对的清单里，catalog:aliases 写进去就能搜到，刷新不动它", async ({
   page,
 }) => {
   if (!covers) throw new Error("封面的图片服务没有开起来");
@@ -474,6 +498,7 @@ test("别名：中文名、简称都能搜到同一个作品，写在标题下�
   const title = `别名测试游戏 ${tag}`;
   const zh = `别名中文 ${tag}`;
   const short = `AB${tag}`;
+  const bare = `没有中文名的游戏 ${tag}`;
   const rows = [
     {
       databaseId: `${stamp}91`,
@@ -487,17 +512,28 @@ test("别名：中文名、简称都能搜到同一个作品，写在标题下�
       platform: "Sony Playstation 5",
       covers: [{ region: "Japan", url: `${covers.base}/92-jp.png` }],
     },
+    {
+      databaseId: `${stamp}94`,
+      name: bare,
+      platform: "Nintendo Switch",
+      covers: [{ region: "Japan", url: `${covers.base}/94-jp.png` }],
+    },
   ];
-  const output = await importFromJson(
-    rows,
-    [],
-    undefined,
-    // 清单里的大小写不必和库里的一样；对不上任何作品的名字会列出来
-    ["# 别名", `${title.toUpperCase()} = ${zh}, ${short}`, `数据里没有的游戏 ${tag} = 随便`],
-  );
-  expect(output).toContain("其中 1 个作品有别名");
-  expect(output).toContain("别名清单里有 1 个作品名在数据里没找到");
-  expect(output).toMatch(/新导入 2 个版本/);
+
+  // 导入不碰中文名：新进来的作品先列在“还没核对过”里，一行一个
+  await importFromJson(rows);
+  const listed = await catalogAliases();
+  expect(listed).toMatch(/目录里的游戏作品 \d+ 个：\d+ 个有中文名，\d+ 个确认过没有，\d+ 个还没核对过。/);
+  expect(listed).toMatch(new RegExp(`^${title}$`, "m"));
+  expect(listed).toMatch(new RegExp(`^${bare}$`, "m"));
+
+  // 核对的结果写进去：清单里的有了中文名，名单里的只记上核对过。清单里的大小写不必和库里的一样。
+  // 写完在界面上立刻生效，不用重新导入
+  const written = await catalogAliases([`${title.toUpperCase()} = ${zh}, ${short}`], [bare]);
+  expect(written).toContain("写进去了：1 个作品有了中文名，1 个记上核对过（确认没有）。");
+  const again = await catalogAliases();
+  expect(again).not.toMatch(new RegExp(`^${title}$`, "m"));
+  expect(again).not.toMatch(new RegExp(`^${bare}$`, "m"));
 
   // 这个游戏在联想里占的那一行：一个作品一行，上面写着它有 2 个版本
   const row = () => listbox(page).getByRole("option").filter({ hasText: "2 个版本" });
@@ -529,14 +565,16 @@ test("别名：中文名、简称都能搜到同一个作品，写在标题下�
     await expect(card).toContainText(`${zh} / ${short}`);
   }
 
-  // 改了清单再刷新：别名跟着换掉。变了的是作品，只在它的第一个版本上报一声“更新”
-  const refreshed = await importFromJson(
-    rows,
-    ["--refresh"],
-    undefined,
-    [`${title} = ${zh}改`],
-  );
-  expect(refreshed).toMatch(/新导入 0 个版本，更新 1 个版本/);
+  // 再刷新一遍：中文名不归来源管，同步不碰它，原样不动
+  const refreshed = await importFromJson(rows, ["--refresh"]);
+  expect(refreshed).toMatch(/新导入 0 个版本，更新 0 个版本/);
+  await openForm(page, "category=game");
+  await page.getByLabel("标题").fill(short.toLowerCase());
+  await expect(row()).toContainText(`${zh} / ${short}`);
+
+  // 核对出了新的，再写一遍就换掉
+  const changed = await catalogAliases([`${title} = ${zh}改`]);
+  expect(changed).toContain("写进去了：1 个作品有了中文名，0 个记上核对过（确认没有）。");
   await openForm(page, "category=game");
   await page.getByLabel("标题").fill(zh);
   await expect(row()).toContainText(`${zh}改`);
@@ -544,14 +582,107 @@ test("别名：中文名、简称都能搜到同一个作品，写在标题下�
   await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
 });
 
-test("来源改了条目的名字：版本挪到该在的作品下，藏品跟着走，腾空的作品删掉", async ({ page }) => {
+test("封面的图弄不到：版本照样留在目录里，界面上显示无图，再导一遍也不删", async ({ page }) => {
+  if (!covers) throw new Error("封面的图片服务没有开起来");
+  const tag = stamp.toString(36);
+  const title = `封面下不到的游戏 ${tag}`;
+  const game = {
+    databaseId: `${stamp}61`,
+    name: title,
+    platform: "Nintendo Switch",
+    // 地址里带 missing 的，图片服务故意不给
+    covers: [{ region: "Japan", url: `${covers.base}/missing-jp.png` }],
+  };
+  const output = await importFromJson([game], ["--platform", "Nintendo Switch"]);
+  expect(output).toContain(`已导入（封面没有下到，界面上先显示无图）：《${title} · Switch》`);
+  expect(output).toMatch(/新导入 1 个版本，更新 0 个版本，其中 1 个版本没有封面，0 个版本出错/);
+
+  const titleInput = page.getByLabel("标题");
+  // 联想里照样有它，只是小封面的位置空着
+  const suggestion = () => listbox(page).getByRole("option", { name: new RegExp(`^${title} `) });
+  await openForm(page, "category=game");
+  await titleInput.fill(title);
+  await expect(suggestion()).toContainText("Switch");
+  await expect(suggestion().locator("img")).toHaveCount(0);
+
+  // 照样能选它、存下来
+  await suggestion().click();
+  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("Switch");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+  // 详情页没有图，是一块空画框
+  await expect(page.locator("main img")).toHaveCount(0);
+  // 书架上找得到，卡片上是占位的首字
+  await open(page, `/?q=${encodeURIComponent(title)}`);
+  const card = page.getByRole("link", { name: title, exact: true });
+  await expect(card).toBeVisible();
+  await expect(card.locator("img")).toHaveCount(0);
+
+  // 再导一遍：图还是下不到，版本没有删
+  const again = await importFromJson([game], ["--refresh"]);
+  expect(again).toContain(`封面还是没下到，界面上先显示无图：《${title} · Switch》`);
+  expect(again).toMatch(/新导入 0 个版本，更新 0 个版本，1 个版本没有变化/);
+  await openForm(page, "category=game");
+  await titleInput.fill(title);
+  await expect(suggestion()).toContainText("Switch");
+
+  // 下到了一张认不出的图也一样：不算出错，版本照样导进来、留着
+  const undecodable = `图认不出的游戏 ${tag}`;
+  const broken = await importFromJson(
+    [
+      {
+        databaseId: `${stamp}62`,
+        name: undecodable,
+        platform: "Nintendo Switch",
+        covers: [{ region: "Japan", url: `${covers.base}/broken-jp.png` }],
+      },
+    ],
+    ["--platform", "Nintendo Switch"],
+  );
+  expect(broken).toContain(
+    `已导入（封面没有弄成：无法识别这张图片，界面上先显示无图）：《${undecodable} · Switch》`,
+  );
+  expect(broken).toMatch(/新导入 1 个版本，更新 0 个版本，其中 1 个版本没有封面，0 个版本出错/);
+
+  // 排头那个版本的图下不到、别的版本有图时，作品的封面从有图的那个版本里取
+  const partly = `封面下到一半的游戏 ${tag}`;
+  const repaired = await importFromJson(
+    [
+      {
+        databaseId: `${stamp}71`,
+        name: partly,
+        platform: "Nintendo Switch",
+        ratingCount: 50,
+        covers: [{ region: "Japan", url: `${covers.base}/missing-71.png` }],
+      },
+      {
+        databaseId: `${stamp}72`,
+        name: partly,
+        platform: "Sony Playstation 5",
+        ratingCount: 10,
+        covers: [{ region: "Japan", url: `${covers.base}/72-jp.png` }],
+      },
+    ],
+    ["--platform", "Nintendo Switch,Sony Playstation 5"],
+  );
+  expect(repaired).toContain("给 1 个作品从它的版本里取了封面。");
+  await openForm(page, "category=game");
+  await titleInput.fill(partly);
+  const both = listbox(page).getByRole("option", { name: new RegExp(`^${partly} `) });
+  await expect(both).toContainText("2 个版本");
+  await expect(both.locator("img")).toHaveAttribute("src", /^\/media\//);
+});
+
+test("来源改了条目的名字：版本和中文名挪到该在的作品下，藏品跟着走，腾空的作品删掉", async ({ page }) => {
   if (!covers) throw new Error("封面的图片服务没有开起来");
   const tag = stamp.toString(36);
   const title = `改名测试游戏 ${tag}`;
   const remake = `${title}：重制版`;
+  const zh = `改名中文名 ${tag}`;
   const base = covers.base;
   const game = (index: number, platform: string, releaseDate: string) => ({
-    databaseId: `${stamp}9${index}`,
+    databaseId: `${stamp}5${index}`,
     name: title,
     platform,
     releaseDate,
@@ -571,6 +702,8 @@ test("来源改了条目的名字：版本挪到该在的作品下，藏品跟�
     "--platform",
     "Windows,Nintendo Switch,Sony Playstation 5",
   ]);
+  // 给它写上一个中文名：它是作品自己的资料，来源改名字时跟着游戏走
+  expect(await catalogAliases([`${title} = ${zh}`])).toContain("写进去了：1 个作品有了中文名");
   await openForm(page, "category=game");
   await titleInput.fill(title);
   await expect(work(title)).toContainText("3 个版本");
@@ -594,6 +727,12 @@ test("来源改了条目的名字：版本挪到该在的作品下，藏品跟�
   // 藏品指着的是版本，跟着走：在新名字的作品里选中的就是录过的那一个
   await work(remake).click();
   await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PS5");
+  // 中文名跟着版本挪到了新名字的作品下：输中文名两个都找得到，新名字的那个不算没核对过的
+  await openForm(page, "category=game");
+  await titleInput.fill(zh);
+  await expect(work(title)).toContainText("2 个版本");
+  await expect(work(remake)).toContainText("PS5");
+  expect(await catalogAliases()).not.toMatch(new RegExp(`^${remake}$`, "m"));
 
   // 又改了回去：两组并成一组，版本挪回来，新名字那个作品腾空了，删掉
   const merged = await importFromJson([pc, handheld, playstation], ["--refresh"]);
@@ -603,6 +742,11 @@ test("来源改了条目的名字：版本挪到该在的作品下，藏品跟�
   await titleInput.fill(title);
   await expect(work(title)).toContainText("3 个版本");
   // 同一个游戏不再有两个作品：联想里只有它和底下的“新建”
+  await expect(listbox(page).getByRole("option")).toHaveCount(2);
+  // 原来的作品上中文名还在，新名字的那个作品没有留下来
+  await titleInput.fill(zh);
+  await expect(work(title)).toContainText("3 个版本");
+  await expect(work(remake)).toHaveCount(0);
   await expect(listbox(page).getByRole("option")).toHaveCount(2);
   // 录过的那一件还在 PS5 这个版本上
   await work(title).click();

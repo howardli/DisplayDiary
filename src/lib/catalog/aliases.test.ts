@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { aliasesBy, parseAliases } from "./aliases.ts";
+import {
+  aliasProgress,
+  aliasesBy,
+  listedTitle,
+  parseAliases,
+  parseWithoutAliases,
+  planApply,
+  type AliasWork,
+} from "./aliases.ts";
 import { titleKey } from "./launchbox.ts";
 
 describe("别名清单", () => {
@@ -55,5 +63,98 @@ describe("按作品找别名", () => {
     expect(() =>
       aliasesBy([...entries, { title: "Final Fantasy 7", aliases: ["FFVII"] }], titleKey),
     ).toThrow("“Final Fantasy VII”和“Final Fantasy 7”是同一个作品");
+  });
+});
+
+describe("确认没有别名的名单", () => {
+  it("每行一个作品名，分组标题、注释、空行都不算；名字前面加的反斜杠去掉", () => {
+    expect(
+      parseWithoutAliases(
+        ["# 注释不算", "", "[各来源里都没查到中文名的]", "GRIS", "SOMA", "\\#Blud", "\\[the Sequence]"].join(
+          "\n",
+        ),
+      ),
+    ).toEqual(["GRIS", "SOMA", "#Blud", "[the Sequence]"]);
+  });
+
+  it("以反斜杠、#、[ 或空白开头的名字，写进名单时前面加一个反斜杠，读回来还是原来的名字", () => {
+    const titles = ["Hades", "#Blud", "[the Sequence]", "\\Backslash"];
+    expect(parseWithoutAliases(titles.map(listedTitle).join("\n"))).toEqual(titles);
+  });
+
+  it("同一个作品写了两行报错", () => {
+    expect(() => parseWithoutAliases("GRIS\ngris")).toThrow(
+      "名单第 2 行和第 1 行是同一个作品：gris",
+    );
+  });
+});
+
+describe("中文名核对到哪一步了", () => {
+  const at = new Date("2026-12-04T10:00:00.000Z");
+  const work = (title: string, extra: Partial<AliasWork> = {}): AliasWork => ({
+    title,
+    popularity: null,
+    aliases: [],
+    checkedAt: null,
+    ...extra,
+  });
+  const catalog = [
+    work("Hades", { popularity: 900, aliases: ["哈迪斯"], checkedAt: at }),
+    work("GRIS", { popularity: 50, checkedAt: at }),
+    work("SOMA", { popularity: 80, checkedAt: at }),
+    work("Limbo", { popularity: 300 }),
+    work("Braid", { popularity: 300 }),
+    work("Journey"),
+  ];
+
+  it("有别名的是确认有，没有别名、核对过的是确认没有，没核对过的才要核对，热度高的在前", () => {
+    expect(aliasProgress(catalog)).toEqual({
+      withAliases: 1,
+      confirmedNone: 2,
+      // 一样热的（或者都没有热度的）名字在前的在前
+      unchecked: [catalog[4], catalog[3], catalog[5]],
+    });
+  });
+});
+
+describe("--apply 要写什么", () => {
+  const rows = [
+    { id: "w1", title: "Hades", popularity: 1, aliases: ["哈迪斯"], checkedAt: new Date() },
+    { id: "w2", title: "Limbo", popularity: 1, aliases: [], checkedAt: null },
+    { id: "w3", title: "Final Fantasy VII", popularity: 1, aliases: [], checkedAt: null },
+    { id: "w4", title: "GRIS", popularity: 1, aliases: [], checkedAt: null },
+  ];
+
+  it("清单里的换成新的别名，名单里的只记核对过；名字对得上就行，大小写、写法不必一模一样", () => {
+    expect(
+      planApply(
+        rows,
+        parseAliases("hades = 哈迪斯, 地狱\nFinal Fantasy 7 = 最终幻想7, FF7"),
+        ["gris"],
+        titleKey,
+      ),
+    ).toEqual({
+      updates: [
+        { workId: "w1", aliases: ["哈迪斯", "地狱"] },
+        { workId: "w3", aliases: ["最终幻想7", "FF7"] },
+        { workId: "w4", aliases: null },
+      ],
+      missing: [],
+      both: [],
+    });
+  });
+
+  it("目录里找不到的报出来；既有别名、又在名单里的以别名为准，只写一次", () => {
+    const plan = planApply(rows, parseAliases("Hades = 哈迪斯\nP.T. = P.T."), ["hades", "SOMA"], titleKey);
+
+    expect(plan.missing).toEqual(["P.T.", "SOMA"]);
+    expect(plan.both).toEqual(["hades"]);
+    expect(plan.updates).toEqual([{ workId: "w1", aliases: ["哈迪斯"] }]);
+  });
+
+  it("清单里把同一个作品写了两行就报错", () => {
+    expect(() =>
+      planApply(rows, parseAliases("Final Fantasy VII = 最终幻想7\nFinal Fantasy 7 = FF7"), [], titleKey),
+    ).toThrow("“Final Fantasy VII”和“Final Fantasy 7”是同一个作品，写了两行");
   });
 });

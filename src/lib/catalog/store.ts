@@ -10,7 +10,6 @@ import type {
 import {
   editions,
   externalIds,
-  items,
   media,
   works,
   type Media,
@@ -50,6 +49,10 @@ export interface ImportOutcome {
   changed?: boolean;
   // 这个版本这次挪到了另一个作品下。只有 importEdition 会挪，别的导入没给就是没有
   moved?: boolean;
+  // 封面没弄成的原因：没下到（断线、超时），或者下到了却认不出这张图。null 是没这回事。
+  // 资料照样写进去了，封面留着以后补：版本留在目录里、界面上显示无图，不算导入出错。
+  // 只有 importEdition 这么做，别的导入封面出错照常抛出
+  coverFailed?: string | null;
 }
 
 export interface ImportOptions {
@@ -521,11 +524,9 @@ export interface CatalogEditionInput {
   workExternalId: string;
   work: {
     // 作品按哪个自带的模板记
-  templateId: BuiltInTemplateId;
+    templateId: BuiltInTemplateId;
     title: string;
     attributes: Attributes;
-    // 别名（中文名、简称）。没有就是空数组
-    aliases: string[];
     popularity: number | null;
     raw: Record<string, unknown>;
   };
@@ -538,6 +539,8 @@ export interface CatalogEditionInput {
  * 作品按 workExternalId 认，版本按 externalId 认。之前导过的，资料和库里的一模一样就不动，变了才写回去；
  * 封面也是：来源上还是原来那张就不动，换了图才重新下载（新的没下到就留着原来的）。
  * 一个游戏在各个平台、各个地区的版本就是这么导进来的，见 src/lib/catalog/launchbox.ts。
+ * 作品的别名（中文名、简称）不归来源管：来源的数据里没有它，这里新建时不写、更新时不碰（见 catalog:aliases --apply）。
+ * 入了库就不删：只写、只改。
  */
 export async function importEdition(
   db: Db,
@@ -563,7 +566,6 @@ export async function importEdition(
         .select({
           title: works.title,
           attributes: works.attributes,
-          aliases: works.aliases,
           popularity: works.popularity,
         })
         .from(works)
@@ -574,7 +576,6 @@ export async function importEdition(
         work.title !== input.work.title ||
         work.popularity !== input.work.popularity ||
         !sameData(work.attributes, input.work.attributes) ||
-        !sameData(work.aliases, input.work.aliases) ||
         !sameData(known.raw ?? {}, input.work.raw);
       if (workChanged) {
         await tx
@@ -582,7 +583,6 @@ export async function importEdition(
           .set({
             title: input.work.title,
             attributes: input.work.attributes,
-            aliases: input.work.aliases,
             popularity: input.work.popularity,
           })
           .where(eq(works.id, workId));
@@ -598,7 +598,6 @@ export async function importEdition(
           title: input.work.title,
           templateId: input.work.templateId,
           attributes: input.work.attributes,
-          aliases: input.work.aliases,
           popularity: input.work.popularity,
         })
         .returning({ id: works.id });
@@ -640,6 +639,7 @@ export async function importEdition(
           .update(editions)
           .set({ workId })
           .where(eq(editions.id, existing.editionId));
+        await carryOverAliases(tx, existing.workId, workId);
       }
       const same =
         sameData(existing.attributes, input.attributes) && sameData(existing.raw ?? {}, input.raw);
@@ -677,11 +677,12 @@ export async function importEdition(
     return { workId, editionId: edition.id, created: true, changed: true, moved: false };
   });
 
-  // 作品的封面和排头那个版本的封面是同一张图：只下载一次
+  // 作品的封面和排头那个版本的封面是同一张图：只下载一次。
+  // 没弄成也不算这一条出错（见 ensureCoverSoftly）：资料已经写进去了，封面留着以后补
   const covers: ImportOptions = { ...options, downloads: new Map() };
-  const cover = await ensureCover(db, { editionId }, input.coverUrl, covers, true);
+  const cover = await ensureCoverSoftly(db, { editionId }, input.coverUrl, covers, true);
   const workCover = input.workCoverUrl
-    ? await ensureCover(db, { workId }, input.workCoverUrl, covers, true)
+    ? await ensureCoverSoftly(db, { workId }, input.workCoverUrl, covers, true)
     : null;
   return {
     workId,
@@ -689,78 +690,64 @@ export async function importEdition(
     coverMediaId: cover.coverMediaId,
     coverAdded: cover.coverAdded,
     replacedCover: cover.replacedCover,
+    // 版本的封面没弄成就说它的；版本本来就没有图时，说作品的
+    coverFailed: cover.coverFailed ?? workCover?.coverFailed ?? null,
     created,
     changed: created || changed || cover.coverAdded || Boolean(workCover?.coverAdded),
     moved,
   };
 }
 
-/** 目录里没有封面的版本，删掉了多少。 */
-export interface Removed {
-  editions: number;
-  // 一个版本都不剩、一并删掉的作品
-  works: number;
-  // 没有封面、可有藏品的版本指着它：删了那件藏品就没有版本了，所以留着
-  kept: number;
-  // 删掉（预演时是会删掉）的版本在外部数据库里的编号，调用方拿它记下哪些条目没下到封面
-  keys: string[];
-}
-
 /**
- * 把这个来源里没有封面的版本从公共目录删掉，一个版本都不剩的作品一并删掉（它们的外部编号跟着级联删掉）。
- * 目录只收有封面的条目，可来源上的图有时拿不到：撤了、太大、格式认不出、这次没下到。
- * 有藏品的版本指着它时不删，数在 kept 里，由调用方说出来。自己录的作品和版本不归这个来源管，碰不到。
- * dryRun 时只数不删。
+ * 补一张封面，没弄成也不抛出，交回原因（coverFailed）：没下到（断线、超时）、下到了却认不出这张图，都算。
+ * 资料已经写进库里了，一张图不该让这一条导入算出错：版本留在目录里、界面上显示无图，下次再补（见 importEdition）。
+ * 换图没换成的，原来那张还在。被图片服务器拒绝的照常抛出（CoverRefusedError），调用方要停下来，别一张接一张地再去要。
  */
-export async function removeUncovered(
+async function ensureCoverSoftly(
   db: Db,
-  source: string,
-  { dryRun = false }: { dryRun?: boolean } = {},
-): Promise<Removed> {
-  return db.transaction(async (tx) => {
-    const rows = await tx
-      .select({
-        id: editions.id,
-        workId: editions.workId,
-        key: externalIds.externalId,
-        used: sql<boolean>`exists (select 1 from ${items} where ${items.editionId} = ${editions.id})`,
-      })
-      .from(editions)
-      .innerJoin(externalIds, and(eq(externalIds.editionId, editions.id), eq(externalIds.source, source)))
-      .where(
-        sql`not exists (select 1 from ${media} where ${media.editionId} = ${editions.id} and ${media.spaceId} is null)`,
-      );
-    const doomed = rows.filter((row) => !row.used);
-    const result: Removed = {
-      editions: doomed.length,
-      works: 0,
-      kept: rows.length - doomed.length,
-      keys: doomed.map((row) => row.key),
+  owner: CoverOwner,
+  coverUrl: string | null,
+  options: ImportOptions,
+  replaceChanged: boolean,
+): Promise<Pick<ImportOutcome, "coverMediaId" | "coverAdded" | "replacedCover" | "coverFailed">> {
+  try {
+    const cover = await ensureCover(db, owner, coverUrl, options, replaceChanged);
+    return { ...cover, coverFailed: null };
+  } catch (error) {
+    if (error instanceof CoverRefusedError) throw error;
+    return {
+      coverMediaId: await findCoverId(db, owner),
+      coverAdded: false,
+      replacedCover: false,
+      coverFailed: error instanceof Error ? error.message : String(error),
     };
-    if (doomed.length === 0) return result;
-
-    // 一个版本都不剩的作品：有作品就有版本，这样的作品是删版本剩下的
-    const doomedIds = new Set(doomed.map((row) => row.id));
-    const workIds = [...new Set(doomed.map((row) => row.workId))];
-    const left = await tx
-      .select({ id: editions.id, workId: editions.workId })
-      .from(editions)
-      .where(inArray(editions.workId, workIds));
-    const surviving = new Set(left.filter((row) => !doomedIds.has(row.id)).map((row) => row.workId));
-    const orphanIds = workIds.filter((id) => !surviving.has(id));
-    result.works = orphanIds.length;
-    if (dryRun) return result;
-
-    await tx.delete(editions).where(inArray(editions.id, [...doomedIds]));
-    if (orphanIds.length > 0) await tx.delete(works).where(inArray(works.id, orphanIds));
-    return result;
-  });
+  }
 }
 
 /**
- * 给没有封面的作品补上封面：取它名下排在最前面的那个有封面的版本的图，和导入时一个规矩（见 launchbox.ts 的 toEditions）。
- * 删掉没有封面的版本之后用得上：作品的封面跟着排头那个版本走，排头的删了，就从剩下的版本里重新取。
- * 交回补上了几个。图这次没下到的留着，下次再补。
+ * 版本挪到了另一个作品下之后，把旧作品的中文名、别名连同核对的那一笔也挪过去（见 importEdition）。
+ * 只在新作品还没核对过时挪：它自己核对过了，中文名就是它自己的，不覆盖。旧作品有中文名就带过去，没有的话新作品自己的留着。
+ * 旧作品腾空了要删掉（见 removeEmptyWorks），不挪的话这些就跟着丢了：它们不在来源的数据里，同步补不回来。
+ */
+async function carryOverAliases(tx: Tx, fromWorkId: string, toWorkId: string): Promise<void> {
+  const columns = { aliases: works.aliases, checkedAt: works.aliasesCheckedAt };
+  const [from] = await tx.select(columns).from(works).where(eq(works.id, fromWorkId)).limit(1);
+  const [to] = await tx.select(columns).from(works).where(eq(works.id, toWorkId)).limit(1);
+  if (!from || !to || to.checkedAt !== null) return;
+  if (from.aliases.length === 0 && from.checkedAt === null) return;
+  await tx
+    .update(works)
+    .set({
+      aliases: from.aliases.length > 0 ? from.aliases : to.aliases,
+      aliasesCheckedAt: from.checkedAt ?? new Date(),
+    })
+    .where(eq(works.id, toWorkId));
+}
+
+/**
+ * 给没有封面的作品补上封面：取它名下评分数最多的那个有封面的版本的图，和导入时一个规矩（见 launchbox.ts 的 toEditions）。
+ * 排头那个版本的封面没下到时用得上：作品的封面跟着它走，它没有图，就从别的版本里取一张。
+ * 交回补上了几个。图这次没弄到的留着，下次再补：一个作品补不上不碍着别的，被图片服务器拒绝了才停。
  */
 export async function repairWorkCovers(db: Db, source: string): Promise<number> {
   const bare = await db
@@ -786,8 +773,15 @@ export async function repairWorkCovers(db: Db, source: string): Promise<number> 
     );
     const top = candidates[0];
     if (!top?.sourceUrl) continue;
-    const cover = await ensureCover(db, { workId: id }, top.sourceUrl, {}, true);
-    if (cover.coverAdded) repaired++;
+    try {
+      const cover = await ensureCover(db, { workId: id }, top.sourceUrl, {}, true);
+      if (cover.coverAdded) repaired++;
+    } catch (error) {
+      if (!(error instanceof CoverRefusedError)) continue;
+      // 图片服务器开始拒绝了：剩下的下次再补，别一张接一张地再去要
+      console.warn(`给作品补封面时被图片服务器拒绝了，剩下的下次再补：${error.message}`);
+      break;
+    }
   }
   return repaired;
 }
@@ -795,7 +789,9 @@ export async function repairWorkCovers(db: Db, source: string): Promise<number> 
 /**
  * 把这个来源里一个版本都不剩的作品从公共目录删掉（封面和外部编号跟着级联删掉），交回删了几个。
  * 有作品就有版本，这样的作品是版本挪走了剩下的：来源把条目改了名字，一组条目并到了另一个作品下
- * （见 launchbox-sync.ts 的 resolveWorks）。自己在这个作品下录的版本也算数，还有就不删。
+ * （见 launchbox-sync.ts 的 resolveWorks）。这是导入和同步唯一会删作品的地方：
+ * 游戏本身没丢，在新的名字下，旧作品的中文名和核对的那一笔挪版本时已经带过去了（见 carryOverAliases）。
+ * 自己在这个作品下录的版本也算数，还有就不删。
  */
 export async function removeEmptyWorks(db: Db, source: string): Promise<number> {
   const empty = await db
@@ -808,12 +804,11 @@ export async function removeEmptyWorks(db: Db, source: string): Promise<number> 
   return empty.length;
 }
 
-/** 目录里一个作品现在存着的资料。 */
+/** 目录里一个作品现在存着的资料。中文名、别名和核对的那一笔不在这里：它们不归来源管，比对不看（见 importEdition）。 */
 export interface ImportedWork {
   id: string;
   title: string;
   attributes: Record<string, unknown>;
-  aliases: string[];
   popularity: number | null;
   raw: Record<string, unknown>;
 }
@@ -846,7 +841,6 @@ export async function importedState(db: Db, source: string): Promise<ImportedSta
       id: works.id,
       title: works.title,
       attributes: works.attributes,
-      aliases: works.aliases,
       popularity: works.popularity,
       raw: externalIds.raw,
     })

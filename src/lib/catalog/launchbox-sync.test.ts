@@ -12,7 +12,6 @@ import {
   rememberUncovered,
   resolveWorks,
   retryDue,
-  skipUncovered,
   summaryLine,
   type RemoteArchive,
   type Uncovered,
@@ -98,7 +97,6 @@ function stored(inputs: CatalogEditionInput[], covers = true): ImportedState {
         id: `work-${edition.workExternalId}`,
         title: edition.work.title,
         attributes: structuredClone(edition.work.attributes),
-        aliases: [...edition.work.aliases],
         popularity: edition.work.popularity,
         raw: structuredClone(edition.work.raw),
       });
@@ -115,7 +113,6 @@ const emptyWork = (workExternalId: string, title: string): ImportedWork => ({
   id: `work-${workExternalId}`,
   title,
   attributes: {},
-  aliases: [],
   popularity: null,
   raw: {},
 });
@@ -376,41 +373,91 @@ describe("没下到封面的条目", () => {
     expect(retryDue(record(5, null), image("na.jpg"), triedAt)).toBe(true);
   });
 
-  it("还没到日子的条目不导，在目录里的照样导；跳过的记录交回去接着记着", () => {
-    const uncovered = new Map([
-      // 在目录里：记录再新也照样导，它的资料要更新
-      ["20952", record(1)],
-      ["7", record(4, image("bad.png"))],
-    ]);
-    const result = skipUncovered([computer, playstation, broken], new Set(["20952"]), uncovered, triedAt + 12 * hour);
+  it("在目录里、还没有封面的版本：记录没到再试的日子、来源也没换图的，这次封面先不补，记录接着记着", () => {
+    const inputs = editions(computer, playstation);
+    const plan = planSync(inputs, stored(inputs, false), {
+      skipCover: false,
+      uncovered: new Map([["20952", record(2)]]),
+      now: triedAt + 12 * hour,
+    });
 
-    expect(result.picked.map((game) => game.databaseId)).toEqual(["20952", "218978"]);
-    expect([...result.skipped]).toEqual(["7"]);
+    // 20952 连着两回没下到，要隔 3 天；218978 没有记录，照常去补
+    expect(labels(plan.covers)).toEqual(["218978:edition"]);
+    expect([...plan.waiting]).toEqual(["20952"]);
+    expect(plan.kept).toBe(1);
+    expect(summaryLine(plan, 0)).toBe(
+      "新导入 0 个版本，资料变了 0 个，封面要补或要换 1 个，1 个没变（其中 1 个上回没下到封面、还没到再试的时候，这次先不补）",
+    );
   });
 
-  it("同步完了记一笔：没下到的回数从一数起，跳过的照旧，别的不再记", () => {
-    // 20952 在目录里，试过也没下到，可有藏品指着它，没删：不用再记。9 是数据里已经没有了的
+  it("到了日子，或者来源换了图，就照常去补", () => {
+    const inputs = editions(computer, playstation);
+    const known = stored(inputs, false);
+    const due = planSync(inputs, known, {
+      skipCover: false,
+      uncovered: new Map([["20952", record(2)]]),
+      now: triedAt + 72 * hour,
+    });
+    expect(labels(due.covers)).toEqual(["20952:edition", "218978:edition"]);
+    expect(due.waiting.size).toBe(0);
+
+    const replaced = planSync(inputs, known, {
+      skipCover: false,
+      uncovered: new Map([["20952", record(5, image("old.jpg"))]]),
+      now: triedAt + 12 * hour,
+    });
+    expect(labels(replaced.covers)).toEqual(["20952:edition", "218978:edition"]);
+    expect(replaced.waiting.size).toBe(0);
+  });
+
+  it("记录只管补不补封面：还没导过的条目有记录也照样新建，资料变了的照样更新", () => {
+    const inputs = [...editions({ ...computer, overview: "Changed." }, playstation), ...toEditions([broken], "7")];
+    const plan = planSync(inputs, stored(editions(computer, playstation), false), {
+      skipCover: false,
+      // 20952 连着四回没下到，要隔 7 天；7 也一样
+      uncovered: new Map([
+        ["20952", record(4)],
+        ["7", record(4, image("bad.png"))],
+      ]),
+      now: triedAt + 12 * hour,
+    });
+
+    expect(labels(plan.created)).toEqual(["7:edition"]);
+    expect(plan.changed.map(({ fields }) => fields.join("、"))).toEqual(["作品：raw.overview"]);
+    // 20952 资料变了要写（写的时候会再去找一回封面），218978 没有记录照常去补
+    expect(labels(plan.todo)).toEqual(["20952:edition", "218978:edition", "7:edition"]);
+    expect([...plan.waiting]).toEqual([]);
+  });
+
+  it("同步完了记一笔：没下到的回数接着往上数、日子换成现在，没到日子的照旧，别的不再记", () => {
+    // 20952 到了日子又没下到。7 还没到再试的日子，这回没补。9 是数据里已经没有了的
     const uncovered = new Map([
       ["20952", record(3)],
       ["7", record(2, image("bad.png"))],
       ["9", record(1)],
     ]);
     const at = triedAt + 60_000;
-    const next = rememberUncovered(uncovered, new Set(["7"]), ["218978:edition"], [computer, playstation], at);
+    const next = rememberUncovered(
+      uncovered,
+      new Set(["7"]),
+      editions(computer, playstation),
+      at,
+    );
 
+    expect(next.get("20952")).toEqual({ at: new Date(at).toISOString(), failures: 4, cover: image("na.jpg") });
     expect(next.get("218978")).toEqual({ at: new Date(at).toISOString(), failures: 1, cover: image("jp.jpg") });
     expect(next.get("7")).toEqual(record(2, image("bad.png")));
-    expect([...next.keys()].sort()).toEqual(["218978", "7"]);
+    expect([...next.keys()].sort()).toEqual(["20952", "218978", "7"]);
   });
 
-  it("到了日子又没下到：接着那一笔记，回数加一、日子换成现在；数据里没有了的，封面地址记成空的", () => {
-    const first = rememberUncovered(new Map(), new Set(), ["20952:edition", "9:edition"], [computer], triedAt);
-    const at = triedAt + 8 * 24 * hour;
-    const again = rememberUncovered(first, new Set(), ["20952:edition"], [computer], at);
+  it("头一回没下到：回数从一数起", () => {
+    const first = rememberUncovered(new Map(), new Set(), editions(computer), triedAt);
 
-    expect(first.get("9")).toEqual({ at: new Date(triedAt).toISOString(), failures: 1, cover: null });
-    expect(again.size).toBe(1);
-    expect(again.get("20952")).toEqual({ at: new Date(at).toISOString(), failures: 2, cover: image("na.jpg") });
+    expect(first.get("20952")).toEqual({
+      at: new Date(triedAt).toISOString(),
+      failures: 1,
+      cover: image("na.jpg"),
+    });
   });
 });
 

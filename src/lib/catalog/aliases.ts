@@ -1,6 +1,6 @@
 // 别名清单：一个作品一行，“外文原名 = 中文名, 简称……”。目录里的游戏只有 LaunchBox 上的英文名，
-// 中文名和简称记在 scripts/data/game-aliases.txt 里，导入时按外文原名对到作品上。
-// 这里只把文字读成一个个作品和它的别名，不认作品、不写库，所以可以拿现成的文字来测。
+// 中文名和简称是目录自己的资料，记在作品上（数据库里的 works.aliases），用 catalog:aliases --apply 写进去；
+// 清单只是写给那个命令看的文件。这里只把文字读成一个个作品和它的别名，不认作品、不写库，所以可以拿现成的文字来测。
 
 /** 清单里的一行：一个作品和它的别名。先后照清单里的来，第一个是中文名。 */
 export interface AliasEntry {
@@ -50,7 +50,7 @@ export function parseAliases(text: string): AliasEntry[] {
 }
 
 /**
- * 按作品找别名用的表。keyOf 说两个名字算不算同一个作品（见 titleKey）：清单里是照 LaunchBox 的原名写的，
+ * 按作品名找别名用的表。keyOf 说两个名字算不算同一个作品（见 titleKey）：清单里是照 LaunchBox 的原名写的，
  * 大小写、标点不必和库里的一模一样。按它对上了、却不是同一行的，多半是写重了，报错。
  */
 export function aliasesBy(
@@ -67,4 +67,117 @@ export function aliasesBy(
     titleOf.set(key, title);
   }
   return byKey;
+}
+
+/**
+ * 写进“一行一个作品名”的名单（确认没有别名的名单，见 parseWithoutAliases）时，一个作品名该怎么写：
+ * 名字自己以反斜杠、#、[ 或空白开头的，前面加一个反斜杠，不然会被当成注释、分组标题，或者被去掉空白。
+ */
+export const listedTitle = (title: string): string =>
+  /^[\\#[\s]/.test(title) ? `\\${title}` : title;
+
+/**
+ * 读“核对过、确认没有别名”的名单：每行一个作品名，交给 catalog:aliases --apply --without。
+ * [ 开头的分组标题、# 开头的注释和空行都不算；作品名前面加的那个反斜杠（见 listedTitle）去掉。
+ * 同一个作品写了两行报错。
+ */
+export function parseWithoutAliases(text: string): string[] {
+  const titles: string[] = [];
+  const lineOf = new Map<string, number>();
+  text.split(/\r?\n/).forEach((raw, index) => {
+    const line = index + 1;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("[") || trimmed.startsWith("#")) return;
+    const title = trimmed.startsWith("\\") ? trimmed.slice(1) : trimmed;
+    const first = lineOf.get(title.toLowerCase());
+    if (first !== undefined)
+      throw new Error(`名单第 ${line} 行和第 ${first} 行是同一个作品：${title}`);
+    lineOf.set(title.toLowerCase(), line);
+    titles.push(title);
+  });
+  return titles;
+}
+
+/** 目录里的一个作品，核对中文名用得上的：名字、热度、现在的别名（没有别名的是空数组）、核对的时间（没核对过的是 null）。 */
+export interface AliasWork {
+  title: string;
+  popularity: number | null;
+  aliases: readonly string[];
+  checkedAt: Date | null;
+}
+
+/** 核对的情况。 */
+export interface AliasProgress {
+  /** 有别名的：确认有中文名。 */
+  withAliases: number;
+  /** 没有别名、核对过的：确认没有。 */
+  confirmedNone: number;
+  /** 还没核对过的，热度高的在前。 */
+  unchecked: AliasWork[];
+}
+
+/**
+ * 目录里的作品，中文名核对到哪一步了。核对过的那一笔记在作品上（works.aliases_checked_at，见 catalog:aliases --apply）：
+ * 有别名的是“确认有”，没有别名、核对过的是“确认没有”，没核对过的才要核对。
+ */
+export function aliasProgress(works: readonly AliasWork[]): AliasProgress {
+  const unchecked = works.filter((work) => work.checkedAt === null);
+  // 热度高的在前；一样高（或者都没有热度）的名字在前的在前，每次排出来都一样
+  unchecked.sort(
+    (a, b) =>
+      (b.popularity ?? -1) - (a.popularity ?? -1) || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0),
+  );
+  return {
+    withAliases: works.filter((work) => work.aliases.length > 0).length,
+    confirmedNone: works.filter((work) => work.aliases.length === 0 && work.checkedAt !== null).length,
+    unchecked,
+  };
+}
+
+/** 要写进库里的：作品在库里的编号，和它新的别名。null 是这一回只记核对过、别名不动。 */
+export interface AliasUpdate {
+  workId: string;
+  aliases: string[] | null;
+}
+
+/** 一次 --apply 要写什么。 */
+export interface AliasApply {
+  /** 要写的作品，每个最多一次。既在别名清单里、又在名单里的，以别名为准。 */
+  updates: AliasUpdate[];
+  /** 清单、名单里写了、目录里却找不到的作品名（多半是 LaunchBox 改了名字，或者写错了）。 */
+  missing: string[];
+  /** 既有别名、又在“确认没有”的名单里的：名单里这几行过期了。 */
+  both: string[];
+}
+
+/**
+ * 把一份别名清单（“外文原名 = 中文名, 简称……”）和一份“确认没有”的名单对到目录里的作品上，算出 --apply 要写什么。
+ * 清单里的作品换成新的别名（原来有的换掉），名单里的只记核对过、别名不动。
+ * keyOf 说两个名字算不算同一个作品（见 titleKey）：清单里是照 LaunchBox 的原名写的，大小写、标点不必和库里的一模一样。
+ * 清单里把同一个作品写了两行的报错（见 aliasesBy）。
+ */
+export function planApply(
+  works: readonly (AliasWork & { id: string })[],
+  aliasEntries: readonly AliasEntry[],
+  without: readonly string[],
+  keyOf: (title: string) => string,
+): AliasApply {
+  aliasesBy(aliasEntries, keyOf);
+  const byKey = new Map(works.map((work) => [keyOf(work.title), work]));
+  const updates = new Map<string, AliasUpdate>();
+  const missing: string[] = [];
+  for (const entry of aliasEntries) {
+    const work = byKey.get(keyOf(entry.title));
+    if (!work) missing.push(entry.title);
+    else updates.set(work.id, { workId: work.id, aliases: [...entry.aliases] });
+  }
+  const both: string[] = [];
+  for (const title of without) {
+    const work = byKey.get(keyOf(title));
+    if (!work) missing.push(title);
+    // 清单里有它的以清单为准：它是有中文名的，名单里那一行过期了
+    else if (updates.has(work.id)) both.push(title);
+    else updates.set(work.id, { workId: work.id, aliases: null });
+  }
+  return { updates: [...updates.values()], missing, both };
 }
