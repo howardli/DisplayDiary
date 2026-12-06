@@ -364,7 +364,7 @@ test("自带的模板只能往藏品上加字段，加了之后用它的类别�
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(`画册 ${run}`);
   await dialog.getByLabel("模板").selectOption({ label: "书籍" });
-  await expect(dialog.getByText("作者、出版社、出版年、ISBN。能搜到目录里的书，也能扫 ISBN")).toBeVisible();
+  await expect(dialog.getByText("作者、出版社、出版年、ISBN。能搜到目录里的书")).toBeVisible();
   await dialog.getByRole("button", { name: "新建", exact: true }).click();
   await expect(dialog).toBeHidden();
   await openDetails(page);

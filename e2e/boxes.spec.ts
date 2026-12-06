@@ -279,7 +279,7 @@ async function openOnPhone(page: Page) {
   return { phone, mobile };
 }
 
-test("还没有盒子时录不了：首页让你先建盒子，表头没有录入，表单、添加页、扫码页都回首页", async ({ page }) => {
+test("还没有盒子时录不了：首页让你先建盒子，表头没有录入，表单、添加页都回首页", async ({ page }) => {
   await open(page, "/");
   await expectSignedIn(page);
   await expect(page.getByText("还没有盒子", { exact: true })).toBeVisible();
@@ -294,7 +294,6 @@ test("还没有盒子时录不了：首页让你先建盒子，表头没有录�
     "/items/new?category=game",
     "/items/new?box=00000000-0000-4000-8000-000000000000",
     "/add",
-    "/add/scan",
   ]) {
     await open(page, path);
     await expect(page).toHaveURL(/\/$/);

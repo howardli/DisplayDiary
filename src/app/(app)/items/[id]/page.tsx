@@ -173,8 +173,8 @@ async function ItemContent({
                   ...layerRows(detail, "edition", template),
                 ]
               : []),
-            // 自由添加的藏品层只有一个“条码”，扫到却没查到的条码记在那儿
-          ...layerRows(detail, "item", template),
+            // 藏品层是自己加的字段
+            ...layerRows(detail, "item", template),
           ...commonRows(detail),
         ]}
         />

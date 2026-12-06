@@ -1,6 +1,6 @@
-// 录入时现场打开豆瓣的页面：按 ISBN 查书、贴链接收录书和唱片，开头这一段是一样的。
+// 录入时现场打开豆瓣的页面：贴一个书或唱片的条目链接（书也可以按 ISBN 给），把它收进目录，开头这一段是一样的。
 // 和导入脚本一个规矩：请求前等 4 到 6 秒、如实写明是哪个程序；被拦就停下，不绕。
-// 一次只发一个、被拦之后歇一会儿，在 src/lib/barcode/live.ts 里。
+// 文件末尾是现场查的开关、节奏和刹车：一次只发一个、被拦之后歇一会儿。
 // 只能在服务器端使用。fetch、等待和写库的函数都可以换成假的，方便测试。
 
 import { randomInt } from "node:crypto";
@@ -136,4 +136,37 @@ export async function importMusicWithCover(
     skipCover: true,
   });
   return addCover(db, outcome, outcome.editionId, music.coverUrl, options);
+}
+
+// ---------- 现场查的开关、节奏和刹车 ----------
+// 豆瓣没有开放的接口，也不允许抓取。贴链接收录是个人使用下的灰色做法，
+// 所以规矩和导入脚本一样：一次一个请求，被拦了就停一段时间，不绕。
+// 服务器上一个进程一份，重新启动就清零。
+
+// 被拦之后这么久不再请求
+const COOLDOWN_MS = 2 * 60 * 60 * 1000;
+
+let blockedUntil = 0;
+let queue: Promise<unknown> = Promise.resolve();
+
+/** 现在不能去豆瓣查的原因：设置里关掉了（off），或者刚被拦过、还在歇（blocked）。能查时是 null。 */
+export function doubanPausedReason(): "off" | "blocked" | null {
+  if (process.env.DOUBAN_LIVE_LOOKUP === "0") return "off";
+  return Date.now() < blockedUntil ? "blocked" : null;
+}
+
+/** 豆瓣拒绝了请求：接下来两个小时不再去查。 */
+export function noteBlocked(): void {
+  blockedUntil = Date.now() + COOLDOWN_MS;
+}
+
+/**
+ * 一件一件地做：前一件做完了才开始下一件。
+ * 同时贴了好几个链接也只会一个一个去查，不会一下子发出去好几个请求。
+ */
+export function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const turn = queue.then(task);
+  // 这一件失败不影响下一件，所以把失败吞掉再接下去
+  queue = turn.catch(() => {});
+  return turn;
 }

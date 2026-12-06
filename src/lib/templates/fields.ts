@@ -276,7 +276,6 @@ export function composeTemplate({
       ...onEdition.filter(isChoice).map((field) => field.key),
     ],
     suggestedTags: [...new Set([...(base?.suggestedTags ?? []), ...suggestedTags])],
-    barcodeKey: base?.barcodeKey ?? null,
     hint: base?.hint ?? "自己建的模板，三层都能加字段",
   };
 }

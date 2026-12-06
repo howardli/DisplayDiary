@@ -362,7 +362,7 @@ export async function deleteArea(
 }
 
 /**
- * 录入的三个页面（添加页、扫码页、表单）网址上带着的盒子：要是个编号的样子，而且是这个空间里的盒子才认。
+ * 录入的两个页面（添加页、表单）网址上带着的盒子：要是个编号的样子，而且是这个空间里的盒子才认。
  * 认不出时返回 null，调用方让用户回首页去挑一个盒子。
  */
 export async function requireEntryBox(

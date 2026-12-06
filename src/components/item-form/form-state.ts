@@ -1,5 +1,4 @@
 // 录入表单内部的数据结构，以及把表单内容变成提交数据的规则。
-import { barcodeField } from "@/lib/barcode/codes";
 import { FREE_CATEGORY_ID } from "@/lib/categories/model";
 import {
   FORMAT_KEY,
@@ -45,9 +44,9 @@ export function entryFields(template: TemplateDef, layer: Layer, format?: Format
 export type FormMode = "new" | "existing" | "pickVersion" | "underWork" | "edit";
 
 /** 从哪个入口进到表单来的。 */
-export type FormEntry = "manual" | "photo" | "scan" | "search";
+export type FormEntry = "manual" | "photo" | "search";
 
-/** 表单顶上的一句提示，比如扫码之后说明了查到了什么、没查到怎么办。 */
+/** 表单顶上的一句提示，比如贴的豆瓣链接刚刚收录进了目录。 */
 export interface FormNotice {
   text: string;
   // 提示后面可以带一个链接
@@ -296,32 +295,6 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
     areaId: initial.areaId ?? "",
     common: { ...EMPTY_COMMON, ...initial.common },
   };
-}
-
-/** 条码记在哪一层：有作品和版本的标品记在版本上（书的 ISBN、唱片的条码），自由添加记在藏品上。 */
-export const barcodeLayer = (template: TemplateDef): Layer =>
-  template.hasEdition ? "edition" : "item";
-
-/**
- * 换类别时把扫到的条码带到新类别该放的地方：标品记在版本的条码字段上，自由添加记在藏品的“条码”一栏。
- * next 是换好类别之后的表单，这里只管把条码挪过去。
- */
-export function carryCode(
-  previous: FormState,
-  next: FormState,
-  from?: TemplateDef,
-  to?: TemplateDef,
-): FormState {
-  const fromField = from && barcodeField(from);
-  const current = from && fromField ? previous[barcodeLayer(from)][fromField] : undefined;
-  const code = typeof current === "string" ? current.trim() : "";
-  const toField = to && barcodeField(to);
-  // 没有条码，或者换了类别之后没有地方放它，就原样交回去
-  if (!code || !to || !toField) return next;
-
-  const layer = barcodeLayer(to);
-  const values = { ...next[layer], [toField]: code };
-  return layer === "edition" ? { ...next, edition: values } : { ...next, item: values };
 }
 
 // ---------- 提交 ----------

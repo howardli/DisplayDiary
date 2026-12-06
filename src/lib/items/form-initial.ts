@@ -1,14 +1,9 @@
 import { sourceOf } from "@/lib/items/source";
-import { FREE_CATEGORY_ID } from "@/lib/categories/model";
 import {
   RELATION_TYPE_IDS,
   type RelationType,
 } from "@/lib/templates/registry";
-import {
-  initialForNew,
-  type FormInitial,
-  type FormNotice,
-} from "@/components/item-form/form-state";
+import { type FormInitial } from "@/components/item-form/form-state";
 import type { EditionLookup, ItemDetail, WorkLookup } from "./queries";
 
 const isRelationType = (value: string): value is RelationType =>
@@ -131,47 +126,5 @@ export function initialFromWork(
     workCoverMediaId: work.coverMediaId,
     editions,
     common: {},
-  };
-}
-
-/** 扫到了条码、可是没有现成的版本能用时，表单从哪儿开始、顶上提示一句什么。 */
-export interface CodeStart {
-  initial: FormInitial;
-  notice: FormNotice;
-}
-
-/**
- * 扫到了条码，但没对上现成的版本：起一张空表单，把条码先记在藏品上。
- * 是 ISBN 就从能扫 ISBN 的那个类别开始填（书籍），ISBN 已经放在版本上；
- * 别的从自由添加开始，条码记在藏品的“条码”一栏，之后选了唱片或者游戏，它会挪进版本的“条码”一栏。
- */
-export function initialFromCode(
-  code: string,
-  isbn: string | null,
-  // 没查到的原因：nowhere 问过了也没有；blocked 豆瓣拒绝了；skipped 没去问
-  why: "nowhere" | "blocked" | "skipped",
-  // 条码记在 ISBN 上的那个类别（书籍）的编号。它被藏起来了、或者没有时是 undefined
-  bookCategory: string | undefined,
-  photoIds: string[] = [],
-): CodeStart {
-  const kept = "下次再扫到同一个码就能认出来。";
-  if (isbn && bookCategory) {
-    return {
-      initial: { ...initialForNew(bookCategory, photoIds), edition: { format: "physical", isbn } },
-      notice: {
-        text:
-          why === "blocked"
-            ? "豆瓣暂时拒绝了访问，多半是刚才查得太多。过几个小时再扫一次就能认出来；现在可以先手动填，ISBN 已经记下了。"
-            : why === "skipped"
-              ? "目录里没有这个 ISBN，起个名字就能存。ISBN 已经记下了，" + kept
-              : "目录里没有这个 ISBN，豆瓣上也没找到。起个名字就能存，ISBN 已经记下了，" + kept,
-      },
-    };
-  }
-  return {
-    initial: { ...initialForNew(FREE_CATEGORY_ID, photoIds), item: { barcode: code } },
-    notice: {
-      text: `没查到这个条码。是唱片或者游戏的话选一下类别，条码会放进版本的“条码”一栏；别的就记在这件藏品的“条码”上。${kept}`,
-    },
   };
 }

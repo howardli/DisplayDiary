@@ -1,7 +1,7 @@
 import { getSession } from "@/lib/auth";
-import { doubanPausedReason, noteBlocked, oneAtATime } from "@/lib/barcode/live";
 import { db } from "@/db";
 import { parseDoubanLink } from "@/lib/catalog/douban-link";
+import { doubanPausedReason, noteBlocked, oneAtATime } from "@/lib/catalog/douban-live";
 import { findImportedByLink, importByLink } from "@/lib/catalog/douban-subject";
 import { getEditionForForm } from "@/lib/items/queries";
 import { getDefaultSpaceId } from "@/lib/spaces";
@@ -15,7 +15,7 @@ const PAUSED_MESSAGE = {
 
 /**
  * 录入时用：贴来一个豆瓣的书或唱片的条目链接，把它收录进公共目录，回答可以直接选用的那个版本。
- * 目录里已经有了就不用去问豆瓣。要去问时和扫码查书排同一个队、守同一套规矩（见 src/lib/barcode/live.ts）：
+ * 目录里已经有了就不用去问豆瓣。要去问时守着现场查的规矩（见 src/lib/catalog/douban-live.ts）：
  * 一次一个，被拦了就停下，两个小时之内不再去。
  */
 export async function POST(request: Request) {

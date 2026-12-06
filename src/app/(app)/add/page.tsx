@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   title: "添加藏品",
 };
 
-// 在盒子里添加藏品的起点：搜一个现成的，扫码，拍照，或者从空表单开始。新录的藏品放进这个盒子。
+// 在盒子里添加藏品的起点：搜一个现成的，拍照，或者从空表单开始。新录的藏品放进这个盒子。
 export default function AddPage({ searchParams }: PageProps<"/add">) {
   return (
     <Suspense fallback={<FormSkeleton />}>

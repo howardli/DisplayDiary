@@ -6,8 +6,8 @@ import { login, logout, open, openDetails, openForm, workCard } from "./helpers"
 
 // 目录里新收录了一样东西以后，各空间自己录的同一样东西并过去（见 src/lib/catalog/adopt.ts）：
 // 用它的藏品换成目录里的版本，标题换成目录里那样东西的名字，自己录的那份删掉。
-// 问的是一台假的豆瓣，不碰真的。这个文件排在 scan.spec.ts、subject-link.spec.ts 前面（文件名的先后），
-// 那两个最后会把豆瓣“拦下来”，放在后面才不影响这里。
+// 问的是一台假的豆瓣，不碰真的。这个文件排在 subject-link.spec.ts 前面（文件名的先后），
+// 那个最后会把豆瓣“拦下来”，放在后面才不影响这里。
 
 // 每次运行用不一样的编号：公共目录是留着不清的
 const stamp = Date.now();

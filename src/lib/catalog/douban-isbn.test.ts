@@ -83,7 +83,7 @@ function fakeImport(outcome: Record<string, unknown> = {}) {
 const noPause = async () => {};
 
 describe("按 ISBN 去豆瓣找书", () => {
-  it("跳到条目页就解析出来，用扫到的 ISBN 导进公共目录", async () => {
+  it("跳到条目页就解析出来，用链接上的 ISBN 导进公共目录", async () => {
     const douban = fakeDouban(() => ({ status: 200, body: subjectPage, landed: SUBJECT_URL }));
     const importer = fakeImport();
     let paused = 0;
@@ -102,7 +102,7 @@ describe("按 ISBN 去豆瓣找书", () => {
     expect(douban.calls).toHaveLength(1);
     expect(douban.calls[0].url).toBe(isbnUrl("978-0-306-40615-7"));
     expect(douban.calls[0].headers["User-Agent"]).toBe(CATALOG_USER_AGENT);
-    // 扫到的 ISBN 是 13 位的写法，比条目页上写的更可靠
+    // 链接上的 ISBN 是 13 位的写法，比条目页上写的更可靠
     expect(importer.calls[0].book).toMatchObject({
       subjectId: "2567618",
       title: "三体",

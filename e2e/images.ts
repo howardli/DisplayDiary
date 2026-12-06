@@ -63,16 +63,9 @@ export function photo(index: number) {
   };
 }
 
-// ---------- 条形码 ----------
+// ---------- ISBN ----------
 
-// EAN-13 的编码表。一位数字编成七个模块：左边六位用 L 码或者 G 码，右边六位用 R 码。
-const L = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
-const G = ["0100111", "0110011", "0011011", "0100001", "0011101", "0111001", "0000101", "0010001", "0001001", "0010111"];
-const R = ["1110010", "1100110", "1101100", "1000010", "1011100", "1001110", "1010000", "1000100", "1001000", "1110100"];
-// 第一位是几，决定左边六位各用 L 还是 G
-const PARITY = ["LLLLLL", "LLGLGG", "LLGGLG", "LLGGGL", "LGLLGG", "LGGLLG", "LGGGLL", "LGLGLG", "LGLGGL", "LGGLGL"];
-
-/** EAN-13 的校验位：奇数位乘 1、偶数位乘 3，加起来凑到 10 的倍数差多少。 */
+/** EAN-13（ISBN-13 也是它）的校验位：奇数位乘 1、偶数位乘 3，加起来凑到 10 的倍数差多少。 */
 export function ean13CheckDigit(first12: string): number {
   const sum = first12
     .split("")
@@ -83,29 +76,4 @@ export function ean13CheckDigit(first12: string): number {
 /** 用 12 位数字拼出一个校验位对得上的 EAN-13。 */
 export function ean13(first12: string): string {
   return first12 + ean13CheckDigit(first12);
-}
-
-/** 一张画着 EAN-13 条形码的 PNG，白底黑条，两边留足空白。 */
-export function ean13Png(code: string, module = 4, height = 160): Buffer {
-  const digits = code.split("").map(Number);
-  const bits = [
-    "101",
-    ...digits.slice(1, 7).map((digit, index) => (PARITY[digits[0]]?.[index] === "L" ? L : G)[digit] ?? ""),
-    "01010",
-    ...digits.slice(7).map((digit) => R[digit] ?? ""),
-    "101",
-  ].join("");
-  // 两侧各留十个模块的空白，读码的时候靠它分清条码的边界
-  const quiet = 10;
-  const width = (bits.length + quiet * 2) * module;
-
-  return png(width, height, (x) => {
-    const column = Math.floor(x / module) - quiet;
-    return bits[column] === "1" ? BLACK : ([255, 255, 255] as Rgb);
-  });
-}
-
-/** 可以直接交给 Playwright 上传的条形码图片。 */
-export function barcodeImage(code: string) {
-  return { name: `barcode-${code}.png`, mimeType: "image/png", buffer: ean13Png(code) };
 }

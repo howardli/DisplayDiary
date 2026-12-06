@@ -14,17 +14,12 @@ export function boxHref(id: string | null): string {
   return `/boxes/${id ?? UNASSIGNED_ID}`;
 }
 
-// 录入只能在盒子里进行：添加页、扫码页、表单的网址上都带着盒子，一路跳转时也带着。
+// 录入只能在盒子里进行：添加页、表单的网址上都带着盒子，一路跳转时也带着。
 // 照片、关键词这些别的参数原样接在后面。
 
-/** 盒子里的添加页：搜索、扫码、拍照、手动填写都从这儿进。 */
+/** 盒子里的添加页：搜索、拍照、手动填写都从这儿进。 */
 export function addHref(boxId: string, params?: UrlParams): string {
   return buildUrl("/add", { ...params, box: boxId });
-}
-
-/** 盒子里的扫码页。 */
-export function scanHref(boxId: string, params?: UrlParams): string {
-  return buildUrl("/add/scan", { ...params, box: boxId });
 }
 
 /** 在盒子里录一件新藏品。 */

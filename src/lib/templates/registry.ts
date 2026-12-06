@@ -91,11 +91,6 @@ export interface TemplateDef {
   preference?: readonly string[];
   /** 打标签时点一下就能加上的几个 */
   suggestedTags: readonly string[];
-  /**
-   * 条码记在哪个字段：标品记在版本层（书的 ISBN、唱片的条码），自由添加记在藏品层的“条码”。
-   * 没有这样的字段时是 null
-   */
-  barcodeKey: string | null;
   /** 新建类别、挑模板时，每个模板旁边的一句说明 */
   hint: string;
 }
@@ -295,7 +290,6 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     hint: "平台、版本名、地区。能搜到目录里的游戏",
     hasFormat: true,
     hasEdition: true,
-    barcodeKey: "barcode",
     suggestedTags: ["想玩", "在玩", "已通关"],
     preference: ["platform", "region"],
     // 发行商是版本层的字段：同一个游戏在各个平台、各个地区是不同的发行商发的（见 launchbox.ts 的 editionAttributes）。
@@ -350,7 +344,6 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     hint: "艺术家、专辑类型、流派、媒体格式、厂牌。能搜到目录里的唱片",
     hasFormat: true,
     hasEdition: true,
-    barcodeKey: "barcode",
     suggestedTags: ["想听", "常听"],
     preference: ["mediaFormat"],
     // 目录里的唱片，作品层的后三项和版本名都是从条目的资料里算出来的（见 src/lib/catalog/music-albums.ts）
@@ -415,10 +408,9 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
   book: {
     id: "book",
     label: "书籍",
-    hint: "作者、出版社、出版年、ISBN。能搜到目录里的书，也能扫 ISBN",
+    hint: "作者、出版社、出版年、ISBN。能搜到目录里的书",
     hasFormat: true,
     hasEdition: true,
-    barcodeKey: "isbn",
     suggestedTags: ["想读", "在读", "已读"],
     work: [
       { key: "author", label: "作者", kind: "text" },
@@ -489,7 +481,7 @@ export function builtInTemplate(id: string | undefined | null): TemplateDef | un
 }
 
 /**
- * 没有选类别的藏品（自由添加）按它来记：只有藏品一层，上面只自带一个“条码”。
+ * 没有选类别的藏品（自由添加）按它来记：只有藏品一层，上面一个自带的字段都没有，想记的都写在备注里。
  * 它不是数据库里的模板，只是让“没有模板”也能走同一套读取字段的代码。
  */
 export const FREE_TEMPLATE: TemplateDef = {
@@ -500,13 +492,11 @@ export const FREE_TEMPLATE: TemplateDef = {
   hasEdition: false,
   work: [],
   edition: [],
-  // 扫到一个没查到的条码时记在这儿，下次再扫到同一个码就认得出（见 src/lib/barcode/resolve.ts）
-  item: [{ key: "barcode", label: "条码", kind: "text" }],
+  item: [],
   badges: [],
   subtitle: [],
   subtitleLayer: "edition",
   suggestedTags: [],
-  barcodeKey: "barcode",
 };
 
 // ---------- 每个模板都有的四个字段 ----------

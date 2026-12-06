@@ -71,16 +71,14 @@ describe("按类别校验字段取值", () => {
     }
   });
 
-  it("自由添加只有藏品层，作品层和版本层不收任何字段", () => {
+  it("自由添加只有藏品层：作品层和版本层不收任何字段，藏品层也没有自带的字段", () => {
     const free = FREE_TEMPLATE;
     expect(parseLayer({ author: "x" }, free, "work")).toEqual({ ok: true, value: {} });
     expect(parseLayer({ format: "digital" }, free, "edition")).toEqual({ ok: true, value: {} });
-    // 藏品层只认“条码”。别的想记的都在备注里，那是藏品自己的列，不经过这儿
+    // 藏品层也没有自带的字段：想记的都在备注里，那是藏品自己的列，不经过这儿。
+    // 以前扫到却没查到的条码记在藏品的“条码”上，扫码去掉以后这一栏也不收了
     expect(parseLayer({ madeOn: "2025-03-15" }, free, "item")).toEqual({ ok: true, value: {} });
-    expect(parseLayer({ barcode: " 4988-0012-3456 " }, free, "item")).toEqual({
-      ok: true,
-      value: { barcode: "4988-0012-3456" },
-    });
+    expect(parseLayer({ barcode: " 4988-0012-3456 " }, free, "item")).toEqual({ ok: true, value: {} });
     // 以前存的“自己补充的信息”也是一样：迁移时已经并进备注了，这里不留
     const legacy = parseLayer({ custom: [{ name: "材质", value: "银" }] }, free, "item");
     expect(legacy).toEqual({ ok: true, value: {} });

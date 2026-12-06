@@ -94,11 +94,8 @@ test("录入只能从盒子里进：盒子页的“录入”带着这个盒子�
   await expect(page.getByText("录到「测试盒子」", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "返回" })).toHaveAttribute("href", boxPath);
 
-  // 三条路都带着盒子走
-  await expect(page.getByRole("link", { name: /扫码/ })).toHaveAttribute(
-    "href",
-    new RegExp(`^/add/scan\\?box=${await sharedBox(page)}$`),
-  );
+  // 没有扫码的入口，只剩拍照和手动填写两条路，都带着盒子走
+  await expect(page.getByRole("link", { name: /扫码/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /手动填写/ })).toHaveAttribute(
     "href",
     new RegExp(`^/items/new\\?box=${await sharedBox(page)}$`),

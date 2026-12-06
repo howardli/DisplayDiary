@@ -5,7 +5,6 @@ import type { Source } from "@/lib/items/source";
 import {
   baseOf,
   buildPayload,
-  carryCode,
   emptyState,
   entryFields,
   initialForNew,
@@ -14,18 +13,6 @@ import {
   type FormState,
 } from "./form-state";
 import type { EditionSuggestion } from "./suggestions";
-
-// 一张自由的表单，藏品的“条码”一栏里记着一个扫到的条码
-const freeWithCode = (code: string): FormState => ({
-  ...emptyState("other"),
-  item: { barcode: code },
-});
-
-// 一张书籍的表单，版本上记着 ISBN
-const bookWithCode = (code: string): FormState => ({
-  ...emptyState("book", BUILT_IN.book),
-  edition: { format: "physical", isbn: code },
-});
 
 describe("表单上出哪些字段", () => {
   const keys = (template: TemplateDef, layer: "work" | "edition" | "item", format?: "physical" | "digital") =>
@@ -78,57 +65,8 @@ describe("表单上出哪些字段", () => {
     expect(keys(own, "work")).toEqual(["director"]);
     expect(keys(own, "edition")).toEqual(["year"]);
     expect(keys(own, "item")).toEqual(["f_1"]);
-    expect(keys(FREE_TEMPLATE, "item")).toEqual(["barcode"]);
-  });
-});
-
-describe("换类别时带着扫到的条码", () => {
-  it("从自由添加换成书籍：条码从藏品的“条码”挪进版本上的 ISBN 一栏", () => {
-    const next = carryCode(
-      freeWithCode("9780306406157"),
-      emptyState("book", BUILT_IN.book),
-      FREE_TEMPLATE,
-      BUILT_IN.book,
-    );
-    expect(next.edition).toEqual({ format: "physical", isbn: "9780306406157" });
-    expect(next.item).toEqual({});
-  });
-
-  it("从书籍换成自由添加：ISBN 挪到藏品的“条码”上", () => {
-    const next = carryCode(
-      bookWithCode("9780306406157"),
-      emptyState("other"),
-      BUILT_IN.book,
-      FREE_TEMPLATE,
-    );
-    expect(next.item).toEqual({ barcode: "9780306406157" });
-    expect(next.edition).toEqual({});
-  });
-
-  it("从书籍换成唱片：号码挪进唱片的“条码”一栏", () => {
-    const next = carryCode(
-      bookWithCode("9780306406157"),
-      emptyState("music", BUILT_IN.music),
-      BUILT_IN.book,
-      BUILT_IN.music,
-    );
-    expect(next.edition.isbn).toBeUndefined();
-    expect(next.edition.barcode).toBe("9780306406157");
-    expect(next.item).toEqual({});
-  });
-
-  it("没有条码就原样交回去", () => {
-    const plain = emptyState("book", BUILT_IN.book);
-    expect(carryCode(emptyState("other"), plain, FREE_TEMPLATE, BUILT_IN.book)).toBe(plain);
-    // 条码一栏里只有空白，也算没有
-    expect(carryCode(freeWithCode("  "), plain, FREE_TEMPLATE, BUILT_IN.book)).toBe(plain);
-  });
-
-  it("换了类别之后没有地方放条码的，也不动", () => {
-    // 一个没有条码字段的模板
-    const none: TemplateDef = { ...FREE_TEMPLATE, item: [], barcodeKey: null };
-    const plain = emptyState("other", none);
-    expect(carryCode(freeWithCode("1234"), plain, FREE_TEMPLATE, none)).toBe(plain);
+    // 自由添加在藏品层没有字段
+    expect(keys(FREE_TEMPLATE, "item")).toEqual([]);
   });
 });
 
@@ -137,15 +75,14 @@ describe("提交的备注", () => {
   const spoon: FormState = {
     ...free,
     title: "手作木勺",
-    item: { barcode: "498800123456" },
     common: { ...free.common, notes: "  樟木，18 厘米\n自己做的  " },
   };
 
   it("去掉首尾的空白再交上去，中间的换行留着；它不进任何一层的字段", () => {
     const payload = buildPayload(spoon, FREE_TEMPLATE);
     expect(payload.notes).toBe("樟木，18 厘米\n自己做的");
-    // 自由添加的藏品层只有条码
-    expect(payload.item).toEqual({ barcode: "498800123456" });
+    // 自由添加在藏品层没有字段，备注也没有被塞进去
+    expect(payload.item).toEqual({});
   });
 
   it("空着、只有空白，就是不传", () => {

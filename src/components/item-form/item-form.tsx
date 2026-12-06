@@ -6,7 +6,7 @@ import { CameraIcon, ChevronRightIcon, Loader2Icon } from "lucide-react";
 import { cn } from "cn";
 import { photoParam } from "@/lib/add/flow";
 import { logout } from "@/app/login/actions";
-import { addHref, scanHref } from "@/lib/areas/links";
+import { addHref } from "@/lib/areas/links";
 import type { SaveState } from "@/app/items/actions";
 import { workNames } from "@/lib/catalog/names";
 import { mediaUrl } from "@/lib/media/url";
@@ -46,7 +46,6 @@ import { FieldInput, NativeSelect, type FieldValue, type FormValues } from "./fi
 import {
   baseOf,
   buildPayload,
-  carryCode,
   emptyState,
   entryFields,
   hasValue,
@@ -85,7 +84,7 @@ interface ItemFormProps {
   // “保存并再来一个”回到哪里。不给就没有这个按钮
   continueHref?: string;
   continueLabel?: string;
-  // 表单顶上的一句提示，比如扫码之后说明了查到了什么、没查到怎么办
+  // 表单顶上的一句提示，比如贴的豆瓣链接刚刚收录进了目录
   notice?: FormNotice;
 }
 
@@ -178,7 +177,7 @@ function detailLabels(
  *
  * 怎么排看是从哪儿进来的：
  * - 拍照进来的，照片在最上面，一进来就能接着拍；
- * - 搜到或者扫到了现成的东西，最上面是一张作品卡，目录里有的信息不用再填，照片先收着；
+ * - 搜到了现成的东西，最上面是一张作品卡，目录里有的信息不用再填，照片先收着；
  * - 手动来填的，从类别开始。
  *
  * 表单上出的字段只有两种：每个模板都有的默认字段（名字、入手日期、备注……），和模板里定义的字段，模板里有什么就出什么。
@@ -377,8 +376,7 @@ export function ItemForm({
         tags: previous.tags,
         common: previous.common,
       };
-      // 扫到的条码挪到新类别该放的地方：标品的条码字段在版本上，自由添加的在藏品上
-      return carryCode(previous, reset, template, next);
+      return reset;
     });
   };
 
@@ -621,10 +619,9 @@ export function ItemForm({
   const uploadedIds = form.photos.flatMap((photo) =>
     photo.status === "done" && photo.mediaId ? [photo.mediaId] : [],
   );
-  // 去目录里找、去扫码，都还在当前选的这个盒子里录，照片和名字跟着走
+  // 去目录里找，还是在这个盒子里录，照片和名字跟着走
   const carry = { photos: photoParam(uploadedIds), q: form.title.trim() || undefined };
   const searchLink = addHref(form.areaId, carry);
-  const scanLink = scanHref(form.areaId, carry);
 
   // “更多信息”里面有没有错的：收在里面的字段被服务器指了出来。形态收在里面时，它的错也算里面
   const outsideErrors = new Set([
@@ -1006,13 +1003,6 @@ export function ItemForm({
               <p className="text-sm leading-relaxed text-muted-foreground">
                 是书、唱片或者游戏？
                 <Link
-                  href={scanLink}
-                  className="ml-1 rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  扫一下条码
-                </Link>
-                ，或者
-                <Link
                   href={searchLink}
                   className="ml-1 rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
@@ -1168,7 +1158,7 @@ export function ItemForm({
               </Section>
             )}
 
-            {/* 藏品层只有自己加的字段：自带的模板在藏品层没有字段，自由添加只有一个“条码” */}
+            {/* 藏品层只有自己加的字段：自带的模板和自由添加在藏品层都没有字段 */}
             {optional.item.length > 0 && (
               <Section title="藏品">
                 <FieldGrid>{fieldInputs("item", optional.item)}</FieldGrid>

@@ -262,7 +262,6 @@ describe("自带字段和自己加的字段合成一个模板", () => {
       label: "手办",
       hasFormat: false,
       hasEdition: true,
-      barcodeKey: null,
       suggestedTags: ["想买"],
     });
     expect(def.work.map((f) => f.key)).toEqual([KEYS[0], KEYS[1]]);
@@ -332,7 +331,6 @@ describe("自带字段和自己加的字段合成一个模板", () => {
     ]);
     expect(def.badges).toEqual(BUILT_IN.book.badges);
     expect(def.subtitle).toEqual(BUILT_IN.book.subtitle);
-    expect(def.barcodeKey).toBe("isbn");
     expect(def.hint).toBe(BUILT_IN.book.hint);
     // 重复的不重复列
     expect(def.suggestedTags).toEqual(["想读", "在读", "已读", "想买"]);

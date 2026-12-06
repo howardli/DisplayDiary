@@ -99,12 +99,11 @@ describe("一组模板", () => {
 });
 
 describe("自由添加不是模板，但也能用同一套代码读字段", () => {
-  it("只有藏品层，藏品层只自带一个记扫到的条码的“条码”", () => {
+  it("只有藏品层，藏品层一个自带的字段都没有", () => {
     expect(FREE_TEMPLATE.hasEdition).toBe(false);
     expect(FREE_TEMPLATE.work).toEqual([]);
     expect(FREE_TEMPLATE.edition).toEqual([]);
-    expect(FREE_TEMPLATE.item).toEqual([{ key: "barcode", label: "条码", kind: "text" }]);
-    expect(FREE_TEMPLATE.barcodeKey).toBe("barcode");
+    expect(FREE_TEMPLATE.item).toEqual([]);
     expect(FREE_TEMPLATE.suggestedTags).toEqual([]);
   });
 });

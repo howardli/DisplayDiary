@@ -1,7 +1,7 @@
 // 添加藏品时的入口，以及从一个页面走到另一个页面时记在网址上的东西。
 import type { FormEntry } from "@/components/item-form/form-state";
 
-export const FORM_ENTRIES: readonly FormEntry[] = ["manual", "photo", "scan", "search"];
+export const FORM_ENTRIES: readonly FormEntry[] = ["manual", "photo", "search"];
 
 export const parseEntry = (value: string | string[] | undefined): FormEntry =>
   typeof value === "string" && (FORM_ENTRIES as readonly string[]).includes(value)

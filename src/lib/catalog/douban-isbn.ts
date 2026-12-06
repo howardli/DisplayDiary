@@ -1,5 +1,5 @@
-// 录入时按 ISBN 去豆瓣找一本书，找到就写进公共目录。
-// 取页面和下封面的规矩和导入脚本一样，写在 douban-live.ts 里；一次一个、被拦就停，在 src/lib/barcode/live.ts 里。
+// 录入时按 ISBN 去豆瓣找一本书，找到就写进公共目录。贴过来的链接是按 ISBN 给的（book.douban.com/isbn/…）时走这条路。
+// 取页面和下封面的规矩和导入脚本一样，写在 douban-live.ts 里；一次一个、被拦就停也在那里。
 // 数据库连接由调用方传入，fetch 和写库的函数也可以换成假的，方便测试。
 
 import { normalizeIsbn, parseSubjectPage, subjectIdFromUrl } from "./douban.ts";
@@ -29,7 +29,7 @@ export const isbnUrl = (isbn: string) => `${BOOK_ORIGIN}/isbn/${isbn}/`;
 
 /**
  * 去豆瓣找这个 ISBN 对应的书，找到就导入公共目录。
- * 扫到的 ISBN 用在导入的条目上：条目页上写的可能是旧版的 10 位写法。
+ * 链接上的 ISBN 用在导入的条目上：条目页上写的可能是旧版的 10 位写法。
  */
 export async function lookupBookByIsbn(
   db: Db,

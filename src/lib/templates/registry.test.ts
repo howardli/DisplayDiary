@@ -52,19 +52,14 @@ describe("自带的模板", () => {
     expect(BUILT_IN_LIST.map((template) => template.label)).toEqual(["书籍", "唱片", "游戏"]);
   });
 
-  it("每个都有名字、说明、常用标签、条码记的地方，而且区分实体和数字", () => {
+  it("每个都有名字、说明、常用标签，而且区分实体和数字", () => {
     for (const template of BUILT_IN_LIST) {
       expect(template.label.length, template.id).toBeGreaterThan(0);
       expect(template.hint.length, template.id).toBeGreaterThan(0);
       expect(template.suggestedTags.length, template.id).toBeGreaterThan(0);
-      expect(template.barcodeKey, template.id).not.toBeNull();
       expect(template.hasFormat, template.id).toBe(true);
       expect(template.hasEdition, template.id).toBe(true);
     }
-    // 书的条码是 ISBN，唱片和游戏是普通的条码
-    expect(BUILT_IN.book.barcodeKey).toBe("isbn");
-    expect(BUILT_IN.music.barcodeKey).toBe("barcode");
-    expect(BUILT_IN.game.barcodeKey).toBe("barcode");
   });
 
   it("按编号找：认识的给出来；不认识的、自己建的编号，都当作没有", () => {
@@ -85,8 +80,8 @@ describe("模板的结构", () => {
     }
     expect(layerFields(FREE_TEMPLATE, "work")).toEqual([]);
     expect(layerFields(FREE_TEMPLATE, "edition")).toEqual([]);
-    // 自由添加在藏品层只自带一个“条码”，其余想记的都写在备注里
-    expect(layerFields(FREE_TEMPLATE, "item").map((field) => field.key)).toEqual(["barcode"]);
+    // 自由添加在藏品层一个自带的字段都没有，想记的都写在备注里
+    expect(layerFields(FREE_TEMPLATE, "item")).toEqual([]);
   });
 
   it("每一层里的字段名不重复，标签不为空", () => {

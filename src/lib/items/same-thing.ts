@@ -108,7 +108,7 @@ export function sameAttributes(mine: Attributes, theirs: Attributes): boolean {
 // 条码类的字段：书的 ISBN、唱片和游戏的条码
 const CODE_KEYS = ["isbn", "barcode"] as const;
 
-// 条码比的时候去掉分隔符、不分大小写（存着的可能带着连字符，见 barcode/codes.ts 的 codeAliases）
+// 条码比的时候去掉分隔符、不分大小写（手填的可能带着连字符）
 const codeOf = (value: unknown): string =>
   typeof value === "string" ? value.toUpperCase().replace(/[^0-9A-Z]/g, "") : "";
 

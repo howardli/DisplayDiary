@@ -1,6 +1,6 @@
 // 录入时贴来一个豆瓣的条目链接：打开条目页，读出来，写进公共目录。书和唱片都认。
 // 目录里已经有这个条目、封面也在的，不用去问豆瓣。
-// 取页面和下封面的规矩和导入脚本一样，写在 douban-live.ts 里；一次一个、被拦就停，在 src/lib/barcode/live.ts 里。
+// 取页面和下封面的规矩和导入脚本一样，写在 douban-live.ts 里；一次一个、被拦就停也在那里。
 // 数据库连接由调用方传入，fetch 和写库的函数也可以换成假的，方便测试。
 
 import { normalizeIsbn, parseSubjectPage } from "./douban.ts";
@@ -82,7 +82,7 @@ export async function importByLink(
     );
   }
 
-  // 按 ISBN 给的链接和扫码查书走的是同一条路：它会跳到条目页
+  // 按 ISBN 给的链接会跳到条目页，交给 douban-isbn.ts
   if ("isbn" in link) return lookupBookByIsbn(db, link.isbn, options);
 
   const page = await fetchDoubanPage(`${BOOK_ORIGIN}/subject/${link.subjectId}/`, options);

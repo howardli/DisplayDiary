@@ -45,7 +45,7 @@ export default defineConfig({
       DATA_DIR: E2E_DATA_DIR,
       NEXT_DIST_DIR: ".next-e2e",
       APP_PASSWORD_HASH: E2E_PASSWORD_HASH,
-      // 录入时按 ISBN 现场查书、贴链接收录书和唱片是开着的，但问的是一台假的豆瓣（见 e2e/scan.spec.ts、e2e/subject-link.spec.ts），不碰真的豆瓣。
+      // 录入时贴链接收录书和唱片是开着的，但问的是一台假的豆瓣（见 e2e/subject-link.spec.ts），不碰真的豆瓣。
      // 唱片的地址带着 /music 这一段，假的服务器靠它分清是书还是唱片
       DOUBAN_BOOK_ORIGIN: `http://127.0.0.1:${E2E_DOUBAN_PORT}`,
       DOUBAN_MUSIC_ORIGIN: `http://127.0.0.1:${E2E_DOUBAN_PORT}/music`,

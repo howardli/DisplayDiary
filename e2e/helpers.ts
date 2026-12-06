@@ -67,7 +67,7 @@ async function settle(page: Page) {
 // ---------- 录入只能在盒子里进行 ----------
 
 /**
- * 很多用例都要往表单里录东西，而录入只能在盒子里进行：表单、添加页、扫码页的网址上都要带着盒子。
+ * 很多用例都要往表单里录东西，而录入只能在盒子里进行：表单、添加页的网址上都要带着盒子。
  * 所以整套测试共用一个盒子：谁先用谁建，之后都用它，用例录的东西也都落在它里面。
  * 每次运行之前盒子会被清空，所以名字不用带时间戳。别的用例把它删了的话，再建一个就是。
  */
@@ -137,14 +137,9 @@ export async function openForm(page: Page, query = "", boxId?: string) {
   await settle(page);
 }
 
-/** 在共用的盒子里打开添加页：搜索、扫码、拍照、手动填写的入口。 */
+/** 在共用的盒子里打开添加页：搜索、拍照、手动填写的入口。 */
 export async function openAdd(page: Page, query = "") {
   await openInSharedBox(page, (boxId) => withQuery(`/add?box=${boxId}`, query));
-}
-
-/** 在共用的盒子里打开扫码页。 */
-export async function openScan(page: Page, query = "") {
-  await openInSharedBox(page, (boxId) => withQuery(`/add/scan?box=${boxId}`, query));
 }
 
 /**

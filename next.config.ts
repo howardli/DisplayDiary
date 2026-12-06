@@ -21,9 +21,6 @@ const nextConfig: NextConfig = {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
-      // 扫码用的解码库（zxing-wasm）带着一个 wasm 文件。按 WebAssembly 模块去处理它会出错，
-      // 所以只把它当成一个普通文件。解码库实际从哪儿拿这个文件，由扫码那边的代码告诉它（src/lib/barcode/detector.ts）
-      "**/zxing-wasm/dist/**/*.wasm": { type: "asset" },
     },
   },
 };

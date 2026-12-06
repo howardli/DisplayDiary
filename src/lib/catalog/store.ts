@@ -373,7 +373,7 @@ function bookRaw(book: DoubanBook): Record<string, unknown> {
 
 /**
  * 一个导过的书条目又读了一遍条目页：版本上的资料和原始资料换成现在的，一模一样就不动。只改公共目录里的版本，
- * 别人自己录的版本不归来源管。扫到的 ISBN 和条目页上写的不一样时（旧版的 10 位写法），那个也记上。
+ * 别人自己录的版本不归来源管。链接上的 ISBN 和条目页上写的不一样时（旧版的 10 位写法），那个也记上。
  * 交回资料是不是全一样。
  */
 async function refreshBookEdition(
