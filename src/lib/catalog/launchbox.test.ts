@@ -8,6 +8,7 @@ import {
   titleKey,
   toEditions,
   workIds,
+  workTitle,
   type LaunchBoxCover,
   type LaunchBoxEntry,
 } from "./launchbox.ts";
@@ -263,12 +264,13 @@ describe("整理成版本", () => {
     expect(editions.map((edition) => edition.coverUrl)).toEqual([`${IMAGE_URL}/na.jpg`, null]);
   });
 
-  it("版本带着平台、发行日期和形态，Steam 的编号放进商店标识；不分地区", () => {
+  it("版本带着平台、发行商、发行日期，Steam 的编号放进商店标识；主机上的记实体，电脑上的分不出盒装还是数字版，不替它选；不分地区", () => {
     const [computer, playstation] = toEditions(gta, "13353");
 
+    // Windows 的条目带着 Steam 的编号，可它分不出是零售的盒装还是数字版：形态留给录入的人选
     expect(computer.attributes).toEqual({
-      [FORMAT_KEY]: "physical",
       platform: ["pc"],
+      publisher: "Rockstar Games",
       releaseDate: "2015-04-14",
       storeId: "271590",
     });
@@ -276,7 +278,7 @@ describe("整理成版本", () => {
     expect(playstation.attributes).toEqual({ [FORMAT_KEY]: "physical", platform: ["ps5"] });
   });
 
-  it("作品的开发商、发行商取评分数最多的那个条目，每个版本都带着同一个作品", () => {
+  it("作品的开发商取评分数最多的那个条目，发行商是每个版本自己的；每个版本都带着同一个作品", () => {
     const editions = toEditions(gta, "13353");
 
     expect(editions[0].work).toMatchObject({
@@ -285,7 +287,6 @@ describe("整理成版本", () => {
       popularity: 829,
       attributes: {
         developer: "Rockstar North",
-        publisher: "Rockstar Games",
         // 两个版本里 PC 这版最早（另一版是 2022 年的 PS5 版），所以也是首发年份
         firstReleaseYear: 2015,
       },
@@ -297,7 +298,7 @@ describe("整理成版本", () => {
       platforms: ["Windows", "Sony Playstation 5"],
     });
     expect(editions[0].raw).toMatchObject({
-      region: "North America",
+      coverRegion: "North America",
       rating: 4.3,
       ratingCount: 829,
       steamAppId: "271590",
@@ -357,6 +358,33 @@ describe("整理成版本", () => {
     expect(byYear.work.attributes.firstReleaseYear).toBe(1999);
   });
 
+  it("作品的标题是各条目里写得最多的那个拼法，不跟着评分数走；一样多时用评分数最多的那个条目的", () => {
+    // 评分数最多的是写成 Mega Man II 的那个，可是别的平台都写 Mega Man 2
+    const [group] = groupByTitle([
+      entry({ databaseId: "1", name: "Mega Man II", platform: "Sony Playstation 4", ratingCount: 99 }),
+      entry({ databaseId: "2", name: "Mega Man 2", platform: "Nintendo Entertainment System", ratingCount: 30 }),
+      entry({ databaseId: "3", name: "Mega Man 2", platform: "Windows", ratingCount: 5 }),
+    ]);
+    expect(workTitle(group)).toBe("Mega Man 2");
+    expect(toEditions(group, "1")[0].work.title).toBe("Mega Man 2");
+    // 只有一个条目的就是它自己
+    expect(workTitle([entry({ name: "Pac-Man" })])).toBe("Pac-Man");
+  });
+
+  it("电脑上的条目不写形态：按名字认的 Windows 和 Mac，加上 Platforms.xml 里类别是电脑的别的平台（由调用方传进来）", () => {
+    const [windows] = toEditions([entry({ platform: "Windows" })], "1");
+    expect(windows.attributes).not.toHaveProperty(FORMAT_KEY);
+    const [c64] = toEditions([entry({ platform: "Commodore 64" })], "1", new Set(["Commodore 64"]));
+    expect(c64.attributes).not.toHaveProperty(FORMAT_KEY);
+    // 不在电脑里的主机照旧记实体
+    const [switchVersion] = toEditions(
+      [entry({ platform: "Nintendo Switch" })],
+      "1",
+      new Set(["Commodore 64"]),
+    );
+    expect(switchVersion.attributes[FORMAT_KEY]).toBe("physical");
+  });
+
   it("每个版本带着同一个作品；中文名、别名不在来源的数据里，作品上没有它们（见 catalog:aliases --apply）", () => {
     const editions = toEditions(gta, "13353");
 
@@ -386,7 +414,7 @@ describe("整理成版本", () => {
     expect(edition.coverUrl).toBe(`${IMAGE_URL}/jp.jpg`);
     // 版本不分地区；用的是哪个地区的封面记在原始资料里
     expect(edition.attributes.region).toBeUndefined();
-    expect(edition.raw.region).toBe("Japan");
+    expect(edition.raw.coverRegion).toBe("Japan");
 
     // 表里没有的平台照 LaunchBox 的名字写
     const [other] = toEditions([entry({ platform: "Commodore CDTV" })], "1");

@@ -1,7 +1,13 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_DOUBAN_PORT } from "../playwright.config";
+import { E2E_DATABASE_URL, E2E_DATA_DIR, E2E_DOUBAN_PORT } from "../playwright.config";
 import { ean13, solidPng } from "./images";
+import postgres from "postgres";
 import { brought, login, logout, openAdd, openForm, workCard } from "./helpers";
 
 // 贴一个豆瓣的条目链接，把书或唱片收录进公共目录。问的是一台假的豆瓣，不碰真的。
@@ -28,6 +34,12 @@ const ALBUM2_ID = `${stamp}13`;
 const ALBUM2_TITLE = `贴链接的第二张 ${run}`;
 const GONE_ID = `${stamp}14`;
 const BLOCKED_ID = `${stamp}15`;
+// 早先从文件里带着一点资料导进目录、没有封面的一本，后面再贴它的链接。
+// 17 留给最后一个用例：它要贴一个没见过的条目
+const AGAIN_ID = `${stamp}18`;
+const AGAIN_TITLE = `再贴一次的书 ${run}`;
+const AGAIN_AUTHOR = `再贴一次的作者 ${run}`;
+const AGAIN_ISBN = ean13(`978${String((stamp + 37) % 1_000_000_000).padStart(9, "0")}`);
 
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
@@ -92,6 +104,8 @@ test.beforeAll(async () => {
       page(musicPage(ALBUM_TITLE, ALBUM_ARTIST));
     } else if (pathname === `/music/subject/${ALBUM2_ID}/`) {
       page(musicPage(ALBUM2_TITLE, ALBUM_ARTIST));
+    } else if (pathname === `/subject/${AGAIN_ID}/`) {
+      page(bookPage(AGAIN_TITLE, AGAIN_AUTHOR, AGAIN_ISBN));
     } else if (pathname === `/subject/${BLOCKED_ID}/`) {
       response.writeHead(403);
       response.end();
@@ -239,6 +253,99 @@ test("书的 ISBN 链接也行：跟着跳到条目页。已经按条目收录�
   await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
   await expect(visible(page).getByText(BOOK_TITLE, { exact: true })).toBeVisible();
   expect(asked).toEqual([]);
+});
+
+/** 走真实的导入脚本（catalog:books -- --file），连的是测试数据库，不碰开发数据。 */
+async function importBooksFromJson(rows: unknown[], flags: string[] = []) {
+  const dir = await mkdtemp(path.join(tmpdir(), "display-diary-subject-link-"));
+  try {
+    const file = path.join(dir, "books.json");
+    await writeFile(file, JSON.stringify(rows));
+    await promisify(execFile)(
+      process.execPath,
+      ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/catalog-books.mts", "--file", file, ...flags],
+      {
+        cwd: process.cwd(),
+        env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, DATA_DIR: E2E_DATA_DIR },
+      },
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** 目录里这个豆瓣条目现在存着的：版本上的资料、原始资料，和它挂的那个作品的热度。 */
+async function storedBook(subjectId: string) {
+  const sql = postgres(E2E_DATABASE_URL, { max: 1 });
+  try {
+    const [row] = await sql`
+      select e.attributes, x.raw, w.title, w.popularity
+      from external_ids x
+      join editions e on e.id = x.edition_id
+      join works w on w.id = e.work_id
+      where x.source = 'douban' and x.external_id = ${subjectId}`;
+    return row as { attributes: Record<string, unknown>; raw: Record<string, unknown>; title: string; popularity: number | null };
+  } finally {
+    await sql.end();
+  }
+}
+
+test("封面没下到的，再贴一次链接：封面补上，版本上的资料和原始资料也换成条目页上现在的", async ({ page }) => {
+  // 早先从文件里带着一点资料导进来的：出版社、出版日期是文件里的，没有读过条目页的记号，也没有封面
+  await importBooksFromJson(
+    [
+      {
+        subjectId: AGAIN_ID,
+        title: AGAIN_TITLE,
+        author: AGAIN_AUTHOR,
+        publisher: "旧出版社",
+        publishDate: "1999",
+        isbn: AGAIN_ISBN,
+        binding: "hardcover",
+        coverUrl,
+        votes: 1,
+      },
+    ],
+    ["--no-covers"],
+  );
+  const before = await storedBook(AGAIN_ID);
+  expect(before.attributes).toMatchObject({ publisher: "旧出版社", publishDate: "1999" });
+  expect(before.raw).toMatchObject({ publisher: "旧出版社", publishDate: "1999" });
+  expect(before.raw.page).toBeUndefined();
+
+  // 目录里有它、可封面不在：贴链接时再去问一回豆瓣
+  asked.length = 0;
+  await openAdd(page);
+  await searchBox(page).fill(`https://book.douban.com/subject/${AGAIN_ID}/`);
+  await importRow(page, "这本书").click();
+  await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
+  expect(asked).toEqual([`/subject/${AGAIN_ID}/`]);
+  await expect(workCard(page).locator("img")).toHaveAttribute("src", /^\/media\//);
+
+  // 版本上的资料按条目页上现在的换：出版日期是页面上写到年月的，出版社也换了；原始资料是全的，记着读过条目页
+  const after = await storedBook(AGAIN_ID);
+  expect(after.attributes).toMatchObject({
+    format: "physical",
+    publisher: "贴链接出版社",
+    publishDate: "2001-03",
+    isbn: AGAIN_ISBN,
+    binding: "hardcover",
+  });
+  expect(after.raw).toMatchObject({
+    title: AGAIN_TITLE,
+    author: AGAIN_AUTHOR,
+    translator: null,
+    publisher: "贴链接出版社",
+    publishDate: "2001-03",
+    isbn: AGAIN_ISBN,
+    binding: "hardcover",
+    rating: 9.1,
+    votes: 300,
+    page: "subject",
+  });
+  // 作品是原来那一个，标题不变，只把热度提上去
+  expect(after.title).toBe(AGAIN_TITLE);
+  expect(after.popularity).toBe(300);
 });
 
 test("添加页贴唱片的链接：收进目录，艺术家在作品层", async ({ page }) => {

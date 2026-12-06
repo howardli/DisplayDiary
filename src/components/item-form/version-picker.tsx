@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { PlusIcon } from "lucide-react";
 import { cn } from "cn";
 import {
@@ -12,6 +12,7 @@ import {
   type TemplateDef,
 } from "@/lib/templates/registry";
 import { filterChoices, filterField, matchesFilter } from "@/lib/items/version-order";
+import { EDITION_LABELS } from "@/lib/items/source";
 import { mediaUrl } from "@/lib/media/url";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,8 +28,8 @@ interface VersionPickerProps {
   // 页面已经读好的列表。不给的话自己去取
   editions?: EditionSuggestion[];
   onPick: (edition: EditionSuggestion) => void;
-  // 自己填一个新版本
-  onNew: () => void;
+  // 自己填一个新版本。带上的清单是它现在列着的版本，都能照着填。不给就没有这一格（编辑时只是换到别的版本上）
+  onNew?: (editions: EditionSuggestion[]) => void;
 }
 
 type Loaded =
@@ -67,7 +68,8 @@ const tileClass =
 
 /**
  * 录入时的“你手里的是哪一个？”：一个作品的全部版本，一张卡片一个，点一下就选中。
- * 版本多的时候上面有一排筛选标签。最后一张是“自己填一个新版本”。
+ * 目录里的版本在前，自己填的在后，各带一行小标题，一眼分得开哪些是标准资料。
+ * 版本多的时候上面有一排筛选标签。给出 onNew 时最后一张是“没有我这一版，自己填”。
  */
 export function VersionPicker({ workId, template, editions: given, onPick, onNew }: VersionPickerProps) {
   const [attempt, setAttempt] = useState(0);
@@ -75,6 +77,9 @@ export function VersionPicker({ workId, template, editions: given, onPick, onNew
     given ? { status: "ready", editions: given } : { status: "loading" },
   );
   const [filter, setFilter] = useState<string | null>(null);
+
+  // 自己填：把现在列着的版本都带上，它们都能照着填。还没读出来时只能是空的
+  const startOwn = () => onNew?.(state.status === "ready" ? state.editions : []);
 
   // 页面没给列表时自己去取。页面被藏起来再回来时这个会再跑一遍：读回来之前先显示原来的卡片，不闪骨架屏。
   // 换了作品时整个组件会被重新挂载（见调用处的 key），所以这里不用管“换了作品”
@@ -154,62 +159,74 @@ export function VersionPicker({ workId, template, editions: given, onPick, onNew
           >
             再试一次
           </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={onNew}>
-            自己填一个新版本
-          </Button>
+          {onNew && (
+            <Button type="button" size="sm" variant="ghost" onClick={startOwn}>
+              没有我这一版，自己填
+            </Button>
+          )}
         </div>
       )}
 
       {state.status === "ready" && (
         <div role="group" aria-label="版本" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {shown.map((edition) => {
+          {shown.map((edition, index) => {
             const [first, second] = linesOf(template, edition);
             const name = second ? `${first} · ${second}` : first;
+            // 换了来源就出一行小标题（目录里的排在自己填的前面，见 queries.ts 的 lookupWorkEditions）
+            const headed = index === 0 || shown[index - 1].source !== edition.source;
             return (
-              <button
-                key={edition.editionId}
-                type="button"
-                aria-label={name}
-                title={name}
-                onClick={() => onPick(edition)}
-                className={cn(tileClass, "hover:bg-foreground/[0.04]")}
-              >
-                <span className="relative flex aspect-[3/4] w-full items-end justify-center overflow-hidden rounded-2xl bg-foreground/[0.045] p-2.5 transition-colors group-hover:bg-foreground/[0.07]">
-                  {edition.coverMediaId && (
-                    <img
-                      src={mediaUrl(edition.coverMediaId, "thumb")}
-                      alt=""
-                      loading="lazy"
-                      className="size-full object-contain object-bottom"
-                    />
-                  )}
-                  {edition.itemCount > 0 && (
-                    <span className="absolute top-1.5 right-1.5 rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground backdrop-blur-md">
-                      已有 {edition.itemCount} 件
-                    </span>
-                  )}
-                </span>
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate text-sm font-medium">{first}</span>
-                  {second && (
-                    <span className="truncate text-xs text-muted-foreground">{second}</span>
-                  )}
-                </span>
-              </button>
+              <Fragment key={edition.editionId}>
+                {headed && (
+                  <p className="col-span-full text-xs leading-relaxed text-muted-foreground">
+                    {EDITION_LABELS[edition.source]}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  aria-label={name}
+                  title={name}
+                  onClick={() => onPick(edition)}
+                  className={cn(tileClass, "hover:bg-foreground/[0.04]")}
+                >
+                  <span className="relative flex aspect-[3/4] w-full items-end justify-center overflow-hidden rounded-2xl bg-foreground/[0.045] p-2.5 transition-colors group-hover:bg-foreground/[0.07]">
+                    {edition.coverMediaId && (
+                      <img
+                        src={mediaUrl(edition.coverMediaId, "thumb")}
+                        alt=""
+                        loading="lazy"
+                        className="size-full object-contain object-bottom"
+                      />
+                    )}
+                    {edition.itemCount > 0 && (
+                      <span className="absolute top-1.5 right-1.5 rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground backdrop-blur-md">
+                        已有 {edition.itemCount} 件
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="truncate text-sm font-medium">{first}</span>
+                    {second && (
+                      <span className="truncate text-xs text-muted-foreground">{second}</span>
+                    )}
+                  </span>
+                </button>
+              </Fragment>
             );
           })}
-          <button
-            type="button"
-            onClick={onNew}
-            className={cn(
-              tileClass,
-              "items-center justify-center border border-dashed border-border p-6 text-center text-sm text-muted-foreground",
-              "hover:border-foreground/25 hover:bg-foreground/[0.03] hover:text-foreground",
-            )}
-          >
-            <PlusIcon className="size-6" />
-            自己填一个新版本
-          </button>
+          {onNew && (
+            <button
+              type="button"
+              onClick={startOwn}
+              className={cn(
+                tileClass,
+                "items-center justify-center border border-dashed border-border p-6 text-center text-sm text-muted-foreground",
+                "hover:border-foreground/25 hover:bg-foreground/[0.03] hover:text-foreground",
+              )}
+            >
+              <PlusIcon className="size-6" />
+              没有我这一版，自己填
+            </button>
+          )}
         </div>
       )}
     </div>

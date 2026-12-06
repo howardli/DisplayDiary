@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planBinding, planMusic, groupBooks, type BookWork, type MusicState } from "./rebuild.ts";
+import { samePerson } from "./title-keys.ts";
 
 // 一个唱片的版本当初导进来时的样子：版本层是空的，那一行没写流派、最后一段是介质，被当成了流派
 const imported: MusicState = {
@@ -105,10 +106,12 @@ describe("同一本书分成了几个作品", () => {
     popularity: number | null,
     editions = 1,
     created = 27,
+    editionAuthors: readonly string[] = [],
   ): BookWork => ({
     id,
     title,
     author,
+    editionAuthors,
     popularity,
     editions,
     createdAt: day(created),
@@ -159,10 +162,24 @@ describe("同一本书分成了几个作品", () => {
     ]);
   });
 
-  it("没有作者的不并：没有作者就没法确认是同一本书", () => {
+  it("名下一个作者都认不出的不并：没有作者就没法确认是同一本书", () => {
     expect(
       groupBooks([book("a", "论语", null, 100), book("b", "论语", null, 50), book("c", "论语", "孔子", 20)]),
     ).toEqual([]);
+  });
+
+  it("作者也看名下各个版本自己的：一个只有中文名、一个只有英文名的，作品上的作者对不上，靠版本上两个名字都写的那一个连起来", () => {
+    // 只看作品上记的作者，这两个是两个人（见 title-keys.ts 的 samePerson）
+    expect(samePerson("阿加莎·克里斯蒂", "Agatha Christie")).toBe(false);
+    const groups = groupBooks([
+      book("a", "无人生还", "阿加莎·克里斯蒂", 172200),
+      book("b", "无人生还", "Agatha Christie", 10292, 1, 27, ["[英] 阿加莎·克里斯蒂 (Agatha Christie)"]),
+    ]);
+    expect(groups.map((group) => [group.keep.id, group.removed.map((work) => work.id)])).toEqual([["a", ["b"]]]);
+    // 作品上没有作者的，名下版本有作者也算
+    expect(
+      groupBooks([book("c", "书", null, 100, 1, 27, ["某人"]), book("d", "书", "某人", 50)]).map((group) => group.keep.id),
+    ).toEqual(["c"]);
   });
 
   it("一样热时留版本多的，再留先导进来的", () => {

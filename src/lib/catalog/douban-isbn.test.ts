@@ -108,7 +108,7 @@ describe("按 ISBN 去豆瓣找书", () => {
       title: "三体",
       author: "刘慈欣",
       publisher: "重庆出版社",
-      publishYear: 2008,
+      publishDate: "2008-01",
       isbn: "9780306406157",
     });
     // 封面另外下，所以先不带封面；带上了 Referer，豆瓣的图不带它会拒绝

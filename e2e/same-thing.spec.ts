@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, logout, openDetails, openForm, workCard } from "./helpers";
+import { brought, login, logout, openDetails, openForm, workCard } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
@@ -115,6 +115,8 @@ test("名字很短、拆不出能模糊找的一段的（每一段都只有两�
   await save(page).click();
   await expect(page).toHaveURL(ITEM_URL);
   await expect(page.getByText("还有 1 个藏品用的是同一个版本", { exact: false })).toBeVisible();
+  // 系统替人认了亲，详情页上说一声，不然不知道名字被换成了已有的写法
+  await expect(page.getByText("这样东西之前就录过", { exact: false })).toBeVisible();
 
   await openForm(page, "category=book");
   await page.getByLabel("标题").fill(short);
@@ -129,12 +131,13 @@ test("联想底下那一行：点“加一个自己的版本”，名字和作�
   // 这个名字下不止一个版本：先挑是哪一个，这里自己填一个新的
   await expect(workCard(page)).toContainText(TITLE);
   await expect(workCard(page)).toContainText(AUTHOR);
-  await page.getByRole("button", { name: "自己填一个新版本" }).click();
+  await page.getByRole("button", { name: "没有我这一版，自己填" }).click();
   await expect(page.getByText("下的新版本", { exact: false })).toBeVisible();
 
-  // 作者是已有的，只能看；出版社是这一版自己的，照常填
+  // 名字和作者用已有的：这样东西是自己录的，作者带着原来的值、照常能改；出版社是这一版自己的，照常填
   await openDetails(page);
-  await expect(page.getByLabel("作者")).toHaveCount(0);
+  await expect(page.getByLabel("作者")).toHaveValue(AUTHOR);
+  await expect(brought(page, "author")).toHaveCount(0);
   await page.getByLabel("出版社").fill("丙出版社");
   await save(page).click();
 

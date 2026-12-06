@@ -7,6 +7,7 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import {
+  COMPUTER_PLATFORMS,
   METADATA_URL,
   SOURCE,
   groupByTitle,
@@ -19,6 +20,7 @@ import {
   type LaunchBoxGame,
 } from "../../src/lib/catalog/launchbox.ts";
 import {
+  COMPUTER_CATEGORY,
   detailLines,
   inFullScope,
   labelOf,
@@ -239,16 +241,22 @@ export async function writeUncovered(
  * 挑出来的条目整理成要写进目录的版本，照作品的先后（热门的在前），同一个作品的排在一起。
  * 每个作品用目录里的哪一个见 launchbox-sync.ts 的 resolveWorks：编号在整份数据库里定（all），
  * 目录里已经有这个作品的沿用；来源改了条目的名字时，这一组的版本都归到该在的那个作品下，比对会把要挪的挑出来。
+ * categories 是 Platforms.xml 里每个平台的类别：电脑上的条目不写形态（见 launchbox.ts 的 COMPUTER_PLATFORMS）。
  */
 export function catalogEditions(
   picked: LaunchBoxEntry[],
   all: LaunchBoxEntry[],
   known: ImportedState,
+  categories: ReadonlyMap<string, string> = new Map(),
 ): CatalogEditionInput[] {
   const groups = groupByTitle(picked);
   const works = resolveWorks(groups, known, workIds(all));
+  const computers = new Set([
+    ...COMPUTER_PLATFORMS,
+    ...[...categories].filter(([, category]) => category === COMPUTER_CATEGORY).map(([platform]) => platform),
+  ]);
   return groups.flatMap((group) =>
-    toEditions(group, works.get(titleKey(group[0].name)) ?? group[0].databaseId),
+    toEditions(group, works.get(titleKey(group[0].name)) ?? group[0].databaseId, computers),
   );
 }
 

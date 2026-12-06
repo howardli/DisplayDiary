@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DATABASE_URL, E2E_DATA_DIR } from "../playwright.config";
 import { solidPng } from "./images";
-import { login, logout, open, openForm } from "./helpers";
+import { login, logout, open, openDetails, openForm } from "./helpers";
 
 type Rgb = [number, number, number];
 
@@ -73,9 +73,9 @@ const chooser = (page: Page) => page.getByRole("group", { name: "版本" });
 const version = (page: Page, text: string) =>
   chooser(page).getByRole("button", { name: text, exact: true });
 
-// 最后一张是“自己填一个新版本”，不算版本
+// 最后一张是“没有我这一版，自己填”，不算版本
 const versionCards = (page: Page) =>
-  chooser(page).getByRole("button").filter({ hasNotText: "自己填一个新版本" });
+  chooser(page).getByRole("button").filter({ hasNotText: "没有我这一版" });
 
 const coverSrc = (page: Page) => page.locator("main img").first();
 
@@ -235,9 +235,9 @@ test("联想里一个作品只占一行；每个平台的版本在表单里各�
   expect(playstation).toMatch(/^\/media\//);
   expect(handheld).not.toBe(playstation);
 
-  // 挑好之前不能保存；也可以不挑，自己填一个新版本
+  // 挑好之前不能保存；也可以不挑，自己填一个
   await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
-  await expect(chooser(page).getByRole("button", { name: "自己填一个新版本" })).toBeVisible();
+  await expect(chooser(page).getByRole("button", { name: "没有我这一版，自己填" })).toBeVisible();
 });
 
 test("版本多的时候上面有一排标签，点一下只看那个平台", async ({ page }) => {
@@ -281,6 +281,22 @@ test("选中哪个版本，平台和封面就都是那个版本的", async ({ pa
   await expect(fact(page, "Switch")).toHaveCount(0);
   await expect(coverSrc(page)).toHaveAttribute("src", /^\/media\//);
   expect(await coverSrc(page).getAttribute("src")).not.toBe(handheldCover);
+});
+
+test("电脑上的版本没有替人选形态；发行商是每个版本自己的，记在版本上", async ({ page }) => {
+  await openChooser(page);
+  await version(page, "PC").click();
+  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PC");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+
+  // LaunchBox 分不出 Windows 上的条目是零售的盒装还是数字版：不选形态也能存，详情页上没有形态这一行
+  await expect(fact(page, "PC")).toBeVisible();
+  await expect(fact(page, "实体")).toHaveCount(0);
+  await expect(fact(page, "数字")).toHaveCount(0);
+  // 开发商是作品自己的资料；发行商是版本自己的，跟着平台走
+  await expect(fact(page, DEVELOPER)).toBeVisible();
+  await expect(fact(page, "测试发行商")).toBeVisible();
 });
 
 test("选好了还能换一个版本；用过的版本排在卡片最前面", async ({ page }) => {
@@ -797,4 +813,41 @@ test("来源改了条目的名字：版本和中文名挪到该在的作品下�
   await work(title).click();
   await version(page, "PS5").click();
   await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PS5");
+});
+
+test("目录里没带形态的版本，选了形态就是照着它填一个自己的版本：资料都带过来，只改形态", async ({ page }) => {
+  await openChooser(page);
+  await version(page, "PC").click();
+  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PC");
+
+  // 电脑上的版本没带形态，形态那一排能选
+  await openDetails(page);
+  await page.getByRole("radio", { name: "数字" }).click();
+
+  // 不再用现成的版本，成了在这个作品下自己填的一个。
+  // 平台、发行商这些资料是从它那儿带过来的，不是一个只有形态的空版本；“照着哪一个填”上选中的就是它
+  await expect(page.getByText("下的新版本")).toBeVisible();
+  await expect(page.getByLabel("照着哪一个填").locator("option:checked")).toContainText("PC");
+  await expect(page.getByLabel("发行商")).toHaveValue("测试发行商");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+
+  await expect(page).toHaveURL(ITEM_URL);
+  // 详情页上：形态是自己选的数字，平台、发行商还是目录里的资料；来源写着这是自己填的版本，东西是目录里的
+  await expect(fact(page, "数字")).toBeVisible();
+  await expect(fact(page, "PC")).toBeVisible();
+  await expect(fact(page, "测试发行商")).toBeVisible();
+  await expect(page.getByText("版本资料是你自己填的")).toBeVisible();
+  await expect(page.getByText("这样东西是你自己录的")).toHaveCount(0);
+
+  // 再录一件：挑版本时分两组，目录里的在前、自己填的在后。这样东西现在有 11 个版本了
+  await openForm(page, "category=game");
+  await page.getByLabel("标题").fill(GAME);
+  await page.getByRole("option").filter({ hasText: `${VERSIONS + 1} 个版本` }).click();
+  await expect(chooser(page)).toBeVisible();
+  const cards = chooser(page).getByRole("button").filter({ hasNotText: "没有我这一版" });
+  await expect(chooser(page).getByText("目录里的版本")).toBeVisible();
+  await expect(chooser(page).getByText("你填的版本")).toBeVisible();
+  await expect(cards).toHaveCount(VERSIONS + 1);
+  // 用过的那一个排在自己填的这一组的最前面，也就是最后一张
+  await expect(cards.last()).toContainText("已有 1 件");
 });

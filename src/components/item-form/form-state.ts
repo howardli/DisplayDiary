@@ -12,6 +12,7 @@ import {
 } from "@/lib/templates/registry";
 import type { Attributes } from "@/lib/templates/validation";
 import type { ItemPayload } from "@/lib/items/payload";
+import type { Source } from "@/lib/items/source";
 import { mediaUrl } from "@/lib/media/url";
 import type { EditionSuggestion } from "./suggestions";
 import type { FieldValue, FormValues } from "@/components/item-form/fields";
@@ -70,6 +71,16 @@ export interface CommonValues {
   notes: string;
 }
 
+/**
+ * 自己填版本时能照着填的一个已有版本：它的资料预填进来，改哪儿留哪儿。
+ * 照着目录里的版本填，填出来的就是“目录的资料加上自己改的那几处”，比从零开始填齐全。
+ */
+export interface EditionBase {
+  editionId: string;
+  source: Source;
+  attributes: Attributes;
+}
+
 export interface FormState {
   id?: string;
   // 类别的编号。自由添加的是 other
@@ -89,12 +100,15 @@ export interface FormState {
   coverKey: string | null;
   // 数字版的版本封面
   editionCover: PhotoDraft | null;
-  // 选中的已有版本来自公共目录：封面只能看，不能换
-  editionShared: boolean;
-  // 选中的作品来自公共目录：它的信息只能看，不能改
-  workShared: boolean;
+  // 选中的版本来自哪里：目录的还是自己填的（见 src/lib/items/source.ts）。还没选中时是 null
+  editionSource: Source | null;
+  // 选中的东西来自哪里，还没选中时是 null
+  workSource: Source | null;
   // 选中的作品一共有几个可以选的版本。“换一个版本”还是“自己填一个新版本”看它
   versionCount: number;
+  // 自己填版本时，这样东西名下能照着填的版本；baseId 是现在照着的是哪一个，没照着时是 null
+  bases: EditionBase[];
+  baseId: string | null;
   // 选中的作品的图：它最早的那个有封面的版本上的封面（作品自己不存封面）。回到“选版本”那一步时显示它
   workCoverMediaId: string | null;
   // 选中的作品的中文名和别名，作品卡上显示在标题下面。只用来显示
@@ -124,9 +138,9 @@ export interface FormInitial {
   relations: RelationDraft[];
   photos: { mediaId: string; isCover: boolean }[];
   editionCoverMediaId?: string;
-  // 编辑时：作品和版本来自公共目录，不归这个空间，只能引用不能改
-  sharedWork?: boolean;
-  sharedEdition?: boolean;
+  // 选中的作品和版本来自哪里（见 src/lib/items/source.ts）。编辑时一定给：表单靠它决定哪些资料能改
+  workSource?: Source;
+  editionSource?: Source;
   // 作品卡上的封面
   coverMediaId?: string | null;
   // 选中的版本已经录过几件，最近的那件是哪个
@@ -138,7 +152,7 @@ export interface FormInitial {
   // 作品的中文名和别名
   workChineseName?: string | null;
   workAliases?: string[];
-  // 挑版本那一步的卡片。页面已经读好时直接给，表单就不用再去取
+  // 挑版本那一步的卡片。页面已经读好时直接给，表单就不用再去取；自己填时它们也就是能照着填的那几个
   editions?: EditionSuggestion[];
   // 现在所在的盒子。以前没装盒的旧藏品不填
   areaId?: string;
@@ -185,9 +199,11 @@ export function emptyState(category: string, template?: TemplateDef): FormState 
     photos: [],
     coverKey: null,
     editionCover: null,
-    editionShared: false,
-    workShared: false,
+    editionSource: null,
+    workSource: null,
     versionCount: 0,
+    bases: [],
+    baseId: null,
     workCoverMediaId: null,
     workChineseName: null,
     workAliases: [],
@@ -212,6 +228,26 @@ export function toFormValues(attributes: Attributes): FormValues {
   }
   return values;
 }
+
+/** 一张已经在库里的版本封面：表单里拿着它的编号，没换的话保存时原样带回去。 */
+export const storedCover = (mediaId: string): PhotoDraft => ({
+  key: mediaId,
+  name: "版本封面",
+  mediaId,
+  previewUrl: mediaUrl(mediaId, "thumb"),
+  status: "done",
+});
+
+/** 一个可以选的版本，当作自己填版本时的底子。 */
+export const baseOf = ({
+  editionId,
+  source,
+  editionAttributes,
+}: EditionSuggestion): EditionBase => ({
+  editionId,
+  source,
+  attributes: editionAttributes,
+});
 
 /** 从页面给的初始数据生成表单状态。template 是这个类别用的模板。 */
 export function toFormState(initial: FormInitial, template?: TemplateDef): FormState {
@@ -245,18 +281,13 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
     relations: initial.relations.map((relation) => ({ ...relation })),
     photos,
     coverKey: cover?.mediaId ?? photos[0]?.key ?? null,
-    editionCover: initial.editionCoverMediaId
-      ? {
-          key: initial.editionCoverMediaId,
-          name: "版本封面",
-          mediaId: initial.editionCoverMediaId,
-          previewUrl: mediaUrl(initial.editionCoverMediaId, "thumb"),
-          status: "done",
-        }
-          : null,
-    editionShared: Boolean(initial.sharedEdition),
-    workShared: Boolean(initial.sharedWork),
+    editionCover: initial.editionCoverMediaId ? storedCover(initial.editionCoverMediaId) : null,
+    editionSource: initial.editionSource ?? null,
+    workSource: initial.workSource ?? null,
     versionCount: initial.versionCount ?? 0,
+    // 页面读好的版本清单，自己填时就是能照着填的那几个
+    bases: (initial.editions ?? []).map(baseOf),
+    baseId: null,
     workCoverMediaId: initial.workCoverMediaId ?? null,
     workChineseName: initial.workChineseName ?? null,
     workAliases: initial.workAliases ?? [],
@@ -298,20 +329,23 @@ export function carryCode(
 /**
  * 把表单内容整理成提交给服务器的数据。
  * 规则和服务器上的相对应：数字版不收照片，上传的图当成版本的官方封面；
- * 选用已有版本时只带版本的编号；关联作品只跟作品走。
+ * 选了现成的版本时带版本的编号，它的资料只有自己填的才跟着交上去；
+ * 关联作品只跟作品走，表单里出了关联的编辑器时才带。
  * 日期是从面板上选出来的，写法本来就是规范的（见 src/lib/partial-date.ts），原样交上去。
  */
 export function buildPayload(state: FormState, template?: TemplateDef): ItemPayload {
   const digital = state.edition.format === "digital";
   const common = state.common;
-  const editsWork = state.mode === "new" || state.mode === "edit";
+  // 关联的编辑器只在新建和编辑时出
+  const editsRelations = state.mode === "new" || state.mode === "edit";
 
   return {
     id: state.mode === "edit" ? state.id : undefined,
     category: state.category,
     tags: state.tags,
     title: state.title.trim(),
-    editionId: state.mode === "existing" ? state.editionId : undefined,
+    // 选用现成的版本时带它的编号。编辑时也带：和原来的一样就是没换，不一样就是换到了别的版本上
+    editionId: state.mode === "existing" || state.mode === "edit" ? state.editionId : undefined,
     // 还在挑版本时也带上作品的编号：这样服务器会当成“在它下面新增版本”去校验，
     // 不会因为没选就新建出一个重复的作品
     workId: state.mode === "underWork" || state.mode === "pickVersion" ? state.workId : undefined,
@@ -319,7 +353,7 @@ export function buildPayload(state: FormState, template?: TemplateDef): ItemPayl
     edition: state.edition,
     item: state.item,
     relations:
-      template?.hasEdition && editsWork
+      template?.hasEdition && editsRelations
         ? state.relations
             .filter((relation) => relation.toWorkId)
             .map(({ type, toWorkId }) => ({ type, toWorkId }))

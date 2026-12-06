@@ -2,8 +2,9 @@
 // 不访问任何网站，只用库里存着的资料，所以不连数据库也能测。读库、写库在 scripts/catalog-rebuild.mts。
 //
 //   唱片：按当初从豆瓣读到的资料（external_ids.raw）重新算流派和说明，补上版本层的形态、媒体格式、版本名、发行日期、厂牌、条形码；
-//         同一张专辑分在几个作品下的并到一起（规则见 music-albums.ts），作品的艺术家、专辑类型、首发年份、流派、中文名和别名跟着重算
-//   书：装帧归到模板里的几种装帧上；书名一样、作者是同一个人的作品并到一起
+//         同一张专辑分在几个作品下的并到一起（规则见 music-albums.ts），作品的艺术家、专辑类型、首发年份、流派、别名跟着重算
+//   书：装帧归到模板里的几种装帧上；作品的作者按名下评价人数最多的那个版本重算（见 book-works.ts）；
+//       书名一样、作者是同一个人的作品并到一起
 // 游戏不在这儿：它们的资料在 LaunchBox 的数据包里，用 catalog:games -- --refresh 重套。
 
 import { normalizeBinding, normalizeKey } from "./douban.ts";
@@ -138,6 +139,8 @@ export interface BookWork {
   id: string;
   title: string;
   author: string | null;
+  // 名下各个公共版本自己的作者：读过条目页的版本，原始资料里才有（见 store.ts 的 importBook）；早先导进来的没有
+  editionAuthors: readonly string[];
   popularity: number | null;
   // 名下有几个版本
   editions: number;
@@ -155,20 +158,24 @@ export interface BookMerge {
 /**
  * 公共目录里的书，书名、作者一样的作品是同一本书（怎么算一样见 store.ts 的 findPublicBookWork，导入时按同一个规矩找）：
  * 书名只差标点、空白的，作者是同一个人的（写法可以不一样，见 title-keys.ts 的 samePerson），都算同一本。
+ * 作者不只看作品上记的那一个，名下各个版本自己的作者也算：同一本书的不同版本，作者的写法一个只有中文名、
+ * 另一个中文名英文名都写，还有的只写了英文名，拿各版本自己的作者比，两头才连得起来（只看作品上的那一个，连不到）。
  * 留下热度最大的那个（一样热时留版本多的、再留先导进来的），别的并进来。
- * 没有作者的作品不并：没有作者就没法确认是同一本书。交回的每一组里 removed 至少有一个。
+ * 名下一个作者都认不出的作品不并：没有作者就没法确认是同一本书。交回的每一组里 removed 至少有一个。
  */
 export function groupBooks(works: readonly BookWork[]): BookMerge[] {
+  // 一个作品名下认识的所有作者
+  const authorsOf = (work: BookWork): readonly (string | null)[] => [work.author, ...work.editionAuthors];
   // 书名一样的放在一桶里，再两两比作者：作者的写法可以不一样，不能拿“书名|作者”当键分组
   const byTitle = new Map<string, BookWork[]>();
   for (const work of works) {
-    if (!work.author) continue;
+    if (authorsOf(work).every((author) => !author)) continue;
     const key = normalizeKey(work.title);
     byTitle.set(key, [...(byTitle.get(key) ?? []), work]);
   }
   const groups: BookWork[][] = [];
   for (const bucket of byTitle.values()) {
-    // 并查集：A 和 B 是同一个人、B 和 C 也是时，三本并成一组
+    // 并查集：A 和 B 的作者是同一个人、B 和 C 也是时，三本并成一组
     const parent = bucket.map((_, index) => index);
     const find = (index: number): number => {
       while (parent[index] !== index) {
@@ -179,7 +186,9 @@ export function groupBooks(works: readonly BookWork[]): BookMerge[] {
     };
     bucket.forEach((mine, i) =>
       bucket.forEach((theirs, j) => {
-        if (i < j && samePerson(mine.author, theirs.author)) parent[find(i)] = find(j);
+        if (i >= j) return;
+        const same = authorsOf(mine).some((a) => authorsOf(theirs).some((b) => a && b && samePerson(a, b)));
+        if (same) parent[find(i)] = find(j);
       }),
     );
     const merged = new Map<number, BookWork[]>();

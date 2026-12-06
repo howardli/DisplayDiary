@@ -2,6 +2,7 @@
 // 这里只解析、不发请求，所以可以拿保存下来的页面来测。
 
 import * as cheerio from "cheerio";
+import { normalizeDate } from "../partial-date.ts";
 import { BUILT_IN, FORMAT_KEY } from "../templates/registry.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
 
@@ -21,7 +22,9 @@ export interface DoubanBook {
   author: string | null;
   translator: string | null;
   publisher: string | null;
-  publishYear: number | null;
+  // 出版时间，整理成规范的写法：2019、2019-10、2019-10-05（见 publishDateOf）。
+  // 以前是只记年的数字（出版年份），月日丢了；现在完整的日期也记在原始资料里
+  publishDate: string | null;
   isbn: string | null;
   // 已经换成了类别字段里的取值，比如 paperback；没见过的装帧照原样留着
   binding: string | null;
@@ -29,6 +32,8 @@ export interface DoubanBook {
   rating: number | null;
   // 评价人数，当作热度
   votes: number | null;
+  // 是从条目页上读到的。榜单页上读到的只有编号、书名和封面，没有这一项：那一点资料不拿去改已经导过的条目
+  fromSubject?: true;
 }
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -106,7 +111,7 @@ export function parseSubjectPage(html: string, subjectId: string): DoubanBook | 
     author: info["作者"] ?? info["编者"] ?? null,
     translator: info["译者"] ?? null,
     publisher: info["出版社"] ?? null,
-    publishYear: parsePublishYear(info["出版时间"] ?? info["出版年"]),
+    publishDate: publishDateOf(info["出版时间"] ?? info["出版年"]),
     isbn: normalizeIsbn(info["ISBN"]),
     // 已经换成了类别字段里的取值，比如 paperback；写法归不到一起的当作没有
     binding: info["装帧"] ? normalizeBinding(info["装帧"]) : null,
@@ -118,6 +123,7 @@ export function parseSubjectPage(html: string, subjectId: string): DoubanBook | 
     // 还没人评分时页面上是空的，不能当成 0 分
     rating: toNumber($("strong.rating_num").text()),
     votes: toNumber($('span[property="v:votes"]').text()),
+    fromSubject: true,
   };
 }
 
@@ -162,10 +168,14 @@ export function normalizeIsbn(text: string | null | undefined): string | null {
   return null;
 }
 
-/** 从“2008-12”“1993年3月”这样的写法里取出年份。 */
-export function parsePublishYear(text: string | null | undefined): number | null {
-  const year = /(?<!\d)(1[5-9]\d{2}|20\d{2})(?!\d)/.exec(text ?? "")?.[1];
-  return year ? Number(year) : null;
+/**
+ * 页面上的出版时间，整理成规范的写法：2019、2019-10、2019-10-05（见 src/lib/partial-date.ts 的 normalizeDate），
+ * 同唱片的发行时间。整理不出来、后面还带着别的字的（“2004年2月第1版”），取第一个像年份的四位数，只留那一年。
+ */
+export function publishDateOf(text: string | null | undefined): string | null {
+  const date = normalizeDate(text);
+  if (date !== null) return date;
+  return /(?<!\d)(1[5-9]\d{2}|20\d{2})(?!\d)/.exec(text ?? "")?.[1] ?? null;
 }
 
 // 比较书名用的“长相”键在 title-keys.ts 里；这里再导出一次，导入脚本原来就是从这儿拿的
@@ -180,7 +190,7 @@ export function toBookAttributes(book: DoubanBook) {
         [FORMAT_KEY]: "physical",
         publisher: book.publisher,
         translator: book.translator,
-        publishYear: book.publishYear,
+        publishDate: book.publishDate,
         isbn: book.isbn,
         binding: book.binding,
       },

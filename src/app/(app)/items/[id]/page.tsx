@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { PencilIcon, TagIcon } from "lucide-react";
 import { cn } from "cn";
 import { DeleteItemButton } from "@/components/delete-item-button";
+import { ItemNotice } from "@/components/item-notice";
 import { PageHeading } from "@/components/page-bits";
 import { PhotoGallery, type GalleryPhoto } from "@/components/photo-gallery";
 import { slotRatioFor } from "@/lib/images/layout";
@@ -30,6 +31,7 @@ import {
   type TemplateDef,
 } from "@/lib/templates/registry";
 import { buildUrl } from "@/lib/items/filters";
+import { parseSaveNote, saveNoteText } from "@/lib/items/save-note";
 import { workNames } from "@/lib/catalog/names";
 import { getItemDetail, type ItemDetail } from "@/lib/items/queries";
 import { getDefaultSpaceId } from "@/lib/spaces";
@@ -48,19 +50,27 @@ function galleryPhoto({ id, width, height, originalKey, mediumKey }: Media): Gal
   return { id, width, height, originalIsMedium: originalKey === mediumKey };
 }
 
-export default function ItemPage({ params }: PageProps<"/items/[id]">) {
+export default function ItemPage({ params, searchParams }: PageProps<"/items/[id]">) {
   return (
     <Suspense fallback={<DetailSkeleton />}>
-      <ItemContent params={params} />
+      <ItemContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
+async function ItemContent({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   // 先声明等真正的请求进来再往下走：预渲染阶段不读登录状态，也不查数据库。
   await connection();
   await requireSession();
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  // 保存时系统替人做了什么（手填的那样东西其实之前录过，归到了它下面）：网址上带着，页面上说一声
+  const note = parseSaveNote(query.note);
   const spaceId = await getDefaultSpaceId();
   const [detail, templates] = await Promise.all([
     getItemDetail(spaceId, id),
@@ -112,6 +122,8 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
           <DeleteItemButton itemId={item.id} title={item.title} backHref={box} />
         </PageHeading>
 
+        {note && <ItemNotice text={saveNoteText(note)} />}
+
         {/* 形态、版本上的小标签、所在的盒和标签排成一行。触屏上徽标高一点，手指才点得中 */}
         <div className="flex flex-wrap items-center gap-1.5">
           {/* 已经不在手里的，标题下面第一眼就是它 */}
@@ -161,10 +173,23 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
                 ]
               : []),
             // 自由添加的藏品层只有一个“条码”，扫到却没查到的条码记在那儿
-            ...layerRows(detail, "item", template),
-            ...commonRows(detail),
-          ]}
+          ...layerRows(detail, "item", template),
+          ...commonRows(detail),
+        ]}
         />
+
+        {/* 来源。目录里的是标准资料，不用标；自己录的东西、自己填的版本写明，看的人知道这份资料是谁写的 */}
+        {(work?.ownerSpaceId != null || edition?.ownerSpaceId != null) && (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            {[
+              work?.ownerSpaceId != null ? "这样东西是你自己录的，不在目录里" : null,
+              edition?.ownerSpaceId != null ? "版本资料是你自己填的" : null,
+            ]
+              .filter(Boolean)
+              .join("；")}
+            。
+          </p>
+        )}
 
         {work && detail.outgoing.length + detail.incoming.length > 0 && (
           <section className="flex flex-col gap-3">

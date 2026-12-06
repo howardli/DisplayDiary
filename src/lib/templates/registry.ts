@@ -298,10 +298,11 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     barcodeKey: "barcode",
     suggestedTags: ["想玩", "在玩", "已通关"],
     preference: ["platform", "region"],
+    // 发行商是版本层的字段：同一个游戏在各个平台、各个地区是不同的发行商发的（见 launchbox.ts 的 editionAttributes）。
+    // 书的出版社、唱片的厂牌也是版本层的
     work: [
       { key: "series", label: "系列", kind: "text" },
       { key: "developer", label: "开发商", kind: "text" },
-      { key: "publisher", label: "发行商", kind: "text" },
       { key: "firstReleaseYear", label: "首发年份", kind: "number" },
     ],
     edition: [
@@ -328,6 +329,7 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
         allowCustom: true,
         filterable: true,
       },
+      { key: "publisher", label: "发行商", kind: "text" },
       { key: "releaseDate", label: "发行日期", kind: "date" },
       { key: "barcode", label: "条码", kind: "text" },
       {
@@ -368,7 +370,6 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
           { value: "cd", label: "CD" },
           { value: "sacd", label: "SACD" },
           { value: "lp", label: "LP" },
-          { value: "ep", label: "EP" },
           { value: "single12", label: "12 寸单曲" },
           { value: "single7", label: "7 寸单曲" },
           { value: "cassette", label: "磁带" },
@@ -442,7 +443,8 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
         ],
         allowCustom: true,
       },
-      { key: "publishYear", label: "出版年份", kind: "number" },
+      // 可以只写到年或者年月，同入手日期（见 src/lib/partial-date.ts）。以前是只记年的数字“出版年份”
+      { key: "publishDate", label: "出版日期", kind: "date" },
       {
         key: "printing",
         label: "版次",
@@ -467,7 +469,7 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     ],
     item: { physical: [], digital: [] },
     badges: ["binding"],
-    subtitle: ["publisher", "publishYear", "translator"],
+    subtitle: ["publisher", "publishDate", "translator"],
     subtitleLayer: "edition",
   },
 };

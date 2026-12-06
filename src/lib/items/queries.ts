@@ -37,6 +37,7 @@ import {
 } from "@/lib/templates/registry";
 import { deleteMediaFiles, listPhotos } from "@/lib/media/queries";
 import { pruneUnusedTags, tagsForItem } from "@/lib/tags/queries";
+import { workNames } from "@/lib/catalog/names";
 import type { Attributes } from "@/lib/templates/validation";
 import {
   chunkSpellings,
@@ -46,6 +47,7 @@ import {
   type ThingLike,
 } from "./same-thing";
 import { sortVersions, valuesOf, type Preference } from "@/lib/items/version-order";
+import { sourceOf, type Source } from "@/lib/items/source";
 import {
   PAGE_SIZE,
   type CardCover,
@@ -337,10 +339,13 @@ export interface EditionLookup {
   siblings: number;
   // 作品的图：它最早的那个有封面的版本上的封面（见 coverEdition），没有时是 null。回到“选版本”那一步时显示它
   workCoverMediaId: string | null;
-  // 来自公共目录，不归这个空间：只能引用，不能改，也不能换封面
-  shared: boolean;
-  // 作品来自公共目录
-  workShared: boolean;
+  // 版本自己的封面，没有时是 null。coverMediaId 在版本没有封面时顶上作品的图，这个不会。
+  // 自己填的数字版带着封面时，表单要知道它原来就有，没换的话留着
+  ownCoverMediaId: string | null;
+  // 版本的来源：目录的只能引用，不能改，也不能换封面；自己填的能改（见 src/lib/items/source.ts）
+  source: Source;
+  // 作品的来源
+  workSource: Source;
 }
 
 // 有几个藏品在用这个版本。
@@ -391,6 +396,8 @@ async function editionRows(
       )`,
       coverMediaId: lookupCover,
       workCoverMediaId: workImage().as("work_cover_media_id"),
+      // 版本自己的封面。只能配合查询构造器用，直接拼进 sql 会只剩别名
+      ownCoverMediaId: coverId(qualified(editions, "id")).as("own_cover_media_id"),
       // 同一个作品下、这个空间能选的版本有几个。子查询里要再读一次 editions，所以给它起个别名
       siblings: sql<number>`(${db
         .select({ total: sql<number>`count(*)::int` })
@@ -430,8 +437,9 @@ async function editionRows(
       coverMediaId: row.coverMediaId,
       siblings: row.siblings,
       workCoverMediaId: row.workCoverMediaId,
-      shared: row.editionOwnerId !== spaceId,
-      workShared: row.workOwnerId === null,
+      ownCoverMediaId: row.ownCoverMediaId,
+      source: sourceOf(row.editionOwnerId),
+      workSource: sourceOf(row.workOwnerId),
     };
   });
 }
@@ -467,8 +475,8 @@ interface WorkBase {
   attributes: Record<string, unknown>;
   // 作品的图：它最早的那个有封面的版本上的封面（见 coverEdition），没有时是 null
   coverMediaId: string | null;
-  // 来自公共目录，不归这个空间：只能引用，不能改
-  shared: boolean;
+  // 东西的来源：目录的只能引用，不能改；自己录的能改
+  source: Source;
 }
 
 /** 一个作品连同它版本的情况。录入时选它、选它的版本，都要看这些。 */
@@ -499,19 +507,23 @@ async function workRows(
       templateId: works.templateId,
       attributes: works.attributes,
       coverMediaId: workCover.as("cover_media_id"),
-      shared: sql<boolean>`${works.ownerSpaceId} is null`.as("shared"),
+      ownerId: works.ownerSpaceId,
     })
     .from(works)
     .where(and(...where))
     .orderBy(...orderBy)
     .limit(limit);
-  return rows.map((row) => ({
-    ...row,
-    templateName: templates.get(row.templateId)?.name ?? "",
-    attributes: row.attributes ?? {},
-    chineseName: row.chineseName ?? null,
-    aliases: row.aliases ?? [],
-  }));
+  return rows.map((row) => {
+    const { ownerId, ...rest } = row;
+    return {
+      ...rest,
+      templateName: templates.get(row.templateId)?.name ?? "",
+      attributes: row.attributes ?? {},
+      chineseName: row.chineseName ?? null,
+      aliases: row.aliases ?? [],
+      source: sourceOf(ownerId),
+    };
+  });
 }
 
 /**
@@ -562,7 +574,8 @@ async function withEditions(
 /**
  * 按标题找作品，中文名和别名里也找：录入时用来选：只有一个版本的，点一下就选中它；有多个的，进表单再选是哪一个。
  * 选关联作品时也用它。templateIds 限定在哪几个模板里找，不给就在所有作品里找。
- * 自己的藏品用得多的作品在前，其次是热门的。
+ * 自己的藏品用得多的作品在前。其次是热门的：只在一个模板里找时按热度排；跨着几个模板找时（添加页的搜索）
+ * 按它在它那个模板里排第几热门排：豆瓣的评价人数和 LaunchBox 的评分数不是一个尺度，直接比热度的话游戏永远排在后面。
  */
 export async function lookupWorks(
   spaceId: string,
@@ -584,13 +597,20 @@ export async function lookupWorks(
 
   // 用得多是指它的版本里被自己的藏品用得最多的那个
   const used = sql<number>`coalesce(max(${useCount}), 0)`;
+  // 在它那个模板里排第几热门。热度的中位数是书四千多、唱片两千多、游戏三个，几个模板之间没法直接比
+  const hot = sql<number>`row_number() over (partition by ${works.templateId} order by ${works.popularity} desc nulls last, ${byTitle(works.title)})`;
   const ranked = await db
     .select({ workId: works.id })
     .from(works)
     .leftJoin(editions, and(eq(editions.workId, works.id), editionVisibleToSpace(spaceId)))
     .where(and(...where))
-    .groupBy(works.id, works.popularity, works.title)
-    .orderBy(sql`${used} desc`, sql`${works.popularity} desc nulls last`, byTitle(works.title))
+    .groupBy(works.id, works.templateId, works.popularity, works.title)
+    .orderBy(
+      sql`${used} desc`,
+      ...(templateIds && templateIds.length > 1 ? [sql`${hot} asc`] : []),
+      sql`${works.popularity} desc nulls last`,
+      byTitle(works.title),
+    )
     .limit(limit);
   return withEditions(
     spaceId,
@@ -622,10 +642,52 @@ export interface SameThingFound {
   editionFormat: Format | null;
 }
 
+/** 一样东西名下那个资料一模一样的版本。 */
+export interface SameEditionFound {
+  editionId: string;
+  // 归不归这个空间：目录里的版本不归，只能引用
+  owned: boolean;
+  format: Format | null;
+}
+
+/**
+ * 一样东西名下、这个空间能选的版本里，资料和给出的一模一样的那个。没有时是 null。
+ * 已经录重了的取先录的那个。在它下面自己填版本时用它：填的和他人的某一版一模一样，就用那一版，不再建一个重复的。
+ */
+export async function findSameEdition(
+  spaceId: string,
+  workId: string,
+  edition: Attributes,
+): Promise<SameEditionFound | null> {
+  const versions = await db
+    .select({
+      id: editions.id,
+      attributes: editions.attributes,
+      ownerId: editions.ownerSpaceId,
+    })
+    .from(editions)
+    .where(
+      and(
+        eq(editions.workId, workId),
+        or(eq(editions.ownerSpaceId, spaceId), isNull(editions.ownerSpaceId)),
+      ),
+    )
+    .orderBy(asc(editions.createdAt), asc(editions.id));
+  const same = versions.find((version) => sameAttributes(version.attributes, edition));
+  if (!same) return null;
+  return {
+    editionId: same.id,
+    owned: same.ownerId === spaceId,
+    format: isFormat(same.attributes.format) ? same.attributes.format : null,
+  };
+}
+
 /**
  * 这样东西录过没有：公共目录里的和自己空间里的都算，只在按同一个模板记的作品里找，规矩见 same-thing.ts。
  * 找到了，再看看它名下有没有哪个版本的资料和填的一模一样：有就该直接用那个版本，不再建一个重复的。
- * 先按标题粗筛（走标题上的索引），再按规矩比。已经录重了的取公共目录里的那个，其次先录的那个。
+ * 先按标题粗筛（走标题上的索引），再按规矩比；填的名字对得上某个作品中文名、别名的也先找出来
+ * （手填的是中文的游戏名，目录里的作品记的是英文原名），中文名和别名上没有索引，这一条是整张表扫。
+ * 已经录重了的取公共目录里的那个，其次先录的那个。
  */
 export async function findSameThing(
   spaceId: string,
@@ -640,53 +702,50 @@ export async function findSameThing(
       title: works.title,
       attributes: works.attributes,
       ownerId: works.ownerSpaceId,
+      chineseName: works.chineseName,
+      aliases: works.aliases,
     })
     .from(works)
     .where(
       and(
         eq(works.templateId, template.id),
         visibleToSpace(spaceId),
-        chunks.length > 0
-          ? and(
-              ...chunks.map((chunk) =>
-                or(
-                  ...chunkSpellings(chunk).map((spelling) =>
-                    ilike(works.title, `%${escapeLike(spelling)}%`),
+        or(
+          chunks.length > 0
+            ? and(
+                ...chunks.map((chunk) =>
+                  or(
+                    ...chunkSpellings(chunk).map((spelling) =>
+                      ilike(works.title, `%${escapeLike(spelling)}%`),
+                    ),
                   ),
                 ),
-              ),
-            )
-          : // 标题太短、拆不出能模糊找的一段（“UP”“P.T.”）：只能按整个标题找，不分大小写
-            ilike(works.title, escapeLike(thing.title)),
+              )
+            : // 标题太短、拆不出能模糊找的一段（“UP”“P.T.”）：只能按整个标题找，不分大小写
+              ilike(works.title, escapeLike(thing.title)),
+          ilike(aliasText(), `%${escapeLike(thing.title)}%`),
+        ),
       ),
     )
     .orderBy(sql`${works.ownerSpaceId} is null desc`, asc(works.createdAt), asc(works.id));
-  const work = rows.find((row) => sameThing(template, thing, row));
+  const work = rows.find((row) =>
+    sameThing(template, thing, {
+      title: row.title,
+      attributes: row.attributes ?? {},
+      names: workNames({ chineseName: row.chineseName, aliases: row.aliases ?? [] }),
+    }),
+  );
   if (!work) return null;
 
-  const versions = await db
-    .select({
-      id: editions.id,
-      attributes: editions.attributes,
-      ownerId: editions.ownerSpaceId,
-    })
-    .from(editions)
-    .where(
-      and(
-        eq(editions.workId, work.id),
-        or(eq(editions.ownerSpaceId, spaceId), isNull(editions.ownerSpaceId)),
-      ),
-    )
-    .orderBy(asc(editions.createdAt), asc(editions.id));
-  const same = versions.find((version) => sameAttributes(version.attributes, edition));
+  const same = await findSameEdition(spaceId, work.id, edition);
   return {
     workId: work.id,
     title: work.title,
     attributes: work.attributes,
     owned: work.ownerId === spaceId,
-    editionId: same?.id ?? null,
-    editionOwned: same ? same.ownerId === spaceId : false,
-    editionFormat: same && isFormat(same.attributes.format) ? same.attributes.format : null,
+    editionId: same?.editionId ?? null,
+    editionOwned: same?.owned ?? false,
+    editionFormat: same?.format ?? null,
   };
 }
 
@@ -718,7 +777,8 @@ async function editionPreferences(spaceId: string, template: TemplateDef): Promi
 }
 
 /**
- * 一个作品在这个空间里可以选的全部版本，排好了序：先用过的，再按这个人平时收得多的，最后按录入的先后。
+ * 一样东西在这个空间里可以选的全部版本，排好了序：目录里的在前，自己填的在后；
+ * 各组里先用过的，再按这个人平时收得多的，最后按录入的先后。
  * 录入时“你手里的是哪一个”那一步用它。
  */
 export async function lookupWorkEditions(spaceId: string, workId: string): Promise<EditionLookup[]> {
@@ -734,7 +794,10 @@ export async function lookupWorkEditions(spaceId: string, workId: string): Promi
   if (!first) return [];
   const template = templates.def(first.templateId);
   const preferences = template ? await editionPreferences(spaceId, template) : [];
-  return sortVersions(rows, preferences);
+  // 目录里的版本是标准资料，排在自己填的前面，一眼分得开
+  const catalog = rows.filter((edition) => edition.source === "catalog");
+  const own = rows.filter((edition) => edition.source === "own");
+  return [...sortVersions(catalog, preferences), ...sortVersions(own, preferences)];
 }
 
 export interface WorkRelationView {

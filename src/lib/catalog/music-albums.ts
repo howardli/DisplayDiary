@@ -11,14 +11,16 @@
 import type { Attributes } from "../templates/validation.ts";
 import { BUILT_IN } from "../templates/registry.ts";
 import { normalizeKey, samePerson } from "./title-keys.ts";
-import { normalizeDate } from "./douban-music.ts";
-import { hasHan, splitNames, type WorkNames } from "./names.ts";
+import { normalizeDate, splitLine } from "./douban-music.ts";
+import { hasHan, type WorkNames } from "./names.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
 
 /** 一个版本（豆瓣的一个条目）归专辑时用得着的几项，都从它存着的原始资料里来。 */
 export interface ReleaseInfo {
   subjectId: string;
   title: string;
+  // 豆瓣给的另一个名字：条目页上的“又名”，或者榜单页上标题后面小一号的那个名字。没有时是 null。照页面上写的记，没挑过
+  originalTitle: string | null;
   artist: string | null;
   // 专辑类型和介质，见 douban-music.ts
   descriptors: string[];
@@ -48,6 +50,7 @@ export function releaseInfo(subjectId: string, raw: Record<string, unknown>): Re
   return {
     subjectId,
     title: textOf(raw.title) ?? "",
+    originalTitle: textOf(raw.originalTitle),
     artist: textOf(raw.artist),
     descriptors: stringsOf(raw.descriptors),
     genre: textOf(raw.genre),
@@ -111,7 +114,7 @@ export function joinsAlbum(release: ReleaseInfo, siblings: readonly ReleaseInfo[
   return siblings.some((sibling) => sameByRule(release, sibling));
 }
 
-/** 一张专辑作为作品存着的资料：加上按名下版本的标题算出来的中文名和别名（见 albumNames）。 */
+/** 一张专辑作为作品存着的资料：加上按名下版本的标题、条目页上的又名算出来的别名（见 albumNames）。 */
 export interface AlbumWork extends WorkNames {
   title: string;
   attributes: Attributes;
@@ -131,7 +134,7 @@ const firstOf = <T>(releases: readonly ReleaseInfo[], pick: (release: ReleaseInf
 /**
  * 一张专辑的作品资料，按它的版本算：标题、艺术家、专辑类型和流派跟着评价人数最多的那个版本
  * （排头那个版本没写的，用别的版本里的），首发年份取几个版本里最早的，热度取几个里最大的，
- * 专辑编号是版本里有的那一个（同一个作品下的版本编号应该一样，见 planAlbums），中文名和别名见 albumNames。
+ * 专辑编号是版本里有的那一个（同一个作品下的版本编号应该一样，见 planAlbums），别名见 albumNames。
  */
 export function albumWorkOf(releases: readonly ReleaseInfo[]): AlbumWork {
   const lead = leadOf(releases);
@@ -178,25 +181,58 @@ export function withEditionName(attributes: Attributes, title: unknown, workTitl
 }
 
 /**
- * 作品的中文名和别名，从名下版本的标题里来：同一张专辑，各版本的标题有时写着不同的语言
- * （《La La Land (Original Motion Picture Soundtrack)》和《爱乐之城：电影原声带》）。并到一个作品下以后标题只能留一个，
- * 另一种写法记在名字上，搜得到、标题下面也看得到。哪个是中文名、哪些是别名，同 games 的人工核对一样按 splitNames。
- * 只收和标题不是一种文字的（一边有汉字、一边没有）：只是写法不一样的（简繁体、多了个“精装版”）是版本自己的标题，不算作品的名字。
- * 在标题后面加了一段、或者只是标题里的一截的（H³M 和 H³M(加強版)）也一样不算。
+ * 一张专辑的别名。同游戏一样：原始的名字就是作品的标题（排头那个版本的，是调用的人给的 title），别的名字都是别名；
+ * 唱片不挑中文名、不分中文名还是外文名（中文名一直是空的）。规矩三条：
+ *
+ *   1. 名下每个版本条目页上的“又名”都是作品的别名。豆瓣记在又名里的就是别名，有几个是几个，一条一条照抄，不挑也不改写
+ *      （《How To Train Your Dragon》又名“驯龙记 电影原声”；《Westlife》又名“Westlife (American Edition)”；
+ *      “孙燕姿同名专辑”这种说法也照原样记；同标题一模一样的、只差写法的也记：豆瓣上就有人把名字又写进了又名）。
+ *   2. 别的版本自己的名字，写着和作品的名字不同的文字的（一个中文、一个外文），也是作品的别名：同一张专辑在另一种文字里
+ *      就是叫这个名字（《La La Land (Original Motion Picture Soundtrack)》和《爱乐之城：电影原声带》）。只是写法不一样的
+ *      （简繁体、多了个“精装版”）是版本自己的标题，不算作品的名字；在标题后面加了一段、或者只是标题里的一截的
+ *      （H³M 和 H³M(加強版)）也一样不算。
+ *   3. 同一个名字只记一次，写法以豆瓣的又名为准（一个版本的又名写“陶喆同名专辑”，另一个版本自己的名字写“陶喆:同名专辑”，
+ *      记前者）。
+ *
+ * 两个版本互为对方的别名时（中文版的又名是英文名，英文版的又名是中文名：《范特西》又名 Fantasy，《Fantasy》又名 范特西），
+ * 不管哪个版本排头，另一种文字的名字都靠第 1 条进了别名；第 2 条只是补上又名里没写着的。
+ * 又名的几个名字怎么分开见 akaNames；全是符号的（★、†、++）也是别名。
+ * 别名的先后：别的版本自己的名字在前（多半是这张专辑在另一种文字里通行的名字），各版本的又名在后，评价人数多的版本在前。
  */
 export function albumNames(releases: readonly ReleaseInfo[], title: string): WorkNames {
   const titled = hasHan(title);
   const titleKey = normalizeKey(title);
-  const seen = new Set<string>();
-  const names: string[] = [];
+  // 同一个名字只记一次：认的是不分大小写、标点、空白的“长相”，记下来的是写法。先记的排在前头，后来的是同一个名字时只换写法
+  const spellings = new Map<string, string>();
   for (const release of [...releases].sort(byVotes)) {
     const key = normalizeKey(release.title);
-    if (hasHan(release.title) === titled || key === titleKey || seen.has(key)) continue;
+    if (hasHan(release.title) === titled || key === titleKey || spellings.has(key)) continue;
     if (key.includes(titleKey) || titleKey.includes(key)) continue;
-    seen.add(key);
-    names.push(release.title);
+    spellings.set(key, release.title);
   }
-  return splitNames(names);
+  const taken = new Set<string>();
+  for (const release of [...releases].sort(byVotes)) {
+    for (const name of akaNames(release)) {
+      // 全是符号的名字去掉符号什么都不剩，拿它本身认，不然会被当成没有名字
+      const identity = normalizeKey(name) || name;
+      if (taken.has(identity)) continue;
+      taken.add(identity);
+      // 新名字添在后头；别的版本的名字先记下的，写法换成又名上的
+      spellings.set(identity, name);
+    }
+  }
+  return { chineseName: null, aliases: [...spellings.values()] };
+}
+
+/**
+ * 一个条目上“又名”里的几个名字：拿斜杠隔着的分开算（见 douban-music.ts 的 splitLine）。
+ * 整个又名连着出现在这个条目的标题里的不切：那是一个自己带着斜杠的名字
+ * （《Fate / stay night EDテーマソング「あなたがいた森」》又名“Fate / stay night ED”）。豆瓣上拿斜杠隔开写几个名字的，不会整个写在标题里。
+ */
+function akaNames(release: ReleaseInfo): string[] {
+  if (!release.originalTitle) return [];
+  if (release.title.includes(release.originalTitle)) return [release.originalTitle];
+  return splitLine(release.originalTitle);
 }
 
 /**
@@ -301,7 +337,7 @@ export interface AlbumGroupPlan {
   // 整组都没有同一个编号连着时，这一组整个是按规矩并的
   byRule: string[];
   // 版本都挪走了、跟着这一组走的作品：删掉它（别人自己在这个作品下录的版本还在时留着，见 catalog-rebuild.mts）。
-  // 它的中文名和别名是按版本的标题算出来的，版本挪走以后留下的作品会重算，不用带过去
+  // 它的别名是按版本的标题、又名算出来的，版本挪走以后留下的作品会重算，不用带过去
   emptied: string[];
 }
 
@@ -336,7 +372,7 @@ const sameWork = (state: AlbumWorkState | undefined, work: AlbumWork): boolean =
  * 把公共目录里的唱片按归专辑的规矩重新归一遍，算出要动什么。
  * 每一组留一个作品：组里排头那个版本（评价人数最多的）挂着的那一个。一个作品名下的版本分到了两组里，
  * 它跟着自己名下排头那个版本的那一组，另一组留组里别的作品，都没有就新建一个。
- * 留下的作品标题、资料（艺术家、专辑类型、首发年份、流派）、热度、中文名和别名按名下的版本重算（见 albumWorkOf）；人工核对过的名字不动。
+ * 留下的作品标题、资料（艺术家、专辑类型、首发年份、流派）、热度、别名按名下的版本重算（见 albumWorkOf）；人工核对过的名字不动。
  * 什么都不用改的组不在结果里。
  */
 export function planAlbums(

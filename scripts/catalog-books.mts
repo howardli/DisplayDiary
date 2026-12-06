@@ -7,11 +7,16 @@
 //                                                        从豆瓣用户整理的高分书单里补经典，只留 9 分以上、5000 人以上评价的
 //   npm run catalog:books -- --subject 36892731            指定的条目
 //   npm run catalog:books -- --file books.json            从准备好的 JSON 导入，不访问豆瓣
-// 都可以加 --limit 50（本次最多新导入多少条）和 --no-covers（只写资料，不下载封面）。
+//   npm run catalog:books -- --refresh                    已经导进来的条目逐个重读条目页，版本上的资料和原始资料换成现在的，
+//                                                        作品的作者也按名下的版本重算（见 src/lib/catalog/book-works.ts）
+//                                                        （原始资料以前存得不全：作者、译者、ISBN、装帧和完整的出版日期没有留）
+// 都可以加 --limit 50（本次最多处理多少条）和 --no-covers（只写资料，不下载封面）。
 //
-// 可以重复运行：导过的条目会跳过，缺封面的会补上。
+// 可以重复运行：导过的条目会跳过，缺的封面会补上；指定 --subject、--refresh 重读过的，资料按条目页上现在的换。
 // 访问豆瓣的规矩（放慢速度、被拦就停、如实标明身份）写在 scripts/lib/douban-page.mts 里。
 import { readFile } from "node:fs/promises";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { editions, externalIds, works } from "../src/db/schema.ts";
 import {
   parseListPage,
   parseSubjectPage,
@@ -43,10 +48,11 @@ import {
 } from "./lib/douban-page.mts";
 
 const USAGE =
-  "用法：npm run catalog:books [-- --tag 小说,历史 --pages 5 | --doulist <编号> [--min-rating 9 --min-votes 5000] | --subject <编号> | --file <json> | --limit <条数> | --no-covers]";
+  "用法：npm run catalog:books [-- --tag 小说,历史 --pages 5 | --doulist <编号> [--min-rating 9 --min-votes 5000] | --subject <编号> | --file <json> | --refresh | --limit <条数> | --no-covers]";
 
 const subject = option("--subject");
 const file = option("--file");
+const refresh = process.argv.includes("--refresh");
 const tags = option("--tag")
   ?.split(/[，,]/)
   .map((tag) => tag.trim())
@@ -71,7 +77,9 @@ if (
   Number.isNaN(minVotes) ||
   minVotes < 0 ||
   Number.isNaN(limit) ||
-  limit < 0
+  limit < 0 ||
+  // 重读和挑着导是两回事，不一起用
+  (refresh && (subject || file || tags || doulists))
 ) {
   console.error(USAGE);
   process.exit(1);
@@ -87,7 +95,7 @@ const emptyBook: DoubanBook = {
   author: null,
   translator: null,
   publisher: null,
-  publishYear: null,
+  publishDate: null,
   isbn: null,
   binding: null,
   coverUrl: null,
@@ -108,6 +116,25 @@ async function collectListings(): Promise<DoubanListing[]> {
   };
 
   if (subject) return [{ subjectId: subject, title: "", coverUrl: null }];
+
+  if (refresh) {
+    // 目录里从豆瓣导进来的书，热度高的在前：先做完常被选到的那些。只看公共目录里的版本
+    const imported = await db
+      .select({
+        subjectId: externalIds.externalId,
+        title: sql<string>`coalesce(${externalIds.raw} ->> 'title', '')`,
+        popularity: works.popularity,
+      })
+      .from(externalIds)
+      .innerJoin(editions, eq(externalIds.editionId, editions.id))
+      .innerJoin(works, eq(editions.workId, works.id))
+      .where(and(eq(externalIds.source, "douban"), isNull(works.ownerSpaceId), isNull(editions.ownerSpaceId)));
+    return imported
+      .sort(
+        (a, b) => (b.popularity ?? 0) - (a.popularity ?? 0) || a.subjectId.localeCompare(b.subjectId),
+      )
+      .map(({ subjectId, title }) => ({ subjectId, title, coverUrl: null }));
+  }
 
   if (doulists) {
     for (const id of doulists) {
@@ -154,7 +181,7 @@ async function collectListings(): Promise<DoubanListing[]> {
 
 const { db, close } = openDb();
 const started = Date.now();
-const tally = { created: 0, skipped: 0, noCover: 0, failed: 0, below: 0, gone: 0 };
+const tally = { created: 0, updated: 0, skipped: 0, noCover: 0, failed: 0, below: 0, gone: 0 };
 
 /** 导入一条，记一笔。返回这条是不是新导入的。 */
 async function run(book: DoubanBook): Promise<boolean> {
@@ -164,6 +191,10 @@ async function run(book: DoubanBook): Promise<boolean> {
     if (outcome.created) {
       tally.created++;
       console.log(`已导入：《${name}》`);
+    } else if (outcome.changed) {
+      // 重读的条目页上资料变了
+      tally.updated++;
+      console.log(`已按条目页更新：《${name}》`);
     } else {
       tally.skipped++;
       if (outcome.coverAdded) console.log(`补上了封面：《${name}》`);
@@ -230,13 +261,13 @@ try {
     let count = 0;
     for (const [index, listing] of listings.entries()) {
       const existing = await findEdition(db, "douban", listing.subjectId);
-      // 导过的、封面也有的，不用再管
-      const covered = existing && (await findCoverId(db, existing.editionId));
-      if (covered) {
+      // 导过的、封面也有的，不用再管。重读（--refresh）为的本来就是它们：照读
+      if (!refresh && existing && (await findCoverId(db, existing.editionId))) {
         tally.skipped++;
         continue;
       }
-      if (!existing && limit && count >= limit) break;
+      // --limit：挑着导时数的是新导入的，重读时处理过的都算
+      if (limit && count >= limit && (refresh || !existing)) break;
 
       if (existing && listing.coverUrl) {
         // 导过但缺封面，比如上次中断在这里、或者上次图片服务器不肯给。清单上有封面地址，不用再取页面
@@ -280,6 +311,8 @@ try {
         continue;
       }
       if (await importOne(book)) count++;
+      // 重读一个导过的：没有新建，也算处理过一条（--limit 数的是这个）
+      else if (refresh && existing) count++;
     }
   }
 } catch (error) {
@@ -291,7 +324,7 @@ try {
   const below = tally.below ? `，${tally.below} 条不够门槛` : "";
   const gone = tally.gone ? `，${tally.gone} 条的条目页已经不在了` : "";
   console.log(
-    `\n新导入 ${tally.created} 条，已有 ${tally.skipped} 条，${tally.noCover} 条没有封面，${tally.failed} 条出错${below}${gone}，用时 ${seconds} 秒。`,
+    `\n新导入 ${tally.created} 条，按条目页更新 ${tally.updated} 条，已有 ${tally.skipped} 条，${tally.noCover} 条没有封面，${tally.failed} 条出错${below}${gone}，用时 ${seconds} 秒。`,
   );
   await close();
 }

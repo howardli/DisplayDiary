@@ -530,6 +530,25 @@ describe("每个作品用目录里的哪一个", () => {
     expect(resolved.get("fresh")).toBe("8");
   });
 
+  it("评分数换了名次、可是写得最多的拼法没变：作品的标题不变，不报改动；写得最多的换了才报“作品：标题”", () => {
+    const second = entry({ databaseId: "1", name: "Mega Man II", ratingCount: 10, releaseDate: "2012-01-01" });
+    const two = entry({ databaseId: "2", name: "Mega Man 2", ratingCount: 30, releaseDate: "2012-01-02" });
+    const three = entry({ databaseId: "3", name: "Mega Man 2", ratingCount: 20, releaseDate: "2012-01-03" });
+    // 目录里的作品：三个条目里两个写 Mega Man 2，标题就是它
+    const known = stored(toEditions([two, three, second], "1"));
+    expect(known.works.get("1")?.title).toBe("Mega Man 2");
+
+    // 写成 Mega Man II 的那个条目评分数涨到了最多：排头的条目换了，作品资料里那份排头那个条目的副本跟着换，可标题不变
+    const same = planSync(toEditions([{ ...second, ratingCount: 99 }, two, three], "1"), known, { skipCover: true });
+    expect(same.changed.flatMap(({ fields }) => fields)).not.toContain("作品：标题");
+    // 又来了一个写 Mega Man II 的条目，两种拼法一样多了：用评分数最多的那个条目的
+    const fourth = entry({ databaseId: "4", name: "Mega Man II", ratingCount: 1 });
+    const renamed = planSync(toEditions([{ ...second, ratingCount: 99 }, two, three, fourth], "1"), known, {
+      skipCover: true,
+    });
+    expect(renamed.changed[0]?.fields).toContain("作品：标题");
+  });
+
   it("版本挂在别的作品下：比对报“版本：作品”，交给 importEdition 挪过去；作品自己的资料也在排头的版本上写", () => {
     const plan = planSync(
       [...toEditions([n64, ps1], "397"), ...toEditions([remake], "417870")],

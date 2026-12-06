@@ -1,3 +1,4 @@
+import { sourceOf } from "@/lib/items/source";
 import { FREE_CATEGORY_ID } from "@/lib/categories/model";
 import {
   RELATION_TYPE_IDS,
@@ -41,9 +42,9 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
     editionCoverMediaId: detail.editionCover?.id,
     // 作品卡上的图：作品的图，没有时用这个版本的封面
     coverMediaId: detail.workCover?.id ?? detail.editionCover?.id ?? null,
-    // 作品和版本来自公共目录时不归这个空间，表单里只能看，不能改
-    sharedWork: work?.ownerSpaceId === null,
-    sharedEdition: edition?.ownerSpaceId === null,
+    // 作品和版本的来源：目录的只能引用，不能改；自己的能改
+    workSource: sourceOf(work?.ownerSpaceId),
+    editionSource: sourceOf(edition?.ownerSpaceId),
     areaId: detail.item.areaId ?? undefined,
     common: {
       acquiredAt: item.acquiredAt ?? "",
@@ -83,10 +84,13 @@ export function initialFromEdition(
     coverMediaId: edition.coverMediaId,
     versionCount: edition.siblings,
     workCoverMediaId: edition.workCoverMediaId,
-    // 来自公共目录的版本，封面只能看
-    editionCoverMediaId: edition.shared ? (edition.coverMediaId ?? undefined) : undefined,
-    sharedWork: edition.workShared,
-    sharedEdition: edition.shared,
+    // 封面：目录里的版本带着封面时只能看；自己填的数字版原来就有封面时能换，没换的话保存时原样带回去
+    editionCoverMediaId:
+      edition.source === "catalog"
+        ? (edition.coverMediaId ?? undefined)
+        : (edition.ownCoverMediaId ?? undefined),
+    workSource: edition.workSource,
+    editionSource: edition.source,
     existingUse:
       edition.itemCount > 0
         ? { count: edition.itemCount, itemId: edition.latestItemId }
@@ -122,7 +126,7 @@ export function initialFromWork(
     relations: [],
     photos: pendingPhotos(photoIds),
     coverMediaId: work.coverMediaId,
-    sharedWork: work.shared,
+    workSource: work.source,
     versionCount: work.editionCount,
     workCoverMediaId: work.coverMediaId,
     editions,

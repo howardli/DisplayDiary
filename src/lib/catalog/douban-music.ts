@@ -4,10 +4,10 @@
 // 这里只解析、不发请求，所以可以拿保存下来的页面来测。
 
 import * as cheerio from "cheerio";
-import { isPartialDate } from "../partial-date.ts";
+import { normalizeDate } from "../partial-date.ts";
 import { BUILT_IN, FORMAT_KEY, type Format } from "../templates/registry.ts";
 import type { Attributes } from "../templates/validation.ts";
-import { normalizeKey, subjectIdFromUrl, toLargeCover } from "./douban.ts";
+import { subjectIdFromUrl, toLargeCover } from "./douban.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
 
 /** 豆瓣音乐 Top 250、标签页或条目页上的一张唱片。 */
@@ -67,68 +67,9 @@ const toVotes = (text: string): number | null =>
 
 // ---------- 日期 ----------
 
-const MONTHS: Record<string, number> = {
-  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8,
-  september: 9, october: 10, november: 11, december: 12,
-  jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
-};
-// 全角的点、横线也当分隔符
-const DATE_MARKS: Record<string, string> = { "．": ".", "－": "-", "—": "-", "–": "-" };
-const pad = (value: number) => String(value).padStart(2, "0");
-
-/**
- * 页面上的日期有好几种写法，整理成规范的 2019、2019-10、2019-10-05（见 src/lib/partial-date.ts）：
- * 2001-09-14、2008/10、2005年9月24日、2005年9月、1999年、20061121，英文的 17 October, 2000、June 8, 2004、January 1995，
- * 月、日在前年在后的 10 / 2004、19 / 03 / 2001。
- * 月、日写了 0 的（2003-06-00、2005-00）当作没有写；月的位子上写了一个大于 12 的数、日的位子上写着一个月份的（2005-27-09）是把月和日写反了。
- * 月份、日子对不上的（13 月、2 月 30 日）和认不出的写法都返回 null。
- */
-export function normalizeDate(text: string | null | undefined): string | null {
-  // 连着的横线当一个（2011--05-02），末尾多出来的点、斜杠去掉（2008.12.01.）
-  const source = squash(text ?? "")
-    .replace(/[．－—–]/g, (mark) => DATE_MARKS[mark])
-    .replace(/-+/g, "-")
-    .replace(/[./]+$/, "");
-  const month = (name: string) => MONTHS[name.toLowerCase().replace(/\.$/, "")] ?? Number.NaN;
-  let match: RegExpExecArray | null;
-  // 年一定有；月、日没有时是 undefined，英文的月份不认识时是 NaN
-  let parts: [number, number | undefined, number | undefined] | null = null;
-  // 分隔符是横线、斜杠、点或者空格，两边可以再带着空格（2004 / 07 / 23）
-  if (
-    (match = /^(\d{4})(?:((?:\s*[-/.]\s*|\s+)\d{1,2})(?:((?:\s*[-/.]\s*|\s+)\d{1,2}))?|年(\d{1,2})?(?:月(\d{1,2})?日?)?)?$/.exec(
-      source,
-    ))
-  ) {
-    // 月、日前面带着分隔符（-03、/10、.5），只留数字
-    const digits = (text: string | undefined) =>
-      text === undefined ? undefined : Number(text.replace(/\D/g, ""));
-    parts = [Number(match[1]), digits(match[2] ?? match[4]), digits(match[3] ?? match[5])];
-  } else if ((match = /^(\d{4})(\d{2})(\d{2})$/.exec(source)) || (match = /^(\d{4})(\d{2})$/.exec(source))) {
-    parts = [Number(match[1]), Number(match[2]), Number(match[3])];
-  } else if ((match = /^(\d{1,2})\s+([A-Za-z]+\.?),?\s+(\d{4})$/.exec(source))) {
-    parts = [Number(match[3]), month(match[2]), Number(match[1])];
-  } else if ((match = /^([A-Za-z]+\.?)\s+(\d{1,2}),?\s+(\d{4})$/.exec(source))) {
-    parts = [Number(match[3]), month(match[1]), Number(match[2])];
-  } else if ((match = /^([A-Za-z]+\.?)\s*(\d{4})$/.exec(source))) {
-    parts = [Number(match[2]), month(match[1]), undefined];
-  } else if ((match = /^(\d{1,2})\s*[/.-]\s*(\d{4})$/.exec(source))) {
-    // 月在前、年在后
-    parts = [Number(match[2]), Number(match[1]), undefined];
-  } else if ((match = /^(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4})$/.exec(source))) {
-    // 日、月在前、年在后
-    parts = [Number(match[3]), Number(match[2]), Number(match[1])];
-  }
-  if (!parts || Number.isNaN(parts[1]) || Number.isNaN(parts[2])) return null;
-  const [year, m, day] = parts;
-  const swapped = day !== undefined && m !== undefined && m > 12 && day >= 1 && day <= 12;
-  const value =
-    day !== undefined && m !== undefined && day > 0
-      ? `${year}-${pad(swapped ? day : m)}-${pad(swapped ? m : day)}`
-      : m !== undefined && m > 0
-        ? `${year}-${pad(m)}`
-        : `${year}`;
-  return isPartialDate(value) ? value : null;
-}
+// 页面上的日期怎么整理成规范的写法，和书的出版时间共用，写在 partial-date.ts 里；
+// 这里再导出一次，导入脚本和测试原来就是从这儿拿的
+export { normalizeDate } from "../partial-date.ts";
 
 const looksLikeDate = (text: string | undefined) => normalizeDate(text) !== null;
 
@@ -175,8 +116,9 @@ function openBrackets(text: string): number {
  * 按分隔符把一行切开，每段前后的空白去掉，空段不要。
  * 分隔符是前后带着空格的斜杠：名字自己带的斜杠两边没有空格（AC/DC、放克/灵歌），不算分隔符；
  * 括号里的也不算：几位表演者写在括号里时也是拿斜杠隔开的（“福祿壽（周俊偉 / 金木義則 / 范晓萱） / 2003 / 专辑”）。
+ * 榜单的那一行和条目页上的“又名”（“亡命驾驶 / Drive (Original Motion Picture Soundtrack)”）都按它切。
  */
-function splitLine(line: string): string[] {
+export function splitLine(line: string): string[] {
   const parts: string[] = [];
   let current = "";
   let depth = 0;
@@ -479,14 +421,12 @@ const anyOf = (descriptors: readonly string[], pattern: RegExp) =>
 
 // 几寸的唱片：7"、12 inch、7寸
 const inches = (size: number) => new RegExp(`(^|[^\\d])${size}\\s*(?:"|″|inch|寸|吋)`, "i");
-const EP = /\bep\b|迷你专辑|mini.?album/i;
 
 // 说明里写着哪种介质。有先后：少见的在前头，免得被常见的盖过去（黑胶的 EP 也是一张黑胶）
 const MEDIA: readonly (readonly [RegExp, string])[] = [
   [/\bsacd\b|super audio/i, "sacd"],
   [/黑胶|黑膠|蓝胶|\bvinyl\b|\blp\b|\brecord\b|vinyle/i, "lp"],
   [/磁带|磁帶|卡带|cassette/i, "cassette"],
-  [EP, "ep"],
   [/\bcd\b|\bcd-?r\b|\d\s*cd\b|音乐cd|音樂光碟片|音乐光碟|ＣＤ/i, "cd"],
   [/数字|數字|\bdigital\b|\bmpg\b|\bmp3\b/i, "digital"],
 ];
@@ -514,14 +454,16 @@ function mediaOf(descriptors: readonly string[]) {
 /**
  * 说明里的介质换成模板里媒体格式的取值（见 BUILT_IN.music 的 mediaFormat）。对不上的介质不写。
  * 7 寸的是单曲；12 寸的写着单曲的才是单曲，别的是 LP（两种一样大，分不出来）。
- * 只写了数字的（哪怕是 EP）是数字发行，记数字：形态那一项是数字。什么介质都没写、只写了是 EP 的记 EP。
+ * 只写了数字的（哪怕是 EP）是数字发行，记数字：形态那一项是数字。
+ * EP 是专辑的类型，不是介质：CD 上的 EP 记 CD，什么介质都没写、只写了是 EP 的媒体格式留空
+ * （是 EP 这件事记在作品层的专辑类型上，见 music-albums.ts 的 albumType）。
  */
 export function musicMediaFormat(descriptors: readonly string[]): string | undefined {
   const { has, physical, digital, medium } = mediaOf(descriptors);
   if (has(inches(7)) && (medium === "lp" || has(/\bsingles?\b|单曲|單曲/i))) return "single7";
   if (has(inches(12)) && has(/\bsingles?\b|单曲|單曲/i)) return "single12";
   if (digital && !physical) return "digital";
-  return medium ?? (has(EP) ? "ep" : undefined);
+  return medium ?? undefined;
 }
 
 /**
@@ -565,11 +507,8 @@ export interface MusicRelease {
 
 /** 一张唱片（一个豆瓣条目）映射成要写进目录的资料。它归到哪张专辑的作品下，见 music-albums.ts。 */
 export function toMusicRelease(music: DoubanMusic): MusicRelease {
-  // 又名和标题只是写法上有一点不一样的（多了个空格、换了个标点），不算另一个名字
-  const originalTitle =
-    music.originalTitle && normalizeKey(music.originalTitle) !== normalizeKey(music.title)
-      ? music.originalTitle
-      : null;
+  // 又名照页面上写的记，同标题只差写法的、一模一样的也记：豆瓣把它写在又名里，它就是别名（见 music-albums.ts 的 albumNames）
+  const originalTitle = music.originalTitle ? squash(music.originalTitle) || null : null;
   const raw = {
     title: music.title,
     originalTitle,

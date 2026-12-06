@@ -38,8 +38,8 @@ describe("导入前校验字段", () => {
 
   it("数字字段接受写成字符串的数字", () => {
     expect(
-      sanitizeAttributes({ publishYear: "2012" }, BUILT_IN.book, "edition"),
-    ).toEqual({ publishYear: 2012 });
+      sanitizeAttributes({ firstReleaseYear: "2015" }, BUILT_IN.game, "work"),
+    ).toEqual({ firstReleaseYear: 2015 });
   });
 
   it("候选项里没有、又不许自填的取值被丢掉", () => {

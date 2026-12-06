@@ -36,27 +36,32 @@ import {
 } from "@/lib/templates/registry";
 import { suggestionsFor } from "@/lib/tags/suggestions";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CategoryPicker } from "./category-picker";
 import { DateField } from "./date-field";
 import { RelationEditor } from "./editors";
-import { FieldInput, NativeSelect, type FieldValue } from "./fields";
+import { FieldInput, NativeSelect, type FieldValue, type FormValues } from "./fields";
 import {
+  baseOf,
   buildPayload,
   carryCode,
   emptyState,
   entryFields,
   hasValue,
+  storedCover,
   toFormState,
   toFormValues,
+  type EditionBase,
   type FormEntry,
   type FormInitial,
   type FormNotice,
   type FormState,
 } from "./form-state";
-import { PhotoUploader } from "./photo-uploader";
+import { PhotoUploader, type PhotoDraft } from "./photo-uploader";
 import type { EditionSuggestion, WorkSuggestion } from "./suggestions";
+import { EDITION_LABELS, THING_LABELS } from "@/lib/items/source";
 import { TagInput } from "./tag-input";
 import { TitlePicker } from "./title-picker";
 import { VersionPicker } from "./version-picker";
@@ -90,6 +95,15 @@ const isFormat = (value: unknown): value is Format =>
 // 表单里记着的是“选中的作品”的中文名和别名，字段名前面带着 work；交给 workNames 之前先对上名字
 const formWorkNames = (form: FormState): string[] =>
   workNames({ chineseName: form.workChineseName, aliases: form.workAliases });
+
+/**
+ * 选一个现成的版本时表单里先拿着它的封面。目录里的版本带着封面时只能看，先拿出来显示；
+ * 自己填的数字版原来就有封面时能换。版本自己没有封面时是 null
+ */
+function coverOf(edition: EditionSuggestion): PhotoDraft | null {
+  const mediaId = edition.source === "catalog" ? edition.coverMediaId : edition.ownCoverMediaId;
+  return mediaId ? storedCover(mediaId) : null;
+}
 
 /** 作品卡上标题下面的一行：作者或艺术家，再加上版本的关键信息。 */
 function identitySummary(
@@ -208,22 +222,26 @@ export function ItemForm({
   const editionStep = hasEditionFields(template);
   const format = isFormat(form.edition.format) ? form.edition.format : undefined;
   const digital = format === "digital";
-  const editing = form.mode === "edit";
-  // 来自公共目录的作品和版本不归这个空间，只能引用，不能改
-  const sharedWork = editing && Boolean(initial.sharedWork);
-  const sharedEdition = editing && Boolean(initial.sharedEdition);
+  // 编辑的是已有的一件：表单带着它的编号。换成别的版本的那一步（pickVersion）也还是编辑
+  const editing = form.id !== undefined;
   // 作品已经定下来了（选好了版本、正在挑版本，或者在它下面新增版本）
   const identified =
     form.mode === "existing" || form.mode === "pickVersion" || form.mode === "underWork";
   // 正在挑是哪个版本：挑好之前，下面的部分先不显示
   const choosing = form.mode === "pickVersion";
-  // 作品和版本是选中的（从目录里或者录过的里面），或者编辑时引用的是公共目录里的：这两层的字段带着值出现，
-  // 只能看不能改（locked）。自己录的、编辑自己录过的，可以填可以改（editable）
-  const workLocked = form.mode !== "new" && !(editing && !sharedWork);
-  const editionLocked = form.mode === "existing" || (editing && sharedEdition);
-  // 形态只能看、改不了：选中的现成版本带着形态，或者编辑时引用的是公共目录里的版本。
-  // 选中的版本没带形态时（条目页上没写介质的唱片就是这样）还能选：选了就是在同一个作品下自己填一个新版本
-  const formatLocked = form.mode === "existing" ? Boolean(format) : editing && sharedEdition;
+  // 能不能改只看归属，不看是从哪儿进到表单的：目录里的只能引用，自己录的、自己填的能填能改
+  // （见 src/lib/items/source.ts）。新建时东西还没定，当然能填；编辑时也是，改的是自己录的那一部分，
+  // 还没记东西和版本的旧藏品改成标品时新填的也算。所以能填的（editable）和带着值只能看的（locked）
+  // 用同一套字段，只是一个是输入框，一个是带底色的文字
+  const workLocked = editing
+    ? form.workSource === "catalog"
+    : form.mode !== "new" && form.workSource !== "own";
+  const editionLocked =
+    (form.mode === "existing" || editing) && form.editionSource === "catalog";
+  // 形态：选中的目录版本只能看。它没带形态时（条目页上没写介质的唱片就是这样）还能选：
+  // 选了就是照着它填一个自己的版本，只改形态（见 chooseFormat）
+  const formatLocked =
+    form.mode === "existing" || editing ? editionLocked && Boolean(format) : false;
   const showWork = template.hasEdition && !choosing;
   const showEdition = template.hasEdition && editionStep && !choosing;
 
@@ -299,7 +317,12 @@ export function ItemForm({
   // 带出来的形态收在这里时也是一格只能看的值，一起算进去
   const detailsFilled =
     filledDetails(form, inDetails) + (formatLocked && formatInDetails ? 1 : 0);
-  const detailList = detailLabels(inDetails, showWork && !workLocked, formatInDetails);
+  const detailList = detailLabels(
+    inDetails,
+    // 关联的编辑器和能改的字段一起出：新建作品时，或者编辑自己录的作品时
+    showWork && !workLocked && (form.mode === "new" || editing),
+    formatInDetails,
+  );
 
   const set = (patch: Partial<FormState>) =>
     setForm((previous) => ({ ...previous, ...patch }));
@@ -391,19 +414,14 @@ export function ItemForm({
       edition: toFormValues(edition.editionAttributes),
       photos: [],
       coverKey: null,
-      // 来自公共目录的版本，封面只能看。先把目录里的封面拿出来显示
-      editionCover:
-        edition.shared && edition.coverMediaId
-          ? {
-              key: edition.coverMediaId,
-              name: "版本封面",
-              mediaId: edition.coverMediaId,
-              previewUrl: mediaUrl(edition.coverMediaId, "thumb"),
-              status: "done",
-            }
-          : null,
-      editionShared: edition.shared,
-      workShared: edition.workShared,
+      // 版本的封面：目录里的版本带着封面时只能看，先拿出来显示；
+      // 自己填的数字版原来就有封面时能换，没换的话保存时原样带回去（见 form-state.ts 的 buildPayload）
+      editionCover: coverOf(edition),
+      editionSource: edition.source,
+      workSource: edition.workSource,
+      // 选了现成的版本就不是在照着谁填了
+      bases: [],
+      baseId: null,
       versionCount: edition.siblings,
       workCoverMediaId: edition.workCoverMediaId,
       workChineseName: edition.workChineseName,
@@ -417,22 +435,23 @@ export function ItemForm({
   };
 
   // 选中了一个作品：它有好几个版本时先挑是哪一个。联想里只有一个版本的作品点了直接选用版本，不会走到这儿；
-  // 万一带进来的作品只有一个版本，就在它下面新增
+  // 万一带进来的作品只有一个版本，就在它下面新增，那一个版本就是能照着填的底子
   const pickWork = (work: WorkSuggestion) =>
     set({
       mode: work.editionCount > 1 ? "pickVersion" : "underWork",
       workId: work.workId,
       title: work.title,
       edition: form.edition[FORMAT_KEY] ? { [FORMAT_KEY]: form.edition[FORMAT_KEY] } : {},
-      // 作品的信息只用来显示，不能改
       work: toFormValues(work.attributes),
       relations: [],
       photos: [],
       coverKey: null,
       editionCover: null,
-      editionShared: false,
-      workShared: work.shared,
+      editionSource: null,
+      workSource: work.source,
       versionCount: work.editionCount,
+      bases: work.editionCount > 1 || !work.onlyEdition ? [] : [baseOf(work.onlyEdition)],
+      baseId: null,
       workCoverMediaId: work.coverMediaId,
       workChineseName: work.chineseName,
       workAliases: work.aliases,
@@ -440,30 +459,79 @@ export function ItemForm({
       existingUse: null,
     });
 
-  // 在选中的作品下自己填一个新版本：版本的字段重新填，有实体和数字之分的默认先选实体
-  const newVersion = () =>
+  /**
+   * 在选中的作品下自己填一个新版本。bases 是这个作品名下已有的版本，可以照着其中一个填：
+   * 选了底子，它的资料就先填进来，改哪儿留哪儿（见 chooseBase）。edition 不给时字段重新填，有实体和数字之分的默认先选实体。
+   */
+  const startOwn = (bases: EditionBase[], edition?: FormValues, baseId: string | null = null) =>
     set({
       mode: "underWork",
       editionId: undefined,
-      edition: template.hasFormat ? { [FORMAT_KEY]: "physical" } : {},
+      edition: edition ?? (template.hasFormat ? { [FORMAT_KEY]: "physical" } : {}),
       editionCover: null,
-      editionShared: false,
+      editionSource: null,
       existingUse: null,
       coverMediaId: form.workCoverMediaId ?? form.coverMediaId,
+      bases,
+      baseId,
     });
 
-  // 在“形态”里选了一个。选中的现成版本没带形态时（默认版本就是这样），选了就是在同一个作品下
-  // 自己填一个新版本，形态就是选的这个；其余时候就是普通的换形态
+  // 挑版本的那一步点了“自己填”：它读到的版本清单带过来，都是能照着填的
+  const newVersion = (bases: EditionBase[] = []) => startOwn(bases);
+
+  // 照着哪一个填：底子的资料预填进来，形态现在选的是什么就留什么，底子自己带着形态时用它的。
+  // 选回“不照着”，字段清掉，形态留着
+  const chooseBase = (baseId: string) => {
+    const base = form.bases.find((candidate) => candidate.editionId === baseId);
+    const { [FORMAT_KEY]: currentFormat } = form.edition;
+    if (!base) {
+      set({
+        baseId: null,
+        edition: currentFormat ? { [FORMAT_KEY]: currentFormat } : {},
+      });
+      return;
+    }
+    const { [FORMAT_KEY]: baseFormat, ...fields } = toFormValues(base.attributes);
+    const next = baseFormat ?? currentFormat;
+    setForm((previous) => ({
+      ...previous,
+      baseId,
+      edition: next ? { [FORMAT_KEY]: next, ...fields } : fields,
+      // 底子的形态和现在的不一样：藏品层的字段和照片按新形态重来，同 changeFormat
+      ...(baseFormat !== undefined && baseFormat !== currentFormat
+        ? {
+            item: {},
+            photos: baseFormat === "digital" ? [] : previous.photos,
+            coverKey: baseFormat === "digital" ? null : previous.coverKey,
+          }
+        : {}),
+    }));
+  };
+
+  // “照着哪一个填”的选项上写什么：版本的说明；自己填过的标一下，目录里的不标
+  const baseLabel = (base: EditionBase) =>
+    `${editionSummary(template, base.attributes) || "版本"}${base.source === "own" ? "（你填的）" : ""}`;
+
+  // 在“形态”里选了一个。选中的目录版本没带形态时（默认版本、电脑上的游戏就是这样），它改不了：
+  // 选了就是照着它填一个自己的版本，资料都带过来，只改形态。其余时候就是普通的换形态
   const chooseFormat = (next: Format) => {
-    if (form.mode === "existing") {
-      // 带着形态的现成版本这一排是锁着的，到不了这儿
+    if (form.mode === "existing" && form.editionSource !== "own") {
+      // 带着形态的目录版本这一排是锁着的，到不了这儿
       if (format) return;
-      newVersion();
+      const fields = { ...form.edition };
+      delete fields[FORMAT_KEY];
+      const base: EditionBase = {
+        editionId: form.editionId!,
+        source: "catalog",
+        attributes: form.edition,
+      };
+      startOwn([base], { ...fields, [FORMAT_KEY]: next }, base.editionId);
+      return;
     }
     changeFormat(next);
   };
 
-  // “换一个版本”：这个作品有好几个版本时回到挑版本的那一步；只有一个时，就等于自己填一个新版本
+  // “换一个版本”：这个东西有好几个版本时回到挑版本的那一步；只有一个时，就是照着它填一个新的
   const pickAnother = () =>
     form.versionCount > 1
       ? set({
@@ -471,31 +539,83 @@ export function ItemForm({
           editionId: undefined,
           edition: {},
           editionCover: null,
-          editionShared: false,
+          editionSource: null,
           existingUse: null,
           coverMediaId: form.workCoverMediaId ?? form.coverMediaId,
+          bases: [],
+          baseId: null,
         })
-      : newVersion();
+      : newVersion(
+          form.editionId && form.editionSource
+            ? [{ editionId: form.editionId, source: form.editionSource, attributes: form.edition }]
+            : [],
+        );
 
-  // 改了标题之后，原来选中的作品和版本就对不上了，改回“新建”，已经填的内容保留
-  const changeTitle = (title: string) =>
+  // 编辑时的“换成别的版本”：记下现在的样子，回到挑版本那一步。不换了就原样回来
+  const beforeSwap = useRef<FormState | null>(null);
+  const swapVersion = () => {
+    beforeSwap.current = form;
     set({
-      title,
-      mode:
-        form.mode === "existing" || form.mode === "pickVersion" || form.mode === "underWork"
-          ? "new"
-          : form.mode,
+      mode: "pickVersion",
       editionId: undefined,
-      workId: undefined,
-      editionShared: false,
-      workShared: false,
-      versionCount: 0,
-      workCoverMediaId: null,
-      workChineseName: null,
-      workAliases: [],
-      coverMediaId: null,
+      edition: {},
+      editionCover: null,
+      editionSource: null,
       existingUse: null,
+      bases: [],
+      baseId: null,
     });
+  };
+  const keepVersion = () => {
+    if (beforeSwap.current) setForm(beforeSwap.current);
+    beforeSwap.current = null;
+  };
+
+  // 编辑时换到了别的版本上：藏品改挂着它。挑的都是同一样东西下的版本，标题和基本信息不用动。
+  // 自己填过的版本照常能改；形态跟着新版本走，藏品层的字段和照片按新形态重来
+  const repoint = (edition: EditionSuggestion) => {
+    beforeSwap.current = null;
+    const next = edition.editionAttributes.format;
+    setForm((previous) => ({
+      ...previous,
+      mode: "edit",
+      editionId: edition.editionId,
+      edition: toFormValues(edition.editionAttributes),
+      editionSource: edition.source,
+      editionCover: coverOf(edition),
+      ...(next !== previous.edition.format
+        ? {
+            item: {},
+            photos: next === "digital" ? [] : previous.photos,
+            coverKey: next === "digital" ? null : previous.coverKey,
+          }
+        : {}),
+    }));
+  };
+
+  // 改了标题：在已有的东西下填着的时候，原来选中的东西和版本就对不上了，改回“新建”，已经填的内容保留。
+  // 编辑时标题是那样东西的名字，改它就是改名（目录里的东西标题框是只读的，只有自己录的能改）
+  const changeTitle = (title: string) =>
+    set(
+      editing
+        ? { title }
+        : {
+            title,
+            mode: "new",
+            editionId: undefined,
+            workId: undefined,
+            editionSource: null,
+            workSource: null,
+            versionCount: 0,
+            bases: [],
+            baseId: null,
+            workCoverMediaId: null,
+            workChineseName: null,
+            workAliases: [],
+            coverMediaId: null,
+            existingUse: null,
+          },
+    );
 
   // 去别的页面找东西时，把已经传好的照片和名字带上，回来接着用
   const uploadedIds = form.photos.flatMap((photo) =>
@@ -528,6 +648,14 @@ export function ItemForm({
   if (broughtOut > 0 !== openedForBrought) {
     setOpenedForBrought(broughtOut > 0);
     if (broughtOut > 0) setDetailsOpen(true);
+  }
+  // 开始自己填版本、而有能照着填的版本时，“更多信息”也摊开一次：“照着哪一个填”的选项在里面。写法同上。
+  // 版本层没有要填的东西的模板（手办这类）不出“版本”这一组，也就没有照着填这一说
+  const withBases = editionStep && form.mode === "underWork" && form.bases.length > 0;
+  const [openedForBases, setOpenedForBases] = useState(false);
+  if (withBases !== openedForBases) {
+    setOpenedForBases(withBases);
+    if (withBases) setDetailsOpen(true);
   }
   const uploading = form.photos.some((photo) => photo.status === "uploading");
   const sessionExpired = result.error?.includes("登录状态已过期") ?? false;
@@ -567,10 +695,10 @@ export function ItemForm({
             </button>
           ))}
         </div>
-        {/* 默认版本没带形态：不选也能存，选了就是给它自己填一个新版本 */}
-        {form.mode === "existing" && !format && (
+        {/* 目录里的版本没带形态：不选也能存，选了就是照着它填一个自己的版本 */}
+        {form.mode === "existing" && form.editionSource === "catalog" && !format && (
           <p className="text-sm leading-relaxed text-muted-foreground">
-            这个版本没记是实体还是数字，不选也能存。选了的话，就是给它填一个你自己的版本。
+            这个版本没记是实体还是数字，不选也能存。选了的话，就是照着它填一个你自己的版本，只改形态。
           </p>
         )}
         {errorFor("edition.format") && (
@@ -580,7 +708,7 @@ export function ItemForm({
     );
 
   const photoSection =
-    template.hasEdition && digital && (sharedEdition || form.editionShared) ? (
+    template.hasEdition && digital && form.editionSource === "catalog" ? (
       // 公共目录里的版本的封面不能换，只能看
       form.editionCover?.mediaId && (
         <Section key="photos" title="封面">
@@ -719,18 +847,27 @@ export function ItemForm({
                     {identitySummary(template, form.work, form.edition)}
                   </p>
                 )}
+                {/* 来源：东西是哪儿的、版本是哪儿的。能不能改就看它 */}
+                <p className="text-xs leading-relaxed text-muted-foreground" data-slot="source">
+                  {form.workSource && `${THING_LABELS[form.workSource]} · `}
+                  {choosing
+                    ? "挑一个版本"
+                    : form.mode === "underWork"
+                      ? EDITION_LABELS.own
+                      : form.editionSource && EDITION_LABELS[form.editionSource]}
+                </p>
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   {choosing
-                    ? form.workShared
-                      ? "来自公共目录，它的版本由目录统一维护。"
-                      : "已经录过它，它的版本都可以直接选。"
+                    ? editing
+                      ? "挑一个要换过去的版本。"
+                      : "没有你这一版，就自己填。"
                     : form.mode === "underWork"
-                      ? form.workShared
-                        ? "来自公共目录，它的基本信息只能看；下面填的是你自己的新版本。"
-                        : "已经录过它，基本信息只能看；下面填的是新版本。"
-                      : form.workShared || form.editionShared
-                        ? "来自公共目录，它的信息由目录统一维护，带出来的只能看；这里只填你自己这一份。"
-                        : "这是已经录过的版本，带出来的信息只能看；这里只填你自己这一份。"}
+                      ? form.workSource === "own"
+                        ? "下面填的是你自己的版本。"
+                        : "来自公共目录，它的资料只能看；下面填的是你自己的版本。"
+                      : form.editionSource === "own"
+                        ? "这是你填过的版本，资料照常能改；这里只填你自己这一份。"
+                        : "来自公共目录，资料只能看不能改；这里只填你自己这一份。"}
                 </p>
                 <Link
                   href={searchLink}
@@ -760,16 +897,32 @@ export function ItemForm({
             )}
 
             {choosing && form.workId && (
-              <VersionPicker
-                // 换了作品就重新挂载，卡片的加载状态从头来
-                key={form.workId}
-                workId={form.workId}
-                template={template}
-                // 从添加页进来时页面已经把版本读好了；后来在表单里另选的作品没有
-                editions={initial.workId === form.workId ? initial.editions : undefined}
-                onPick={pickEdition}
-                onNew={newVersion}
-              />
+              <>
+                <VersionPicker
+                  // 换了作品就重新挂载，卡片的加载状态从头来
+                  key={form.workId}
+                  workId={form.workId}
+                  template={template}
+                  // 从添加页进来时页面已经把版本读好了；后来在表单里另选的作品没有
+                  editions={initial.workId === form.workId ? initial.editions : undefined}
+                  // 编辑时挑的是要换过去的版本
+                  onPick={editing ? repoint : pickEdition}
+                  // 编辑时只是换到别的版本上，不在这里新填一个
+                  onNew={editing ? undefined : (editions) => newVersion(editions.map(baseOf))}
+                />
+                {editing && (
+                  <>
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      换到形态不一样的版本上，照片和藏品这一层的字段按新形态重来。
+                    </p>
+                    <div>
+                      <Button type="button" size="sm" variant="ghost" onClick={keepVersion}>
+                        不换了
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </>
             )}
 
             {form.mode === "existing" && editionStep && (
@@ -777,11 +930,13 @@ export function ItemForm({
                 <span className="min-w-0 flex-1">
                   用的是已经录过的版本
                   {editionSummary(template, form.edition) && (
-                    <>：<span className="text-muted-foreground">{editionSummary(template, form.edition)}</span></>
+                    <>
+                      ：<span className="text-muted-foreground">{editionSummary(template, form.edition)}</span>
+                    </>
                   )}
                 </span>
                 <Button type="button" size="sm" variant="outline" onClick={pickAnother}>
-                  {form.versionCount > 1 ? "换一个版本" : "自己填一个新版本"}
+                  {form.versionCount > 1 ? "换一个版本" : "没有我这一版，自己填"}
                 </Button>
               </div>
             )}
@@ -793,19 +948,58 @@ export function ItemForm({
           </>
         ) : (
           <>
-            <TitlePicker
-              template={template}
-              value={form.title}
-              locked={sharedWork}
-              onChange={changeTitle}
-              onPickEdition={pickEdition}
-              onPickWork={pickWork}
-            />
+            {editing ? (
+              // 编辑时标题是那样东西的名字：自己录的能改名，目录里的只能看。
+              // 不出联想：从联想里点一个别的版本，那是另录一件，不是改这一件
+              <Field
+                label="标题"
+                render={(id) => (
+                  <Input
+                    id={id}
+                    value={form.title}
+                    readOnly={form.workSource === "catalog"}
+                    required
+                    autoComplete="off"
+                    onChange={(event) => changeTitle(event.target.value)}
+                  />
+                )}
+              />
+            ) : (
+              <TitlePicker
+                template={template}
+                value={form.title}
+                onChange={changeTitle}
+                onPickEdition={pickEdition}
+                onPickWork={pickWork}
+              />
+            )}
 
-            {(sharedWork || sharedEdition) && (
+            {editing && form.workSource === "catalog" && (
               <p className="text-sm leading-relaxed text-muted-foreground">
                 《{form.title}》来自公共目录，它的信息由目录统一维护，这里只能改你自己记的这些。
               </p>
+            )}
+            {editing && form.workSource === "own" && (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                《{form.title}》是你自己录的，基本信息可以改；改了，挂在它下面的别的藏品跟着变。
+              </p>
+            )}
+
+            {/* 编辑时挂着版本：可以换成同一样东西下的别的版本 */}
+            {editing && form.editionId && editionStep && (
+              <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-foreground/[0.04] py-3 pr-3 pl-5 text-sm">
+                <span className="min-w-0 flex-1">
+                  挂的是这个版本
+                  {editionSummary(template, form.edition) && (
+                    <>
+                      ：<span className="text-muted-foreground">{editionSummary(template, form.edition)}</span>
+                    </>
+                  )}
+                </span>
+                <Button type="button" size="sm" variant="outline" onClick={swapVersion}>
+                  换成别的版本
+                </Button>
+              </div>
             )}
 
             {free && !editing && (
@@ -921,8 +1115,9 @@ export function ItemForm({
                     {fieldInputs("work", optional.work)}
                   </FieldGrid>
                 )}
-                {/* 关联是作品的属性，只有自己录作品时（新建，或者编辑自己录的）才改得了 */}
-                {!workLocked && (
+                {/* 关联是作品自己的资料，表单里出了它的编辑器时才改得了：新建作品时，或者编辑自己录的作品时。
+                    录入时选中自己录的东西，基本信息的字段能改，关联不动：表单里没有它的清单（见 form-state.ts 的 buildPayload） */}
+                {!workLocked && (form.mode === "new" || editing) && (
                   <RelationEditor
                     relations={form.relations}
                     onChange={(relations) => set({ relations })}
@@ -933,7 +1128,7 @@ export function ItemForm({
             )}
 
             {/* 形态收在这里时（formatInDetails），这一组里有它，再加上带出来的和自建模板里选填的字段 */}
-            {(formatInDetails || inDetails.edition.length > 0) && (
+            {(formatInDetails || inDetails.edition.length > 0 || withBases) && (
               <Section
                 title="版本"
                 extra={
@@ -944,6 +1139,27 @@ export function ItemForm({
                   ) : undefined
                 }
               >
+                {/* 自己填版本时可以照着已有的版本填：选一个最接近的，它的资料预填进来（见 chooseBase） */}
+                {withBases && (
+                  <Field
+                    label="照着哪一个填"
+                    hint="它的资料先填进来，改哪儿留哪儿。一处都没改的话就用它，不再新建一个"
+                    render={(id) => (
+                      <NativeSelect
+                        id={id}
+                        value={form.baseId ?? ""}
+                        onChange={(event) => chooseBase(event.target.value)}
+                      >
+                        <option value="">不照着，自己填</option>
+                        {form.bases.map((base) => (
+                          <option key={base.editionId} value={base.editionId}>
+                            {baseLabel(base)}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    )}
+                  />
+                )}
                 <FieldGrid>
                   {formatInDetails && formatField}
                   {lockedInputs("edition")}

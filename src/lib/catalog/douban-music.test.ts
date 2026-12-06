@@ -460,7 +460,8 @@ describe("解析唱片条目页", () => {
       genre: "流行",
       releaseDate: "2003-07-31",
     });
-    // 作品按这一个版本算：艺术家、专辑类型、首发年份、流派在作品层，热度是评价人数，豆瓣的专辑编号记在作品上
+    // 作品按这一个版本算：艺术家、专辑类型、首发年份、流派在作品层，热度是评价人数，豆瓣的专辑编号记在作品上。
+    // 唱片不挑中文名：条目页上的“又名”是繁体写法，照收当别名
     const work = albumWorkOf([releaseInfo("1406522", release.raw)]);
     expect(work).toEqual({
       title: "叶惠美",
@@ -468,7 +469,7 @@ describe("解析唱片条目页", () => {
       popularity: 119496,
       albumId: "103820",
       chineseName: null,
-      aliases: [],
+      aliases: ["葉惠美"],
     });
     expect(parseLayer(work.attributes, BUILT_IN.music, "work")).toEqual({
       ok: true,
@@ -566,7 +567,8 @@ describe("映射成要写进目录的资料", () => {
       popularity: 100151,
       albumId: null,
       chineseName: null,
-      aliases: [],
+      // 标题后面小一号的那个外文名是别名
+      aliases: ["Omnipotent Youth Society"],
     });
     expect(parseLayer(work.attributes, BUILT_IN.music, "work")).toEqual({
       ok: true,
@@ -698,14 +700,14 @@ describe("唱片的版本层", () => {
     });
   });
 
-  it("介质和形态：黑胶、磁带、SACD、EP、12 寸和 7 寸单曲、只写了数字的", () => {
+  it("介质和形态：黑胶、磁带、SACD、12 寸和 7 寸单曲、只写了数字的", () => {
     expect(musicMediaFormat(["专辑", "黑胶"])).toBe("lp");
     expect(musicFormat(["专辑", "黑胶"])).toBe("physical");
     expect(musicMediaFormat(["专辑", "Audio Cassette"])).toBe("cassette");
     expect(musicMediaFormat(["专辑", "Hybrid SACD"])).toBe("sacd");
-    // 黑胶的 EP 也是一张黑胶
+    // EP 是专辑的类型，不是介质：CD 上的 EP 记 CD，黑胶上的记黑胶
     expect(musicMediaFormat(["EP", "Vinyl"])).toBe("lp");
-    expect(musicMediaFormat(["EP", "CD"])).toBe("ep");
+    expect(musicMediaFormat(["EP", "CD"])).toBe("cd");
     // 12 寸的黑胶：写着单曲的才是单曲，别的是 LP（两种一样大，分不出来）
     expect(musicMediaFormat(['12" Vinyl'])).toBe("lp");
     expect(musicMediaFormat(["单曲", '12" Vinyl'])).toBe("single12");
@@ -717,10 +719,10 @@ describe("唱片的版本层", () => {
     expect(musicFormat(["专辑", "CD", "数字(Digital)"])).toBe("physical");
     expect(musicMediaFormat(["单曲", "数字(Digital)"])).toBe("digital");
     expect(musicFormat(["单曲", "数字(Digital)"])).toBe("digital");
-    // 只写了数字的 EP 是数字发行；什么介质都没写、只写了是 EP 的记 EP，形态不替它选
+    // 只写了数字的 EP 是数字发行；什么介质都没写、只写了是 EP 的媒体格式留空（是 EP 记在作品层的专辑类型上），形态不替它选
     expect(musicMediaFormat(["EP", "数字(Digital)"])).toBe("digital");
     expect(musicFormat(["EP", "数字(Digital)"])).toBe("digital");
-    expect(musicMediaFormat(["EP"])).toBe("ep");
+    expect(musicMediaFormat(["EP"])).toBeUndefined();
     expect(musicFormat(["EP"])).toBeUndefined();
     // 两张 CD 加一张 DVD 的还是 CD；模板里没有的介质（DVD）只定形态，媒体格式留空
     expect(musicMediaFormat(["专辑", "2CD+DVD"])).toBe("cd");
@@ -744,11 +746,14 @@ describe("唱片的版本层", () => {
     });
   });
 
-  it("版本层的字段和 toMusicEdition 一样；又名和标题只是写法上有点不一样的，不算另一个名字", () => {
+  it("版本层的字段和 toMusicEdition 一样；又名照页面上写的记，同标题一模一样的、只差写法的也记", () => {
     expect(toMusicRelease(album).attributes).toEqual(toMusicEdition(album));
     expect(toMusicRelease(album).raw).toMatchObject({ originalTitle: null });
-    expect(toMusicRelease({ ...album, originalTitle: "   范特奇 " }).raw).not.toMatchObject({
-      originalTitle: "范特奇",
+    // 豆瓣上就有人把名字又写进了又名：照记，是别名不是别名留给取别名的时候去看（见 music-albums.ts 的 albumNames）
+    expect(toMusicRelease({ ...album, originalTitle: "范特西" }).raw).toMatchObject({ originalTitle: "范特西" });
+    // 前后的空白去掉，中间连着的空白压成一个，同页面上别的资料一样
+    expect(toMusicRelease({ ...album, originalTitle: "   范特西  /  Fantasy " }).raw).toMatchObject({
+      originalTitle: "范特西 / Fantasy",
     });
     expect(toMusicRelease({ ...album, originalTitle: "Fantasy" }).raw).toMatchObject({
       originalTitle: "Fantasy",

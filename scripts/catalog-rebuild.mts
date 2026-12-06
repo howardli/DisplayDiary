@@ -3,8 +3,9 @@
 //
 //   唱片：按当初从豆瓣读到的资料重新算流派和说明，补上版本层的形态、媒体格式、版本名、发行日期、厂牌、条形码；
 //         同一张专辑分在几个作品下的并到一起（规则见 src/lib/catalog/music-albums.ts），
-//         作品的艺术家、专辑类型、首发年份、流派、中文名和别名按名下的版本重算
-//   书：装帧归到模板里的几种装帧上；书名、作者只差写法的作品并到一起
+//         作品的艺术家、专辑类型、首发年份、流派、别名按名下的版本重算
+//   书：装帧归到模板里的几种装帧上；作品的作者按名下评价人数最多的那个版本重算（见 src/lib/catalog/book-works.ts）；
+//       书名一样、作者是同一个人的作品并到一起（作者也看名下各个版本自己的：读过条目页的版本，原始资料里记着）
 // 游戏不在这儿：它们的资料在 LaunchBox 的数据包里，用 npm run catalog:games -- --refresh 重套。
 //
 // 用法：
@@ -25,7 +26,8 @@ import {
   type AlbumWork,
   type AlbumWorkState,
 } from "../src/lib/catalog/music-albums.ts";
-import { sameData } from "../src/lib/catalog/store.ts";
+import { bookAuthorOf, type BookEditionAuthor } from "../src/lib/catalog/book-works.ts";
+import { refreshBookAuthor, sameData } from "../src/lib/catalog/store.ts";
 import {
   describeChange,
   groupBooks,
@@ -140,13 +142,21 @@ async function loadBookEditions(
   return rows.map((row) => ({ editionId: row.id, title: row.title, attributes: row.attributes }));
 }
 
-/** 公共目录里书的作品：并到一起时用得着的几项，和名下有几件藏品。 */
-async function loadBookWorks(db: Db): Promise<(BookWork & { items: number })[]> {
-  return db
+/** 公共目录里书的作品：并到一起、重算作者时用得着的几项，和名下有几件藏品。 */
+async function loadBookWorks(db: Db): Promise<(BookWork & { items: number; editionFacts: BookEditionAuthor[] })[]> {
+  // 名下各个公共版本自己的作者和评价人数：读过条目页的版本，原始资料里才有。写全表名，不给 drizzle 机会把它省掉（同 loadAlbumWorks）
+  const editionFacts = sql<BookEditionAuthor[]>`(select coalesce(json_agg(json_build_object(
+      'subjectId', x.external_id,
+      'author', x.raw ->> 'author',
+      'votes', case when jsonb_typeof(x.raw -> 'votes') in ('number', 'numeric') then (x.raw ->> 'votes')::int end)), '[]'::json)
+    from external_ids x join editions e on e.id = x.edition_id
+    where x.source = 'douban' and e.owner_space_id is null and e.work_id = "works"."id")`;
+  const rows = await db
     .select({
       id: works.id,
       title: works.title,
       author: sql<string | null>`${works.attributes} ->> 'author'`,
+      editionFacts,
       popularity: works.popularity,
       createdAt: works.createdAt,
       editions: sql<number>`(select count(*) from "editions" where "editions"."work_id" = ${outerWork})::int`,
@@ -154,6 +164,19 @@ async function loadBookWorks(db: Db): Promise<(BookWork & { items: number })[]> 
     })
     .from(works)
     .where(and(isNull(works.ownerSpaceId), eq(works.templateId, "book")));
+  return rows.map((row) => ({
+    ...row,
+    // 归书的时候只知道各版本的作者就够
+    editionAuthors: row.editionFacts.flatMap((fact) => (fact.author ? [fact.author] : [])),
+  }));
+}
+
+/** 书的作品上，作者的写法和按名下的版本算出来的不一样的：换成算出来的那个。 */
+interface AuthorPlan {
+  workId: string;
+  title: string;
+  before: string | null;
+  after: string;
 }
 
 // ---------- 写 ----------
@@ -175,7 +198,8 @@ async function writeEditions(
 
 /**
  * 一张专辑归好以后的作品写进去：留下的那个改资料，要新建的建一个。交回作品的编号。
- * 中文名和别名是按名下的版本的标题算出来的（见 albumNames），跟着重算；人工核对过的不动。
+ * 别名是按名下的版本的标题、条目页上的又名算出来的（见 albumNames），跟着重算；人工核对过的不动。
+ * 唱片不挑中文名，中文名一直是空的（以前按老规矩记成中文名的，并到别名里）。
  */
 async function writeAlbumWork(
   tx: Db,
@@ -226,6 +250,7 @@ async function writeAll(
   albumWorks: readonly AlbumWorkState[],
   bindings: BindingPlan[],
   merges: BookMerge[],
+  authors: AuthorPlan[],
 ): Promise<void> {
   await db.transaction(async (tx) => {
     // 唱片的版本层和原始资料
@@ -258,7 +283,7 @@ async function writeAll(
           .where(inArray(editions.id, group.moves.map((move) => move.editionId)));
       }
       await retitleItems(tx, workId, group.work.title);
-      // 腾空的作品删掉（外部编号跟着级联删掉）。它的中文名和别名是按版本的标题算出来的，版本挪到留下的
+      // 腾空的作品删掉（外部编号跟着级联删掉）。它的别名是按版本的标题、又名算出来的，版本挪到留下的
       // 那个作品下以后那边已经重算了，不用带过去。别人自己在这个作品下录的版本还在时留着
       for (const removed of group.emptied) {
         await tx.execute(
@@ -302,6 +327,9 @@ async function writeAll(
         .where(eq(works.id, merge.keep.id));
       await tx.delete(works).where(inArray(works.id, removed));
     }
+
+    // 书的作品的作者换成按名下的版本算出来的写法。并进来的版本也算在留下的那个作品上，所以放在并的后面
+    for (const plan of authors) await refreshBookAuthor(tx, plan.workId);
   });
 }
 
@@ -421,7 +449,8 @@ function reportAlbums(
   const needsAlbumId = kept.filter((group) => stateOf.get(group.workId)?.albumId !== group.work.albumId);
   const refacts = kept.filter((group) => !sameFacts(group));
   if (needsAlbumId.length > 0) console.log(`有 ${count(needsAlbumId.length)} 个作品要记上豆瓣的专辑编号。`);
-  // 名字是按名下版本的标题算出来的（见 albumNames）：并起来的专辑里有另一种文字的标题时才有
+  // 别名是按名下版本的标题、条目页上的又名算出来的（见 albumNames）：并起来的专辑里有另一种文字的标题、
+  // 或者条目页上写着又名时才有
   const named = kept.filter(
     (group) =>
       (group.work.chineseName !== null || group.work.aliases.length > 0) &&
@@ -430,10 +459,9 @@ function reportAlbums(
         !sameStrings(stateOf.get(group.workId)?.aliases ?? [], group.work.aliases)),
   );
   if (named.length > 0) {
-    console.log(`有 ${count(named.length)} 张专辑按版本的标题算出了中文名或别名，记到作品上：`);
+    console.log(`有 ${count(named.length)} 张专辑按版本的标题和又名算出了别名，记到作品上：`);
     for (const group of named) {
-      const names = group.work.chineseName === null ? group.work.aliases : [group.work.chineseName, ...group.work.aliases];
-      console.log(`  《${group.work.title}》  ${names.join("  /  ")}`);
+      console.log(`  《${group.work.title}》  ${group.work.aliases.join("  /  ")}`);
     }
   }
   if (refacts.length > 0) {
@@ -485,7 +513,25 @@ function reportBindings(total: number, editions: { editionId: string; title: str
   }
 }
 
-function reportMerges(total: number, merges: BookMerge[], bookWorks: (BookWork & { items: number })[]): void {
+function reportAuthors(total: number, plans: AuthorPlan[]): void {
+  if (plans.length === 0) {
+    console.log(`书 ${count(total)} 个作品的作者都和名下的版本对得上。`);
+    return;
+  }
+  console.log(
+    `书 ${count(total)} 个作品：${count(plans.length)} 个的作者和名下的版本对不上，换成评价人数最多的那个版本的写法：`,
+  );
+  for (const plan of plans.slice(0, SAMPLES)) {
+    console.log(`  《${plan.title}》  ${plan.before ?? "（没有）"}  →  ${plan.after}`);
+  }
+  if (plans.length > SAMPLES) console.log(`  ……还有 ${count(plans.length - SAMPLES)} 个`);
+}
+
+function reportMerges(
+  total: number,
+  merges: BookMerge[],
+  bookWorks: (BookWork & { items: number; editionFacts: BookEditionAuthor[] })[],
+): void {
   const itemsOf = new Map(bookWorks.map((work) => [work.id, work.items]));
   const describe = (work: BookWork) =>
     `《${work.title}》${work.author}（热度 ${work.popularity ?? 0}，${work.editions} 个版本` +
@@ -555,8 +601,28 @@ try {
   }
   const heldCount = held.length + (merge ? 0 : merges.length);
 
+  // 书的作者的写法按最后留在的那个作品名下的版本算：这次并的话，并进来的版本的作者算在留下的作品上，并掉的作品不用管
+  const mergingBooks = merge ? merges : [];
+  const gone = new Set(mergingBooks.flatMap((merge) => merge.removed.map((work) => work.id)));
+  const editionsOf = new Map(bookWorks.map((work) => [work.id, [...work.editionFacts]] as const));
+  for (const merge of mergingBooks) {
+    editionsOf.set(merge.keep.id, [
+      ...(editionsOf.get(merge.keep.id) ?? []),
+      ...merge.removed.flatMap((work) => editionsOf.get(work.id) ?? []),
+    ]);
+  }
+  const authors = bookWorks.flatMap((work): AuthorPlan[] => {
+    if (gone.has(work.id)) return [];
+    const author = bookAuthorOf(editionsOf.get(work.id) ?? []);
+    return author !== null && author !== work.author
+      ? [{ workId: work.id, title: work.title, before: work.author, after: author }]
+      : [];
+  });
+  reportAuthors(bookWorks.length, authors);
+
   const merging = toWrite.groups.filter((group) => group.moves.length > 0).length;
-  const total = plans.length + toWrite.groups.length + bindings.length + (merge ? merges.length : 0);
+  const total =
+    plans.length + toWrite.groups.length + bindings.length + mergingBooks.length + authors.length;
   if (total === 0) {
     console.log(heldCount > 0 ? "\n要并的留着不动（--no-merge），别的什么都不用改。" : "\n什么都不用改。");
   } else if (!apply) {
@@ -564,9 +630,9 @@ try {
       `\n以上只是演练，什么都没动${heldCount > 0 ? "（要并的这次不动）" : ""}。确认没问题后加上 --apply 写进去：npm run catalog:rebuild -- --apply${merge ? "" : " --no-merge"}`,
     );
   } else {
-    await writeAll(db, plans, toWrite, albumWorks, bindings, merge ? merges : []);
+    await writeAll(db, plans, toWrite, albumWorks, bindings, mergingBooks, authors);
     console.log(
-      `\n写进去了：${count(plans.length)} 个唱片的版本、并了 ${count(merging)} 张专辑、${count(bindings.length)} 个书的版本的装帧、并了 ${count(merge ? merges.length : 0)} 组书` +
+      `\n写进去了：${count(plans.length)} 个唱片的版本、并了 ${count(merging)} 张专辑、${count(bindings.length)} 个书的版本的装帧、并了 ${count(mergingBooks.length)} 组书、改了 ${count(authors.length)} 个书的作者的写法` +
         (heldCount > 0 ? `；要并的 ${count(heldCount)} 组这次没动（--no-merge）` : "") +
         "。界面上已经生效，不用重新导入。",
     );

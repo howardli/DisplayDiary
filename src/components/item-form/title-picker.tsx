@@ -336,12 +336,14 @@ export function TitlePicker({
                       className={rowClass}
                     >
                       <Thumb mediaId={edition.coverMediaId} />
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="font-medium">{work.title}</span>
-                        {/* 标题是外文原名，靠中文名和别名认出来是哪个作品，所以放在第二行的开头 */}
-                        <span className="truncate text-xs text-muted-foreground">
-                          {workNames(work).length > 0 && `${workNames(work).join(" / ")} · `}
-                          {edition.summary || "已有版本"}
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="font-medium">{work.title}</span>
+                  {/* 标题是外文原名，靠中文名和别名认出来是哪个作品，所以放在第二行的开头。
+                      自己录的东西不在目录里，第二行也写明 */}
+                  <span className="truncate text-xs text-muted-foreground">
+                    {workNames(work).length > 0 && `${workNames(work).join(" / ")} · `}
+                    {work.source === "own" && "自己录的 · "}
+                    {edition.summary || "已有版本"}
                           {" · "}
                           {edition.itemCount} 个藏品
                         </span>
@@ -370,6 +372,7 @@ export function TitlePicker({
                       <span className="font-medium">{work.title}</span>
                       <span className="truncate text-xs text-muted-foreground">
                         {workNames(work).length > 0 && `${workNames(work).join(" / ")} · `}
+                        {work.source === "own" && "自己录的 · "}
                         {work.editionCount} 个版本
                         {work.itemCount > 0 && ` · 已有 ${work.itemCount} 件`}
                       </span>

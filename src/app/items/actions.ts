@@ -49,10 +49,11 @@ export async function saveItemAction(
     continueTo.startsWith("/") &&
     !continueTo.startsWith("//")
   ) {
-    redirect(withSaved(continueTo, result.id, parsed.data.title));
+    redirect(withSaved(continueTo, result.id, parsed.data.title, result.note));
   }
 
-  redirect(`/items/${result.id}`);
+  // 保存时系统替人认了亲的，到详情页上说一声
+  redirect(result.note ? `/items/${result.id}?note=${result.note}` : `/items/${result.id}`);
 }
 
 /**

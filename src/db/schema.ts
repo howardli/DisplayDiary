@@ -182,12 +182,12 @@ export const works = pgTable(
       .references(() => templates.id, { onDelete: "restrict" }),
     attributes: attributes(),
     // 中文名：标题是外文原名的作品（游戏是 LaunchBox 上的英文名）在中文里通行的名字，比如“侠盗猎车手5”。只有一个，没有就是空；
-    // 书、唱片的标题多半本来就是中文，这里是空的。界面上写在标题下面（见 src/lib/catalog/names.ts 的 workNames），
-    // 录入时的联想和书架上的搜索也按它找。
+    // 挑中文名的只有游戏，书不记，唱片也不分中文名还是外文名（标题以外的叫法都是别名），这两类这里是空的。
+    // 界面上写在标题下面（见 src/lib/catalog/names.ts 的 workNames），录入时的联想和书架上的搜索也按它找。
     chineseName: text("chinese_name"),
     // 别名：简称、另外的叫法，比如“GTA5”“GTA V”“超级马里奥兄弟”。中文名不在这里，在 chineseName。
-    // 游戏的别名是人工核对出来的（catalog:aliases）；唱片的别名是按名下版本的标题算出来的——同一张专辑，
-    // 各版本的标题有时写着不同的语言（见 src/lib/catalog/music-albums.ts 的 albumNames）；书现在没有。
+    // 游戏的别名是人工核对出来的（catalog:aliases）；唱片的别名是按名下版本的标题、条目页上的“又名”算出来的——
+    // 同一张专辑，各版本的标题有时写着不同的语言（见 src/lib/catalog/music-albums.ts 的 albumNames）；书现在没有。
     // 别名上不建索引：把数组拼成一串的 array_to_string 不是不可变的，进不了索引，查询时整张表扫一遍。
     // 七万多个作品、只在一个模板里找时全扫一遍大约四十毫秒（几乎全中的词接近六十毫秒），够快；
     // 真嫌慢了再给别名单独建一张表、加上索引

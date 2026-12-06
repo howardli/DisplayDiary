@@ -25,6 +25,7 @@ import {
   toBookAttributes,
   type DoubanBook,
 } from "./douban.ts";
+import { bookAuthorOf, type BookEditionAuthor } from "./book-works.ts";
 import { samePerson } from "./title-keys.ts";
 import type { DoubanMusic } from "./douban-music.ts";
 import {
@@ -36,6 +37,7 @@ import {
   type ReleaseInfo,
 } from "./music-albums.ts";
 import { toMusicRelease } from "./douban-music.ts";
+import { adoptOwnThings, nothingAdopted, type Adopted } from "./adopt.ts";
 import { CATALOG_USER_AGENT } from "./user-agent.ts";
 
 type Db = PostgresJsDatabase<typeof schema>;
@@ -58,8 +60,8 @@ export interface ImportOutcome {
   coverAdded: boolean;
   // 这张封面是换掉原来那张的。只有 importEdition 会换封面，别的导入没给就是没有
   replacedCover?: boolean;
-  // 这一条这次有没有东西变了（新建、资料变了、封面换了）。
-  // importEdition 和 importMusic 做“没变就不动”，别的导入每次都写，没给就当是变了
+  // 这一条这次有没有东西变了（资料变了、封面换了）。
+  // importEdition、importMusic 和重读过的书（见 importBook）做“没变就不动”，别的导入每次都写，没给就当是变了
   changed?: boolean;
   // 这个版本这次挪到了另一个作品下。只有 importEdition 会挪，别的导入没给就是没有
   moved?: boolean;
@@ -156,6 +158,8 @@ export function sameData(mine: unknown, theirs: unknown): boolean {
  * 书名只差标点、空白的也算同一本（《2001：太空漫游》和《2001太空漫游》），按 normalizeKey 比；
  * 作者按 samePerson 比：只差国别标记的、一边只有英文名另一边英文名和中文名都写的（《最好的告别》的“Atul Gawande”
  * “[美] 阿图·葛文德（Atul Gawande）”）、后面多带了别的写法的，都是同一个人。
+ * 作者不只看作品上记的那一个：名下各个版本自己的作者（原始资料里有的，见过 bookRaw）也算。
+ * 同一本书的不同版本，作者常常一个只写了中文名、另一个两个都写，拿各个版本自己的作者比才对得上。
  * 只在公共目录里找，不去动别人自己录的作品。公共目录里的书一共两千个上下，每次整个读一遍。
  */
 async function findPublicBookWork(
@@ -174,9 +178,26 @@ async function findPublicBookWork(
     .from(works)
     .where(and(isNull(works.ownerSpaceId), eq(works.templateId, "book")));
   const titleKey = normalizeKey(title);
+  const candidates = rows.filter((row) => normalizeKey(row.title) === titleKey);
+  if (candidates.length === 0) return null;
+  const own = await tx
+    .select({ workId: editions.workId, author: sql<string | null>`${externalIds.raw} ->> 'author'` })
+    .from(externalIds)
+    .innerJoin(editions, eq(externalIds.editionId, editions.id))
+    .where(
+      and(
+        eq(externalIds.source, "douban"),
+        isNull(editions.ownerSpaceId),
+        inArray(editions.workId, candidates.map((row) => row.id)),
+        sql`${externalIds.raw} ? 'author'`,
+      ),
+    );
   return (
-    rows.find((row) => normalizeKey(row.title) === titleKey && samePerson(row.author, author))?.id ??
-    null
+    candidates.find((row) =>
+      [row.author, ...own.filter((edition) => edition.workId === row.id).map((edition) => edition.author)].some(
+        (known) => known !== null && samePerson(known, author),
+      ),
+    )?.id ?? null
   );
 }
 
@@ -284,6 +305,14 @@ async function removeFiles(
 }
 
 /**
+ * 导入时认了亲（见 adopt.ts）：换成目录版本的自己填的版本带着封面，记录已经在事务里删掉了，
+ * 文件等提交之后再删。没有要删的就不去碰存储
+ */
+async function removeAdoptedCovers(adopted: Adopted): Promise<void> {
+  if (adopted.doomed.length > 0) await removeFiles(getStorage(), adopted.doomed);
+}
+
+/**
  * 封面没有就补一张。下载或处理失败不算导入失败，交给调用方记一条警告。
  * replaceChanged：来源上的图换了（地址和当初下载的那张不一样）就重新下载，换掉原来的。
  * 豆瓣的封面地址会变来变去，它的图片服务器又限流量，所以书的导入不开这个。
@@ -311,9 +340,127 @@ export async function ensureCover(
 // ---------- 写 ----------
 
 /**
+ * 作品的标题变了、或者版本挪到了别的作品下：藏品指着的是版本，它的展示标题等于作品标题，跟着换成这个作品现在的标题。
+ * 还挂在别的作品下的版本不归这个作品管，不动。
+ */
+async function retitleItems(tx: Tx, workId: string, title: string): Promise<void> {
+  await tx.execute(
+    sql`update items set title = ${title}
+        where title <> ${title}
+          and edition_id in (select id from editions where work_id = ${workId})`,
+  );
+}
+
+/** 一条豆瓣条目上读到的一切，记在外部编号的原始资料里：以后补字段、改了规则重算时用（见 catalog-rebuild.mts）。
+ *  版本层的字段（作者、译者、ISBN、装帧、出版日期）在里面也有一份：书的原始资料和唱片一样是全的，重算时不用再去豆瓣。 */
+function bookRaw(book: DoubanBook): Record<string, unknown> {
+  return {
+    title: book.title,
+    author: book.author,
+    translator: book.translator,
+    publisher: book.publisher,
+    publishDate: book.publishDate,
+    isbn: book.isbn,
+    binding: book.binding,
+    rating: book.rating,
+    votes: book.votes,
+    subjectUrl: `https://book.douban.com/subject/${book.subjectId}/`,
+    coverUrl: book.coverUrl,
+    // 读过条目页的记上一笔：从榜单页上读到的那一点资料不拿去盖条目页上的
+    page: book.fromSubject ? "subject" : undefined,
+  };
+}
+
+/**
+ * 一个导过的书条目又读了一遍条目页：版本上的资料和原始资料换成现在的，一模一样就不动。只改公共目录里的版本，
+ * 别人自己录的版本不归来源管。扫到的 ISBN 和条目页上写的不一样时（旧版的 10 位写法），那个也记上。
+ * 交回资料是不是全一样。
+ */
+async function refreshBookEdition(
+  tx: Tx,
+  editionId: string,
+  edition: Attributes,
+  isbn: string | null,
+  raw: Record<string, unknown>,
+): Promise<boolean> {
+  const [row] = await tx
+    .select({
+      rowId: externalIds.id,
+      raw: externalIds.raw,
+      attributes: editions.attributes,
+      ownerId: editions.ownerSpaceId,
+    })
+    .from(externalIds)
+    .innerJoin(editions, eq(externalIds.editionId, editions.id))
+    .where(and(eq(externalIds.source, "douban"), eq(externalIds.editionId, editionId)))
+    .limit(1);
+  if (!row) return true;
+  const same = sameData(row.attributes, edition) && sameData(row.raw ?? {}, raw);
+  if (!same && row.ownerId === null) {
+    await tx.update(editions).set({ attributes: edition }).where(eq(editions.id, editionId));
+    await tx.update(externalIds).set({ raw, fetchedAt: new Date() }).where(eq(externalIds.id, row.rowId));
+  }
+  // 同一个 ISBN 偶尔会出现在两个条目上，比如套装和单册，先到先得
+  if (isbn) {
+    await tx
+      .insert(externalIds)
+      .values({ source: "isbn", externalId: isbn, editionId })
+      .onConflictDoNothing();
+  }
+  return same;
+}
+
+/**
+ * 一个书的公共作品名下，各个公共版本自己的作者和评价人数，都从原始资料里来（见 BookEditionAuthor）。
+ * 别人自己在这个作品下录的版本不算：它们的资料不来自豆瓣。算作品的作者用（见 bookAuthorOf）。
+ */
+export async function bookEditionAuthors(tx: Tx, workId: string): Promise<BookEditionAuthor[]> {
+  const rows = await tx
+    .select({ subjectId: externalIds.externalId, raw: externalIds.raw })
+    .from(externalIds)
+    .innerJoin(editions, eq(externalIds.editionId, editions.id))
+    .where(
+      and(
+        eq(externalIds.source, "douban"),
+        isNull(editions.ownerSpaceId),
+        eq(editions.workId, workId),
+      ),
+    );
+  return rows.map((row) => ({
+    subjectId: row.subjectId,
+    author: typeof row.raw.author === "string" && row.raw.author !== "" ? row.raw.author : null,
+    votes: typeof row.raw.votes === "number" ? row.raw.votes : null,
+  }));
+}
+
+/**
+ * 书的作品的作者按名下的版本重算（见 bookAuthorOf），和原来记的写法不一样才换。只改公共目录里的作品，
+ * 别人自己录的作品不归来源管。名下一个写了作者的版本都没有时不动。交回有没有改。
+ */
+export async function refreshBookAuthor(tx: Tx, workId: string): Promise<boolean> {
+  const author = bookAuthorOf(await bookEditionAuthors(tx, workId));
+  if (author === null) return false;
+  const changed = await tx
+    .update(works)
+    // 参数要说明是文字：jsonb_build_object 里的参数，数据库自己认不出类型
+    .set({ attributes: sql`${works.attributes} || jsonb_build_object('author', ${author}::text)` })
+    .where(
+      and(
+        eq(works.id, workId),
+        isNull(works.ownerSpaceId),
+        sql`${works.attributes} ->> 'author' is distinct from ${author}`,
+      ),
+    )
+    .returning({ id: works.id });
+  return changed.length > 0;
+}
+
+/**
  * 把一条豆瓣条目写进公共目录。
  * 一个条目是一个版本，归到同一本书的作品下，没有这样的作品就新建一个。
- * 之前导过的条目不动，只补上缺的封面。
+ * 之前导过的：又读过一遍条目页的（fromSubject，见 catalog:books -- --refresh、--subject），版本上的资料和原始资料
+ * 按现在的页面换（见 refreshBookEdition），作品的作者按名下的版本重算（见 bookAuthorOf），热度取大的；
+ * 别的不动，只补上缺的封面。
  */
 export async function importBook(
   db: Db,
@@ -321,7 +468,7 @@ export async function importBook(
   options: ImportOptions = {},
 ): Promise<ImportOutcome> {
   const existing = await findEdition(db, "douban", book.subjectId);
-  if (existing) {
+  if (existing && !book.fromSubject) {
     const cover = await ensureCover(db, existing.editionId, book.coverUrl, options);
     return {
       workId: existing.workId,
@@ -333,7 +480,27 @@ export async function importBook(
   }
 
   const { work, edition } = toBookAttributes(book);
-  const { workId, editionId } = await db.transaction(async (tx) => {
+  const raw = bookRaw(book);
+  const { workId, editionId, created, changed, adopted } = await db.transaction(async (tx) => {
+    if (existing) {
+      const same = await refreshBookEdition(tx, existing.editionId, edition, book.isbn, raw);
+      // 同一本书多读了一遍，热度取大的
+      if (book.votes) {
+        await tx
+          .update(works)
+          .set({ popularity: sql`greatest(coalesce(${works.popularity}, 0), ${book.votes})` })
+          .where(eq(works.id, existing.workId));
+      }
+      // 作品的作者按名下的版本重算：条目页上现在的写法跟着进来
+      const reauthored = await refreshBookAuthor(tx, existing.workId);
+      return {
+        workId: existing.workId,
+        editionId: existing.editionId,
+        created: false,
+        changed: !same || reauthored,
+        adopted: nothingAdopted(),
+      };
+    }
     let workId = await findPublicBookWork(tx, book.title, book.author);
     if (workId) {
       // 同一本书的另一个版本，热度取大的
@@ -367,31 +534,31 @@ export async function importBook(
         source: "douban",
         externalId: book.subjectId,
         editionId: release.id,
-        raw: {
-          title: book.title,
-          rating: book.rating,
-          votes: book.votes,
-          publisher: book.publisher,
-          publishYear: book.publishYear,
-          coverUrl: book.coverUrl,
-        },
+        raw,
       },
     ];
     if (book.isbn) {
       ids.push({ source: "isbn", externalId: book.isbn, editionId: release.id });
     }
     await tx.insert(externalIds).values(ids).onConflictDoNothing();
+    // 作品的作者按名下的版本重算：这个版本评价的人更多时，换成它的写法（版本写进去了才算得准）
+    await refreshBookAuthor(tx, workId);
+    // 目录里新收录了这本书（或者它的又一个版本）：各空间自己录的同一样东西并过来，见 adopt.ts
+    const adopted = await adoptOwnThings(tx, workId);
 
-    return { workId, editionId: release.id };
+    return { workId, editionId: release.id, created: true, changed: true, adopted };
   });
 
+  // 认亲换掉的自己填的版本带着封面：文件在这里删。放在补封面之前，封面下失败也不留下没人引用的文件
+  await removeAdoptedCovers(adopted);
   const cover = await ensureCover(db, editionId, book.coverUrl, options);
   return {
     workId,
     editionId,
     coverMediaId: cover.coverMediaId,
     coverAdded: cover.coverAdded,
-    created: true,
+    created,
+    changed,
   };
 }
 
@@ -486,7 +653,7 @@ async function createAlbumWork(tx: Tx, work: AlbumWork): Promise<string> {
 
 /**
  * 按名下的版本重算一张专辑的作品：标题、艺术家、专辑类型和流派跟着评价人数最多的那个版本，首发年份取最早的，热度取最大的，
- * 豆瓣的专辑编号记到作品上，中文名和别名按版本的标题算（见 albumWorkOf）。标题变了，藏品跟着改：藏品的展示标题等于作品标题。
+ * 豆瓣的专辑编号记到作品上，别名按版本的标题、又名算（见 albumWorkOf，唱片不挑中文名）。标题变了，藏品跟着改：藏品的展示标题等于作品标题。
  * 名下每个版本的“版本名”也按作品的标题算（见 editionNameOf）：标题变了，或者哪个版本是刚导进来的，就重算。
  * 人工核对过的名字不动。交回有没有东西变了。
  */
@@ -526,13 +693,7 @@ async function refreshAlbumWork(tx: Tx, workId: string): Promise<boolean> {
       })
       .where(eq(works.id, workId));
   }
-  if (work.title !== next.title) {
-    await tx.execute(
-      sql`update items set title = ${next.title}
-          where title <> ${next.title}
-            and edition_id in (select id from editions where work_id = ${workId})`,
-    );
-  }
+  if (work.title !== next.title) await retitleItems(tx, workId, next.title);
   let renamed = false;
   for (const sibling of siblings) {
     const attributes = withEditionName(sibling.attributes, sibling.title, next.title);
@@ -558,7 +719,7 @@ export async function importMusic(
   options: ImportOptions = {},
 ): Promise<ImportOutcome> {
   const release = toMusicRelease(music);
-  const { workId, editionId, created, changed } = await db.transaction(async (tx) => {
+  const { workId, editionId, created, changed, adopted } = await db.transaction(async (tx) => {
     // 这个条目导过没有
     const [existing] = await tx
       .select({
@@ -601,6 +762,7 @@ export async function importMusic(
         editionId: existing.editionId,
         created: false,
         changed: !same || workChanged,
+        adopted: nothingAdopted(),
       };
     }
 
@@ -622,9 +784,13 @@ export async function importMusic(
       .onConflictDoNothing();
     // 同一张专辑又多了一个版本：标题、艺术家、热度按名下的版本重算，豆瓣的专辑编号记到作品上
     await refreshAlbumWork(tx, workId);
-    return { workId, editionId: edition.id, created: true, changed: true };
+    // 目录里新收录了这张唱片（或者它的又一个版本）：各空间自己录的同一样东西并过来，见 adopt.ts
+    const adopted = await adoptOwnThings(tx, workId);
+    return { workId, editionId: edition.id, created: true, changed: true, adopted };
   });
 
+  // 认亲换掉的自己填的版本带着封面：文件在这里删。放在补封面之前，封面下失败也不留下没人引用的文件
+  await removeAdoptedCovers(adopted);
   const cover = await ensureCover(db, editionId, music.coverUrl, options);
   return { workId, editionId, coverMediaId: cover.coverMediaId, coverAdded: cover.coverAdded, created, changed };
 }
@@ -652,6 +818,7 @@ export interface CatalogEditionInput {
  * 把一个外部来源的版本写进公共目录，归到它的作品下。
  * 作品按 workExternalId 认，版本按 externalId 认。之前导过的，资料和库里的一模一样就不动，变了才写回去；
  * 封面也是：来源上还是原来那张就不动，换了图才重新下载（新的没下到就留着原来的）。封面只挂在版本上。
+ * 来源把条目改了名字的：版本挪到该在的那个作品下，作品的标题跟着来源改，指着这些版本的藏品的标题一起换（见 retitleItems）。
  * 一个游戏在各个平台、各个地区的版本就是这么导进来的，见 src/lib/catalog/launchbox.ts。
  * 作品的中文名和别名不归来源管：来源的数据里没有它，这里新建时不写、更新时不碰（见 catalog:aliases --apply）。
  * 入了库就不删：只写、只改。
@@ -661,7 +828,7 @@ export async function importEdition(
   input: CatalogEditionInput,
   options: ImportOptions = {},
 ): Promise<ImportOutcome> {
-  const { workId, editionId, created, changed, moved } = await db.transaction(async (tx) => {
+  const { workId, editionId, created, changed, moved, adopted } = await db.transaction(async (tx) => {
     // 作品：导过就和手里的比一比，不一样才写；没导过就新建
     const [known] = await tx
       .select({ id: externalIds.id, workId: externalIds.workId, raw: externalIds.raw })
@@ -705,6 +872,8 @@ export async function importEdition(
           .set({ raw: input.work.raw, fetchedAt: new Date() })
           .where(eq(externalIds.id, known.id));
       }
+      // 作品改了名（多半是来源改了条目的名字，或者各平台的拼法里写得最多的换了）：名下藏品的标题跟着换
+      if (workChanged) await retitleItems(tx, workId!, input.work.title);
     } else {
       const [work] = await tx
         .insert(works)
@@ -746,7 +915,7 @@ export async function importEdition(
       )
       .limit(1);
     if (existing?.editionId) {
-      // 来源把这个条目归到了另一个作品下（多半是改了名字）：挪过去。藏品指着的是版本，跟着走
+      // 来源把这个条目归到了另一个作品下（多半是改了名字）：挪过去。藏品指着的是版本，跟着走，标题也换成新作品的
       const moved = existing.workId !== workId;
       if (moved) {
         await tx
@@ -754,6 +923,7 @@ export async function importEdition(
           .set({ workId })
           .where(eq(editions.id, existing.editionId));
         await carryOverNames(tx, existing.workId, workId);
+        await retitleItems(tx, workId, input.work.title);
       }
       const same =
         sameData(existing.attributes, input.attributes) && sameData(existing.raw ?? {}, input.raw);
@@ -773,6 +943,7 @@ export async function importEdition(
         created: false,
         changed: workChanged || !same || moved,
         moved,
+        adopted: nothingAdopted(),
       };
     }
     const [edition] = await tx
@@ -788,8 +959,13 @@ export async function importEdition(
         raw: input.raw,
       })
       .onConflictDoNothing();
-    return { workId, editionId: edition.id, created: true, changed: true, moved: false };
+    // 目录里新收录了这个游戏（或者它在又一个平台上的版本）：各空间自己录的同一样东西并过来，见 adopt.ts
+    const adopted = await adoptOwnThings(tx, workId);
+    return { workId, editionId: edition.id, created: true, changed: true, moved: false, adopted };
   });
+
+  // 认亲换掉的自己填的版本带着封面：文件在这里删。放在补封面之前，封面下失败也不留下没人引用的文件
+  await removeAdoptedCovers(adopted);
 
   // 没弄成也不算这一条出错（见 ensureCoverSoftly）：资料已经写进去了，封面留着以后补。
   // 排头那个版本的图没下到时，界面上给这个作品显示的图取它别的有封面的版本，不用另外补

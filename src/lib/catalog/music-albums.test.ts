@@ -16,6 +16,7 @@ import {
 const release = (subjectId: string, overrides: Partial<ReleaseInfo> = {}): ReleaseInfo => ({
   subjectId,
   title: "范特西",
+  originalTitle: null,
   artist: "周杰伦",
   descriptors: ["专辑", "CD"],
   genre: null,
@@ -149,35 +150,170 @@ describe("一张专辑的作品资料按它的版本算", () => {
     expect(releaseInfo("1", { title: "叶惠美", releaseDate: "大概零三年" }).releaseYear).toBeNull();
   });
 
-  it("中文名和别名从版本的标题里来：标题是外文的，版本里带汉字的标题当中文名；标题带汉字的，外文标题当别名", () => {
+  it("别名从版本的标题里来：原始的名字（排头那个版本的标题）不动，别的语言写的标题当别名，不挑中文名", () => {
     const english = release("1", {
       title: "La La Land (Original Motion Picture Soundtrack)",
       artist: "Justin Hurwitz",
       votes: 9000,
     });
     const chinese = release("2", { title: "爱乐之城：电影原声带", artist: "Justin Hurwitz", votes: 3000 });
+    // 标题是评价人数多的那个版本的，外文名。中文的叫法是别名，中文名是空的
     expect(albumWorkOf([english, chinese])).toMatchObject({
       title: english.title,
-      chineseName: "爱乐之城：电影原声带",
-      aliases: [],
+      chineseName: null,
+      aliases: [chinese.title],
     });
-    // 标题本身带汉字：外文名是别名，中文名没有
+    // 标题本身带汉字：外文名也是别名
     expect(albumWorkOf([chinese, release("3", { ...english, votes: 100 })])).toMatchObject({
       title: chinese.title,
       chineseName: null,
       aliases: [english.title],
     });
-    // 另一个中文叫法当别名；评价人数多的那个当中文名
+    // 外文标题底下的两个中文叫法都是别名，评价人数多的在前
     const another = release("4", { title: "爱乐之城原声带", artist: "Justin Hurwitz", votes: 5000 });
     expect(albumWorkOf([english, another, chinese])).toMatchObject({
-      chineseName: another.title,
-      aliases: [chinese.title],
+      title: english.title,
+      chineseName: null,
+      aliases: [another.title, chinese.title],
     });
     // 只差标点的算同一个名字
     expect(albumWorkOf([english, release("5", { ...chinese, title: "爱乐之城 电影原声带" })])).toMatchObject({
-      chineseName: "爱乐之城 电影原声带",
-      aliases: [],
+      chineseName: null,
+      aliases: ["爱乐之城 电影原声带"],
     });
+  });
+
+  it("条目页上的“又名”照豆瓣的来：记在又名里的就是别名，和标题同是一种文字的、另一种文字的、只是在标题后面加了一段的都收", () => {
+    // 只有一个版本的专辑，光靠别的版本的标题算不出别名
+    const dragon = release("1", {
+      title: "How To Train Your Dragon",
+      artist: "John Powell",
+      originalTitle: "驯龙记 电影原声",
+    });
+    expect(albumWorkOf([dragon])).toMatchObject({ title: dragon.title, chineseName: null, aliases: ["驯龙记 电影原声"] });
+    // 标题带汉字的，外文的又名和中文的又名都是别名
+    expect(
+      albumWorkOf([release("2", { title: "七里香", originalTitle: "Common Jasmine Orange / 夏天的味道" })]),
+    ).toMatchObject({ chineseName: null, aliases: ["Common Jasmine Orange", "夏天的味道"] });
+    // 拿斜杠隔着的几个名字是几个别名，分开算
+    expect(
+      albumWorkOf([release("3", { title: "Drive", originalTitle: "亡命驾驶 / Drive (Original Motion Picture Soundtrack)" })]),
+    ).toMatchObject({ chineseName: null, aliases: ["亡命驾驶", "Drive (Original Motion Picture Soundtrack)"] });
+    // 在标题后面加了一段的、只是标题里的一截的，豆瓣记在又名里就照收
+    expect(albumWorkOf([release("4", { title: "LOVE SHOT", originalTitle: "LOVE SHOT 5辑 Repackage" })])).toMatchObject({
+      chineseName: null,
+      aliases: ["LOVE SHOT 5辑 Repackage"],
+    });
+    expect(albumWorkOf([release("5", { title: "First Love (初恋)", originalTitle: "初恋" })])).toMatchObject({
+      chineseName: null,
+      aliases: ["初恋"],
+    });
+    // 和标题一模一样的、只差写法的也照收：豆瓣上就有人把名字又写进了又名
+    expect(albumWorkOf([release("6", { title: "Still Fantasy", originalTitle: "Still  Fantasy" })])).toMatchObject({
+      chineseName: null,
+      aliases: ["Still Fantasy"],
+    });
+    // 一个专辑的几个条目各有各的又名，都收到作品上：主条目的在前
+    expect(
+      albumWorkOf([
+        release("9", { title: "Viva La Vida", artist: "Coldplay", originalTitle: "Death And All His Friends" }),
+        release("10", { title: "Viva la Vida", artist: "Coldplay", votes: 2498 }),
+        release("11", { title: "Viva La Vida", artist: "Coldplay", originalTitle: "Viva La Vida / 玩酷人生", votes: 1698 }),
+      ]),
+    ).toMatchObject({ title: "Viva La Vida", chineseName: null, aliases: ["Death And All His Friends", "Viva La Vida", "玩酷人生"] });
+    // 先收版本自己的标题，再收又名
+    const lead = release("7", { title: "La La Land (Original Motion Picture Soundtrack)", originalTitle: "爱乐之城 电影原声" });
+    expect(albumWorkOf([lead, release("8", { title: "爱乐之城：电影原声带", votes: 3000 })])).toMatchObject({
+      chineseName: null,
+      aliases: ["爱乐之城：电影原声带", "爱乐之城 电影原声"],
+    });
+  });
+
+  it("又名照原样记，不改写、不挑：“孙燕姿同名专辑”就是这个别名；名下几个版本的又名都收，各有各的", () => {
+    expect(albumWorkOf([release("1", { title: "Yan Zi", originalTitle: "孙燕姿同名专辑" })])).toMatchObject({
+      chineseName: null,
+      aliases: ["孙燕姿同名专辑"],
+    });
+    // 名下几个版本的又名都收，评价人数多的版本的在前；只写着“同名专辑”的，也是豆瓣记着的别名
+    expect(
+      albumWorkOf([
+        release("2", { title: "Yan Zi", originalTitle: "孙燕姿同名专辑 / Yan Zi 同名专辑" }),
+        release("3", { title: "Yan Zi (台灣版)", originalTitle: "首張同名專輯", votes: 1 }),
+      ]),
+    ).toMatchObject({ chineseName: null, aliases: ["孙燕姿同名专辑", "Yan Zi 同名专辑", "首張同名專輯"] });
+    // 前面带着数字的也一样照收
+    expect(albumWorkOf([release("4", { title: "19", originalTitle: "19首張同名專輯" })])).toMatchObject({
+      chineseName: null,
+      aliases: ["19首張同名專輯"],
+    });
+    // 和已经收过的名字只是写法一样的不重复；写法不一样的是另一个别名
+    expect(
+      albumWorkOf([
+        release("5", { title: "Taylor Swift", originalTitle: "泰勒·斯威夫特同名专辑" }),
+        release("6", { title: "泰勒·斯威夫特", votes: 1 }),
+      ]),
+    ).toMatchObject({ chineseName: null, aliases: ["泰勒·斯威夫特", "泰勒·斯威夫特同名专辑"] });
+    // 同一个别名的另一种写法不重复记
+    expect(
+      albumWorkOf([release("7", { title: "Taylor Swift", originalTitle: "泰勒·斯威夫特 同名专辑 / 泰勒·斯威夫特同名专辑" })]),
+    ).toMatchObject({ chineseName: null, aliases: ["泰勒·斯威夫特 同名专辑"] });
+    // 和标题只差大小写的、和标题一模一样的，也是豆瓣记着的别名
+    expect(albumWorkOf([release("8", { title: "Taylor Swift", originalTitle: "taylor swift / Taylor Swift" })])).toMatchObject({
+      chineseName: null,
+      aliases: ["taylor swift"],
+    });
+    // 全是符号的也是别名：去掉符号什么都不剩，可它就是一个名字（《Blackstar》的唱片上印着一个星号）
+    expect(albumWorkOf([release("9", { title: "Blackstar", originalTitle: "★ / 黯黑秘星" })])).toMatchObject({
+      chineseName: null,
+      aliases: ["★", "黯黑秘星"],
+    });
+    expect(albumWorkOf([release("10", { title: "Symbols", originalTitle: "★ / ☆" })])).toMatchObject({
+      chineseName: null,
+      aliases: ["★", "☆"],
+    });
+    // 整个又名连着出现在标题里的不切：那是一个自己带着斜杠的名字
+    expect(
+      albumWorkOf([
+        release("11", { title: "Fate / stay night EDテーマソング「あなたがいた森」", originalTitle: "Fate / stay night ED" }),
+      ]),
+    ).toMatchObject({ chineseName: null, aliases: ["Fate / stay night ED"] });
+  });
+
+  it("两个版本互为对方的别名：中文版的又名是英文名，英文版的又名是中文名。不管哪个版本排头，另一种文字的名字都在别名里", () => {
+    const chinese = (votes: number) => release("1", { title: "春光乍泄", originalTitle: "Happy Together", votes });
+    const english = (votes: number) => release("2", { title: "Happy Together", originalTitle: "春光乍泄", votes });
+    // 中文版排头：英文名是它的又名；英文版的又名就是作品的名字，照收
+    expect(albumWorkOf([chinese(1000), english(1)])).toMatchObject({
+      title: "春光乍泄",
+      chineseName: null,
+      aliases: ["Happy Together", "春光乍泄"],
+    });
+    // 英文版排头：中文名是它的又名；中文版的又名就是作品的名字，照收
+    expect(albumWorkOf([chinese(1), english(1000)])).toMatchObject({
+      title: "Happy Together",
+      chineseName: null,
+      aliases: ["春光乍泄", "Happy Together"],
+    });
+    // 一边没写又名也没关系：另一个版本自己的名字是另一种文字的，也是别名（补上又名里没写着的）
+    expect(albumWorkOf([chinese(1000), release("3", { title: "Happy Together", votes: 1 })])).toMatchObject({
+      title: "春光乍泄",
+      aliases: ["Happy Together"],
+    });
+    // 别的版本自己的名字和又名只是写法不一样的：同一个名字记一次，写法以豆瓣的又名为准
+    expect(
+      albumWorkOf([
+        release("4", { title: "David Tao", originalTitle: "陶喆同名专辑" }),
+        release("5", { title: "陶喆:同名专辑", votes: 1000 }),
+      ]),
+    ).toMatchObject({ title: "David Tao", aliases: ["陶喆同名专辑"] });
+    // 别的版本自己的名字在前，各版本的又名在后；又名之间同一个名字先收的算
+    expect(
+      albumWorkOf([
+        release("6", { title: "The Piano Player", originalTitle: "《钢琴玩家》" }),
+        release("7", { title: "钢琴手马克西姆", originalTitle: "The Piano Player", votes: 1000 }),
+        release("8", { title: "The Piano Player (影音版)", originalTitle: "钢琴玩家 / the piano player", votes: 1 }),
+      ]),
+    ).toMatchObject({ title: "The Piano Player", aliases: ["钢琴手马克西姆", "《钢琴玩家》", "The Piano Player"] });
   });
 
   it("只是写法不一样的标题不算另一个名字：简繁体、多了个“精装版”的，是版本自己的标题", () => {
@@ -243,6 +379,7 @@ describe("releaseInfo：从存着的原始资料里取归专辑要用的几项",
     expect(releaseInfo("1", {})).toEqual({
       subjectId: "1",
       title: "",
+      originalTitle: null,
       artist: null,
       descriptors: [],
       genre: null,
@@ -412,13 +549,14 @@ describe("把整个目录重新归一遍", () => {
     ).toEqual({ groups: [] });
   });
 
-  it("按版本的标题算出来的中文名、别名和作品上存着的不一样：改作品；人工核对过的名字不动", () => {
+  it("按版本的标题和又名算出来的别名和作品上存着的不一样：改作品；人工核对过的名字不动", () => {
     // 外文名的那个版本是靠豆瓣的专辑编号并进来的（标题不一样，按规矩并不到一起）
     const lead = release("1", { votes: 1000, albumId: "9" });
     const named = release("2", { title: "Fantasy", votes: 500, albumId: "9" });
     const editions = [edition("e1", "w1", lead), edition("e2", "w1", named)];
     // 已经并在一起，可作品上还没记别名
     const work = albumWorkOf([lead, named]);
+    expect(work.chineseName).toBeNull();
     expect(work.aliases).toEqual(["Fantasy"]);
     const plan = planAlbums(editions, [state("w1", lead, { popularity: 1000, albumId: "9" })]);
     expect(plan.groups).toHaveLength(1);
@@ -429,6 +567,12 @@ describe("把整个目录重新归一遍", () => {
         state("w1", lead, { popularity: 1000, albumId: "9", aliases: work.aliases }),
       ]),
     ).toEqual({ groups: [] });
+    // 以前按老规矩记成中文名的：改成别名
+    expect(
+      planAlbums(editions, [
+        state("w1", lead, { popularity: 1000, albumId: "9", chineseName: "Fantasy" }),
+      ]),
+    ).toMatchObject({ groups: [{ workId: "w1", work }] });
     // 名字是人工核对过的：不按版本的标题重算，也不算对不上
     expect(
       planAlbums(editions, [

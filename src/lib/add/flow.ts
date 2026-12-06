@@ -10,12 +10,13 @@ export const parseEntry = (value: string | string[] | undefined): FormEntry =>
 
 /**
  * “保存并再来一个”回到原来的入口时，带上刚存好的那一件，到了那边浮一条提示。
- * to 必须是站内的地址。
+ * note 是保存时系统替人做了什么（见 save-note.ts），有的话提示里多一句。to 必须是站内的地址。
  */
-export function withSaved(to: string, itemId: string, title: string): string {
+export function withSaved(to: string, itemId: string, title: string, note?: string): string {
   const url = new URL(to, "http://local");
   url.searchParams.set("saved", itemId);
   url.searchParams.set("savedTitle", title);
+  if (note) url.searchParams.set("savedNote", note);
   return url.pathname + url.search;
 }
 

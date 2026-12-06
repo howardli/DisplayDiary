@@ -160,7 +160,7 @@ test("自建的模板三层都能加字段；版本层空着时录入不出“�
   await page.getByLabel("标题").fill(work);
   await page.getByRole("option").filter({ hasText: "个藏品" }).first().click();
   await expect(page.getByText("用的是已经录过的版本")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "自己填一个新版本" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "没有我这一版，自己填" })).toHaveCount(0);
   await openDetails(page);
   await expect(detailsBox(page).getByRole("heading", { name: "版本", exact: true })).toHaveCount(0);
   await page.getByLabel("开盒了吗").selectOption("true");
@@ -219,7 +219,7 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   await page.getByRole("radio", { name }).click();
   await page.getByLabel("标题").fill(work);
   await page.getByRole("option").filter({ hasText: "个藏品" }).first().click();
-  await page.getByRole("button", { name: "自己填一个新版本" }).click();
+  await page.getByRole("button", { name: "没有我这一版，自己填" }).click();
   await openDetails(page);
   await page.getByLabel("配色").selectOption("纯白");
   await page.getByRole("button", { name: "保存", exact: true }).click();

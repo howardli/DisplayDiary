@@ -6,7 +6,7 @@ import {
   normalizeIsbn,
   normalizeKey,
   parseListPage,
-  parsePublishYear,
+  publishDateOf,
   parseSubjectPage,
   toBookAttributes,
   toLargeCover,
@@ -143,7 +143,7 @@ describe("解析条目页", () => {
     <span class="pl">装帧:</span> 精装<br>
     <span class="pl">定价:</span> 23.00元<br>`;
 
-  it("读出书名、作者、出版社、出版年份、ISBN、装帧、封面和评价人数", () => {
+  it("读出书名、作者、出版社、出版日期、ISBN、装帧、封面和评价人数；记着是从条目页上读到的", () => {
     const book = parseSubjectPage(subjectPage(info), "36892731");
 
     expect(book).toEqual({
@@ -152,12 +152,14 @@ describe("解析条目页", () => {
       author: "刘慈欣",
       translator: null,
       publisher: "重庆出版社",
-      publishYear: 2021,
+      // 页面上写的是 2021-1，整理成规范的写法
+      publishDate: "2021-01",
       isbn: "9787020096695",
       binding: "hardcover",
       coverUrl: "https://img3.doubanio.com/view/subject/l/public/s34863232.jpg",
       rating: 9.5,
       votes: 49,
+      fromSubject: true,
     });
   });
 
@@ -177,7 +179,7 @@ describe("解析条目页", () => {
       author: null,
       translator: "苏农、马爱农、马爱新",
       publisher: "人民文学出版社",
-      publishYear: 2008,
+      publishDate: "2008-12",
       isbn: "9787020096695",
       binding: null,
     });
@@ -226,12 +228,16 @@ describe("规范化", () => {
     expect(normalizeIsbn(null)).toBeNull();
   });
 
-  it("出版年份取第一个像年份的四位数", () => {
-    expect(parsePublishYear("2021-1")).toBe(2021);
-    expect(parsePublishYear("2008-12")).toBe(2008);
-    expect(parsePublishYear("1993年3月")).toBe(1993);
-    expect(parsePublishYear("暂无")).toBeNull();
-    expect(parsePublishYear("9780262033848")).toBeNull();
+  it("出版时间整理成规范的写法，可以只到年、年月或者年月日；整理不出来的只留年份", () => {
+    expect(publishDateOf("2021-1")).toBe("2021-01");
+    expect(publishDateOf("2008-12")).toBe("2008-12");
+    expect(publishDateOf("1993年3月")).toBe("1993-03");
+    expect(publishDateOf("2010年6月1日")).toBe("2010-06-01");
+    expect(publishDateOf("1999")).toBe("1999");
+    // 后面还带着别的字的只留年份：取第一个像年份的四位数
+    expect(publishDateOf("2004年2月第1版")).toBe("2004");
+    expect(publishDateOf("暂无")).toBeNull();
+    expect(publishDateOf("9780262033848")).toBeNull();
   });
 
   it("比较书名和作者时忽略大小写、空白和标点", () => {
@@ -248,7 +254,7 @@ describe("映射成书籍类别的字段", () => {
     author: "余华",
     translator: null,
     publisher: "作家出版社",
-    publishYear: 2012,
+    publishDate: "2012-03",
     isbn: "9787506365437",
     binding: "paperback",
     coverUrl: null,
@@ -263,7 +269,7 @@ describe("映射成书籍类别的字段", () => {
     expect(edition).toEqual({
       format: "physical",
       publisher: "作家出版社",
-      publishYear: 2012,
+      publishDate: "2012-03",
       isbn: "9787506365437",
       binding: "paperback",
     });
@@ -287,7 +293,7 @@ describe("映射成书籍类别的字段", () => {
   });
 
   it("缺的字段就空着，不会编一个出来", () => {
-    const { work, edition } = toBookAttributes({ ...base, author: null, isbn: null, binding: null, publishYear: null });
+    const { work, edition } = toBookAttributes({ ...base, author: null, isbn: null, binding: null, publishDate: null });
 
     expect(work).toEqual({});
     expect(edition).toEqual({ format: "physical", publisher: "作家出版社" });

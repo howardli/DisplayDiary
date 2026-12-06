@@ -143,7 +143,7 @@ test.beforeAll(async () => {
           title: CATALOG_TITLE,
           author: CATALOG_AUTHOR,
           publisher: "扫码出版社",
-          publishYear: 2001,
+          publishDate: "2001",
           isbn: isbn10(CATALOG_ISBN),
           binding: "hardcover",
           coverUrl,

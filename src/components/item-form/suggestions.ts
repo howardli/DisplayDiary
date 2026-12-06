@@ -1,6 +1,7 @@
 // 录入时搜到的作品和版本，从 /api/lookup 来的。联想列表、选版本的卡片和表单共用。
 
 import type { WorkNames } from "@/lib/catalog/names";
+import type { Source } from "@/lib/items/source";
 import type { Attributes } from "@/lib/templates/validation";
 
 export interface EditionSuggestion {
@@ -27,10 +28,11 @@ export interface EditionSuggestion {
   siblings: number;
   // 作品的图：它最早的那个有封面的版本上的封面，没有时是 null。回到“选版本”那一步、在它下面自己填新版本时显示它
   workCoverMediaId: string | null;
-  // 来自公共目录，不归这个空间：只能引用，不能改，也不能换封面
-  shared: boolean;
-  // 作品来自公共目录
-  workShared: boolean;
+  // 版本自己的封面，没有时是 null。coverMediaId 没带封面时会顶上作品的图，这个不会
+  ownCoverMediaId: string | null;
+  // 版本的来源：目录的只能引用，不能改，也不能换封面；自己填的能改（见 src/lib/items/source.ts）
+  source: Source;
+  workSource: Source;
 }
 
 /** 联想列表里的一个作品。中文名和别名（见 WorkNames）显示在标题下面：没有中文名的是 null，没有别名的是空数组。 */
@@ -44,8 +46,8 @@ export interface WorkSuggestion extends WorkNames {
   attributes: Attributes;
   // 作品的图：它最早的那个有封面的版本上的封面（作品自己不存封面），没有时是 null
   coverMediaId: string | null;
-  // 来自公共目录，不归这个空间：只能引用，不能改
-  shared: boolean;
+  // 东西的来源：目录的只能引用，不能改；自己录的能改
+  source: Source;
   // 这个空间里可以选的版本有几个
   editionCount: number;
   // 这个空间里有几件藏品用的是它的版本

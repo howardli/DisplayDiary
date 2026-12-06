@@ -540,6 +540,26 @@ export function workIds(games: LaunchBoxEntry[]): Map<string, string> {
 }
 
 /**
+ * 一个作品的标题：名下各条目里写得最多的那个拼法。同一个游戏在各个平台的条目名字常常只是拼法上有一点不一样
+ * （Streets of Rage 2 和 Streets of Rage II、Earthbound 和 EarthBound），而评分数每天都有人改：
+ * 取评分数最多的那个条目的名字，作品的标题会跟着评分数换来换去，藏品的标题也跟着改。
+ * 写得一样多时用评分数最多的那个条目的：group 是按评分数从多到少排好的（见 groupByTitle），先遇到的就是。
+ */
+export function workTitle(group: readonly LaunchBoxEntry[]): string {
+  const spelled = new Map<string, number>();
+  for (const entry of group) spelled.set(entry.name, (spelled.get(entry.name) ?? 0) + 1);
+  const count = (entry: LaunchBoxEntry) => spelled.get(entry.name) ?? 0;
+  return group.reduce((most, entry) => (count(entry) > count(most) ? entry : most), group[0]).name;
+}
+
+/**
+ * 电脑平台：这些上的条目分不出是零售的盒装还是数字版，形态不替它选，留给录入的人（见 editionAttributes）。
+ * LaunchBox 的 Platforms.xml 里类别是 Computers 的平台都算，见 scripts/lib/launchbox.mts 的 catalogEditions；
+ * 没有 Platforms.xml 时（读 JSON、读单个的 XML）按这个名字认。
+ */
+export const COMPUTER_PLATFORMS: readonly string[] = ["Windows", "Apple Mac OS"];
+
+/**
  * 一个条目导进来之后是一个版本，版本在外部数据库里的编号：条目的编号后面接上“:edition”，
  * 和作品自己的编号（就是条目的编号）分开。
  */
@@ -581,7 +601,9 @@ export function plausibleDate(date: string | null | undefined): boolean {
   );
 }
 
-// 作品层：开发商、发行商取评分数最多的那个条目的；首发年份是作品自己的，见下
+// 作品层：开发商取评分数最多的那个条目的；首发年份是作品自己的，见下。
+// 发行商在版本层：同一个游戏在各个平台是不同的发行商发的（Pac-Man 在 FC 上是 Namcot，在 2600 上是 Atari），
+// 书的出版社、唱片的厂牌一样记在版本上
 function workAttributes(group: LaunchBoxEntry[]): Attributes {
   const [primary] = group;
   // LaunchBox 里只有条目（版本）的日期，没有作品自己的：首发年份就是各版本里最早的那一年，
@@ -598,7 +620,6 @@ function workAttributes(group: LaunchBoxEntry[]): Attributes {
   return sanitizeAttributes(
     {
       developer: primary.developer ?? undefined,
-      publisher: primary.publisher ?? undefined,
       firstReleaseYear: years.length > 0 ? Math.min(...years) : undefined,
     },
     BUILT_IN.game,
@@ -606,12 +627,14 @@ function workAttributes(group: LaunchBoxEntry[]): Attributes {
   );
 }
 
-// 版本层：平台、发行日期。封面是实体的盒装，所以形态记实体
-function editionAttributes(entry: LaunchBoxEntry): Attributes {
+// 版本层：平台、发行商、发行日期。主机和掌机上的条目是实体的卡带、光盘，形态记实体；
+// 电脑上的分不出零售的盒装还是数字版（Windows 的条目多半还带着 Steam 的编号），形态不替它选（见 COMPUTER_PLATFORMS）
+function editionAttributes(entry: LaunchBoxEntry, computers: ReadonlySet<string>): Attributes {
   return sanitizeAttributes(
     {
-      [FORMAT_KEY]: "physical",
+      ...(computers.has(entry.platform) ? {} : { [FORMAT_KEY]: "physical" }),
       platform: [lookup(PLATFORMS, entry.platform)],
+      publisher: entry.publisher ?? undefined,
       // 填错了的日期（1924 年、2033 年）不写
       releaseDate: plausibleDate(entry.releaseDate) ? entry.releaseDate : undefined,
       storeId: entry.steamAppId ?? undefined,
@@ -625,8 +648,8 @@ function editionRaw(entry: LaunchBoxEntry, cover: LaunchBoxCover | null): Record
   return {
     name: entry.name,
     platform: entry.platform,
-    // 用的那张封面是哪个地区的
-    region: cover?.region ?? null,
+    // 用的那张封面是哪个地区的。它不是版本的地区：一个平台是一个版本，不分地区，版本的“地区”字段留给录入的人
+    coverRegion: cover?.region ?? null,
     coverUrl: coverUrl(cover),
     releaseType: entry.releaseType,
     releaseDate: entry.releaseDate,
@@ -646,19 +669,22 @@ function editionRaw(entry: LaunchBoxEntry, cover: LaunchBoxCover | null): Record
 }
 
 /**
- * 一个作品的全部版本，一个平台一个，按评分数从多到少排；每个版本的封面挑的是离自己近的地区的（见 REGION_ORDER）。
+ * 一个作品的全部版本，一个平台一个，按评分数从多到少排；每个版本的封面挑的是离自己近的地区的。
  * 作品自己不存封面：界面上给它显示的图取它最早的那个有封面的版本，一般就是排在最前面的这个版本。
  * group 是同一个作品的条目，排头的那个评分数最多；workExternalId 是这个作品在外部数据库里的编号。
- * 作品的中文名和别名不在这里：来源的数据里没有，它是目录自己的资料（见 catalog:aliases --apply）。
+ * 作品的标题取各条目里写得最多的拼法（见 workTitle）；中文名和别名不在这里：来源的数据里没有，
+ * 它是目录自己的资料（见 catalog:aliases --apply）。
+ * computers 是电脑平台，这些上的条目不写形态（见 COMPUTER_PLATFORMS）。
  */
 export function toEditions(
   group: LaunchBoxEntry[],
   workExternalId: string,
+  computers: ReadonlySet<string> = new Set(COMPUTER_PLATFORMS),
 ): CatalogEditionInput[] {
   const [primary] = group;
   const work: CatalogEditionInput["work"] = {
     templateId: "game",
-    title: primary.name,
+    title: workTitle(group),
     attributes: workAttributes(group),
     popularity: primary.ratingCount,
     raw: {
@@ -690,7 +716,7 @@ export function toEditions(
     return {
       source: SOURCE,
       externalId: editionExternalId(entry),
-      attributes: editionAttributes(entry),
+      attributes: editionAttributes(entry, computers),
       coverUrl: coverUrl(cover),
       raw: editionRaw(entry, cover),
       workExternalId,

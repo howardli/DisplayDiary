@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN, FREE_TEMPLATE, type TemplateDef } from "@/lib/templates/registry";
-import { chunkSpellings, fillBlanks, sameAttributes, sameThing, titleChunks, titleMatches } from "./same-thing";
+import {
+  chunkSpellings,
+  fillBlanks,
+  sameAttributes,
+  sameRelease,
+  sameThing,
+  titleChunks,
+  titleMatches,
+} from "./same-thing";
 
 const thing = (title: string, attributes: Record<string, unknown> = {}) => ({ title, attributes });
 
@@ -78,6 +86,44 @@ describe("两个条目是不是同一样东西", () => {
     // 一边写了一边没写：没法比，不当成同一个
     expect(sameThing(figure, mine, thing("路飞", { maker: "万代", scale: "1-7" }))).toBe(false);
     expect(sameThing(figure, thing("路飞"), thing("路飞"))).toBe(true);
+  });
+
+  it("手填的名字对得上它别的叫法（中文名、别名）也算对得上：手填的是中文的游戏名，目录里的作品记的是英文原名", () => {
+    const gta = { title: "Grand Theft Auto V", attributes: {}, names: ["侠盗猎车手5", "GTA5"] };
+    expect(sameThing(BUILT_IN.game, thing("侠盗猎车手5"), gta)).toBe(true);
+    // 只差写法的规矩同标题：不分大小写
+    expect(sameThing(BUILT_IN.game, thing("gta5"), gta)).toBe(true);
+    // 长得像不算，没有别的叫法时也只比标题
+    expect(sameThing(BUILT_IN.game, thing("侠盗猎车手"), gta)).toBe(false);
+    expect(sameThing(BUILT_IN.game, thing("侠盗猎车手5"), thing("Grand Theft Auto V"))).toBe(false);
+    // 别的条件照旧：唱片还要表演者对得上
+    const album = { title: "Fantasy", attributes: { artist: "周杰伦" }, names: ["范特西"] };
+    expect(sameThing(BUILT_IN.music, thing("范特西", { artist: "周杰伦" }), album)).toBe(true);
+    expect(sameThing(BUILT_IN.music, thing("范特西", { artist: "别人" }), album)).toBe(false);
+  });
+});
+
+describe("自己填的版本是不是目录里的这一个", () => {
+  it("条码一样就算：书的 ISBN、唱片和游戏的条码，分隔符和大小写不算", () => {
+    expect(sameRelease({ isbn: "978-7-111-11111-1" }, { isbn: "9787111111111", publisher: "机械工业" })).toBe(true);
+    expect(sameRelease({ barcode: "4988001234564" }, { barcode: "4988001234564" })).toBe(true);
+    expect(sameRelease({ isbn: "9787111111112" }, { isbn: "9787111111111" })).toBe(false);
+  });
+
+  it("自己填了的每一项目录的版本上都有、而且一样也算；目录里多出来的不算数", () => {
+    const catalog = { format: "physical", platform: ["ps5"], publisher: "测试发行商", releaseDate: "2013" };
+    expect(sameRelease({ format: "physical", platform: ["ps5"] }, catalog)).toBe(true);
+    // 平台的先后不算
+    expect(sameRelease({ format: "physical", platform: ["ps5", "switch"] }, { ...catalog, platform: ["switch", "ps5"] })).toBe(true);
+    // 自己多填了一项目录上没有的，不算
+    expect(sameRelease({ format: "physical", platform: ["ps5"], region: "hk" }, catalog)).toBe(false);
+  });
+
+  it("形态不一样的不算；自己选了形态、目录的没带，也不算，那是“目录的版本加上自己选的形态”", () => {
+    expect(sameRelease({ format: "digital", platform: ["ps5"] }, { format: "physical", platform: ["ps5"] })).toBe(false);
+    expect(sameRelease({ format: "digital", platform: ["windows"] }, { platform: ["windows"], publisher: "Valve" })).toBe(false);
+    // 目录的带着形态、自己没选，算对得上
+    expect(sameRelease({ platform: ["ps5"] }, { format: "physical", platform: ["ps5"] })).toBe(true);
   });
 });
 

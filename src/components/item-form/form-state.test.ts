@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN, FREE_TEMPLATE, type TemplateDef } from "@/lib/templates/registry";
+import type { Attributes } from "@/lib/templates/validation";
+import type { Source } from "@/lib/items/source";
 import {
+  baseOf,
   buildPayload,
   carryCode,
   emptyState,
   entryFields,
+  initialForNew,
   toFormState,
   type FormInitial,
   type FormState,
 } from "./form-state";
+import type { EditionSuggestion } from "./suggestions";
 
 // 一张自由的表单，藏品的“条码”一栏里记着一个扫到的条码
 const freeWithCode = (code: string): FormState => ({
@@ -33,7 +38,7 @@ describe("表单上出哪些字段", () => {
       "publisher",
       "translator",
       "language",
-      "publishYear",
+      "publishDate",
       "printing",
       "isbn",
       "binding",
@@ -42,6 +47,7 @@ describe("表单上出哪些字段", () => {
       "platform",
       "editionName",
       "region",
+      "publisher",
       "releaseDate",
       "barcode",
       "storeId",
@@ -185,6 +191,82 @@ describe("提交的内容里带哪个编号", () => {
 
     expect(payload.workId).toBe("work-1");
     expect(payload.editionId).toBeUndefined();
+  });
+
+  it("编辑时也带版本的编号：和原来的一样就是没换，不一样就是换到了别的版本上", () => {
+    const payload = buildPayload(
+      { ...choosing, mode: "edit", id: "item-1", editionId: "edition-2" },
+      BUILT_IN.game,
+    );
+
+    expect(payload.id).toBe("item-1");
+    expect(payload.editionId).toBe("edition-2");
+    expect(payload.workId).toBeUndefined();
+  });
+
+  it("关联只在新建和编辑时带清单：挑版本、在已有的作品下填版本、选现成的版本时都不带，服务器就不动它", () => {
+    const relations = [{ type: "sequel_of" as const, toWorkId: "work-2", toWorkTitle: "前作" }];
+    expect(buildPayload({ ...choosing, relations }, BUILT_IN.game).relations).toBeUndefined();
+    expect(buildPayload({ ...choosing, mode: "underWork", relations }, BUILT_IN.game).relations).toBeUndefined();
+    expect(
+      buildPayload({ ...choosing, mode: "existing", editionId: "edition-1", relations }, BUILT_IN.game).relations,
+    ).toBeUndefined();
+    expect(buildPayload({ ...choosing, mode: "edit", relations }, BUILT_IN.game).relations).toEqual([
+      { type: "sequel_of", toWorkId: "work-2" },
+    ]);
+    expect(buildPayload({ ...emptyState("game", BUILT_IN.game), relations }, BUILT_IN.game).relations).toEqual([
+      { type: "sequel_of", toWorkId: "work-2" },
+    ]);
+  });
+});
+
+describe("自己填版本时能照着填的底子", () => {
+  // 联想里或挑版本时的一个版本，别的字段这里用不上
+  const suggestion = (
+    editionId: string,
+    source: Source,
+    editionAttributes: Attributes,
+  ): EditionSuggestion => ({
+    editionId,
+    source,
+    editionAttributes,
+    workId: "work-1",
+    workTitle: "The Witcher 3: Wild Hunt",
+    workAttributes: {},
+    workChineseName: null,
+    workAliases: [],
+    templateId: "game",
+    templateName: "游戏",
+    summary: "",
+    itemCount: 0,
+    latestItemId: null,
+    coverMediaId: null,
+    ownCoverMediaId: null,
+    siblings: 2,
+    workCoverMediaId: null,
+    workSource: "catalog",
+  });
+
+  it("一个可以选的版本当底子：只取编号、来源和它自己的资料", () => {
+    expect(baseOf(suggestion("edition-1", "catalog", { format: "physical", platform: ["ps5"] }))).toEqual({
+      editionId: "edition-1",
+      source: "catalog",
+      attributes: { format: "physical", platform: ["ps5"] },
+    });
+  });
+
+  it("页面读好的版本清单，打开表单时就是底子；一开始没照着谁", () => {
+    const editions = [
+      suggestion("edition-1", "catalog", {}),
+      suggestion("edition-2", "own", {}),
+    ];
+    const state = toFormState(
+      { ...initialForNew("game"), mode: "pickVersion", workId: "work-1", editions },
+      BUILT_IN.game,
+    );
+    expect(state.bases.map((base) => base.editionId)).toEqual(["edition-1", "edition-2"]);
+    expect(state.bases.map((base) => base.source)).toEqual(["catalog", "own"]);
+    expect(state.baseId).toBeNull();
   });
 });
 

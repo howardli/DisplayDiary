@@ -97,7 +97,7 @@ const DEMO_ITEMS = [
     format: "physical",
     title: "三体",
     work: { author: "刘慈欣" },
-    edition: { publisher: "重庆出版社", language: "zh-hans", publishYear: "2008", binding: "paperback" },
+    edition: { publisher: "重庆出版社", language: "zh-hans", publishDate: "2008", binding: "paperback" },
     common: { acquiredAt: "2019-10-05", notes: "93 元\n书房 · 第三层" },
     images: [image(600, 900, "rose")],
   },

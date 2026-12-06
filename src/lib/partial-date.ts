@@ -73,3 +73,69 @@ export function weekdayOf(year: number, month: number, day: number): number {
   date.setUTCFullYear(year, month - 1, day);
   return date.getUTCDay();
 }
+
+// ---------- 从页面上读到的日期 ----------
+
+const MONTHS: Record<string, number> = {
+  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8,
+  september: 9, october: 10, november: 11, december: 12,
+  jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
+};
+// 全角的点、横线也当分隔符
+const DATE_MARKS: Record<string, string> = { "．": ".", "－": "-", "—": "-", "–": "-" };
+
+const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/**
+ * 页面上的日期有好几种写法，整理成规范的 2019、2019-10、2019-10-05：
+ * 2001-09-14、2008/10、2005年9月24日、2005年9月、1999年、20061121，英文的 17 October, 2000、June 8, 2004、January 1995，
+ * 月、日在前年在后的 10 / 2004、19 / 03 / 2001。书的出版时间和唱片的发行时间都用它。
+ * 月、日写了 0 的（2003-06-00、2005-00）当作没有写；月的位子上写了一个大于 12 的数、日的位子上写着一个月份的（2005-27-09）是把月和日写反了。
+ * 月份、日子对不上的（13 月、2 月 30 日）和认不出的写法都返回 null。
+ */
+export function normalizeDate(text: string | null | undefined): string | null {
+  // 连着的横线当一个（2011--05-02），末尾多出来的点、斜杠去掉（2008.12.01.）
+  const source = squash(text ?? "")
+    .replace(/[．－—–]/g, (mark) => DATE_MARKS[mark])
+    .replace(/-+/g, "-")
+    .replace(/[./]+$/, "");
+  const month = (name: string) => MONTHS[name.toLowerCase().replace(/\.$/, "")] ?? Number.NaN;
+  let match: RegExpExecArray | null;
+  // 年一定有；月、日没有时是 undefined，英文的月份不认识时是 NaN
+  let parts: [number, number | undefined, number | undefined] | null = null;
+  // 分隔符是横线、斜杠、点或者空格，两边可以再带着空格（2004 / 07 / 23）
+  if (
+    (match = /^(\d{4})(?:((?:\s*[-/.]\s*|\s+)\d{1,2})(?:((?:\s*[-/.]\s*|\s+)\d{1,2}))?|年(\d{1,2})?(?:月(\d{1,2})?日?)?)?$/.exec(
+      source,
+    ))
+  ) {
+    // 月、日前面带着分隔符（-03、/10、.5），只留数字
+    const digits = (text: string | undefined) =>
+      text === undefined ? undefined : Number(text.replace(/\D/g, ""));
+    parts = [Number(match[1]), digits(match[2] ?? match[4]), digits(match[3] ?? match[5])];
+  } else if ((match = /^(\d{4})(\d{2})(\d{2})$/.exec(source)) || (match = /^(\d{4})(\d{2})$/.exec(source))) {
+    parts = [Number(match[1]), Number(match[2]), Number(match[3])];
+  } else if ((match = /^(\d{1,2})\s+([A-Za-z]+\.?),?\s+(\d{4})$/.exec(source))) {
+    parts = [Number(match[3]), month(match[2]), Number(match[1])];
+  } else if ((match = /^([A-Za-z]+\.?)\s+(\d{1,2}),?\s+(\d{4})$/.exec(source))) {
+    parts = [Number(match[3]), month(match[1]), Number(match[2])];
+  } else if ((match = /^([A-Za-z]+\.?)\s*(\d{4})$/.exec(source))) {
+    parts = [Number(match[2]), month(match[1]), undefined];
+  } else if ((match = /^(\d{1,2})\s*[/.-]\s*(\d{4})$/.exec(source))) {
+    // 月在前、年在后
+    parts = [Number(match[2]), Number(match[1]), undefined];
+  } else if ((match = /^(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4})$/.exec(source))) {
+    // 日、月在前、年在后
+    parts = [Number(match[3]), Number(match[2]), Number(match[1])];
+  }
+  if (!parts || Number.isNaN(parts[1]) || Number.isNaN(parts[2])) return null;
+  const [year, m, day] = parts;
+  const swapped = day !== undefined && m !== undefined && m > 12 && day >= 1 && day <= 12;
+  const value =
+    day !== undefined && m !== undefined && day > 0
+      ? `${year}-${pad(swapped ? day : m)}-${pad(swapped ? m : day)}`
+      : m !== undefined && m > 0
+        ? `${year}-${pad(m)}`
+        : `${year}`;
+  return isPartialDate(value) ? value : null;
+}

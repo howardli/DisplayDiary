@@ -141,6 +141,27 @@
       "when": 1796533433981,
       "tag": "0019_music_gone_subjects",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796537266958,
+      "tag": "0020_game_edition_facts",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796537275486,
+      "tag": "0021_book_publish_date",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796537276276,
+      "tag": "0022_music_media_format_no_ep",
+      "breakpoints": true
     }
   ]
 }
