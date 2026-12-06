@@ -134,6 +134,13 @@
       "when": 1796489963167,
       "tag": "0018_edition_only_covers",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796533433981,
+      "tag": "0019_music_gone_subjects",
+      "breakpoints": true
     }
   ]
 }
