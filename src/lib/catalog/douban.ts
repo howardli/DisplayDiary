@@ -2,7 +2,7 @@
 // 这里只解析、不发请求，所以可以拿保存下来的页面来测。
 
 import * as cheerio from "cheerio";
-import { BUILT_IN, FORMAT_KEY, findField } from "../templates/registry.ts";
+import { BUILT_IN, FORMAT_KEY } from "../templates/registry.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
 
 /** 榜单页上的一条，只有编号、书名和封面。豆列（书单）上的还带着评分和评价人数。 */
@@ -108,7 +108,8 @@ export function parseSubjectPage(html: string, subjectId: string): DoubanBook | 
     publisher: info["出版社"] ?? null,
     publishYear: parsePublishYear(info["出版时间"] ?? info["出版年"]),
     isbn: normalizeIsbn(info["ISBN"]),
-    binding: info["装帧"] ? bindingValue(info["装帧"]) : null,
+    // 已经换成了类别字段里的取值，比如 paperback；写法归不到一起的当作没有
+    binding: info["装帧"] ? normalizeBinding(info["装帧"]) : null,
     // 两个地址通常一样，优先用 og:image，有些页面的大图链接是别的用途
     coverUrl:
       $('meta[property="og:image"]').attr("content") ??
@@ -128,10 +129,29 @@ function toNumber(text: string): number | null {
   return Number.isNaN(value) ? null : value;
 }
 
-/** 装帧的写法换成类别字段里的取值，比如“精装”换成 hardcover。 */
-function bindingValue(label: string): string {
-  const options = findField(BUILT_IN.book, "edition", "binding")?.options ?? [];
-  return options.find((option) => option.label === label)?.value ?? label;
+// 装帧的写法换成模板里的取值。前后排着的是先后：先认少见的（毛边、特装），再认常见的（精装、平装）；
+// 只写了“限量”的才算限量，精装限量版还是精装。
+const BINDINGS: readonly (readonly [RegExp, string])[] = [
+  [/毛边|毛邊|deckle|uncut/i, "deckle"],
+  [/特装|特裝|特别版|特別版|特别纪念版|豪华|豪華|special|deluxe|collectors?/i, "special"],
+  [/精装|精裝|硬皮|硬面|硬壳|硬殼|布面|皮面|hard\s?cover|hardback|library binding|leather/i, "hardcover"],
+  [/平[装裝]|[简簡][装裝]|软皮|軟皮|soft\s?cover|paper\s?back|softback|平版包装/i, "paperback"],
+  [/限量|限定|limited|numbered/i, "limited"],
+];
+
+/**
+ * 豆瓣上的装帧是自由填写的，写法很杂：“平装16开”“精裝（有2024年5月2印本）”“平装、精装”“Mass Market Paperback”。
+ * 这里归到模板里的五种装帧上（见 BUILT_IN.book 的 binding）。
+ * 括号、顿号、加号后面的（开本、第几次印刷、另一种装帧）不算；只写了开本、开本大小（32开、B6、コミック）的不是装帧，当作没有。
+ * 盒装、套装模板里没有对应的取值，这个字段允许自己填，归成这两种写法留着。
+ */
+export function normalizeBinding(label: string): string | null {
+  const text = label.split(/[（(、，,+＋]/)[0].trim();
+  const known = BINDINGS.find(([pattern]) => pattern.test(text));
+  if (known) return known[1];
+  if (/盒装|盒裝|box/i.test(text)) return "盒装";
+  if (/套装|套裝|\bset\b/i.test(text)) return "套装";
+  return null;
 }
 
 /** ISBN 只留下数字和末尾的 X。位数不对的当作没有。 */
@@ -148,12 +168,8 @@ export function parsePublishYear(text: string | null | undefined): number | null
   return year ? Number(year) : null;
 }
 
-/** 比较书名、作者时用：忽略大小写、空白和标点。 */
-export function normalizeKey(text: string | null | undefined): string {
-  return (text ?? "")
-    .toLowerCase()
-    .replace(/[\s\p{P}\p{S}]+/gu, "");
-}
+// 比较书名用的“长相”键在 title-keys.ts 里；这里再导出一次，导入脚本原来就是从这儿拿的
+export { normalizeKey } from "./title-keys.ts";
 
 /** 一条豆瓣条目映射成书籍类别的作品层和版本层。缺的字段不会出现在结果里。 */
 export function toBookAttributes(book: DoubanBook) {

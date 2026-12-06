@@ -46,9 +46,10 @@ describe("表单上出哪些字段", () => {
       "barcode",
       "storeId",
     ]);
-    expect(keys(BUILT_IN.music, "work")).toEqual(["artist"]);
+    expect(keys(BUILT_IN.music, "work")).toEqual(["artist", "albumType", "firstReleaseYear", "genre"]);
     expect(keys(BUILT_IN.music, "edition")).toEqual([
       "mediaFormat",
+      "editionName",
       "label",
       "catalogNo",
       "region",
@@ -188,7 +189,7 @@ describe("提交的内容里带哪个编号", () => {
 });
 
 describe("表单一打开时的形态", () => {
-  // 唱片的默认版本：什么都不填
+  // 从文件导入、没带说明的唱片版本：什么都不填
   const album: FormInitial = {
     category: "music",
     mode: "existing",

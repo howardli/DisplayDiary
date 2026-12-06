@@ -54,6 +54,26 @@ describe("本地文件存储", () => {
     expect((await storage.get("f.txt"))?.toString()).toBe("新");
   });
 
+  it("列得出存着的全部文件，连子目录里的，带着字节数；删掉的不再有", async () => {
+    const storage = createLocalStorage(root);
+    await storage.put("abc/thumb.webp", Buffer.from("缩略图"));
+    await storage.put("abc/medium.webp", Buffer.from("中图！"));
+    await storage.put("def/medium.webp", Buffer.from("x"));
+
+    const listed = [];
+    for await (const file of storage.list()) listed.push(file);
+    expect(listed.sort((a, b) => a.key.localeCompare(b.key))).toEqual([
+      { key: "abc/medium.webp", size: Buffer.byteLength("中图！") },
+      { key: "abc/thumb.webp", size: Buffer.byteLength("缩略图") },
+      { key: "def/medium.webp", size: 1 },
+    ]);
+
+    await storage.delete("abc/thumb.webp");
+    const left = [];
+    for await (const file of storage.list()) left.push(file.key);
+    expect(left.sort()).toEqual(["abc/medium.webp", "def/medium.webp"]);
+  });
+
   it("拒绝写到根目录外面", async () => {
     const storage = createLocalStorage(root);
     const outside = path.join(root, "..", "escape.txt");

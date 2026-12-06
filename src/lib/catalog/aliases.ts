@@ -1,8 +1,9 @@
-// 别名清单：一个作品一行，“外文原名 = 中文名, 简称……”。目录里的游戏只有 LaunchBox 上的英文名，
-// 中文名和简称是目录自己的资料，记在作品上（数据库里的 works.aliases），用 catalog:aliases --apply 写进去；
-// 清单只是写给那个命令看的文件。这里只把文字读成一个个作品和它的别名，不认作品、不写库，所以可以拿现成的文字来测。
+// 别名清单：一个作品一行，“外文原名 = 中文名, 别名……”。目录里的游戏只有 LaunchBox 上的英文名，
+// 中文名和别名是目录自己的资料，记在作品上（数据库里的 works.chinese_name 和 works.aliases），用 catalog:aliases --apply 写进去；
+// 清单只是写给那个命令看的文件。这里只把文字读成一个个作品和它的名字，不认作品、不写库，所以可以拿现成的文字来测。
+import { splitNames, type WorkNames } from "./names.ts";
 
-/** 清单里的一行：一个作品和它的别名。先后照清单里的来，第一个是中文名。 */
+/** 清单里的一行：一个作品和它的名字，先后照清单里的来。哪个是中文名见 splitNames（一般写在最前面）。 */
 export interface AliasEntry {
   title: string;
   aliases: string[];
@@ -98,27 +99,31 @@ export function parseWithoutAliases(text: string): string[] {
   return titles;
 }
 
-/** 目录里的一个作品，核对中文名用得上的：名字、热度、现在的别名（没有别名的是空数组）、核对的时间（没核对过的是 null）。 */
-export interface AliasWork {
+/**
+ * 目录里的一个作品，核对中文名用得上的：名字、热度、现在的中文名和别名（见 WorkNames）、核对的时间（没核对过的是 null）。
+ */
+export interface AliasWork extends WorkNames {
   title: string;
   popularity: number | null;
-  aliases: readonly string[];
   checkedAt: Date | null;
 }
 
 /** 核对的情况。 */
 export interface AliasProgress {
-  /** 有别名的：确认有中文名。 */
-  withAliases: number;
-  /** 没有别名、核对过的：确认没有。 */
+  /** 有中文名或别名的。 */
+  withNames: number;
+  /** 中文名、别名都没有、核对过的：确认没有。 */
   confirmedNone: number;
   /** 还没核对过的，热度高的在前。 */
   unchecked: AliasWork[];
 }
 
+// 有名字：有中文名，或者有别名。只有英文缩写、没有中文名的（SSX 3 = SSX3）也算
+const named = (work: WorkNames): boolean => work.chineseName !== null || work.aliases.length > 0;
+
 /**
  * 目录里的作品，中文名核对到哪一步了。核对过的那一笔记在作品上（works.aliases_checked_at，见 catalog:aliases --apply）：
- * 有别名的是“确认有”，没有别名、核对过的是“确认没有”，没核对过的才要核对。
+ * 有中文名或别名的是“确认有”，两样都没有、核对过的是“确认没有”，没核对过的才要核对。
  */
 export function aliasProgress(works: readonly AliasWork[]): AliasProgress {
   const unchecked = works.filter((work) => work.checkedAt === null);
@@ -128,31 +133,31 @@ export function aliasProgress(works: readonly AliasWork[]): AliasProgress {
       (b.popularity ?? -1) - (a.popularity ?? -1) || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0),
   );
   return {
-    withAliases: works.filter((work) => work.aliases.length > 0).length,
-    confirmedNone: works.filter((work) => work.aliases.length === 0 && work.checkedAt !== null).length,
+    withNames: works.filter(named).length,
+    confirmedNone: works.filter((work) => !named(work) && work.checkedAt !== null).length,
     unchecked,
   };
 }
 
-/** 要写进库里的：作品在库里的编号，和它新的别名。null 是这一回只记核对过、别名不动。 */
+/** 要写进库里的：作品在库里的编号，和它新的中文名、别名。names 是 null 时这一回只记核对过，名字不动。 */
 export interface AliasUpdate {
   workId: string;
-  aliases: string[] | null;
+  names: WorkNames | null;
 }
 
 /** 一次 --apply 要写什么。 */
 export interface AliasApply {
-  /** 要写的作品，每个最多一次。既在别名清单里、又在名单里的，以别名为准。 */
+  /** 要写的作品，每个最多一次。既在别名清单里、又在名单里的，以清单为准。 */
   updates: AliasUpdate[];
   /** 清单、名单里写了、目录里却找不到的作品名（多半是 LaunchBox 改了名字，或者写错了）。 */
   missing: string[];
-  /** 既有别名、又在“确认没有”的名单里的：名单里这几行过期了。 */
+  /** 既有中文名或别名、又在“确认没有”的名单里的：名单里这几行过期了。 */
   both: string[];
 }
 
 /**
- * 把一份别名清单（“外文原名 = 中文名, 简称……”）和一份“确认没有”的名单对到目录里的作品上，算出 --apply 要写什么。
- * 清单里的作品换成新的别名（原来有的换掉），名单里的只记核对过、别名不动。
+ * 把一份别名清单（“外文原名 = 中文名, 别名……”）和一份“确认没有”的名单对到目录里的作品上，算出 --apply 要写什么。
+ * 清单里的作品换成新的中文名和别名（原来有的换掉），哪个是中文名见 splitNames；名单里的只记核对过、名字不动。
  * keyOf 说两个名字算不算同一个作品（见 titleKey）：清单里是照 LaunchBox 的原名写的，大小写、标点不必和库里的一模一样。
  * 清单里把同一个作品写了两行的报错（见 aliasesBy）。
  */
@@ -169,15 +174,15 @@ export function planApply(
   for (const entry of aliasEntries) {
     const work = byKey.get(keyOf(entry.title));
     if (!work) missing.push(entry.title);
-    else updates.set(work.id, { workId: work.id, aliases: [...entry.aliases] });
+    else updates.set(work.id, { workId: work.id, names: splitNames(entry.aliases) });
   }
   const both: string[] = [];
   for (const title of without) {
     const work = byKey.get(keyOf(title));
     if (!work) missing.push(title);
-    // 清单里有它的以清单为准：它是有中文名的，名单里那一行过期了
+    // 清单里有它的以清单为准：它是有名字的，名单里那一行过期了
     else if (updates.has(work.id)) both.push(title);
-    else updates.set(work.id, { workId: work.id, aliases: null });
+    else updates.set(work.id, { workId: work.id, names: null });
   }
   return { updates: [...updates.values()], missing, both };
 }

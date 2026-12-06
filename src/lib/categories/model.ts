@@ -74,8 +74,8 @@ export function categoryChangeError(
   if (!hasWork) return null;
   // 记着作品和版本，原来的类别却认不出来了，不知道换掉会不会丢东西，按会丢处理
   if (!from || isFreeCategory(from)) {
-    return `这件藏品记着作品和版本，不能换成“${to.name}”`;
+    return `这件藏品记着版本，不能换成“${to.name}”`;
   }
   if (from.templateId === to.templateId) return null;
-  return `这件藏品已经按“${from.name}”记了作品和版本，换成“${to.name}”会丢掉这些信息。`;
+  return `这件藏品已经按“${from.name}”记了基本信息和版本，换成“${to.name}”会丢掉这些信息。`;
 }

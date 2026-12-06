@@ -95,9 +95,10 @@ export interface FormState {
   workShared: boolean;
   // 选中的作品一共有几个可以选的版本。“换一个版本”还是“自己填一个新版本”看它
   versionCount: number;
-  // 选中的作品自己的封面。回到“选版本”那一步时显示它
+  // 选中的作品的图：它最早的那个有封面的版本上的封面（作品自己不存封面）。回到“选版本”那一步时显示它
   workCoverMediaId: string | null;
-  // 选中的作品的别名（中文名、简称），作品卡上显示在标题下面。只用来显示
+  // 选中的作品的中文名和别名，作品卡上显示在标题下面。只用来显示
+  workChineseName: string | null;
   workAliases: string[];
   // 作品卡上的封面，是目录里的封面或者自己传的版本封面
   coverMediaId: string | null;
@@ -132,9 +133,10 @@ export interface FormInitial {
   existingUse?: { count: number; itemId: string | null };
   // 选中的作品一共有几个可以选的版本
   versionCount?: number;
-  // 作品自己的封面
+  // 选中的作品的图，见 FormState 里的 workCoverMediaId
   workCoverMediaId?: string | null;
-  // 作品的别名（中文名、简称）
+  // 作品的中文名和别名
+  workChineseName?: string | null;
   workAliases?: string[];
   // 挑版本那一步的卡片。页面已经读好时直接给，表单就不用再去取
   editions?: EditionSuggestion[];
@@ -187,6 +189,7 @@ export function emptyState(category: string, template?: TemplateDef): FormState 
     workShared: false,
     versionCount: 0,
     workCoverMediaId: null,
+    workChineseName: null,
     workAliases: [],
     coverMediaId: null,
     existingUse: null,
@@ -255,6 +258,7 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
     workShared: Boolean(initial.sharedWork),
     versionCount: initial.versionCount ?? 0,
     workCoverMediaId: initial.workCoverMediaId ?? null,
+    workChineseName: initial.workChineseName ?? null,
     workAliases: initial.workAliases ?? [],
     coverMediaId: initial.coverMediaId ?? null,
     existingUse: initial.existingUse ?? null,

@@ -1,5 +1,6 @@
 // 录入时搜到的作品和版本，从 /api/lookup 来的。联想列表、选版本的卡片和表单共用。
 
+import type { WorkNames } from "@/lib/catalog/names";
 import type { Attributes } from "@/lib/templates/validation";
 
 export interface EditionSuggestion {
@@ -8,7 +9,8 @@ export interface EditionSuggestion {
   workTitle: string;
   editionAttributes: Attributes;
   workAttributes: Attributes;
-  // 作品的别名（中文名、简称），显示在标题下面
+  // 作品的中文名和别名，显示在标题下面
+  workChineseName: string | null;
   workAliases: string[];
   // 作品按哪个模板记的
   templateId: string;
@@ -19,11 +21,11 @@ export interface EditionSuggestion {
   itemCount: number;
   // 这个空间里最近一件用了这个版本的藏品
   latestItemId: string | null;
-  // 版本的封面，版本没有时是作品的封面
+  // 版本的封面，版本没有时是作品的图（它最早的那个有封面的版本的封面）
   coverMediaId: string | null;
   // 它所属的作品一共有几个版本
   siblings: number;
-  // 作品自己的封面
+  // 作品的图：它最早的那个有封面的版本上的封面，没有时是 null。回到“选版本”那一步、在它下面自己填新版本时显示它
   workCoverMediaId: string | null;
   // 来自公共目录，不归这个空间：只能引用，不能改，也不能换封面
   shared: boolean;
@@ -31,17 +33,16 @@ export interface EditionSuggestion {
   workShared: boolean;
 }
 
-export interface WorkSuggestion {
+/** 联想列表里的一个作品。中文名和别名（见 WorkNames）显示在标题下面：没有中文名的是 null，没有别名的是空数组。 */
+export interface WorkSuggestion extends WorkNames {
   workId: string;
   title: string;
-  // 别名（中文名、简称），显示在标题下面。没有就是空数组
-  aliases: string[];
   // 作品按哪个模板记的，以及模板的名字
   templateId: string;
   templateName: string;
   // 作品自己填的信息，比如艺术家、作者
   attributes: Attributes;
-  // 作品的封面；作品没有时是它版本的封面
+  // 作品的图：它最早的那个有封面的版本上的封面（作品自己不存封面），没有时是 null
   coverMediaId: string | null;
   // 来自公共目录，不归这个空间：只能引用，不能改
   shared: boolean;

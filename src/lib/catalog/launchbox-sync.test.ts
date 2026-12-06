@@ -101,9 +101,6 @@ function stored(inputs: CatalogEditionInput[], covers = true): ImportedState {
         raw: structuredClone(edition.work.raw),
       });
     }
-    if (covers && edition.workCoverUrl) {
-      state.coverUrls.set(`work-${edition.workExternalId}`, edition.workCoverUrl);
-    }
   }
   return state;
 }
@@ -265,7 +262,7 @@ describe("和目录里已有的比对", () => {
     expect([...plan.ratings]).toEqual([["13353", 900]]);
   });
 
-  it("封面缺着的补上，带着作品封面的那个版本也要写", () => {
+  it("封面缺着的补上", () => {
     const plan = planSync(editions(computer, playstation), stored(editions(computer, playstation), false), {
       skipCover: false,
     });
@@ -284,15 +281,6 @@ describe("和目录里已有的比对", () => {
     expect(labels(plan.covers)).toEqual(["218978:edition"]);
     expect(plan.changed).toEqual([]);
     expect(plan.kept).toBe(1);
-  });
-
-  it("版本的封面都在、作品的封面缺着：只在带着作品封面的那个版本上补", () => {
-    const known = stored(editions(computer, playstation));
-    known.coverUrls.delete("work-13353");
-
-    const plan = planSync(editions(computer, playstation), known, { skipCover: false });
-
-    expect(labels(plan.covers)).toEqual(["20952:edition"]);
   });
 
   it("加了 --no-covers 就不看封面", () => {

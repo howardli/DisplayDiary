@@ -109,7 +109,7 @@ test("录入只能从盒子里进：盒子页的“录入”带着这个盒子�
 test("跨着所有类别搜，选一个目录里的专辑，信息都是现成的", async ({ page }) => {
   await openAdd(page);
   await searchBox(page).fill(ALBUM);
-  // 每一行标明是哪一类。目录里的专辑带着一个默认版本，这一行就是它，点一下直接选用
+  // 每一行标明是哪一类。目录里的专辑只有一个版本，这一行就是它，点一下直接选用
   const album = option(page, new RegExp(`${ALBUM}.*已有版本`));
   await expect(album).toContainText("唱片");
   await album.click();
@@ -124,13 +124,13 @@ test("跨着所有类别搜，选一个目录里的专辑，信息都是现成�
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
   await expect(card.getByText("来自公共目录", { exact: false })).toBeVisible();
   await expect(card.getByRole("link", { name: "不是它？重新搜" })).toBeVisible();
-  // 作品的信息是目录里带出来的：同一套字段，带着值，只能看。默认版本上什么都没有，所以版本那一组不出。
+  // 作品的信息是目录里带出来的：同一套字段，带着值，只能看。这个版本什么都没记，所以版本那一组不出。
   // 带出来了艺术家，所以“更多信息”自己就摊开着
   await expect(brought(page, "artist")).toContainText(ARTIST);
   await expect(brought(page, "artist").locator("input, select, button, textarea")).toHaveCount(0);
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
   await expect(page.getByLabel("媒体格式")).toHaveCount(0);
-  // 默认版本没带形态，形态那一排两个都不选也能存
+  // 版本没带形态，形态那一排两个都不选也能存
   const shape = page.getByRole("radiogroup", { name: "形态" });
   await expect(shape.getByRole("radio", { name: "实体" })).not.toBeChecked();
   await expect(shape.getByRole("radio", { name: "数字" })).not.toBeChecked();

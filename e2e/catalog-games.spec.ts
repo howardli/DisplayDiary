@@ -64,7 +64,7 @@ const workRow = (page: Page) =>
 
 /** 标题框底下的联想列表，一个作品一行，最底下是“新建”。 */
 const listbox = (page: Page) =>
-  page.getByRole("listbox", { name: "已经录过的作品" });
+  page.getByRole("listbox", { name: "已经录过的" });
 
 /** 进了表单之后“你手里的是哪一个？”那一片。 */
 const chooser = (page: Page) => page.getByRole("group", { name: "版本" });
@@ -165,7 +165,7 @@ async function importFromJson(rows: unknown[], flags: string[] = [], names?: str
 
 /**
  * 核对中文名的命令（catalog:aliases），连的也是测试数据库。
- * aliases 是核对的结果，每行“英文名 = 中文名, 简称”；without 是核对过、确认没有的，一行一个名字。
+ * aliases 是核对的结果，每行“英文名 = 中文名, 别名……”；without 是核对过、确认没有的，一行一个名字。
  * 都不给就是列出还没核对过的，什么都不改。
  */
 async function catalogAliases(aliases?: string[], without?: string[]) {
@@ -523,14 +523,14 @@ test("中文名是目录自己的资料：新进来的作品列在待核对的�
   // 导入不碰中文名：新进来的作品先列在“还没核对过”里，一行一个
   await importFromJson(rows);
   const listed = await catalogAliases();
-  expect(listed).toMatch(/目录里的游戏作品 \d+ 个：\d+ 个有中文名，\d+ 个确认过没有，\d+ 个还没核对过。/);
+  expect(listed).toMatch(/目录里的游戏作品 \d+ 个：\d+ 个有中文名或别名，\d+ 个确认过没有，\d+ 个还没核对过。/);
   expect(listed).toMatch(new RegExp(`^${title}$`, "m"));
   expect(listed).toMatch(new RegExp(`^${bare}$`, "m"));
 
-  // 核对的结果写进去：清单里的有了中文名，名单里的只记上核对过。清单里的大小写不必和库里的一样。
+  // 核对的结果写进去：清单里的有了中文名和别名，名单里的只记上核对过。清单里的大小写不必和库里的一样。
   // 写完在界面上立刻生效，不用重新导入
   const written = await catalogAliases([`${title.toUpperCase()} = ${zh}, ${short}`], [bare]);
-  expect(written).toContain("写进去了：1 个作品有了中文名，1 个记上核对过（确认没有）。");
+  expect(written).toContain("写进去了：1 个作品有了中文名或别名，1 个记上核对过（确认没有）。");
   const again = await catalogAliases();
   expect(again).not.toMatch(new RegExp(`^${title}$`, "m"));
   expect(again).not.toMatch(new RegExp(`^${bare}$`, "m"));
@@ -538,7 +538,7 @@ test("中文名是目录自己的资料：新进来的作品列在待核对的�
   // 这个游戏在联想里占的那一行：一个作品一行，上面写着它有 2 个版本
   const row = () => listbox(page).getByRole("option").filter({ hasText: "2 个版本" });
 
-  // 输中文名、输简称（不分大小写）、输英文原名，找到的都是同一个作品，行里写着中文名和简称
+  // 输中文名、输别名（不分大小写）、输英文原名，找到的都是同一个作品，行里写着中文名和别名
   for (const keyword of [zh, short.toLowerCase(), title]) {
     await openForm(page, "category=game");
     await page.getByLabel("标题").fill(keyword);
@@ -558,7 +558,7 @@ test("中文名是目录自己的资料：新进来的作品列在待核对的�
   await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
   await expect(page.getByText(`${zh} / ${short}`, { exact: true })).toBeVisible();
 
-  // 书架上按简称、按中文名都找得到这件藏品，卡片上写着中文名
+  // 书架上按别名、按中文名都找得到这件藏品，卡片上写着中文名
   for (const keyword of [short.toLowerCase(), zh]) {
     await open(page, `/?q=${encodeURIComponent(keyword)}`);
     const card = page.getByRole("link", { name: title, exact: true });
@@ -572,14 +572,59 @@ test("中文名是目录自己的资料：新进来的作品列在待核对的�
   await page.getByLabel("标题").fill(short.toLowerCase());
   await expect(row()).toContainText(`${zh} / ${short}`);
 
-  // 核对出了新的，再写一遍就换掉
+  // 核对出了新的，再写一遍就换掉：原来的别名也没了
   const changed = await catalogAliases([`${title} = ${zh}改`]);
-  expect(changed).toContain("写进去了：1 个作品有了中文名，0 个记上核对过（确认没有）。");
+  expect(changed).toContain("写进去了：1 个作品有了中文名或别名，0 个记上核对过（确认没有）。");
   await openForm(page, "category=game");
   await page.getByLabel("标题").fill(zh);
   await expect(row()).toContainText(`${zh}改`);
+  await expect(row()).not.toContainText(short);
   await open(page, `/?q=${encodeURIComponent(zh)}`);
   await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
+});
+
+test("只有英文缩写、没有中文名的游戏：缩写记成别名，界面上只显示缩写，也按它找得到", async ({
+  page,
+}) => {
+  if (!covers) throw new Error("封面的图片服务没有开起来");
+  const tag = stamp.toString(36);
+  const title = `缩写测试游戏 ${tag}`;
+  const short = `BX${tag}`;
+  const rows = [
+    {
+      databaseId: `${stamp}93`,
+      name: title,
+      platform: "Windows",
+      covers: [{ region: "North America", url: `${covers.base}/93-us.png` }],
+    },
+  ];
+  // 这个游戏在联想里占的那一行（底下“新建”那一行也带着游戏名，所以要求名字后面跟着空格）
+  const row = () => listbox(page).getByRole("option", { name: new RegExp(`^${title} `) });
+
+  await importFromJson(rows);
+
+  // 清单里等号后面一个带汉字的都没有：它没有中文名，写的都是别名
+  const written = await catalogAliases([`${title} = ${short}, BX`]);
+  expect(written).toContain("写进去了：1 个作品有了中文名或别名，0 个记上核对过（确认没有）。");
+  expect(await catalogAliases()).not.toMatch(new RegExp(`^${title}$`, "m"));
+
+  // 联想里按缩写（不分大小写）、按原名都找得到；行里只写着别名，后面紧跟着分隔的点
+  for (const keyword of [short.toLowerCase(), title]) {
+    await openForm(page, "category=game");
+    await page.getByLabel("标题").fill(keyword);
+    await expect(row()).toContainText(title);
+    await expect(row()).toContainText(`${short} / BX · `);
+  }
+
+  // 存下来，详情页和卡片上标题下面只写着别名
+  await row().click();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+  await expect(page.getByText(`${short} / BX`, { exact: true })).toBeVisible();
+  await open(page, `/?q=${encodeURIComponent(short.toLowerCase())}`);
+  const card = page.getByRole("link", { name: title, exact: true });
+  await expect(card).toContainText(`${short} / BX`);
 });
 
 test("封面的图弄不到：版本照样留在目录里，界面上显示无图，再导一遍也不删", async ({ page }) => {
@@ -645,9 +690,9 @@ test("封面的图弄不到：版本照样留在目录里，界面上显示无�
   );
   expect(broken).toMatch(/新导入 1 个版本，更新 0 个版本，其中 1 个版本没有封面，0 个版本出错/);
 
-  // 排头那个版本的图下不到、别的版本有图时，作品的封面从有图的那个版本里取
+  // 排头那个版本的图下不到、别的版本有图时，给这个作品显示的图取有图的那个版本（作品自己不存封面）
   const partly = `封面下到一半的游戏 ${tag}`;
-  const repaired = await importFromJson(
+  await importFromJson(
     [
       {
         databaseId: `${stamp}71`,
@@ -666,11 +711,11 @@ test("封面的图弄不到：版本照样留在目录里，界面上显示无�
     ],
     ["--platform", "Nintendo Switch,Sony Playstation 5"],
   );
-  expect(repaired).toContain("给 1 个作品从它的版本里取了封面。");
   await openForm(page, "category=game");
   await titleInput.fill(partly);
   const both = listbox(page).getByRole("option", { name: new RegExp(`^${partly} `) });
   await expect(both).toContainText("2 个版本");
+  // 排头那个版本（Switch）自己没有图，可作品在联想里有图：取的是 PS5 那个版本的
   await expect(both.locator("img")).toHaveAttribute("src", /^\/media\//);
 });
 
@@ -703,7 +748,7 @@ test("来源改了条目的名字：版本和中文名挪到该在的作品下�
     "Windows,Nintendo Switch,Sony Playstation 5",
   ]);
   // 给它写上一个中文名：它是作品自己的资料，来源改名字时跟着游戏走
-  expect(await catalogAliases([`${title} = ${zh}`])).toContain("写进去了：1 个作品有了中文名");
+  expect(await catalogAliases([`${title} = ${zh}`])).toContain("写进去了：1 个作品有了中文名或别名");
   await openForm(page, "category=game");
   await titleInput.fill(title);
   await expect(work(title)).toContainText("3 个版本");

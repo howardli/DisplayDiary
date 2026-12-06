@@ -231,7 +231,7 @@ try {
     for (const [index, listing] of listings.entries()) {
       const existing = await findEdition(db, "douban", listing.subjectId);
       // 导过的、封面也有的，不用再管
-      const covered = existing && (await findCoverId(db, { editionId: existing.editionId }));
+      const covered = existing && (await findCoverId(db, existing.editionId));
       if (covered) {
         tally.skipped++;
         continue;

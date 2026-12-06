@@ -359,12 +359,8 @@ export function planSync(
       continue;
     }
 
-    // 资料没变，看封面：带着作品封面的那个版本，作品的封面也要看
-    if (
-      !skipCover &&
-      (coverWanted(knownEdition.id, edition.coverUrl, known) ||
-        coverWanted(knownWork?.id, edition.workCoverUrl, known))
-    ) {
+    // 资料没变，看封面
+    if (!skipCover && coverWanted(knownEdition.id, edition.coverUrl, known)) {
       plan.covers.push(edition);
       plan.todo.push(edition);
     } else {

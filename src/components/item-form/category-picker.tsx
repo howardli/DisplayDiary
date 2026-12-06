@@ -153,7 +153,7 @@ export function CategoryPicker({
         <p className="text-sm leading-relaxed text-muted-foreground">
           {template?.builtIn
             ? "目录里有的，打名字的时候就能选上，资料都是现成的；没有也没关系，写个名字就能存。"
-            : "下面先填它是什么，录过的作品可以直接选。"}
+            : "下面先填它是什么，录过的可以直接选。"}
           <button
             type="button"
             onClick={() => onChange(null)}

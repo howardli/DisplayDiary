@@ -106,7 +106,7 @@ describe("字段合不合规", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(Object.keys(result.errors).sort()).toEqual(["1.label", "4.label"]);
-      expect(result.errors["1.label"]).toContain("作品里已经有一个叫“版本”的字段了");
+      expect(result.errors["1.label"]).toContain("基本信息里已经有一个叫“版本”的字段了");
     }
   });
 

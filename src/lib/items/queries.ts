@@ -37,6 +37,14 @@ import {
 } from "@/lib/templates/registry";
 import { deleteMediaFiles, listPhotos } from "@/lib/media/queries";
 import { pruneUnusedTags, tagsForItem } from "@/lib/tags/queries";
+import type { Attributes } from "@/lib/templates/validation";
+import {
+  chunkSpellings,
+  sameAttributes,
+  sameThing,
+  titleChunks,
+  type ThingLike,
+} from "./same-thing";
 import { sortVersions, valuesOf, type Preference } from "@/lib/items/version-order";
 import {
   PAGE_SIZE,
@@ -60,17 +68,36 @@ const editionVisibleToSpace = (spaceId: string) =>
 const qualified = (table: PgTable, column: string) =>
   sql`${table}.${sql.identifier(column)}`;
 
-// 作品的别名（中文名、简称）拼成一串。搜索时按它也找一遍，所以条件写的是“标题或者别名”。
-// 别名上没有索引（见 src/db/schema.ts 里 works 的 aliases），每次都是整张表扫。
-const aliasText = () => sql`array_to_string(${qualified(works, "aliases")}, ' ')`;
+// 作品的中文名和别名拼成一串。搜索时按它也找一遍，所以条件写的是“标题或者别名”。
+// 这两列上没有索引（见 src/db/schema.ts 里 works 的 aliases），每次都是整张表扫。
+const aliasText = () =>
+  sql`concat_ws(' ', ${qualified(works, "chinese_name")}, array_to_string(${qualified(works, "aliases")}, ' '))`;
 
-// 一张封面的编号：挂在某个版本上的，或者挂在某个作品上的。
-const coverId = (ownerColumn: "edition_id" | "work_id", ownerId: SQL) =>
+// 一张封面的编号：挂在某个版本上的。封面只属于版本，作品自己不存封面。
+const coverId = (editionId: SQL) =>
   sql<string | null>`(
     select ${qualified(media, "id")} from ${media}
-    where ${qualified(media, ownerColumn)} = ${ownerId}
+    where ${qualified(media, "edition_id")} = ${editionId}
     limit 1
   )`;
+
+/**
+ * 给一个作品显示图时用哪个版本的封面：它最早的那个有封面的版本。
+ * 作品自己不存封面——封面是某一次发行的图，是版本层的资料（见 src/db/schema.ts 里 media 的注释）——所以每次显示时从它的版本里取。
+ * 只看作品自己的版本：公共目录里的作品看公共目录里的版本，别人自己在这个作品下录的版本不算。
+ */
+const coverEdition = (workId: SQL, ownerId: SQL) =>
+  sql<string | null>`(
+    select e.id from editions e
+    where e.work_id = ${workId}
+      and (e.owner_space_id is null or e.owner_space_id = ${ownerId})
+      and exists (select 1 from media m where m.edition_id = e.id)
+    order by e.created_at, e.id
+    limit 1
+  )`;
+
+// 一个作品的图：上面那个版本的封面
+const workCoverId = (workId: SQL, ownerId: SQL) => coverId(coverEdition(workId, ownerId));
 
 /**
  * 一张封面的编号和它自己的像素尺寸，挂在谁身上由 where 决定。
@@ -114,16 +141,23 @@ export const cardColumns = {
   editionAttributes: editions.attributes,
   // 副标题记在作品层的模板（版本层没有字段的那些）要用到
   workAttributes: works.attributes,
-  // 作品的别名（中文名、简称），显示在标题下面
+  // 作品的中文名和别名，显示在标题下面
+  workChineseName: works.chineseName,
   workAliases: works.aliases,
-  // 封面：藏品的主图（有照片时是排在最前面的那张），没有照片时是版本的官方封面，版本没有再用作品的
+  // 封面：藏品的主图（有照片时是排在最前面的那张），没有照片时是版本的官方封面，版本没有再用作品的图
+  // （这个作品最早的那个有封面的版本上的，见 coverEdition）
   cover: sql<CardCover | null>`coalesce(
     ${coverInfo(eq(qualified(media, "item_id"), qualified(items, "id")), [
       sql`${qualified(media, "is_cover")} desc`,
       sql`${qualified(media, "sort_order")} asc`,
     ])},
     ${coverInfo(eq(qualified(media, "edition_id"), qualified(editions, "id")))},
-    ${coverInfo(eq(qualified(media, "work_id"), qualified(editions, "work_id")))}
+    ${coverInfo(
+      eq(
+        qualified(media, "edition_id"),
+        coverEdition(qualified(editions, "work_id"), qualified(works, "owner_space_id")),
+      ),
+    )}
   )`.as("cover"),
   photoCount: sql<number>`(
     select count(*)::int from ${media} where ${media.itemId} = ${items.id}
@@ -141,6 +175,7 @@ export type CardRow = {
   lostAt: string | null;
   editionAttributes: Record<string, unknown> | null;
   workAttributes: Record<string, unknown> | null;
+  workChineseName: string | null;
   workAliases: string[] | null;
   cover: CardCover | null;
   photoCount: number;
@@ -155,8 +190,9 @@ export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
   return {
     id: row.id,
     title: row.title,
-    // 自由添加的藏品没有作品，也就没有别名。卡片窄，只放前两个：中文名和最常用的简称
-    aliases: row.workAliases?.slice(0, 2) ?? [],
+    // 自由添加的藏品没有作品，也就没有中文名和别名。卡片窄，名字只放前两个：中文名和最常用的那个别名
+    chineseName: row.workChineseName ?? null,
+    aliases: row.workAliases?.slice(0, row.workChineseName ? 1 : 2) ?? [],
     category: row.category,
     createdAt: row.createdAt.toISOString(),
     acquiredAt: row.acquiredAt,
@@ -220,7 +256,7 @@ export async function listItems(
   if (filters.category) where.push(eq(items.category, filters.category));
   if (filters.q) {
     const pattern = `%${escapeLike(filters.q)}%`;
-    // 自己填的标题里有，或者所用作品的别名（中文名、简称）里有。没有作品的藏品别名是空的，只按标题找
+    // 自己填的标题里有，或者所用作品的中文名、别名里有。没有作品的藏品这两样是空的，只按标题找
     where.push(sql`(${ilike(items.title, pattern)} or ${ilike(aliasText(), pattern)})`);
   }
   if (filters.tag) {
@@ -282,7 +318,8 @@ export interface EditionLookup {
   workTitle: string;
   editionAttributes: Record<string, unknown>;
   workAttributes: Record<string, unknown>;
-  // 作品的别名（中文名、简称），显示在标题下面
+  // 作品的中文名和别名，显示在标题下面
+  workChineseName: string | null;
   workAliases: string[];
   // 作品按哪个模板记的
   templateId: string;
@@ -294,11 +331,11 @@ export interface EditionLookup {
   itemCount: number;
   // 这个空间里最近一件用了这个版本的藏品
   latestItemId: string | null;
-  // 版本的封面，版本没有时是作品的封面
+  // 版本的封面，版本没有时是作品的图（见 coverEdition）
   coverMediaId: string | null;
   // 它所属的作品一共有几个可以选的版本
   siblings: number;
-  // 作品自己的封面，没有时是 null。回到“选版本”那一步时显示它
+  // 作品的图：它最早的那个有封面的版本上的封面（见 coverEdition），没有时是 null。回到“选版本”那一步时显示它
   workCoverMediaId: string | null;
   // 来自公共目录，不归这个空间：只能引用，不能改，也不能换封面
   shared: boolean;
@@ -319,10 +356,11 @@ const siblingEditions = alias(editions, "siblings");
 // 一个作品最多读这么多个版本。实际用不到这么多，只是不让一次查询没有尽头
 const EDITIONS_PER_WORK = 200;
 
-// 版本的封面，版本没有时是作品的
+// 版本的封面，版本没有时是作品的图
+const workImage = () => workCoverId(qualified(editions, "work_id"), qualified(works, "owner_space_id"));
 const lookupCover = sql<string | null>`coalesce(
-  ${coverId("edition_id", qualified(editions, "id"))},
-  ${coverId("work_id", qualified(editions, "work_id"))}
+  ${coverId(qualified(editions, "id"))},
+  ${workImage()}
 )`.as("lookup_cover_media_id");
 
 // 录入表单和联想列表共用的查询：一个版本连同它的作品、封面和被引用的情况。
@@ -341,6 +379,7 @@ async function editionRows(
       workId: works.id,
       workTitle: works.title,
       workAttributes: works.attributes,
+      workChineseName: works.chineseName,
       workAliases: works.aliases,
       templateId: works.templateId,
       itemCount,
@@ -351,7 +390,7 @@ async function editionRows(
         limit 1
       )`,
       coverMediaId: lookupCover,
-      workCoverMediaId: coverId("work_id", qualified(editions, "work_id")).as("work_cover_media_id"),
+      workCoverMediaId: workImage().as("work_cover_media_id"),
       // 同一个作品下、这个空间能选的版本有几个。子查询里要再读一次 editions，所以给它起个别名
       siblings: sql<number>`(${db
         .select({ total: sql<number>`count(*)::int` })
@@ -381,6 +420,7 @@ async function editionRows(
       workId: row.workId,
       workTitle: row.workTitle,
       workAttributes: row.workAttributes ?? {},
+      workChineseName: row.workChineseName ?? null,
       workAliases: row.workAliases ?? [],
       templateId: row.templateId,
       templateName: template?.name ?? "",
@@ -416,7 +456,8 @@ export async function getEditionForForm(
 interface WorkBase {
   workId: string;
   title: string;
-  // 别名（中文名、简称），显示在标题下面。没有就是空数组
+  // 作品的中文名和别名，显示在标题下面。没有中文名的是 null，没有别名的是空数组
+  chineseName: string | null;
   aliases: string[];
   // 作品按哪个模板记的
   templateId: string;
@@ -424,7 +465,7 @@ interface WorkBase {
   templateName: string;
   // 作品自己填的信息，比如艺术家、作者
   attributes: Record<string, unknown>;
-  // 作品自己的封面
+  // 作品的图：它最早的那个有封面的版本上的封面（见 coverEdition），没有时是 null
   coverMediaId: string | null;
   // 来自公共目录，不归这个空间：只能引用，不能改
   shared: boolean;
@@ -440,8 +481,8 @@ export interface WorkLookup extends WorkBase {
   onlyEdition?: EditionLookup;
 }
 
-// 作品连同它的封面。这条查询只查作品一张表，所以封面的子查询要把两边的表名都写死
-const workCover = coverId("work_id", qualified(works, "id"));
+// 作品连同它的图。这条查询只查作品一张表，所以子查询里的表名、列名都要写全
+const workCover = workCoverId(qualified(works, "id"), qualified(works, "owner_space_id"));
 
 async function workRows(
   where: SQL[],
@@ -453,6 +494,7 @@ async function workRows(
     .select({
       workId: works.id,
       title: works.title,
+      chineseName: works.chineseName,
       aliases: works.aliases,
       templateId: works.templateId,
       attributes: works.attributes,
@@ -467,6 +509,7 @@ async function workRows(
     ...row,
     templateName: templates.get(row.templateId)?.name ?? "",
     attributes: row.attributes ?? {},
+    chineseName: row.chineseName ?? null,
     aliases: row.aliases ?? [],
   }));
 }
@@ -510,8 +553,6 @@ async function withEditions(
         ...work,
         editionCount: list.length,
         itemCount: list.reduce((sum, version) => sum + version.itemCount, 0),
-        // 作品没有自己的封面时，用它版本的封面
-        coverMediaId: work.coverMediaId ?? list[0]?.coverMediaId ?? null,
         onlyEdition: list.length === 1 ? list[0] : undefined,
       },
     ];
@@ -519,7 +560,7 @@ async function withEditions(
 }
 
 /**
- * 按标题找作品，别名（中文名、简称）里也找：录入时用来选：只有一个版本的，点一下就选中它；有多个的，进表单再选是哪一个。
+ * 按标题找作品，中文名和别名里也找：录入时用来选：只有一个版本的，点一下就选中它；有多个的，进表单再选是哪一个。
  * 选关联作品时也用它。templateIds 限定在哪几个模板里找，不给就在所有作品里找。
  * 自己的藏品用得多的作品在前，其次是热门的。
  */
@@ -566,6 +607,87 @@ export async function getWorkForForm(
   const templates = new TemplateSet(await listTemplates(spaceId));
   const [row] = await withEditions(spaceId, [workId], templates, [visibleToSpace(spaceId)]);
   return row ?? null;
+}
+
+/** 已经录过的同一样东西（见 findSameThing），连同它名下那个资料一模一样的版本。 */
+export interface SameThingFound {
+  workId: string;
+  title: string;
+  attributes: Record<string, unknown>;
+  // 归不归这个空间：公共目录里的不归，只能引用
+  owned: boolean;
+  // 它名下这个空间能选的版本里，资料和填的一模一样的那个。没有时是 null
+  editionId: string | null;
+  editionOwned: boolean;
+  editionFormat: Format | null;
+}
+
+/**
+ * 这样东西录过没有：公共目录里的和自己空间里的都算，只在按同一个模板记的作品里找，规矩见 same-thing.ts。
+ * 找到了，再看看它名下有没有哪个版本的资料和填的一模一样：有就该直接用那个版本，不再建一个重复的。
+ * 先按标题粗筛（走标题上的索引），再按规矩比。已经录重了的取公共目录里的那个，其次先录的那个。
+ */
+export async function findSameThing(
+  spaceId: string,
+  template: TemplateDef,
+  thing: ThingLike,
+  edition: Attributes,
+): Promise<SameThingFound | null> {
+  const chunks = titleChunks(thing.title);
+  const rows = await db
+    .select({
+      id: works.id,
+      title: works.title,
+      attributes: works.attributes,
+      ownerId: works.ownerSpaceId,
+    })
+    .from(works)
+    .where(
+      and(
+        eq(works.templateId, template.id),
+        visibleToSpace(spaceId),
+        chunks.length > 0
+          ? and(
+              ...chunks.map((chunk) =>
+                or(
+                  ...chunkSpellings(chunk).map((spelling) =>
+                    ilike(works.title, `%${escapeLike(spelling)}%`),
+                  ),
+                ),
+              ),
+            )
+          : // 标题太短、拆不出能模糊找的一段（“UP”“P.T.”）：只能按整个标题找，不分大小写
+            ilike(works.title, escapeLike(thing.title)),
+      ),
+    )
+    .orderBy(sql`${works.ownerSpaceId} is null desc`, asc(works.createdAt), asc(works.id));
+  const work = rows.find((row) => sameThing(template, thing, row));
+  if (!work) return null;
+
+  const versions = await db
+    .select({
+      id: editions.id,
+      attributes: editions.attributes,
+      ownerId: editions.ownerSpaceId,
+    })
+    .from(editions)
+    .where(
+      and(
+        eq(editions.workId, work.id),
+        or(eq(editions.ownerSpaceId, spaceId), isNull(editions.ownerSpaceId)),
+      ),
+    )
+    .orderBy(asc(editions.createdAt), asc(editions.id));
+  const same = versions.find((version) => sameAttributes(version.attributes, edition));
+  return {
+    workId: work.id,
+    title: work.title,
+    attributes: work.attributes,
+    owned: work.ownerId === spaceId,
+    editionId: same?.id ?? null,
+    editionOwned: same ? same.ownerId === spaceId : false,
+    editionFormat: same && isFormat(same.attributes.format) ? same.attributes.format : null,
+  };
 }
 
 /**
@@ -630,7 +752,7 @@ export interface ItemDetail {
   photos: Media[];
   tags: Pick<Tag, "id" | "name">[];
   editionCover: Media | null;
-  // 作品的官方封面，比如公共目录里的游戏封面。版本没有封面时用它
+  // 给这个作品显示的图：它最早的那个有封面的版本上的封面（见 coverEdition）。版本没有封面时用它
   workCover: Media | null;
   // 放在哪个盒子里，没装盒时是 null
   area: Pick<Area, "id" | "name"> | null;
@@ -691,7 +813,11 @@ export async function getItemDetail(
         ? db.select().from(media).where(eq(media.editionId, edition.id)).limit(1)
         : [],
       work
-        ? db.select().from(media).where(eq(media.workId, work.id)).limit(1)
+        ? db
+            .select()
+            .from(media)
+            .where(eq(media.editionId, coverEdition(sql`${work.id}`, sql`${work.ownerSpaceId}`)))
+            .limit(1)
         : [],
       item.areaId
         ? db

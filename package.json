@@ -20,7 +20,9 @@
     "catalog:sync": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-sync.mts",
     "catalog:music": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-music.mts",
     "catalog:covers": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-covers.mts",
+    "media:prune": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/media-prune.mts",
     "catalog:aliases": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-aliases.mts",
+    "catalog:rebuild": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/catalog-rebuild.mts",
     "screenshots": "node scripts/screenshots.mjs",
     "make:icons": "node scripts/make-icons.mjs"
   },

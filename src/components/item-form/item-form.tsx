@@ -8,6 +8,7 @@ import { photoParam } from "@/lib/add/flow";
 import { logout } from "@/app/login/actions";
 import { addHref, scanHref } from "@/lib/areas/links";
 import type { SaveState } from "@/app/items/actions";
+import { workNames } from "@/lib/catalog/names";
 import { mediaUrl } from "@/lib/media/url";
 import {
   FREE_CATEGORY_ID,
@@ -86,6 +87,10 @@ interface ItemFormProps {
 const isFormat = (value: unknown): value is Format =>
   value === "physical" || value === "digital";
 
+// 表单里记着的是“选中的作品”的中文名和别名，字段名前面带着 work；交给 workNames 之前先对上名字
+const formWorkNames = (form: FormState): string[] =>
+  workNames({ chineseName: form.workChineseName, aliases: form.workAliases });
+
 /** 作品卡上标题下面的一行：作者或艺术家，再加上版本的关键信息。 */
 function identitySummary(
   template: TemplateDef,
@@ -143,7 +148,7 @@ function detailLabels(
 ): string[] {
   return [
     ...fields.work.map((field) => field.label),
-    ...(withRelations ? ["关联作品"] : []),
+    ...(withRelations ? ["关联"] : []),
     ...(withFormat ? ["形态"] : []),
     ...fields.edition.map((field) => field.label),
     ...fields.item.map((field) => field.label),
@@ -217,7 +222,7 @@ export function ItemForm({
   const workLocked = form.mode !== "new" && !(editing && !sharedWork);
   const editionLocked = form.mode === "existing" || (editing && sharedEdition);
   // 形态只能看、改不了：选中的现成版本带着形态，或者编辑时引用的是公共目录里的版本。
-  // 选中的版本没带形态时（目录里唱片的默认版本就是这样）还能选：选了就是在同一个作品下自己填一个新版本
+  // 选中的版本没带形态时（条目页上没写介质的唱片就是这样）还能选：选了就是在同一个作品下自己填一个新版本
   const formatLocked = form.mode === "existing" ? Boolean(format) : editing && sharedEdition;
   const showWork = template.hasEdition && !choosing;
   const showEdition = template.hasEdition && editionStep && !choosing;
@@ -401,6 +406,7 @@ export function ItemForm({
       workShared: edition.workShared,
       versionCount: edition.siblings,
       workCoverMediaId: edition.workCoverMediaId,
+      workChineseName: edition.workChineseName,
       workAliases: edition.workAliases,
       coverMediaId: edition.coverMediaId,
       existingUse:
@@ -428,6 +434,7 @@ export function ItemForm({
       workShared: work.shared,
       versionCount: work.editionCount,
       workCoverMediaId: work.coverMediaId,
+      workChineseName: work.chineseName,
       workAliases: work.aliases,
       coverMediaId: work.coverMediaId,
       existingUse: null,
@@ -484,6 +491,7 @@ export function ItemForm({
       workShared: false,
       versionCount: 0,
       workCoverMediaId: null,
+      workChineseName: null,
       workAliases: [],
       coverMediaId: null,
       existingUse: null,
@@ -559,10 +567,10 @@ export function ItemForm({
             </button>
           ))}
         </div>
-        {/* 默认版本没带形态：不选也能存，选了就是在同一个作品下自己填一个新版本 */}
+        {/* 默认版本没带形态：不选也能存，选了就是给它自己填一个新版本 */}
         {form.mode === "existing" && !format && (
           <p className="text-sm leading-relaxed text-muted-foreground">
-            这个版本没记是实体还是数字，不选也能存。选了的话，就是在同一个作品下填一个自己的版本。
+            这个版本没记是实体还是数字，不选也能存。选了的话，就是给它填一个你自己的版本。
           </p>
         )}
         {errorFor("edition.format") && (
@@ -682,7 +690,7 @@ export function ItemForm({
         </Section>
       )}
 
-      <Section key="work" title={identified ? "作品" : template.hasEdition ? "作品" : "名称"}>
+        <Section key="work" title={template.hasEdition ? "版本" : "名称"}>
         {identified ? (
           <>
             <div
@@ -700,10 +708,10 @@ export function ItemForm({
               </span>
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <p className="font-serif text-lg leading-snug font-medium">{form.title}</p>
-                {/* 别名（中文名、简称）放在标题下面，只用来认这是哪个作品 */}
-                {form.workAliases.length > 0 && (
+                {/* 中文名和别名放在标题下面，只用来认这是哪个作品 */}
+                {formWorkNames(form).length > 0 && (
                   <p className="text-sm leading-relaxed text-muted-foreground">
-                    {form.workAliases.join(" / ")}
+                    {formWorkNames(form).join(" / ")}
                   </p>
                 )}
                 {identitySummary(template, form.work, form.edition) && (
@@ -715,14 +723,14 @@ export function ItemForm({
                   {choosing
                     ? form.workShared
                       ? "来自公共目录，它的版本由目录统一维护。"
-                      : "这是已经录过的作品，它的版本都可以直接用。"
+                      : "已经录过它，它的版本都可以直接选。"
                     : form.mode === "underWork"
                       ? form.workShared
-                        ? "作品来自公共目录，它的信息只能看；下面填的是你自己的新版本。"
-                        : "这是已经录过的作品，它的信息只能看；下面填的是新版本。"
+                        ? "来自公共目录，它的基本信息只能看；下面填的是你自己的新版本。"
+                        : "已经录过它，基本信息只能看；下面填的是新版本。"
                       : form.workShared || form.editionShared
-                        ? "来自公共目录，作品和版本的信息由目录统一维护，带出来的只能看；这里只填你自己这一份。"
-                        : "这是已经录过的作品和版本，带出来的信息只能看；这里只填你自己这一份。"}
+                        ? "来自公共目录，它的信息由目录统一维护，带出来的只能看；这里只填你自己这一份。"
+                        : "这是已经录过的版本，带出来的信息只能看；这里只填你自己这一份。"}
                 </p>
                 <Link
                   href={searchLink}
@@ -796,7 +804,7 @@ export function ItemForm({
 
             {(sharedWork || sharedEdition) && (
               <p className="text-sm leading-relaxed text-muted-foreground">
-                《{form.title}》来自公共目录，作品和版本的信息由目录统一维护，这里只能改藏品这一层。
+                《{form.title}》来自公共目录，它的信息由目录统一维护，这里只能改你自己记的这些。
               </p>
             )}
 
@@ -906,7 +914,7 @@ export function ItemForm({
 
           <div className="mt-4 flex flex-col gap-8 border-t border-border pt-6">
             {showWork && (inDetails.work.length > 0 || !workLocked) && (
-              <Section title="作品">
+              <Section title="基本信息">
                 {inDetails.work.length > 0 && (
                   <FieldGrid>
                     {lockedInputs("work")}

@@ -346,6 +346,17 @@ describe("整理成版本", () => {
     expect(without[0].work.attributes).toEqual({});
   });
 
+  it("年份字段和日期对不上时以日期为准：版本上记的是日期，作品的首发年份不能晚于名下某个版本的日期", () => {
+    const [dated] = toEditions([entry({ releaseDate: "1998-12-23", releaseYear: 1999 })], "1");
+    expect(dated.attributes.releaseDate).toBe("1998-12-23");
+    expect(dated.work.attributes.firstReleaseYear).toBe(1998);
+
+    // 日期不可信（填错了）时才用年份字段
+    const [byYear] = toEditions([entry({ releaseDate: "1924-09-24", releaseYear: 1999 })], "1");
+    expect(byYear.attributes.releaseDate).toBeUndefined();
+    expect(byYear.work.attributes.firstReleaseYear).toBe(1999);
+  });
+
   it("每个版本带着同一个作品；中文名、别名不在来源的数据里，作品上没有它们（见 catalog:aliases --apply）", () => {
     const editions = toEditions(gta, "13353");
 
@@ -353,31 +364,7 @@ describe("整理成版本", () => {
     expect(editions[0].work).not.toHaveProperty("aliases");
   });
 
-  it("只有排在最前面的那个版本带着作品的封面", () => {
-    const editions = toEditions(gta, "13353");
-
-    expect(editions.map((edition) => edition.workCoverUrl)).toEqual([`${IMAGE_URL}/na.jpg`, null]);
-  });
-
-  it("评分数最多的条目一张封面都没有时，作品的封面用别的条目的", () => {
-    const editions = toEditions(
-      [
-        entry({ databaseId: "10", ratingCount: 100 }),
-        entry({
-          databaseId: "11",
-          platform: "Nintendo Switch",
-          ratingCount: 20,
-          covers: [{ fileName: "switch-jp.jpg", region: "Japan" }],
-        }),
-      ],
-      "10",
-    );
-
-    expect(editions[0]).toMatchObject({ coverUrl: null, workCoverUrl: `${IMAGE_URL}/switch-jp.jpg` });
-    expect(editions[1]).toMatchObject({ coverUrl: `${IMAGE_URL}/switch-jp.jpg`, workCoverUrl: null });
-  });
-
-  it("表里没有的平台就用 LaunchBox 的名字；日版在前的平台上，封面挑日版的", () => {
+  it("平台按表换成取值，表里没有的就用 LaunchBox 的名字；日版在前的平台上，封面挑日版的", () => {
     const [edition] = toEditions(
       [
         entry({
@@ -394,12 +381,34 @@ describe("整理成版本", () => {
     );
 
     expect(edition.externalId).toBe("1:edition");
-    expect(edition.attributes.platform).toEqual(["Sega Saturn"]);
+    expect(edition.attributes.platform).toEqual(["saturn"]);
     // 土星上买日版的最多，日本排在最前；表里没有的中东更后，没标地区的在欧美之后
     expect(edition.coverUrl).toBe(`${IMAGE_URL}/jp.jpg`);
     // 版本不分地区；用的是哪个地区的封面记在原始资料里
     expect(edition.attributes.region).toBeUndefined();
     expect(edition.raw.region).toBe("Japan");
+
+    // 表里没有的平台照 LaunchBox 的名字写
+    const [other] = toEditions([entry({ platform: "Commodore CDTV" })], "1");
+    expect(other.attributes.platform).toEqual(["Commodore CDTV"]);
+  });
+
+  it("填错了的日期不采信：1924 年、2033 年的不写，也不拿它算首发年份；明年发行的算数", () => {
+    const [old] = toEditions([entry({ releaseDate: "1924-09-24", releaseYear: 1924 })], "1");
+    expect(old.attributes.releaseDate).toBeUndefined();
+    expect(old.work.attributes.firstReleaseYear).toBeUndefined();
+    // 原始资料里照旧留着，查起来有据可查
+    expect(old.raw.releaseDate).toBe("1924-09-24");
+
+    const next = new Date().getFullYear() + 1;
+    const [future] = toEditions([entry({ releaseDate: `${next}-06-01` })], "1");
+    expect(future.attributes.releaseDate).toBe(`${next}-06-01`);
+    expect(future.work.attributes.firstReleaseYear).toBe(next);
+
+    // 一个版本只知道年份，年份填错了的也一样不算
+    const [yearOnly] = toEditions([entry({ releaseDate: null, releaseYear: 1925 })], "1");
+    expect(yearOnly.attributes.releaseDate).toBeUndefined();
+    expect(yearOnly.work.attributes.firstReleaseYear).toBeUndefined();
   });
 
   it("封面的地区先后跟着平台走：国行、港版、台版在最前；任天堂、PSP/PSV、PS1/PS2、土星、DC 上日版在欧美前，别的平台上欧美在日版前", () => {

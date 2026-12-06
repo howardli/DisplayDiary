@@ -15,6 +15,8 @@ import {
   type DoubanKind,
 } from "@/lib/catalog/douban-link";
 import type { TemplateDef } from "@/lib/templates/registry";
+import { workNames } from "@/lib/catalog/names";
+import { titleMatches } from "@/lib/items/same-thing";
 import { mediaUrl } from "@/lib/media/url";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,6 +58,9 @@ function Thumb({ mediaId }: { mediaId: string | null }) {
 
 const rowClass =
   "flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted";
+// 贴在列表最底下那一行（新建，或者给已有的加一个自己的版本）
+const newRowClass =
+  "flex w-full items-center gap-2 rounded-md border-t border-border px-2 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted";
 
 async function lookupWorks(query: { q: string; template?: string }): Promise<WorkSuggestion[]> {
   const params = new URLSearchParams({ kind: "works", ...query });
@@ -95,13 +100,16 @@ const IDLE: LinkProgress = { phase: "idle" };
 const KIND_NOUN: Record<DoubanKind, string> = { book: "这本书", music: "这张唱片" };
 
 /**
- * 标题输入框。一边输入一边列出已经录过的作品，一个作品一行：
+ * 标题输入框。一边输入一边列出已经录过的版本，同一样东西占一行：
  * 只有一个版本的，点一下就选用它；有好几个版本的，进表单再选是哪一个。
  * 有作品就有版本，没有带版本信息的作品下面是一个默认版本，所以每一行都落在这两种里。
  *
  * 输入的要是豆瓣的书或唱片的条目链接，列表就换成一行“从豆瓣收录”：
  * 点一下（或者回车）请服务器去把它收进公共目录，收好了就直接选它，不用再点一次。
  * 搜不到的时候有一行带你去豆瓣找（新标签页），找到后把条目页的地址贴回来就走上面这条路。
+ *
+ * 贴在列表最底下的那一行是“新建《关键词》”。已经有同名的了，它就变成“给《关键词》加一个自己的版本”：
+ * 再新建一个就录重了，而作品用户看不见、没法收拾（见 src/lib/items/same-thing.ts）。
  */
 export function TitlePicker({
   template,
@@ -160,6 +168,8 @@ export function TitlePicker({
 
   const showList = focused && (lookupEnabled || isLink);
   const nothingFound = !loading && works.length === 0;
+  // 结果里有没有同名的（只差写法的算同名）。结果还没回来时当作没有：那一行先是“新建”，结果回来后再变
+  const sameName = works.find((work) => titleMatches(work.templateId, keyword, work.title));
   // 跨着所有模板找的时候，每行后面标明是哪一类。只在一个模板里找时不用标
   const kindOf = (work: WorkSuggestion) => (template ? null : work.templateName);
   const hasEditions = template?.hasEdition !== false;
@@ -264,8 +274,8 @@ export function TitlePicker({
           hasEditions
             ? template
               ? onDouban(template.id)
-                ? "作品的名字，也能贴豆瓣的条目链接"
-                : "作品的名字，比如一款游戏、一张专辑"
+                ? "它的名字，也能贴豆瓣的条目链接"
+                : "名字，比如一款游戏、一张专辑"
               : "搜书、唱片、游戏，也能贴豆瓣链接…"
             : "给它起个名字，也能贴豆瓣的条目链接"
         }
@@ -289,7 +299,7 @@ export function TitlePicker({
         // 列表里的按钮用 onMouseDown 响应，这样在输入框失焦之前就已经处理完了
         <ul
           role="listbox"
-          aria-label="已经录过的作品"
+          aria-label="已经录过的"
           className="absolute top-full z-20 mt-2 max-h-80 w-full overflow-y-auto rounded-2xl bg-popover p-1.5 text-sm shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-border"
         >
           {link.ok && linkRow}
@@ -328,9 +338,9 @@ export function TitlePicker({
                       <Thumb mediaId={edition.coverMediaId} />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="font-medium">{work.title}</span>
-                        {/* 标题是外文原名，靠别名（中文名、简称）认出来是哪个作品，所以放在第二行的开头 */}
+                        {/* 标题是外文原名，靠中文名和别名认出来是哪个作品，所以放在第二行的开头 */}
                         <span className="truncate text-xs text-muted-foreground">
-                          {work.aliases.length > 0 && `${work.aliases.join(" / ")} · `}
+                          {workNames(work).length > 0 && `${workNames(work).join(" / ")} · `}
                           {edition.summary || "已有版本"}
                           {" · "}
                           {edition.itemCount} 个藏品
@@ -359,7 +369,7 @@ export function TitlePicker({
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="font-medium">{work.title}</span>
                       <span className="truncate text-xs text-muted-foreground">
-                        {work.aliases.length > 0 && `${work.aliases.join(" / ")} · `}
+                        {workNames(work).length > 0 && `${workNames(work).join(" / ")} · `}
                         {work.editionCount} 个版本
                         {work.itemCount > 0 && ` · 已有 ${work.itemCount} 件`}
                       </span>
@@ -404,22 +414,37 @@ export function TitlePicker({
           {!isLink && !loading && hasEditions && (
             // 贴在列表底下：结果再多，不用滚动也能新建
             <li role="option" aria-selected={false} className="sticky bottom-0 bg-popover">
-              <button
-                type="button"
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  // 跨类别找的时候，新建要换个地方填；在表单里只要把列表收起来
-                  if (onCreateNew) onCreateNew(keyword);
-                  else setFocused(false);
-                }}
-                className="flex w-full items-center gap-2 rounded-md border-t border-border px-2 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
-              >
-                <PlusIcon className="size-4 shrink-0" />
-                新建《{keyword}》
-                {nothingFound && (
-                  <span className="text-xs text-muted-foreground">还没有录过</span>
-                )}
-              </button>
+              {sameName ? (
+                // 进了表单当是在它下面新增版本：基本信息用已有的，只填版本自己的
+                <button
+                  type="button"
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    onPickWork(sameName);
+                  }}
+                  className={newRowClass}
+                >
+                  <PlusIcon className="size-4 shrink-0" />
+                  给《{keyword}》加一个自己的版本
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    // 跨类别找的时候，新建要换个地方填；在表单里只要把列表收起来
+                    if (onCreateNew) onCreateNew(keyword);
+                    else setFocused(false);
+                  }}
+                  className={newRowClass}
+                >
+                  <PlusIcon className="size-4 shrink-0" />
+                  新建《{keyword}》
+                  {nothingFound && (
+                    <span className="text-xs text-muted-foreground">还没有录过</span>
+                  )}
+                </button>
+              )}
             </li>
           )}
         </ul>

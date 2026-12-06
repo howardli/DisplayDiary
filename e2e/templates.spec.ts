@@ -21,6 +21,10 @@ test.afterEach(async ({ page }) => {
 const fact = (page: Page, value: string) =>
   page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
 
+// 表单里“更多信息”那个折叠框，收着的时候里面的也能找
+const detailsBox = (page: Page) =>
+  page.getByText("更多信息", { exact: true }).locator("xpath=ancestor::details[1]");
+
 /** 打开“管理类别和模板”，里面分两段：类别和模板。 */
 async function openManage(page: Page) {
   await openForm(page);
@@ -48,7 +52,7 @@ async function openTemplateFields(page: Page, name: string) {
   return editor;
 }
 
-/** 模板弹窗里的第几组：自建的模板是 0 作品、1 版本、2 藏品；自带的只有藏品一组。 */
+/** 模板弹窗里的第几组：自建的模板是 0 基本信息、1 版本、2 藏品；自带的只有藏品一组。 */
 const layerOf = (editor: Locator, index: number) => editor.locator("form > section").nth(index);
 
 /**
@@ -118,14 +122,14 @@ test("自建的模板三层都能加字段；版本层空着时录入不出“�
   await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
 
   // 作品和藏品都有自己加的字段。必填的（角色）在明面上，选填的收在“更多信息”里；
-  // 版本层是空的，所以没有“版本”这一组
+  // 版本层是空的，所以“更多信息”里没有“版本”这一组（顶上那一组叫“版本”，只是用它认出录的是哪一个）
   await page.getByLabel("标题").fill(work);
   await expect(page.getByLabel("角色")).toBeVisible();
   await expect(page.getByLabel("厂商")).toBeHidden();
   await openDetails(page);
   await expect(page.getByLabel("厂商")).toBeVisible();
   await expect(page.getByLabel("开盒了吗")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "版本", exact: true })).toHaveCount(0);
+  await expect(detailsBox(page).getByRole("heading", { name: "版本", exact: true })).toHaveCount(0);
 
   // 必填的字段没填存不了
   await page.getByLabel("厂商").selectOption("Good Smile");
@@ -157,8 +161,8 @@ test("自建的模板三层都能加字段；版本层空着时录入不出“�
   await page.getByRole("option").filter({ hasText: "个藏品" }).first().click();
   await expect(page.getByText("用的是已经录过的版本")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "自己填一个新版本" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "版本", exact: true })).toHaveCount(0);
   await openDetails(page);
+  await expect(detailsBox(page).getByRole("heading", { name: "版本", exact: true })).toHaveCount(0);
   await page.getByLabel("开盒了吗").selectOption("true");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
@@ -208,7 +212,7 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   // 选填的品牌填过了，所以“更多信息”是摊开的
   await open(page, `${first}/edit`);
   await expect(page.getByLabel("配色")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "版本", exact: true })).toBeVisible();
+  await expect(detailsBox(page).getByRole("heading", { name: "版本", exact: true })).toBeVisible();
 
   // 再录一件：同一个作品，这时可以自己填一个新版本了
   await openForm(page);
@@ -322,7 +326,7 @@ test("自带的模板只能往藏品上加字段，加了之后用它的类别�
 
   // 自带的字段折在一起只给人看，能加字段的只有藏品一组
   await expect(editor.getByRole("button", { name: "加一个字段" })).toHaveCount(1);
-  // 作品两项、版本连形态八项。藏品层自带的已经没有字段，所以不列
+  // 基本信息两项、版本连形态八项。藏品层自带的已经没有字段，所以不列
   await expect(editor.getByText("自带的 10 个字段，不能改")).toBeVisible();
   await expect(editor.getByText("名称、入手日期、失去日期、备注", { exact: true })).toBeVisible();
   await editor.getByText("自带的 10 个字段，不能改").click();

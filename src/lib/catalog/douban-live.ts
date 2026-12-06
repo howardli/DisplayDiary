@@ -6,12 +6,11 @@
 import { randomInt } from "node:crypto";
 import { blockedMessage, looksBlocked } from "./douban-block.ts";
 import type { DoubanBook } from "./douban.ts";
+import type { DoubanMusic } from "./douban-music.ts";
 import {
   ensureCover,
   importBook,
-  importWork,
-  type CatalogWorkInput,
-  type CoverOwner,
+  importMusic,
   type ImportOptions,
   type ImportOutcome,
 } from "./store.ts";
@@ -33,7 +32,7 @@ export interface PageOptions {
 /** 现场写目录时的选项：页面的选项、封面的选项，加上写库的函数（平时用 store.ts 里的，测试里换成假的）。 */
 export interface LiveOptions extends PageOptions, ImportOptions {
   importBookImpl?: typeof importBook;
-  importWorkImpl?: typeof importWork;
+  importMusicImpl?: typeof importMusic;
   ensureCoverImpl?: typeof ensureCover;
 }
 
@@ -84,7 +83,7 @@ const coverOptions = ({ fetchImpl, coverReferer }: LiveOptions): ImportOptions =
 async function addCover(
   db: Db,
   outcome: ImportOutcome,
-  owner: CoverOwner,
+  editionId: string,
   coverUrl: string | null,
   options: LiveOptions,
 ): Promise<{ outcome: ImportOutcome; coverMissing: boolean }> {
@@ -94,7 +93,7 @@ async function addCover(
   try {
     const cover = await (options.ensureCoverImpl ?? ensureCover)(
       db,
-      owner,
+      editionId,
       coverUrl,
       coverOptions(options),
     );
@@ -119,21 +118,22 @@ export async function importBookWithCover(
     ...coverOptions(options),
     skipCover: true,
   });
-  return addCover(db, outcome, { editionId: outcome.editionId }, book.coverUrl, options);
+  return addCover(db, outcome, outcome.editionId, book.coverUrl, options);
 }
 
 /**
- * 把一个带默认版本的作品写进公共目录（目录里的唱片就是这样存的），封面挂在作品上。
- * 作品之前导过、封面也在的，不会再去下载。
+ * 把一条豆瓣唱片的条目（一个版本）写进公共目录，封面挂在版本上。
+ * 条目之前导过、封面也在的，不会再去下载。
  */
-export async function importWorkWithCover(
+export async function importMusicWithCover(
   db: Db,
-  input: CatalogWorkInput,
+  music: DoubanMusic,
   options: LiveOptions,
 ): Promise<{ outcome: ImportOutcome; coverMissing: boolean }> {
-  const outcome = await (options.importWorkImpl ?? importWork)(db, input, {
+  // 先把资料写进去，封面另外下
+  const outcome = await (options.importMusicImpl ?? importMusic)(db, music, {
     ...coverOptions(options),
     skipCover: true,
   });
-  return addCover(db, outcome, { workId: outcome.workId }, input.coverUrl, options);
+  return addCover(db, outcome, outcome.editionId, music.coverUrl, options);
 }

@@ -63,7 +63,7 @@ test("自由添加的藏品，编辑时可以改成标品", async ({ page }) => 
   await expect(page.getByRole("radio", { name: "游戏" })).toBeDisabled();
   await expect(page.getByRole("radio", { name: "游戏" })).toHaveAttribute(
     "title",
-    /已经按“书籍”记了作品和版本/,
+    /已经按“书籍”记了基本信息和版本/,
   );
   // 选中的那个还是能点的
   await expect(page.getByRole("radio", { name: "书籍" })).toBeEnabled();

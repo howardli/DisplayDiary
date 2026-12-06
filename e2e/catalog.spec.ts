@@ -15,6 +15,8 @@ const BOOK = `目录测试书 ${stamp.toString(36)}`;
 const AUTHOR = `目录测试作者 ${stamp.toString(36)}`;
 const ALBUM = `目录测试专辑 ${stamp.toString(36)}`;
 const ALBUM_ARTIST = `目录测试歌手 ${stamp.toString(36)}`;
+const RELEASES = `目录测试专辑的几个版本 ${stamp.toString(36)}`;
+const RELEASES_ARTIST = `目录测试歌手乙 ${stamp.toString(36)}`;
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
 let itemUrl = "";
@@ -41,7 +43,7 @@ const shape = (page: Page) => page.getByRole("radiogroup", { name: "形态" });
 // 录入表单里的备注
 const notes = (page: Page) => page.getByLabel("备注", { exact: true });
 
-// 目录里的专辑在标题联想里的那一行：它带着一个默认版本，点一下就选中
+// 目录里的专辑在标题联想里的那一行：它只有一个版本，点一下就选中
 const catalogAlbumOption = (page: Page, title: string) =>
   page.getByRole("option", { name: new RegExp(`${title}.*已有版本`) });
 
@@ -97,7 +99,7 @@ test.beforeAll(async () => {
     },
   ];
 
-  // 目录里的专辑是一个作品，带一张封面和一个默认版本。
+  // 目录里的专辑是一个作品，带一张封面和一个版本（文件里没带说明，版本上什么都没记）。
   const album = {
     subjectId: `${stamp}3`,
     title: ALBUM,
@@ -115,7 +117,33 @@ test.beforeAll(async () => {
       return file;
     };
     await importFromFile("scripts/catalog-books.mts", await write("books.json", books));
+    // 同一张专辑的两个条目：标题、表演者、专辑类型一样，介质、发行日期和厂牌不同，导入后应该归到同一个作品下
+    const releases = [
+      {
+        subjectId: `${stamp}4`,
+        title: RELEASES,
+        artist: RELEASES_ARTIST,
+        descriptors: ["专辑", "CD"],
+        releaseDate: "2001-09-14",
+        label: "甲唱片",
+        coverUrl,
+        rating: 9.1,
+        votes: 400,
+      },
+      {
+        subjectId: `${stamp}5`,
+        title: RELEASES,
+        artist: RELEASES_ARTIST,
+        descriptors: ["专辑", "LP"],
+        releaseDate: "2011-05-03",
+        label: "乙唱片",
+        coverUrl,
+        rating: 9.0,
+        votes: 200,
+      },
+    ];
     await importFromFile("scripts/catalog-music.mts", await write("music.json", [album]));
+    await importFromFile("scripts/catalog-music.mts", await write("releases.json", releases));
   } finally {
     await rm(dir, { recursive: true, force: true });
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -152,7 +180,7 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   await paperback.click();
   await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
   // 作者和出版社都是目录里带出来的：和能填的字段是同一套，带着值，只能看。
-  // 带出来了东西，所以“更多信息”自己就摊开着；作品是目录里的，关联不到别的作品上，所以没有“关联作品”
+  // 带出来了东西，所以“更多信息”自己就摊开着；作品是目录里的，关联不到别的作品上，所以没有“关联”
   await expect(brought(page, "author")).toContainText(AUTHOR);
   await expect(brought(page, "publisher")).toContainText("乙出版社");
   for (const key of ["author", "publisher", "format"]) {
@@ -160,7 +188,7 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   }
   await expect(page.getByLabel("作者")).toHaveCount(0);
   await expect(page.getByLabel("出版社")).toHaveCount(0);
-  await expect(page.getByText("更多信息", { exact: true }).locator("..")).not.toContainText("关联作品");
+  await expect(page.getByText("更多信息", { exact: true }).locator("..")).not.toContainText("关联");
   // 目录里的版本带着形态（实体），已经定了：它也是带出来的，不是能点的那一排
   await expect(brought(page, "format")).toContainText("实体");
   await expect(shape(page)).toHaveCount(0);
@@ -243,14 +271,14 @@ test("录入唱片时能选到目录里的专辑：选上就行，封面用的�
   await expect(option.locator("img")).toHaveAttribute("src", /^\/media\//);
   await option.click();
 
-  // 目录里的专辑带着一个默认版本，点一下就选中了它。艺术家是目录里带出来的：同一套字段，带着值，只能看；
-  // 默认版本上什么都没有，所以媒体格式不出。带出来了艺术家，“更多信息”自己就摊开着
+  // 目录里的专辑只有一个版本，点一下就选中了它。艺术家是目录里带出来的：同一套字段，带着值，只能看；
+  // 这个版本什么都没记，所以媒体格式不出。带出来了艺术家，“更多信息”自己就摊开着
   await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
   await expect(brought(page, "artist")).toContainText(ALBUM_ARTIST);
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
   await expect(page.getByLabel("媒体格式")).toHaveCount(0);
 
-  // 默认版本没带形态，形态那一排两个都不选；选了一个，就不再是用着现成的版本，
+  // 这个版本没带形态，形态那一排两个都不选；选了一个，就不再是用着现成的版本，
   // 变成了在这个作品下填新版本：自己的版本，字段都能填
   const shapePicker = shape(page);
   await expect(shapePicker.getByRole("radio", { name: "实体" })).not.toBeChecked();
@@ -275,6 +303,40 @@ test("录入唱片时能选到目录里的专辑：选上就行，封面用的�
   const card = page.getByRole("link", { name: ALBUM, exact: true });
   await expect(card).toHaveCount(1);
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
+});
+
+test("同一张专辑的几个条目归到一个作品下：录入时先挑是哪一个版本", async ({ page }) => {
+  await openForm(page, "category=music");
+  await page.getByLabel("标题").fill(RELEASES);
+
+  // 联想里这张专辑只有一行，点进去再挑版本
+  const option = page.getByRole("option", { name: new RegExp(`${RELEASES}.*2 个版本`) });
+  await expect(option).toBeVisible();
+  await option.click();
+
+  // 两个条目各是一张卡片：介质、发行日期、厂牌都带着，封面也在
+  await expect(version(page, "CD")).toHaveCount(1);
+  await expect(version(page, "LP")).toHaveCount(1);
+  await expect(version(page, "CD")).toHaveAttribute("aria-label", "CD · 2001-09-14 · 甲唱片");
+  await expect(version(page, "LP")).toHaveAttribute("aria-label", "LP · 2011-05-03 · 乙唱片");
+  await expect(version(page, "LP").locator("img")).toHaveAttribute("src", /^\/media\//);
+
+  await version(page, "LP").click();
+  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
+  // 艺术家在作品上，两个版本共用；介质、发行日期、厂牌是这一个版本自己的
+  await expect(brought(page, "artist")).toContainText(RELEASES_ARTIST);
+  await expect(brought(page, "mediaFormat")).toContainText("LP");
+  await expect(brought(page, "releaseDate")).toContainText("2011-05-03");
+  await expect(brought(page, "label")).toContainText("乙唱片");
+  await page.getByLabel("备注", { exact: true }).fill("书房 D 架");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(page.getByRole("heading", { level: 1, name: RELEASES, exact: true })).toBeVisible();
+  await expect(page.locator("main img").first()).toHaveAttribute("src", /^\/media\//);
+  await expect(fact(page, RELEASES_ARTIST)).toBeVisible();
+  await expect(fact(page, "LP")).toBeVisible();
+  await expect(fact(page, "乙唱片")).toBeVisible();
 });
 
 test("引用了目录里的作品时标题只读，带出来的作品信息只能看，自己的版本照常能改", async ({ page }) => {
@@ -307,7 +369,7 @@ test("删掉藏品后，目录里的作品和封面还在", async ({ page }) => 
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
   await expect(page).toHaveURL((url) => url.pathname === box);
 
-  // 目录里的作品还在，它的默认版本也还在，可以被别的藏品继续引用
+  // 目录里的作品还在，它的版本也还在，可以被别的藏品继续引用
   await openForm(page, "category=music");
   await page.getByLabel("标题").fill(ALBUM);
   await expect(catalogAlbumOption(page, ALBUM)).toBeVisible();

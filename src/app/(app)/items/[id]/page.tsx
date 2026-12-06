@@ -30,6 +30,7 @@ import {
   type TemplateDef,
 } from "@/lib/templates/registry";
 import { buildUrl } from "@/lib/items/filters";
+import { workNames } from "@/lib/catalog/names";
 import { getItemDetail, type ItemDetail } from "@/lib/items/queries";
 import { getDefaultSpaceId } from "@/lib/spaces";
 import { TemplateSet, templateOf } from "@/lib/templates/model";
@@ -99,8 +100,8 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
           title={item.title}
           backHref={box ?? "/"}
           kicker={detail.category && !isFreeCategory(detail.category) ? detail.category.name : undefined}
-          // 标题是外文原名时，靠别名（中文名、简称）认
-          subtitle={work && work.aliases.length > 0 ? work.aliases.join(" / ") : undefined}
+          // 标题是外文原名时，靠中文名和别名认
+          subtitle={work ? workNames(work).join(" / ") || undefined : undefined}
         >
           <Button variant="ghost" asChild>
             <Link href={`/items/${item.id}/edit`}>
@@ -167,7 +168,7 @@ async function ItemContent({ params }: { params: Promise<{ id: string }> }) {
 
         {work && detail.outgoing.length + detail.incoming.length > 0 && (
           <section className="flex flex-col gap-3">
-            <h2 className="label-caps">相关作品</h2>
+            <h2 className="label-caps">关联</h2>
             <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
               {detail.outgoing.map((relation) => (
                 <li key={`out-${relation.type}-${relation.workId}`}>
@@ -236,7 +237,7 @@ function commonRows({ item }: ItemDetail): [string, string][] {
 
 // 关系的文字取决于从哪一边看：在重制版那边，原作是"原作"；在原作那边，它是"重制版"。
 function labelOf(type: string, side: "label" | "inverseLabel") {
-  return RELATION_TYPES.find((relation) => relation.value === type)?.[side] ?? "相关作品";
+  return RELATION_TYPES.find((relation) => relation.value === type)?.[side] ?? "相关";
 }
 
 // 关联的作品本身没有单独的页面，先跳到按标题搜索的结果

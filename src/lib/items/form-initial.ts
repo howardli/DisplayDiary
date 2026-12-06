@@ -24,6 +24,7 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
     editionId: edition?.id,
     workId: work?.id,
     work: work?.attributes ?? {},
+    workChineseName: work?.chineseName ?? null,
     workAliases: work?.aliases ?? [],
     edition: edition?.attributes ?? {},
     item: item.attributes,
@@ -38,7 +39,7 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
       isCover: photo.isCover,
     })),
     editionCoverMediaId: detail.editionCover?.id,
-    // 作品卡上的封面：作品自己的
+    // 作品卡上的图：作品的图，没有时用这个版本的封面
     coverMediaId: detail.workCover?.id ?? detail.editionCover?.id ?? null,
     // 作品和版本来自公共目录时不归这个空间，表单里只能看，不能改
     sharedWork: work?.ownerSpaceId === null,
@@ -72,6 +73,7 @@ export function initialFromEdition(
     editionId: edition.editionId,
     workId: edition.workId,
     work: edition.workAttributes,
+    workChineseName: edition.workChineseName,
     workAliases: edition.workAliases,
     edition: edition.editionAttributes,
     item: {},
@@ -112,6 +114,7 @@ export function initialFromWork(
     workId: work.workId,
     // 作品的信息只用来显示，不能改
     work: work.attributes,
+    workChineseName: work.chineseName,
     workAliases: work.aliases,
     edition: {},
     item: {},

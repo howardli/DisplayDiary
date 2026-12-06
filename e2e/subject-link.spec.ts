@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_DOUBAN_PORT } from "../playwright.config";
 import { ean13, solidPng } from "./images";
-import { login, logout, openAdd, openForm, workCard } from "./helpers";
+import { brought, login, logout, openAdd, openForm, workCard } from "./helpers";
 
 // 贴一个豆瓣的条目链接，把书或唱片收录进公共目录。问的是一台假的豆瓣，不碰真的。
 //
@@ -45,7 +45,7 @@ const nameBox = (page: Page) => page.getByRole("textbox", { name: "名称" });
 /** 联想列表里“从豆瓣收录…”的那一行。 */
 const importRow = (page: Page, noun: string) =>
   page
-    .getByRole("listbox", { name: "已经录过的作品" })
+    .getByRole("listbox", { name: "已经录过的" })
     .getByRole("option")
     .filter({ hasText: `从豆瓣收录${noun}` })
     .filter({ visible: true });
@@ -254,14 +254,22 @@ test("添加页贴唱片的链接：收进目录，艺术家在作品层", async
   await expect(card.getByText(ALBUM_TITLE, { exact: true })).toBeVisible();
   await expect(card.getByText(ALBUM_ARTIST)).toBeVisible();
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
-  // 默认版本上什么都没有：媒体格式不出；形态那一排两个都不选也能存
+  // 条目页上的介质、发行时间、出版者、条形码都记在这个版本上带出来了：同一套字段，带着值，只能看。
+  // CD 是实体的，形态也是带出来的，不用自己选，也就没有可填的媒体格式
+  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
+  await expect(brought(page, "mediaFormat")).toContainText("CD");
+  await expect(brought(page, "releaseDate")).toContainText("2003-07-31");
+  await expect(brought(page, "label")).toContainText("贴链接唱片公司");
+  await expect(brought(page, "format")).toContainText("实体");
   await expect(page.getByLabel("媒体格式")).toHaveCount(0);
-  await expect(page.getByRole("radio", { name: "实体" })).not.toBeChecked();
+  await expect(page.getByRole("radio", { name: "实体" })).toHaveCount(0);
   expect(asked).toEqual([`/music/subject/${ALBUM_ID}/`]);
 
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   await expect(page.getByRole("heading", { level: 1, name: ALBUM_TITLE })).toBeVisible();
+  await expect(fact(page, "CD")).toBeVisible();
+  await expect(fact(page, "贴链接唱片公司")).toBeVisible();
 });
 
 test("表单里贴链接：原地选好，不跳页；自由添加时自动换成它那个类别", async ({ page }) => {
@@ -318,7 +326,7 @@ test("搜不到的时候有一行带你去豆瓣找：新标签页里打开豆�
   await expect(hint).toHaveAttribute("href", `https://www.douban.com/search?${new URLSearchParams({ q: name })}`);
   await expect(hint).toHaveAttribute("target", "_blank");
   // 它不是可以选的项：列表里能选的还是只有“新建”
-  await expect(page.getByRole("listbox", { name: "已经录过的作品" }).getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("listbox", { name: "已经录过的" }).getByRole("option")).toHaveCount(1);
 
   // 真的点下去：豆瓣的搜索在新标签页里打开。请求在这里拦下来，不去碰真的豆瓣
   await page.context().route("https://www.douban.com/**", (route) => route.fulfill({ status: 200, body: "" }));
@@ -355,7 +363,7 @@ test("条目已经不在了：说一声没找到，链接留着", async ({ page 
   await searchBox(page).fill(`https://book.douban.com/subject/${GONE_ID}/`);
   await importRow(page, "这本书").click();
 
-  const list = page.getByRole("listbox", { name: "已经录过的作品" });
+  const list = page.getByRole("listbox", { name: "已经录过的" });
   await expect(list.getByText("豆瓣上没有这个条目了，可能已经被删掉。")).toBeVisible();
   // 没有的是不必再试的
   await expect(list.getByRole("button", { name: "再试一次" })).toHaveCount(0);
@@ -369,7 +377,7 @@ test("豆瓣拒绝访问：说明原因；之后两个小时内不再去问（�
   await openAdd(page);
   await searchBox(page).fill(`https://book.douban.com/subject/${BLOCKED_ID}/`);
   await importRow(page, "这本书").click();
-  const list = page.getByRole("listbox", { name: "已经录过的作品" });
+  const list = page.getByRole("listbox", { name: "已经录过的" });
   await expect(list.getByText(/豆瓣拒绝了请求/)).toBeVisible();
   await expect(list.getByText(/过几个小时再贴一次这个链接/)).toBeVisible();
   await expect(list.getByRole("button", { name: "再试一次" })).toHaveCount(0);

@@ -9,7 +9,7 @@
 //   npm run catalog:covers                 删掉目录里已有的原图
 //   npm run catalog:covers -- --dry-run    只算有多少、能腾出多少空间，不动手
 // 新导进来的封面本来就只有两档，不用管。可以重复运行：删过的不会再算。
-import { and, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import { media } from "../src/db/schema.ts";
 import { getStorage } from "../src/lib/storage/index.ts";
 import { openDb } from "./lib/cli.mts";
@@ -20,7 +20,7 @@ const gb = (bytes: number) => `${(bytes / 1073741824).toFixed(2)} GB`;
 
 const { db, close } = openDb();
 try {
-  // 公共目录里的封面：不归任何空间，挂在作品或版本上。“原图”还单独是一个文件的才要管
+  // 公共目录里的封面：不归任何空间，挂在版本上。“原图”还单独是一个文件的才要管
   const rows = await db
     .select({
       id: media.id,
@@ -32,7 +32,7 @@ try {
     .where(
       and(
         isNull(media.spaceId),
-        or(isNotNull(media.workId), isNotNull(media.editionId)),
+        isNotNull(media.editionId),
         ne(media.originalKey, media.mediumKey),
       ),
     );

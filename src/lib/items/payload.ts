@@ -48,7 +48,7 @@ export const itemPayloadSchema = z.object({
 
   // 新建藏品时三选一：选用已有版本、在已有作品下新增版本、新建作品
   editionId: z.uuid({ error: "版本编号不对" }).optional(),
-  workId: z.uuid({ error: "作品编号不对" }).optional(),
+  workId: z.uuid({ error: "选中的编号不对，请刷新页面重试" }).optional(),
 
   // 各层的字段取值，键是字段名。具体规则由类别的字段定义决定。
   work: z.record(z.string(), z.unknown()).optional(),
@@ -60,10 +60,10 @@ export const itemPayloadSchema = z.object({
     .array(
       z.object({
         type: z.enum(RELATION_TYPE_IDS, { error: "关系类型不对" }),
-        toWorkId: z.uuid({ error: "关联的作品不对" }),
+        toWorkId: z.uuid({ error: "要关联的编号不对" }),
       }),
     )
-    .max(20, { error: "关联作品太多了" })
+    .max(20, { error: "关联得太多了" })
     .optional(),
 
   // 所有类别共通的信息，也就是每个模板都有的默认字段（见 src/lib/templates/registry.ts 的 DEFAULT_FIELDS）。

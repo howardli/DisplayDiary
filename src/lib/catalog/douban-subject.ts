@@ -6,21 +6,14 @@
 import { normalizeIsbn, parseSubjectPage } from "./douban.ts";
 import { lookupBookByIsbn } from "./douban-isbn.ts";
 import type { DoubanLink } from "./douban-link.ts";
-import { parseMusicSubjectPage, toMusicWork } from "./douban-music.ts";
-import {
-  defaultEditionId,
-  findCoverId,
-  findEdition,
-  findWork,
-  importBook,
-  type ImportOutcome,
-} from "./store.ts";
+import { parseMusicSubjectPage } from "./douban-music.ts";
+import { findCoverId, findEdition, importBook, type ImportOutcome } from "./store.ts";
 import {
   BOOK_ORIGIN,
   MUSIC_ORIGIN,
   fetchDoubanPage,
   importBookWithCover,
-  importWorkWithCover,
+  importMusicWithCover,
   type LiveOptions,
 } from "./douban-live.ts";
 
@@ -52,29 +45,20 @@ const found = ({ outcome, coverMissing }: { outcome: ImportOutcome; coverMissing
  * 还没有导过时是 null；导过但封面没下到的也是 null，让调用方再去一趟豆瓣，顺手把封面补上。
  */
 export async function findImportedByLink(db: Db, link: DoubanLink): Promise<ImportOutcome | null> {
-  if (link.kind === "music") {
-    const work = await findWork(db, "douban-music", link.subjectId);
-    if (!work) return null;
-    // 目录里的唱片是带着默认版本存的，选的就是它
-    const editionId = await defaultEditionId(db, work.workId);
-    const coverMediaId = editionId ? await findCoverId(db, { workId: work.workId }) : null;
-    return editionId && coverMediaId
-      ? { workId: work.workId, editionId, coverMediaId, created: false, coverAdded: false }
-      : null;
-  }
-
   const edition =
-    "isbn" in link
-      ? await findEdition(db, "isbn", normalizeIsbn(link.isbn) ?? link.isbn)
-      : await findEdition(db, "douban", link.subjectId);
+    link.kind === "music"
+      ? await findEdition(db, "douban-music", link.subjectId)
+      : "isbn" in link
+        ? await findEdition(db, "isbn", normalizeIsbn(link.isbn) ?? link.isbn)
+        : await findEdition(db, "douban", link.subjectId);
   if (!edition) return null;
-  const coverMediaId = await findCoverId(db, { editionId: edition.editionId });
+  const coverMediaId = await findCoverId(db, edition.editionId);
   return coverMediaId ? { ...edition, coverMediaId, created: false, coverAdded: false } : null;
 }
 
 /**
  * 按一个豆瓣的条目链接收录：目录里已经有了就直接用，没有就去豆瓣打开条目页，读出来写进公共目录。
- * 书的条目是一个版本，归到同一本书的作品下；唱片是一个作品带着默认版本。
+ * 书和唱片的条目都是一个版本，归到同一本书、同一张专辑的作品下。
  */
 export async function importByLink(
   db: Db,
@@ -91,7 +75,7 @@ export async function importByLink(
     if (!music) return { status: "not_found" };
     // 豆瓣的图不带 Referer 会拒绝
     return found(
-      await importWorkWithCover(db, toMusicWork(music), {
+      await importMusicWithCover(db, music, {
         coverReferer: `${MUSIC_ORIGIN}/`,
         ...options,
       }),

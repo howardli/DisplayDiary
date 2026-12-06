@@ -181,14 +181,19 @@ export const works = pgTable(
       .notNull()
       .references(() => templates.id, { onDelete: "restrict" }),
     attributes: attributes(),
-    // 别名：中文名、常用的简称这些，比如“侠盗猎车手5”“GTA5”。标题是外文原名（游戏是 LaunchBox 上的英文名），
-    // 别名用来找（录入时的联想、书架上的搜索），也显示在标题下面。第一个是中文名，没有别名的是空数组。
+    // 中文名：标题是外文原名的作品（游戏是 LaunchBox 上的英文名）在中文里通行的名字，比如“侠盗猎车手5”。只有一个，没有就是空；
+    // 书、唱片的标题多半本来就是中文，这里是空的。界面上写在标题下面（见 src/lib/catalog/names.ts 的 workNames），
+    // 录入时的联想和书架上的搜索也按它找。
+    chineseName: text("chinese_name"),
+    // 别名：简称、另外的叫法，比如“GTA5”“GTA V”“超级马里奥兄弟”。中文名不在这里，在 chineseName。
+    // 游戏的别名是人工核对出来的（catalog:aliases）；唱片的别名是按名下版本的标题算出来的——同一张专辑，
+    // 各版本的标题有时写着不同的语言（见 src/lib/catalog/music-albums.ts 的 albumNames）；书现在没有。
     // 别名上不建索引：把数组拼成一串的 array_to_string 不是不可变的，进不了索引，查询时整张表扫一遍。
     // 七万多个作品、只在一个模板里找时全扫一遍大约四十毫秒（几乎全中的词接近六十毫秒），够快；
     // 真嫌慢了再给别名单独建一张表、加上索引
     aliases: text("aliases").array().notNull().default([]),
     // 中文名和别名是什么时候核对过的：空的是还没核对过，catalog:aliases 把它们列出来等着核对。
-    // 别名只由 catalog:aliases --apply 写，写的时候记上这一笔；核对过、确认没有的也记上。
+    // 只由 catalog:aliases --apply 写，写的时候记上这一笔；核对过、确认没有的也记上。
     // 这只是我们自己记的账：界面上不显示，导入和同步也不碰它（中文名不在来源的数据里）。
     aliasesCheckedAt: timestamp("aliases_checked_at", { mode: "date", withTimezone: true }),
     // 热度，比如豆瓣的评价人数、LaunchBox 的评分数。录入时联想用它把热门的排在前面。
@@ -370,8 +375,10 @@ export const itemTags = pgTable(
 );
 
 /**
- * 图片：藏品照片、版本的官方封面或作品的官方封面。上传后先生成一行，保存藏品时再关联上去，
- * 所以三个归属可以同时为空（还没关联），但不能同时有多个。
+ * 图片：藏品照片、版本的官方封面。上传后先生成一行，保存藏品时再关联上去，
+ * 所以两个归属可以同时为空（还没关联），但不能同时有多个。
+ * 作品自己不存封面：封面是某一次发行的图，是版本层的资料。界面上给作品显示的图，取它最早的那个有封面的版本
+ * （见 src/lib/items/queries.ts 的 coverEdition）。
  */
 export const media = pgTable(
   "media",
@@ -382,11 +389,10 @@ export const media = pgTable(
       onDelete: "cascade",
     }),
     itemId: uuid("item_id").references(() => items.id, { onDelete: "cascade" }),
+    // 版本的官方封面，比如唱片的封面。每个版本最多一张。
     editionId: uuid("edition_id").references(() => editions.id, {
       onDelete: "cascade",
     }),
-    // 作品的官方封面，比如唱片的封面。每个作品最多一张。
-    workId: uuid("work_id").references(() => works.id, { onDelete: "cascade" }),
     // 藏品的主图。每个藏品最多一张。
     isCover: boolean("is_cover").notNull().default(false),
     // 照片的显示顺序。
@@ -407,10 +413,9 @@ export const media = pgTable(
   (t) => [
     index("media_item_idx").on(t.itemId),
     index("media_edition_idx").on(t.editionId),
-    index("media_work_idx").on(t.workId),
     check(
       "media_single_owner_check",
-      sql`num_nonnulls(${t.itemId}, ${t.editionId}, ${t.workId}) <= 1`,
+      sql`num_nonnulls(${t.itemId}, ${t.editionId}) <= 1`,
     ),
   ],
 );
@@ -424,7 +429,8 @@ export const externalIds = pgTable(
   "external_ids",
   {
     id: id(),
-    // douban | douban-music | isbn | launchbox
+    // douban | douban-music | douban-album | isbn | launchbox
+    // douban-album 是豆瓣的专辑编号，记在唱片的作品上：同一张专辑的几个条目（版本）归在它下面，没有编号的作品没有这一行
     source: text("source").notNull(),
     externalId: text("external_id").notNull(),
     workId: uuid("work_id").references(() => works.id, { onDelete: "cascade" }),

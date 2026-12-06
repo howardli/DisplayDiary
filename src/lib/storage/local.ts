@@ -1,6 +1,6 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, opendir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { Storage } from "./index";
+import type { Storage, StoredFile } from "./index";
 
 const isMissing = (error: unknown) =>
   (error as NodeJS.ErrnoException).code === "ENOENT";
@@ -16,6 +16,19 @@ export function createLocalStorage(root: string): Storage {
       throw new Error(`非法的存储路径：${key}`);
     }
     return target;
+  };
+
+  // 一个目录里的文件，子目录里的也在里面。dir 是它相对根目录的路径，根目录自己时是空串
+  const walk = async function* (dir: string): AsyncIterable<StoredFile> {
+    const handle = await opendir(dir ? path.join(base, dir) : base);
+    for await (const entry of handle) {
+      const key = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) yield* walk(key);
+      // 别的都不是存进来的文件：符号链接、系统自己放的东西（.DS_Store 是普通文件，照列出来，调用方按路径认）
+      else if (entry.isFile()) {
+        yield { key, size: (await stat(path.join(base, key))).size };
+      }
+    }
   };
 
   return {
@@ -37,5 +50,7 @@ export function createLocalStorage(root: string): Storage {
     async delete(key) {
       await rm(resolve(key), { force: true });
     },
+
+    list: () => walk(""),
   };
 }

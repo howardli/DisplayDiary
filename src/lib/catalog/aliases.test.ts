@@ -94,12 +94,15 @@ describe("中文名核对到哪一步了", () => {
   const work = (title: string, extra: Partial<AliasWork> = {}): AliasWork => ({
     title,
     popularity: null,
+    chineseName: null,
     aliases: [],
     checkedAt: null,
     ...extra,
   });
   const catalog = [
-    work("Hades", { popularity: 900, aliases: ["哈迪斯"], checkedAt: at }),
+    work("Hades", { popularity: 900, chineseName: "哈迪斯", checkedAt: at }),
+    // 只有英文缩写、没有中文名的也算有名字
+    work("SSX 3", { popularity: 100, aliases: ["SSX3"], checkedAt: at }),
     work("GRIS", { popularity: 50, checkedAt: at }),
     work("SOMA", { popularity: 80, checkedAt: at }),
     work("Limbo", { popularity: 300 }),
@@ -107,25 +110,40 @@ describe("中文名核对到哪一步了", () => {
     work("Journey"),
   ];
 
-  it("有别名的是确认有，没有别名、核对过的是确认没有，没核对过的才要核对，热度高的在前", () => {
+  it("有中文名或别名的是确认有，两样都没有、核对过的是确认没有，没核对过的才要核对，热度高的在前", () => {
     expect(aliasProgress(catalog)).toEqual({
-      withAliases: 1,
+      withNames: 2,
       confirmedNone: 2,
       // 一样热的（或者都没有热度的）名字在前的在前
-      unchecked: [catalog[4], catalog[3], catalog[5]],
+      unchecked: [catalog[5], catalog[4], catalog[6]],
     });
   });
 });
 
 describe("--apply 要写什么", () => {
   const rows = [
-    { id: "w1", title: "Hades", popularity: 1, aliases: ["哈迪斯"], checkedAt: new Date() },
-    { id: "w2", title: "Limbo", popularity: 1, aliases: [], checkedAt: null },
-    { id: "w3", title: "Final Fantasy VII", popularity: 1, aliases: [], checkedAt: null },
-    { id: "w4", title: "GRIS", popularity: 1, aliases: [], checkedAt: null },
+    {
+      id: "w1",
+      title: "Hades",
+      popularity: 1,
+      chineseName: "哈迪斯",
+      aliases: [],
+      checkedAt: new Date(),
+    },
+    { id: "w2", title: "Limbo", popularity: 1, chineseName: null, aliases: [], checkedAt: null },
+    {
+      id: "w3",
+      title: "Final Fantasy VII",
+      popularity: 1,
+      chineseName: null,
+      aliases: [],
+      checkedAt: null,
+    },
+    { id: "w4", title: "GRIS", popularity: 1, chineseName: null, aliases: [], checkedAt: null },
+    { id: "w5", title: "SSX 3", popularity: 1, chineseName: null, aliases: [], checkedAt: null },
   ];
 
-  it("清单里的换成新的别名，名单里的只记核对过；名字对得上就行，大小写、写法不必一模一样", () => {
+  it("清单里的换成新的中文名和别名，名单里的只记核对过；名字对得上就行，大小写、写法不必一模一样", () => {
     expect(
       planApply(
         rows,
@@ -135,21 +153,31 @@ describe("--apply 要写什么", () => {
       ),
     ).toEqual({
       updates: [
-        { workId: "w1", aliases: ["哈迪斯", "地狱"] },
-        { workId: "w3", aliases: ["最终幻想7", "FF7"] },
-        { workId: "w4", aliases: null },
+        { workId: "w1", names: { chineseName: "哈迪斯", aliases: ["地狱"] } },
+        { workId: "w3", names: { chineseName: "最终幻想7", aliases: ["FF7"] } },
+        { workId: "w4", names: null },
       ],
       missing: [],
       both: [],
     });
   });
 
-  it("目录里找不到的报出来；既有别名、又在名单里的以别名为准，只写一次", () => {
+  it("清单里只有英文缩写的，写进去是没有中文名、别名是这些缩写", () => {
+    const plan = planApply(rows, parseAliases("SSX 3 = SSX3, SSX"), [], titleKey);
+
+    expect(plan.updates).toEqual([
+      { workId: "w5", names: { chineseName: null, aliases: ["SSX3", "SSX"] } },
+    ]);
+  });
+
+  it("目录里找不到的报出来；既有中文名或别名、又在名单里的以清单为准，只写一次", () => {
     const plan = planApply(rows, parseAliases("Hades = 哈迪斯\nP.T. = P.T."), ["hades", "SOMA"], titleKey);
 
     expect(plan.missing).toEqual(["P.T.", "SOMA"]);
     expect(plan.both).toEqual(["hades"]);
-    expect(plan.updates).toEqual([{ workId: "w1", aliases: ["哈迪斯"] }]);
+    expect(plan.updates).toEqual([
+      { workId: "w1", names: { chineseName: "哈迪斯", aliases: [] } },
+    ]);
   });
 
   it("清单里把同一个作品写了两行就报错", () => {

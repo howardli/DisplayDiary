@@ -6,6 +6,7 @@
 import { BUILT_IN, FORMAT_KEY } from "../templates/registry.ts";
 import type { Attributes } from "../templates/validation.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
+import { titleKey } from "./title-keys.ts";
 import type { CatalogEditionInput } from "./store.ts";
 
 /** 数据库的下载地址，记在原始资料里。 */
@@ -285,6 +286,117 @@ const PLATFORMS: Record<string, string> = {
   "Sega Dreamcast": "dc",
   "Apple iOS": "ios",
   Android: "android",
+  // 怀旧的主机、掌机。名单和取值见 registry.ts 的 GAME_PLATFORMS，这里的键是 LaunchBox 自己的平台名
+  "Sega Saturn": "saturn",
+  "Sega Genesis": "megadrive",
+  "Sega Master System": "sms",
+  "Sega Game Gear": "gamegear",
+  "Sega CD": "segacd",
+  "Sega 32X": "32x",
+  "Sega CD 32X": "segacd32x",
+  "Sega SG-1000": "sg1000",
+  "Sega SC-3000": "sc3000",
+  "Sega Pico": "pico",
+  "Nintendo Famicom Disk System": "fds",
+  "Nintendo Satellaview": "satellaview",
+  "Nintendo 64DD": "64dd",
+  "Nintendo Virtual Boy": "virtualboy",
+  "Nintendo Game & Watch": "gameandwatch",
+  "Nintendo Pokemon Mini": "pokemonmini",
+  "Sony PocketStation": "pocketstation",
+  "Sony PSP Minis": "psp",
+  "3DO Interactive Multiplayer": "3do",
+  "NEC TurboGrafx-16": "pce",
+  "NEC TurboGrafx-CD": "pce-cd",
+  "PC Engine SuperGrafx": "supergrafx",
+  "NEC PC-FX": "pcfx",
+  "SNK Neo Geo AES": "neogeo-aes",
+  "SNK Neo Geo CD": "neogeo-cd",
+  "SNK Neo Geo Pocket": "ngp",
+  "SNK Neo Geo Pocket Color": "ngpc",
+  WonderSwan: "wonderswan",
+  "WonderSwan Color": "wonderswan-color",
+  "Nokia N-Gage": "ngage",
+  "GamePark GP32": "gp32",
+  "Tapwave Zodiac": "zodiac",
+  "Sega Dreamcast VMU": "vmu",
+  "Atari 2600": "atari2600",
+  "Atari 5200": "atari5200",
+  "Atari 7800": "atari7800",
+  "Atari XEGS": "atari-xegs",
+  "Atari Jaguar": "jaguar",
+  "Atari Jaguar CD": "jaguar-cd",
+  "Atari Lynx": "lynx",
+  ColecoVision: "colecovision",
+  "Coleco ADAM": "adam",
+  "Mattel Intellivision": "intellivision",
+  "Magnavox Odyssey": "odyssey",
+  "Magnavox Odyssey 2": "odyssey2",
+  "Philips CD-i": "cdi",
+  "Philips Videopac+": "videopac",
+  "Fairchild Channel F": "channelf",
+  "Emerson Arcadia 2001": "arcadia2001",
+  "Bally Astrocade": "astrocade",
+  "GCE Vectrex": "vectrex",
+  "RCA Studio II": "studio2",
+  "Entex Adventure Vision": "adventurevision",
+  "Watara Supervision": "supervision",
+  "Hartung Game Master": "gamemaster",
+  "Tiger Game.com": "gamecom",
+  "Mega Duck": "megaduck",
+  "Epoch Game Pocket Computer": "gamepocket",
+  "Epoch Super Cassette Vision": "scv",
+  "Bandai Super Vision 8000": "supervision8000",
+  "Casio PV-1000": "pv1000",
+  "Casio Loopy": "loopy",
+  "VTech CreatiVision": "creativision",
+  "VTech V.Smile": "vsmile",
+  "VTech Socrates": "socrates",
+  "Pioneer LaserActive": "laseractive",
+  "WoW Action Max": "actionmax",
+  "Mattel HyperScan": "hyperscan",
+  GameWave: "gamewave",
+  "Game Wave Family Entertainment System": "gamewave",
+  XaviXPORT: "xavixport",
+  "Funtech Super Acan": "acan",
+  Nuon: "nuon",
+  Ouya: "ouya",
+  "Interton VC 4000": "vc4000",
+  "APF Imagination Machine": "apf",
+  "Othello Multivision": "othello-multivision",
+  Arcade: "arcade",
+  "Taito Type X": "taito-typex",
+  "Sega Model 2": "segamodel2",
+  // 别的电脑和虚拟的机器
+  "Apple Mac OS": "mac",
+  "MS-DOS": "dos",
+  "Windows 3.X": "win31",
+  "Apple II": "apple2",
+  "Commodore 64": "c64",
+  "Commodore VIC-20": "vic20",
+  "Commodore Plus 4": "plus4",
+  "Commodore Amiga": "amiga",
+  "Commodore Amiga CD32": "amigacd32",
+  "Sinclair ZX Spectrum": "zxspectrum",
+  "Amstrad CPC": "amstrad-cpc",
+  "Amstrad GX4000": "gx4000",
+  "Microsoft MSX": "msx",
+  "Microsoft MSX2": "msx2",
+  "NEC PC-8801": "pc88",
+  "NEC PC-9801": "pc98",
+  "Sharp X1": "sharp-x1",
+  "Fujitsu FM-7": "fm7",
+  "Fujitsu FM Towns Marty": "fmtowns-marty",
+  "Atari 800": "atari8bit",
+  "Atari ST": "atarist",
+  "Texas Instruments TI 99/4A": "ti994a",
+  "TRS-80 Color Computer": "coco",
+  "BBC Microcomputer System": "bbcmicro",
+  ScummVM: "scummvm",
+  "PICO-8": "pico8",
+  "WASM-4": "wasm4",
+  Arduboy: "arduboy",
+  "Web Browser": "web",
 };
 
 // ---------- 封面按地区挑 ----------
@@ -410,27 +522,8 @@ export function entryCoverUrl(entry: LaunchBoxEntry): string | null {
 
 // ---------- 归成作品和版本 ----------
 
-// 两个字母以上的罗马数字当阿拉伯数字：Final Fantasy VII 和 Final Fantasy 7 是同一个。
-// 单个字母的不算，Mega Man X 和 Mega Man 10 是两个游戏。
-const ROMAN: Record<string, string> = { II: "2", III: "3", IV: "4", VI: "6", VII: "7", VIII: "8", IX: "9" };
-
-/**
- * 标题的“长相”，只用来判断两个条目是不是同一个作品：
- * 大小写、标点、空格、拉丁字母上的重音符号都不算，罗马数字和阿拉伯数字算同一个。
- */
-export function titleKey(name: string): string {
-  // 只去掉拉丁字母上的重音符号，日文假名上的浊点不动
-  const plain = name
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0000-\u02af\u1e00-\u1eff]\p{M}+/gu, (letter) => letter[0]);
-  return plain
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim()
-    .split(" ")
-    .map((word) => ROMAN[word.toUpperCase()] ?? word)
-    .join(" ");
-}
+// 标题的“长相”在 title-keys.ts 里；这里再导出一次，导入脚本原来就是从这儿拿的
+export { titleKey } from "./title-keys.ts";
 
 /**
  * 每个标题在整份数据库里编号最小的那个条目，当作品的编号用。
@@ -474,15 +567,33 @@ export function groupByTitle(entries: LaunchBoxEntry[]): LaunchBoxEntry[][] {
     .sort((a, b) => popularFirst(a[0], b[0]) || a[0].name.localeCompare(b[0].name));
 }
 
+// 电子游戏是 1950 年代以后才有的；LaunchBox 上有把日期填错的（1924 年、2033 年）
+const FIRST_GAME_YEAR = 1950;
+
+/** 这个日期可信：不早于 1950 年，不晚于明年。不可信的不采信，当作没有。 */
+export function plausibleDate(date: string | null | undefined): boolean {
+  const year = Number(date?.slice(0, 4));
+  return (
+    /^\d{4}/.test(date ?? "") &&
+    Number.isInteger(year) &&
+    year >= FIRST_GAME_YEAR &&
+    year <= new Date().getFullYear() + 1
+  );
+}
+
 // 作品层：开发商、发行商取评分数最多的那个条目的；首发年份是作品自己的，见下
 function workAttributes(group: LaunchBoxEntry[]): Attributes {
   const [primary] = group;
   // LaunchBox 里只有条目（版本）的日期，没有作品自己的：首发年份就是各版本里最早的那一年，
-  // 不是评分数最多的那个版本的。评分数最多的多半是后来移植的那一版，比最早的那版晚好几年。
-  // 一个版本只知道年份（ReleaseYear）时也算；一个版本都没有日期时就没有首发年份。
-  const years = group.flatMap((entry) => {
-    const year = entry.releaseYear ?? Number(entry.releaseDate?.slice(0, 4));
-    return Number.isInteger(year) ? [year] : [];
+  // 不是评分数最多的那个版本的。评分数最多的多半是后来移植的那一版，比最早的那一版晚好几年。
+  // 年份从版本上记着的那个发行日期来：两处是同一个日子，作品的首发年份才不会晚于名下某个版本的日期
+  // （LaunchBox 的年份字段偶尔和日期对不上：日期是 1998-12-23，年份写 1999）。日期不可信时才用年份字段；
+  // 一个版本都没有年份时就没有首发年份。
+  const years = group.flatMap((entry): number[] => {
+    const date = plausibleDate(entry.releaseDate) ? entry.releaseDate : null;
+    const year: number | null = date === null ? entry.releaseYear : Number(date.slice(0, 4));
+    // 填错了的日期（1924 年）不算，不然首发年份跟着错
+    return year !== null && Number.isInteger(year) && plausibleDate(String(year)) ? [year] : [];
   });
   return sanitizeAttributes(
     {
@@ -501,7 +612,8 @@ function editionAttributes(entry: LaunchBoxEntry): Attributes {
     {
       [FORMAT_KEY]: "physical",
       platform: [lookup(PLATFORMS, entry.platform)],
-      releaseDate: entry.releaseDate ?? undefined,
+      // 填错了的日期（1924 年、2033 年）不写
+      releaseDate: plausibleDate(entry.releaseDate) ? entry.releaseDate : undefined,
       storeId: entry.steamAppId ?? undefined,
     },
     BUILT_IN.game,
@@ -535,9 +647,9 @@ function editionRaw(entry: LaunchBoxEntry, cover: LaunchBoxCover | null): Record
 
 /**
  * 一个作品的全部版本，一个平台一个，按评分数从多到少排；每个版本的封面挑的是离自己近的地区的（见 REGION_ORDER）。
- * 排在最前面的那个版本带着作品的封面，作品就有了自己的封面（在这个作品下自己新增版本、又没有封面时用它）。
+ * 作品自己不存封面：界面上给它显示的图取它最早的那个有封面的版本，一般就是排在最前面的这个版本。
  * group 是同一个作品的条目，排头的那个评分数最多；workExternalId 是这个作品在外部数据库里的编号。
- * 作品的别名（中文名、简称）不在这里：来源的数据里没有，它是目录自己的资料（见 catalog:aliases --apply）。
+ * 作品的中文名和别名不在这里：来源的数据里没有，它是目录自己的资料（见 catalog:aliases --apply）。
  */
 export function toEditions(
   group: LaunchBoxEntry[],
@@ -583,11 +695,7 @@ export function toEditions(
       raw: editionRaw(entry, cover),
       workExternalId,
       work,
-      workCoverUrl: null,
     };
   });
-  // 作品的封面：先看评分数最多的那个条目，它一张封面都没有时再用别的条目的
-  const workCover = editions.map((edition) => edition.coverUrl).find(Boolean) ?? null;
-  editions[0].workCoverUrl = workCover;
   return editions;
 }

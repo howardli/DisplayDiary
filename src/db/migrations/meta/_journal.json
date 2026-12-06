@@ -99,6 +99,41 @@
       "when": 1796439971755,
       "tag": "0013_work_aliases_checked",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796448203098,
+      "tag": "0014_work_chinese_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796454038120,
+      "tag": "0015_work_names_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796458480579,
+      "tag": "0016_book_merge_duplicates",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796484083706,
+      "tag": "0017_music_subject_editions",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796489963167,
+      "tag": "0018_edition_only_covers",
+      "breakpoints": true
     }
   ]
 }

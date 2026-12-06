@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
+import { workNames, type WorkNames } from "@/lib/catalog/names";
 import { RELATION_TYPES, type RelationType } from "@/lib/templates/registry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +32,7 @@ export function RelationEditor({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <p className="text-sm leading-none font-medium">关联作品</p>
+        <p className="text-sm leading-none font-medium">关联</p>
         <p className="text-xs text-muted-foreground">
           比如这一部是重制版，或者有前作、续作。可以不填。
         </p>
@@ -87,11 +88,10 @@ export function RelationEditor({
   );
 }
 
-interface WorkSuggestion {
+/** /api/lookup 交回来的一个作品。中文名和别名显示在标题下面。 */
+interface WorkSuggestion extends WorkNames {
   workId: string;
   title: string;
-  // 别名（中文名、简称），显示在标题下面
-  aliases: string[];
 }
 
 /** 输入标题来找作品，选中后显示成一块可以更换的标签。 */
@@ -141,7 +141,7 @@ function WorkPicker({
         <span className="truncate">《{title}》</span>
         <button
           type="button"
-          aria-label="更换关联的作品"
+          aria-label="更换关联"
           className="rounded-full p-0.5 hover:bg-background"
           onClick={() => onChange("", "")}
         >
@@ -156,7 +156,7 @@ function WorkPicker({
       <Input
         id={inputId}
         value={keyword}
-        placeholder="输入作品标题来查找"
+        placeholder="输入名字来查找"
         autoComplete="off"
         onChange={(event) => setKeyword(event.target.value)}
         onFocus={() => setFocused(true)}
@@ -166,32 +166,35 @@ function WorkPicker({
         // 用 onMouseDown 响应，这样在输入框失焦之前就已经处理完了
         <ul
           role="listbox"
-          aria-label="匹配的作品"
+          aria-label="匹配的"
           className="absolute top-full z-20 mt-2 max-h-60 w-full overflow-y-auto rounded-2xl bg-popover p-1.5 text-sm shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-border"
         >
           {matches.length === 0 && (
-            <li className="px-2 py-2 text-muted-foreground">没有找到这个作品</li>
+            <li className="px-2 py-2 text-muted-foreground">没有找到</li>
           )}
-          {matches.map((work) => (
-            <li key={work.workId} role="option" aria-selected={false}>
-              <button
-                type="button"
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  onChange(work.workId, work.title);
-                  setKeyword("");
-                }}
-                className="w-full rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:bg-muted"
-              >
-                {work.title}
-                {work.aliases.length > 0 && (
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {work.aliases.join(" / ")}
-                  </span>
-                )}
-              </button>
-            </li>
-          ))}
+          {matches.map((work) => {
+            const names = workNames(work);
+            return (
+              <li key={work.workId} role="option" aria-selected={false}>
+                <button
+                  type="button"
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    onChange(work.workId, work.title);
+                    setKeyword("");
+                  }}
+                  className="w-full rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:bg-muted"
+                >
+                  {work.title}
+                  {names.length > 0 && (
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {names.join(" / ")}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

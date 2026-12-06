@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BUILT_IN, FORMAT_LABELS } from "../templates/registry.ts";
 import { parseLayer } from "../templates/validation.ts";
 import {
+  normalizeBinding,
   normalizeIsbn,
   normalizeKey,
   parseListPage,
@@ -292,3 +293,55 @@ describe("映射成书籍类别的字段", () => {
     expect(edition).toEqual({ format: "physical", publisher: "作家出版社" });
   });
 });
+
+describe("装帧的写法", () => {
+  // 条目页上“装帧”那一行写什么，读出来就是什么
+  const binding = (line: string) =>
+    parseSubjectPage(
+      `<h1><span property="v:itemreviewed">书</span></h1><div id="info">装帧: ${line}<br/></div>`,
+      "1",
+    )?.binding;
+
+  it("常见的写法换成模板里的五种装帧", () => {
+    for (const [line, value] of [
+      ["平装", "paperback"],
+      ["平裝", "paperback"],
+      ["Paperback", "paperback"],
+      ["Mass Market Paperback", "paperback"],
+      ["简裝本", "paperback"],
+      ["精装", "hardcover"],
+      ["精裝", "hardcover"],
+      ["Hardcover", "hardcover"],
+      ["精装本", "hardcover"],
+      ["软精装", "hardcover"],
+      ["Library Binding", "hardcover"],
+      ["特装", "special"],
+      ["毛边", "deckle"],
+      ["限量", "limited"],
+    ] as const) {
+      expect(normalizeBinding(line), line).toBe(value);
+      expect(binding(line), line).toBe(value);
+    }
+  });
+
+  it("开本、第几次印刷、顿号后面的另一种装帧都不算；只写了开本的不是装帧", () => {
+    expect(normalizeBinding("平装16开")).toBe("paperback");
+    expect(normalizeBinding("精装 特32开")).toBe("hardcover");
+    expect(normalizeBinding("平装、精装")).toBe("paperback");
+    expect(normalizeBinding("平装+函套")).toBe("paperback");
+    expect(normalizeBinding("精裝（有2024年5月2印本）")).toBe("hardcover");
+    // 精装限量版还是精装
+    expect(normalizeBinding("精装限量版")).toBe("hardcover");
+    for (const line of ["32开", "B6", "A5", "コミック", "文庫本", "全彩印刷，烫金封面"]) {
+      expect(normalizeBinding(line), line).toBeNull();
+      expect(binding(line), line).toBeNull();
+    }
+  });
+
+  it("盒装、套装归成这两种写法留着", () => {
+    expect(normalizeBinding("盒装")).toBe("盒装");
+    expect(normalizeBinding("套装")).toBe("套装");
+  });
+});
+
+// 作者的写法怎么算同一个人（samePerson）在 title-keys.test.ts 里

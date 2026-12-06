@@ -3,6 +3,7 @@ import { ImageIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
 import { cardSizes } from "@/lib/images/layout";
+import { workNames } from "@/lib/catalog/names";
 import type { ItemCard as ItemCardData } from "@/lib/items/types";
 import { Button } from "@/components/ui/button";
 import { CoverImage } from "@/components/cover-image";
@@ -144,9 +145,9 @@ export function ItemCard({
       >
         {item.title}
       </div>
-      {/* 别名（中文名、简称）：标题是外文原名时靠它认。有才占一行，没有的卡片不占，同一行里的高矮才整齐 */}
-      {item.aliases.length > 0 && (
-        <div className="truncate text-xs text-muted-foreground">{item.aliases.join(" / ")}</div>
+      {/* 中文名和别名：标题是外文原名时靠它认。有才占一行，没有的卡片不占，同一行里的高矮才整齐 */}
+      {workNames(item).length > 0 && (
+        <div className="truncate text-xs text-muted-foreground">{workNames(item).join(" / ")}</div>
       )}
       {/* 平台、媒体格式、装帧：同一个作品有好几个版本时，靠它们分清是哪一个，所以紧跟着标题，
           排在说明那一行前面，和挑版本时的写法（editionSummary）一样。

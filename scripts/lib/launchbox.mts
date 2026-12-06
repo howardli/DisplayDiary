@@ -34,7 +34,6 @@ import {
   importedState,
   refreshPopularity,
   removeEmptyWorks,
-  repairWorkCovers,
   type CatalogEditionInput,
   type ImportedState,
   type ImportOptions,
@@ -368,11 +367,6 @@ export async function applySync(run: SyncRun): Promise<SyncPlan> {
     if (run.coverless.length > 0 || next.size !== uncovered.size) {
       await writeUncovered(run.uncoveredPath, next);
     }
-  }
-  // 作品的封面跟着排头的版本走。排头那张没下到时，从别的版本里取一张，界面上不至于没有图
-  if (!skipCover) {
-    const repaired = await repairWorkCovers(db, SOURCE);
-    if (repaired > 0) console.log(`给 ${repaired} 个作品从它的版本里取了封面。`);
   }
   // 版本挪到了别的作品下、一个版本都不剩的作品删掉（见 resolveWorks）
   const emptied = await removeEmptyWorks(db, SOURCE);

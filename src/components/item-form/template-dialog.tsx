@@ -44,14 +44,14 @@ import { NativeSelect } from "./fields";
 
 const KINDS = Object.keys(FIELD_KIND_LABELS) as FieldKind[];
 
-// 每一层上面的一句说明
+// 每一组上面的一句说明
 const LAYER_HINTS: Record<Layer, string> = {
-  work: "这一款本身的资料，同一个作品的各个版本共用",
-  edition: "同一个作品的不同发行，比如再版、复刻",
+  work: "这样东西本身的资料，它的各个版本共用",
+  edition: "同一样东西的不同发行，比如再版、复刻",
   item: "你手里的这一个",
 };
 
-// 自带的模板连着公共目录，作品和版本不能动，只能往藏品上加字段
+// 自带的模板连着公共目录，基本信息和版本不能动，只能往藏品上加字段
 const layersOf = (template: TemplateInfo | undefined): Layer[] =>
   template?.builtIn ? ["item"] : ["work", "edition", "item"];
 
@@ -184,7 +184,7 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
         <DialogHeader>
           <DialogTitle>{isNew ? "新建模板" : `${template.name}的字段`}</DialogTitle>
           <DialogDescription>
-            模板决定录一件东西时要填什么，分作品、版本、藏品三层。名称、入手日期、失去日期、备注是每个
+            模板决定录一件东西时要填什么，分基本信息、版本、藏品三组。名称、入手日期、失去日期、备注是每个
             模板都有的，不用加。
             {isNew && "想不出来的先空着，以后随时能加。"}
           </DialogDescription>
@@ -235,7 +235,7 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
             <h3 className="text-[13px] font-medium">默认字段</h3>
             <p className="text-sm">{DEFAULT_FIELDS.map((field) => field.label).join("、")}</p>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              每个模板都有，不用加，也删不掉、改不了。名称必填，是这件东西叫什么（从目录里选的就是作品的名字）；
+              每个模板都有，不用加，也删不掉、改不了。名称必填，是这件东西叫什么；
               两个日期选填，从面板上选，可以只选到年或者年月。失去日期录入的时候不出，编辑的时候才补。
               备注随便写，你手里这一份的价格、新旧、放在哪儿都写在它里面。
             </p>
@@ -328,7 +328,7 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
 
 /**
  * 自带的那部分字段，折在一起只给人看。没有字段的那一层不列。
- * 自己录的时候这些都是选填的；从目录里选中作品和版本时，它们带着值出现，只能看不能改。
+ * 自己录的时候这些都是选填的；从目录里选中时，它们带着值出现，只能看不能改。
  */
 function BuiltInFields({ template }: { template: TemplateDef }) {
   const item = Array.isArray(template.item)
@@ -339,7 +339,7 @@ function BuiltInFields({ template }: { template: TemplateDef }) {
       ];
   // 版本层第一项固定是形态，它不在 template.edition 里，所以从 layerFields 取
   const groups: [string, FieldDef[]][] = ([
-    ["作品", template.work],
+    ["基本信息", template.work],
     ["版本", layerFields(template, "edition")],
     ...item,
   ] as [string, FieldDef[]][]).filter(([, fields]) => fields.length > 0);
@@ -358,7 +358,7 @@ function BuiltInFields({ template }: { template: TemplateDef }) {
         ))}
       </dl>
       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-        自己录的时候这些都是选填的。从目录里选中作品和版本时，它们带着值出现，只能看，不能改。
+        自己录的时候这些都是选填的。从目录里选中时，它们带着值出现，只能看，不能改。
       </p>
     </details>
   );

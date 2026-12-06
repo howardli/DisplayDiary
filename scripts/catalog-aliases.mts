@@ -1,13 +1,14 @@
 // 列出目录里还没核对过中文名的游戏作品，或者把核对过的结果写进目录。
-// 中文名、简称是作品自己的资料，记在数据库里（works.aliases）；核对过的那一笔也记在作品上（works.aliases_checked_at）：
-// 有别名的是“确认有”，没有别名、核对过的是“确认没有”，没核对过的才要核对。
-// 这一笔只是我们自己记的账：界面上不显示，导入和同步也不碰它（中文名不在来源的数据里）。
+// 中文名和别名是作品自己的资料，记在数据库里（works.chinese_name 只有一个，works.aliases 是简称、另外的叫法）；
+// 核对过的那一笔也记在作品上（works.aliases_checked_at）：有中文名或别名的是“确认有”，两样都没有、核对过的是“确认没有”，
+// 没核对过的才要核对。这一笔只是我们自己记的账：界面上不显示，导入和同步也不碰它（中文名不在来源的数据里）。
 //
 // 目录里新进了游戏就跑一次：
 //   npm run catalog:aliases                     列出还没核对过中文名的作品（只读）
 //   npm run catalog:aliases -- --apply <别名文件> [--without <名单>]
-//     别名文件一行一个作品：“外文原名 = 中文名, 简称……”，写进去就是作品的别名，原来有的换掉；
-//     名单一行一个作品名：核对过、确认没有的，只记核对过，别名不动。写到的都记上核对时间。
+//     别名文件一行一个作品：“外文原名 = 中文名, 别名……”。第一个带汉字的是中文名，其余的是别名；一个带汉字的都没有就没有中文名。
+//     写进去就是作品的中文名和别名，原来有的换掉；
+//     名单一行一个作品名：核对过、确认没有的，只记核对过，名字不动。写到的都记上核对时间。
 //     写完在界面上立刻生效，不用重新导入。目录里找不到的名字报出来，不算出错。只记“确认没有”时可以不给 --apply。
 //   换了新库想恢复仓库里的备份（scripts/data/ 下那两份文件，别的脚本不读它们）：
 //     npm run catalog:aliases -- --apply scripts/data/game-aliases.txt --without scripts/data/games-without-aliases.txt
@@ -48,20 +49,23 @@ const writing = applyPath !== undefined || withoutPath !== undefined;
 // 一条语句里的参数不能太多，分批写（同 store.ts 的 refreshPopularity）
 const BATCH = 5000;
 
-/** 把 --apply 算出来的写进库：换成新的别名、记上核对时间。不经过 drizzle 的 set，更新时间不动。 */
+/** 把 --apply 算出来的写进库：换成新的中文名和别名、记上核对时间。不经过 drizzle 的 set，更新时间不动。 */
 async function writeAliases(db: Db, updates: readonly AliasUpdate[]): Promise<void> {
-  const renamed = updates.flatMap((update) =>
-    update.aliases === null ? [] : [{ id: update.workId, aliases: update.aliases }],
+  // 键要和下面 jsonb_to_recordset 里的列名对得上，所以这里用数据库里的写法
+  const named = updates.flatMap((update) =>
+    update.names === null
+      ? []
+      : [{ id: update.workId, chinese_name: update.names.chineseName, aliases: update.names.aliases }],
   );
   const marked = updates.flatMap((update) =>
-    update.aliases === null ? [{ id: update.workId }] : [],
+    update.names === null ? [{ id: update.workId }] : [],
   );
   await db.transaction(async (tx) => {
-    for (let start = 0; start < renamed.length; start += BATCH) {
+    for (let start = 0; start < named.length; start += BATCH) {
       await tx.execute(
-        sql`update works set aliases = v.aliases, aliases_checked_at = now()
-            from jsonb_to_recordset(${JSON.stringify(renamed.slice(start, start + BATCH))}::jsonb)
-              as v(id uuid, aliases text[])
+        sql`update works set chinese_name = v.chinese_name, aliases = v.aliases, aliases_checked_at = now()
+            from jsonb_to_recordset(${JSON.stringify(named.slice(start, start + BATCH))}::jsonb)
+              as v(id uuid, chinese_name text, aliases text[])
             where works.id = v.id`,
       );
     }
@@ -86,6 +90,7 @@ try {
       id: works.id,
       title: works.title,
       popularity: works.popularity,
+      chineseName: works.chineseName,
       aliases: works.aliases,
       checkedAt: works.aliasesCheckedAt,
     })
@@ -99,7 +104,7 @@ try {
   if (!writing) {
     const progress = aliasProgress(catalog);
     console.log(
-      `目录里的游戏作品 ${catalog.length} 个：${progress.withAliases} 个有中文名，` +
+      `目录里的游戏作品 ${catalog.length} 个：${progress.withNames} 个有中文名或别名，` +
         `${progress.confirmedNone} 个确认过没有，${progress.unchecked.length} 个还没核对过。`,
     );
     if (progress.unchecked.length > 0) {
@@ -117,16 +122,16 @@ try {
       );
     if (plan.both.length > 0)
       console.warn(
-        `有 ${plan.both.length} 个既有中文名、又在“确认没有”的名单里。以别名为准：${names(plan.both)}`,
+        `有 ${plan.both.length} 个既有中文名或别名、又在“确认没有”的名单里。以清单为准：${names(plan.both)}`,
       );
-    const renamed = plan.updates.filter((update) => update.aliases !== null).length;
-    const marked = plan.updates.length - renamed;
+    const named = plan.updates.filter((update) => update.names !== null).length;
+    const marked = plan.updates.length - named;
     if (plan.updates.length === 0) {
       console.log("没有要对的作品，什么都没写。");
     } else {
       await writeAliases(db, plan.updates);
       console.log(
-        `写进去了：${renamed} 个作品有了中文名，${marked} 个记上核对过（确认没有）。界面上已经生效，不用重新导入。`,
+        `写进去了：${named} 个作品有了中文名或别名，${marked} 个记上核对过（确认没有）。界面上已经生效，不用重新导入。`,
       );
     }
     // 刚写过的都记上了核对时间，剩下的才是还没核对过的

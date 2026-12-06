@@ -50,8 +50,9 @@ export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   boolean: "是否",
 };
 
+// 界面上不提“作品”：用户看到的只有版本和藏品，作品那层的字段叫“基本信息”
 export const LAYER_LABELS: Record<Layer, string> = {
-  work: "作品",
+  work: "基本信息",
   edition: "版本",
   item: "藏品",
 };
@@ -128,7 +129,7 @@ export function checkFields(
     }
 
     if (builtIn && field.layer !== "item") {
-      errors[at("layer")] = "自带的模板连着公共目录，作品和版本不能动，只能在藏品上加字段";
+      errors[at("layer")] = "自带的模板连着公共目录，基本信息和版本不能动，只能在藏品上加字段";
     } else if (builtIn) {
       const taken = [
         ...(Array.isArray(builtIn.item) ? [builtIn.item] : Object.values(builtIn.item)),

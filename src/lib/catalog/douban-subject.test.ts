@@ -6,7 +6,7 @@ import { CoverRefusedError, type ImportOutcome } from "./store.ts";
 import { importByLink, type LinkImport, type LinkImportOptions } from "./douban-subject.ts";
 
 type ImportBook = NonNullable<LinkImportOptions["importBookImpl"]>;
-type ImportWork = NonNullable<LinkImportOptions["importWorkImpl"]>;
+type ImportMusic = NonNullable<LinkImportOptions["importMusicImpl"]>;
 type EnsureCover = NonNullable<LinkImportOptions["ensureCoverImpl"]>;
 
 // 从真实的条目页上裁下来的片段，只留了解析要用的部分。
@@ -80,26 +80,26 @@ function fakeImportBook(created = true) {
   return { importBookImpl, calls };
 }
 
-/** 记下拿到的作品的假 importWork。 */
-function fakeImportWork(created = true) {
+/** 记下拿到的唱片的假 importMusic。 */
+function fakeImportMusic(created = true) {
   const calls: Record<string, unknown>[] = [];
-  const importWorkImpl = (async (_db: unknown, input: Record<string, unknown>) => {
-    calls.push(input);
+  const importMusicImpl = (async (_db: unknown, music: Record<string, unknown>) => {
+    calls.push(music);
     return { workId: "w1", editionId: "e1", coverMediaId: null, created, coverAdded: false };
-  }) as unknown as ImportWork;
-  return { importWorkImpl, calls };
+  }) as unknown as ImportMusic;
+  return { importMusicImpl, calls };
 }
 
-/** 记下补的是谁的封面的假 ensureCover。下到了就答封面有了； refuse 时学图片服务器拒绝。 */
+/** 记下补的是哪个版本的封面的假 ensureCover。下到了就答封面有了； refuse 时学图片服务器拒绝。 */
 function fakeCover(refuse = false) {
-  const calls: { owner: unknown; url: string; referer: string | undefined }[] = [];
+  const calls: { editionId: unknown; url: string; referer: string | undefined }[] = [];
   const ensureCoverImpl = (async (
     _db: unknown,
-    owner: unknown,
+    editionId: unknown,
     url: string,
     options: { coverReferer?: string },
   ) => {
-    calls.push({ owner, url, referer: options.coverReferer });
+    calls.push({ editionId, url, referer: options.coverReferer });
     if (refuse) throw new CoverRefusedError(`图片服务器拒绝了封面（403）：${url}`);
     return { coverMediaId: "cover1", coverAdded: true, replacedCover: false };
   }) as unknown as EnsureCover;
@@ -151,36 +151,42 @@ describe("贴一个豆瓣的条目链接，收录进公共目录", () => {
     });
     // 封面挂在版本上，带着 Referer（豆瓣的图不带它会拒绝）和同一个 fetch
     expect(cover.calls).toHaveLength(1);
-    expect(cover.calls[0]).toMatchObject({ owner: { editionId: "e1" }, url: BOOK_COVER, referer: `${BOOK_ORIGIN}/` });
+    expect(cover.calls[0]).toMatchObject({ editionId: "e1", url: BOOK_COVER, referer: `${BOOK_ORIGIN}/` });
   });
 
-  it("唱片的条目页：一个作品带着默认版本，艺术家在作品层，出版者和条形码进 raw，封面挂在作品上", async () => {
+  it("唱片的条目页：一个条目是一个版本，封面挂在版本上；条目页上独有的几项都读了出来", async () => {
     const douban = fakeDouban(() => ({ status: 200, body: musicPage, landed: MUSIC_URL }));
-    const importer = fakeImportWork();
+    const importer = fakeImportMusic();
     const cover = fakeCover();
 
     const result = await importByLink(fakeDb, link(MUSIC_URL), {
       fetchImpl: douban.fetchImpl,
       pauseMs: noPause,
       findImportedImpl: notInCatalog,
-      importWorkImpl: importer.importWorkImpl,
+      importMusicImpl: importer.importMusicImpl,
       ensureCoverImpl: cover.ensureCoverImpl,
     });
 
     expect(result).toMatchObject({ status: "found", coverMissing: false });
     expect(douban.calls[0].url).toBe(MUSIC_URL);
+    // 解析出来的那一条原样交给 importMusic 去归专辑、写目录
     expect(importer.calls[0]).toMatchObject({
-      templateId: "music",
+      subjectId: "1406522",
       title: "叶惠美",
-      attributes: { artist: "周杰伦" },
-      source: "douban-music",
-      externalId: "1406522",
-      popularity: 119496,
+      artist: "周杰伦",
+      releaseDate: "2003-07-31",
+      descriptors: ["专辑", "CD"],
+      genre: "流行",
+      label: "Sony Music",
+      barcode: "9787799411934",
+      votes: 119496,
       // 条目页上的中图换成大图
       coverUrl: MUSIC_COVER,
-      raw: { label: "Sony Music", barcode: "9787799411934", genre: "流行", rank: null },
+      fromSubject: true,
     });
-    expect(cover.calls[0]).toMatchObject({ owner: { workId: "w1" }, url: MUSIC_COVER, referer: `${MUSIC_ORIGIN}/` });
+    // 封面只挂在版本上，带着 Referer（豆瓣的图不带它会拒绝）；作品自己不存封面
+    expect(cover.calls).toHaveLength(1);
+    expect(cover.calls[0]).toMatchObject({ editionId: "e1", url: MUSIC_COVER, referer: `${MUSIC_ORIGIN}/` });
   });
 
   it("目录里已经有了、封面也在：不去问豆瓣，直接给那个版本", async () => {
@@ -246,12 +252,12 @@ describe("贴一个豆瓣的条目链接，收录进公共目录", () => {
       body: "<html><body>一个别的东西</body></html>",
       landed: MUSIC_URL,
     }));
-    const importer = fakeImportWork();
+    const importer = fakeImportMusic();
     const result = await importByLink(fakeDb, link(MUSIC_URL), {
       fetchImpl: douban.fetchImpl,
       pauseMs: noPause,
       findImportedImpl: notInCatalog,
-      importWorkImpl: importer.importWorkImpl,
+      importMusicImpl: importer.importMusicImpl,
     });
     expect(result).toEqual({ status: "not_found" });
     expect(importer.calls).toHaveLength(0);
@@ -278,14 +284,14 @@ describe("贴一个豆瓣的条目链接，收录进公共目录", () => {
 
   it("封面被图片服务器拒绝不算没找到：条目已经在目录里了，下次再贴会补", async () => {
     const douban = fakeDouban(() => ({ status: 200, body: musicPage, landed: MUSIC_URL }));
-    const importer = fakeImportWork();
+    const importer = fakeImportMusic();
     const cover = fakeCover(true);
 
     const result = await importByLink(fakeDb, link(MUSIC_URL), {
       fetchImpl: douban.fetchImpl,
       pauseMs: noPause,
       findImportedImpl: notInCatalog,
-      importWorkImpl: importer.importWorkImpl,
+      importMusicImpl: importer.importMusicImpl,
       ensureCoverImpl: cover.ensureCoverImpl,
     });
 

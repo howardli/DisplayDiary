@@ -1,4 +1,5 @@
 // 列表、筛选相关的数据结构。服务器查询和界面共用。
+import type { WorkNames } from "@/lib/catalog/names";
 import type { Format, TemplateDef } from "@/lib/templates/registry";
 
 /**
@@ -13,11 +14,11 @@ export interface CardCover {
 }
 
 /** 网格和陈列架上的一张卡片需要的信息，显示用的文字已经在服务器上算好。 */
-export interface ItemCard {
+export interface ItemCard extends WorkNames {
   id: string;
   title: string;
-  // 所用作品的别名（中文名、简称），显示在标题下面，卡片上只放前两个。自由添加的藏品没有作品，是空数组
-  aliases: string[];
+  // 所用作品的中文名和别名（见 WorkNames），显示在标题下面。卡片窄，名字只放前两个：中文名和最常用的那个别名。
+  // 自由添加的藏品没有作品：中文名是 null，别名是空数组
   // 类别的编号
   category: string;
   createdAt: string;

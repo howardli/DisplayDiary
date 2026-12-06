@@ -2,7 +2,7 @@
 
 import {
   CoverRefusedError,
-  importWork,
+  importEdition,
   type ImportOutcome,
   type ImportOptions,
 } from "../../src/lib/catalog/store.ts";
@@ -12,7 +12,7 @@ import { BlockedError, pauseBetweenCovers } from "./douban-page.mts";
 const MAX_REFUSED_IN_A_ROW = 3;
 
 // 和 scripts/lib/cli.mts 里 openDb 给回来的连接是同一个类型，这里只用到传进去这一步
-export type Db = Parameters<typeof importWork>[0];
+export type Db = Parameters<typeof importEdition>[0];
 
 export interface Tally {
   created: number;
@@ -38,7 +38,7 @@ export interface ImportBehavior<I> {
 /**
  * 逐个导入。limit 大于 0 时，新导入的条数到了就停，后面的留到下次再运行。
  * 导过的条目只更新资料，封面有了就不动。
- * importOne 负责把一条写进目录，比如 importWork、importEdition。
+ * importOne 负责把一条写进目录，比如 importMusic、importEdition。
  */
 export async function importWorks<T, I extends { coverUrl: string | null }>(
   db: Db,

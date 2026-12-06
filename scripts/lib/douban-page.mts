@@ -32,9 +32,19 @@ export function pauseBetweenCovers(): Promise<void> {
   return sleep(randomInt(2000, 4000));
 }
 
-/** 取一个豆瓣页面。两次请求之间隔 4 到 6 秒，页面不存在时抛出 NotFoundError，被拦时抛出 BlockedError。 */
-export async function fetchPage(url: string): Promise<string> {
-  await sleep(randomInt(4000, 6000));
+// 两次页面请求之间隔多久：4 到 6 秒。书和以前几次导入都是按这个节奏跑完的
+export const PAGE_PACE: readonly [number, number] = [4000, 6000];
+
+/**
+ * 取一个豆瓣页面。两次请求之间隔 4 到 6 秒（pace 可以改，单位毫秒，是隔多久的最小值和最大值），
+ * 页面不存在时抛出 NotFoundError，被拦时抛出 BlockedError。
+ * pace 调得越短越容易被拦，拦下来至少要等两个小时：只有明确愿意担这个风险时才改。
+ */
+export async function fetchPage(
+  url: string,
+  pace: readonly [number, number] = PAGE_PACE,
+): Promise<string> {
+  await sleep(randomInt(pace[0], pace[1] + 1));
   const response = await fetch(url, {
     headers: {
       "User-Agent": CATALOG_USER_AGENT,
@@ -51,6 +61,24 @@ export async function fetchPage(url: string): Promise<string> {
     throw new BlockedError(blockedMessage(response.status, landed));
   }
   return html;
+}
+
+/**
+ * 是不是网络一时不好：请求超时、连接被断、域名解析不到。这不是被拦（被拦是 BlockedError），过一会儿再试多半就好了，
+ * 所以调用方可以等一会儿再试，不该当成出错停下来。
+ */
+export function isNetworkError(error: unknown): error is Error {
+  if (!(error instanceof Error)) return false;
+  if (error.name === "TimeoutError" || error.name === "AbortError") return true;
+  // fetch 连不上时抛的是 TypeError: fetch failed，真正的原因在 cause 里（ECONNRESET、ETIMEDOUT 这些）
+  const cause = (error as { cause?: unknown }).cause;
+  const text = `${error.message} ${cause instanceof Error ? cause.message : ""}`;
+  return (
+    error.name === "TypeError" &&
+    /fetch failed|network|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|other side closed/i.test(
+      text,
+    )
+  );
 }
 
 /** 被拦或者页面不存在、脚本停下之后，告诉使用者该怎么办。脚本最外层的 catch 里调用。 */
