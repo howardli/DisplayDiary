@@ -122,7 +122,8 @@ async function ItemContent({
           <DeleteItemButton itemId={item.id} title={item.title} backHref={box} />
         </PageHeading>
 
-        {note && <ItemNotice text={saveNoteText(note)} />}
+        {/* 这一句留在 ItemNotice 自己的状态里：网址上的参数去掉以后页面会重新渲染，不能跟着一起没了 */}
+        <ItemNotice key={item.id} text={note ? saveNoteText(note) : undefined} />
 
         {/* 形态、版本上的小标签、所在的盒和标签排成一行。触屏上徽标高一点，手指才点得中 */}
         <div className="flex flex-wrap items-center gap-1.5">

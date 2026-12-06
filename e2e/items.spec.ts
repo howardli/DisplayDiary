@@ -207,44 +207,6 @@ test("录入时可以选用已经录过的版本", async ({ page }) => {
   await expect(page.getByRole("link", { name: GAME })).toHaveCount(3);
 });
 
-test("编辑时能换成别的版本：藏品改挂在它下面，换走的版本没人用了就删掉", async ({ page }) => {
-  // digitalUrl 那一件挂在数字版上（Steam）。这个东西现在有两个版本，都是自己填的
-  await open(page, `${new URL(digitalUrl).pathname}/edit`);
-  const row = () => page.getByText("挂的是这个版本").locator("..");
-  await expect(row()).toContainText("Steam");
-
-  // 换到同一样东西下的别的版本：这里只列现成的，不出“自己填”；挑好之前不能保存
-  await page.getByRole("button", { name: "换成别的版本" }).click();
-  const chooser = page.getByRole("group", { name: "版本" });
-  await expect(chooser.getByText("你填的版本")).toBeVisible();
-  await expect(chooser.getByRole("button", { name: "Switch", exact: true })).toBeVisible();
-  await expect(chooser.getByRole("button", { name: "没有我这一版，自己填" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "保存修改" })).toBeDisabled();
-
-  // 不换了就原样回去
-  await page.getByRole("button", { name: "不换了" }).click();
-  await expect(row()).toContainText("Steam");
-
-  // 真的换：挂到 Switch 那个版本上
-  await page.getByRole("button", { name: "换成别的版本" }).click();
-  await chooser.getByRole("button", { name: "Switch", exact: true }).click();
-  await expect(row()).toContainText("Switch");
-  await page.getByRole("button", { name: "保存修改" }).click();
-
-  await expect(page).toHaveURL(digitalUrl);
-  await expect(badge(page, "Switch")).toBeVisible();
-  await expect(badge(page, "数字")).toHaveCount(0);
-  // Switch 那个版本上原来有两件，现在三件
-  await expect(page.getByText("还有 2 个藏品用的是同一个版本", { exact: false })).toBeVisible();
-
-  // 数字版换走了，没有藏品在用，跟着删了：这样东西名下只剩 Switch 一个版本
-  await openForm(page);
-  await page.getByRole("radio", { name: "游戏" }).click();
-  await page.getByLabel("标题").fill(GAME);
-  await expect(page.getByRole("option", { name: /3 个藏品$/ })).toHaveCount(1);
-  await expect(page.getByRole("option", { name: /个版本/ })).toHaveCount(0);
-});
-
 test("日期是从面板上一层一层选的：可以只选到年或者年月", async ({ page }) => {
   const title = `只选到年份的专辑 ${run}`;
   await openForm(page, "category=music");
@@ -535,4 +497,56 @@ test("上传不是图片的文件会被拒绝", async ({ page }) => {
     },
   });
   expect(response.status()).toBe(415);
+});
+
+test("编辑时能换成别的版本：藏品改挂在它下面，换走的版本没人用了就删掉", async ({ page }) => {
+  // 放在最后：换走以后数字版就没了，前面的“搜索和筛选”“删除藏品”还要用它。
+  // 数字版那一件删掉的时候，它空出来的版本跟着删了：这个东西现在只有 Switch 一个版本、两件藏品。
+  // 照前面那样再填一个自己的数字版（Steam），录一件挂在它下面
+  await openForm(page);
+  await page.getByRole("radio", { name: "游戏" }).click();
+  await page.getByLabel("标题").fill(GAME);
+  await page.getByRole("option", { name: /2 个藏品$/ }).click();
+  await page.getByRole("button", { name: "没有我这一版，自己填" }).click();
+  await page.getByRole("radio", { name: "数字" }).click();
+  await pickOption(page, "平台", "Steam");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  const itemUrl = page.url();
+
+  // 这一件挂在数字版上（Steam）。这个东西现在有两个版本，都是自己填的
+  await open(page, `${new URL(itemUrl).pathname}/edit`);
+  const row = () => page.getByText("挂的是这个版本").locator("..");
+  await expect(row()).toContainText("Steam");
+
+  // 换到同一样东西下的别的版本：这里只列现成的，不出“自己填”；挑好之前不能保存
+  await page.getByRole("button", { name: "换成别的版本" }).click();
+  const chooser = page.getByRole("group", { name: "版本" });
+  await expect(chooser.getByText("你填的版本")).toBeVisible();
+  await expect(chooser.getByRole("button", { name: "Switch", exact: true })).toBeVisible();
+  await expect(chooser.getByRole("button", { name: "没有我这一版，自己填" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "保存修改" })).toBeDisabled();
+
+  // 不换了就原样回去
+  await page.getByRole("button", { name: "不换了" }).click();
+  await expect(row()).toContainText("Steam");
+
+  // 真的换：挂到 Switch 那个版本上
+  await page.getByRole("button", { name: "换成别的版本" }).click();
+  await chooser.getByRole("button", { name: "Switch", exact: true }).click();
+  await expect(row()).toContainText("Switch");
+  await page.getByRole("button", { name: "保存修改" }).click();
+
+  await expect(page).toHaveURL(itemUrl);
+  await expect(badge(page, "Switch")).toBeVisible();
+  await expect(badge(page, "数字")).toHaveCount(0);
+  // Switch 那个版本上原来有两件，现在三件
+  await expect(page.getByText("还有 2 个藏品用的是同一个版本", { exact: false })).toBeVisible();
+
+  // 数字版换走了，没有藏品在用，跟着删了：这样东西名下只剩 Switch 一个版本
+  await openForm(page);
+  await page.getByRole("radio", { name: "游戏" }).click();
+  await page.getByLabel("标题").fill(GAME);
+  await expect(page.getByRole("option", { name: /3 个藏品$/ })).toHaveCount(1);
+  await expect(page.getByRole("option", { name: /个版本/ })).toHaveCount(0);
 });
