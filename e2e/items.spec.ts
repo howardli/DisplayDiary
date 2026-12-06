@@ -330,13 +330,14 @@ test("不是标品的东西自由添加：起个名字，随手写几句备注�
   await expect(page.getByRole("button", { name: "添加一条" })).toHaveCount(0);
   await notes(page).fill("樟木，18 厘米\n80 块钱买的，放在厨房第二个抽屉");
 
-  // 其余的（条码、盒子、标签）收在“更多信息”里，一开始是收着的，入口上写着里面有什么
+  // 其余的（盒子、标签）收在“更多信息”里，一开始是收着的，入口上写着里面有什么
   const details = page.locator("main").filter({ visible: true }).locator("details");
   await expect(details).not.toHaveAttribute("open");
-  await expect(details).toContainText("条码、盒子、标签");
+  await expect(details).toContainText("盒子、标签");
   await expect(details).toContainText("选填");
   await openDetails(page);
-  await expect(page.getByLabel("条码", { exact: true })).toBeVisible();
+  // 自由添加在藏品层没有自带的字段：以前记扫到的条码的那一栏，随着扫码一起去掉了
+  await expect(page.getByLabel("条码", { exact: true })).toHaveCount(0);
 
   // 标签回车分隔，输到一半就点走了也算一个
   const tags = page.getByRole("textbox", { name: "标签" });
