@@ -160,7 +160,7 @@ export const REGIONS: readonly Option[] = [
   { value: "global", label: "全球" },
 ];
 
-// 豆瓣说明里的专辑类型归成的几类（见 src/lib/catalog/music-albums.ts 的 albumType）。少见的也留着，免得归不出来
+// 豆瓣说明里的专辑类型归成的几类（见 src/lib/catalog/douban/music-release.ts 的 albumType）。少见的也留着，免得归不出来
 export const ALBUM_TYPES: readonly Option[] = [
   { value: "album", label: "专辑" },
   { value: "ep", label: "EP" },

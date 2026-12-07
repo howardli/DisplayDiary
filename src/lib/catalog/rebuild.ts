@@ -1,19 +1,20 @@
 // catalog:rebuild 的规则：导入脚本里的解析规则改了以后，按目录里存着的原始资料把公共目录重算一遍。
 // 不访问任何网站，只用库里存着的资料，所以不连数据库也能测。读库、写库在 scripts/catalog-rebuild.mts。
 //
-//   唱片：按当初从豆瓣读到的资料（external_ids.raw）重新算流派和说明，补上版本层的形态、媒体格式、版本名、发行日期、厂牌、条形码；
-//         同一张专辑分在几个作品下的并到一起（规则见 music-albums.ts），作品的艺术家、专辑类型、首发年份、流派、别名跟着重算
-//   书：装帧归到模板里的几种装帧上；作品的作者按名下评价人数最多的那个版本重算（见 book-works.ts）；
-//       书名一样、作者是同一个人的作品并到一起
-// 游戏不在这儿：它们的资料在 LaunchBox 的数据包里，用 catalog:games -- --refresh 重套。
+//   唱片：按当初从豆瓣读到的资料（external_ids.raw）重新算流派和说明，补上版本层的形态、媒体格式、版本名、发行日期、厂牌、条形码
+//   书：装帧归到模板里的几种装帧上
+//   两样的作品都跟着条目重算（planWork）：标题、基本信息、热度，唱片的别名从“又名”里来。只算作品名下就这一个条目的，
+//   目录里一个条目一个作品（见 store/subjects.ts）；以前并到一起的（名下好几个条目）不跟着其中一个换，不动
+// 游戏不在这儿：它们的资料在 LaunchBox 的数据包里，用 npm run catalog:games -- --refresh 重套。
 
+import { musicFromRaw, toMusicRelease, withEditionName } from "./douban/music-release.ts";
 import { normalizeBinding } from "./douban/book.ts";
-import { withEditionName } from "./music-albums.ts";
-import { samePerson, normalizeKey } from "../works/title-keys.ts";
+import { textOf } from "./raw.ts";
 import { sameData } from "./store/lookup.ts";
-import { musicFromRaw, toMusicRelease } from "./douban/music-release.ts";
+import { sanitizeAttributes } from "./sanitize.ts";
+import { BUILT_IN } from "../templates/built-in.ts";
 
-/** 一项资料的前后：“哪个字段：原来的 → 现在的”。字段带着它在哪一层，比如 edition.releaseDate、raw.genre。 */
+/** 一项资料的前后：“哪个字段：原来的 → 现在的”。字段带着它在哪一层，比如 edition.releaseDate、raw.genre、work.artist。 */
 export interface FieldChange {
   field: string;
   before: unknown;
@@ -44,22 +45,92 @@ function changedFields(
   }));
 }
 
+// ---------- 作品 ----------
+
+/** 目录里一个条目的作品现在存着的几项。 */
+export interface WorkState {
+  workId: string;
+  title: string;
+  attributes: Record<string, unknown>;
+  popularity: number | null;
+  chineseName: string | null;
+  aliases: string[];
+  // 名字是人工核对过的（works.aliases_checked_at 有值）：那是作品自己的资料，不按条目重算
+  checked: boolean;
+}
+
+/**
+ * 作品按条目重算以后的样子。chineseName、aliases 不给的是这一样不记别的叫法（书），作品上原来的不动。
+ */
+export interface WorkFacts {
+  title: string;
+  attributes: Record<string, unknown>;
+  popularity?: number | null;
+  chineseName?: string | null;
+  aliases?: string[];
+}
+
+/** 一个作品重算以后要改的。set 里只有变了的那几项。 */
+export interface WorkPlan {
+  workId: string;
+  changes: FieldChange[];
+  set: {
+    title?: string;
+    attributes?: Record<string, unknown>;
+    popularity?: number | null;
+    chineseName?: string | null;
+    aliases?: string[];
+  };
+}
+
+/**
+ * 作品按条目重算，和现在存着的比，算出要改什么。什么都不用改时返回 null。
+ * 别的叫法只在没有人工核对过时才换（见 catalog:aliases）。
+ */
+export function planWork(state: WorkState, next: WorkFacts): WorkPlan | null {
+  const changes: FieldChange[] = [];
+  const set: WorkPlan["set"] = {};
+  if (state.title !== next.title) {
+    changes.push({ field: "title", before: state.title, after: next.title });
+    set.title = next.title;
+  }
+  const facts = changedFields("", state.attributes, next.attributes);
+  if (facts.length > 0) {
+    changes.push(...facts);
+    set.attributes = next.attributes;
+  }
+  if (next.popularity !== undefined && state.popularity !== next.popularity) {
+    changes.push({ field: "popularity", before: state.popularity, after: next.popularity });
+    set.popularity = next.popularity;
+  }
+  if (!state.checked && next.chineseName !== undefined && next.aliases !== undefined) {
+    if (state.chineseName !== next.chineseName) {
+      changes.push({ field: "chineseName", before: state.chineseName, after: next.chineseName });
+      set.chineseName = next.chineseName;
+    }
+    if (!sameData(state.aliases, next.aliases)) {
+      changes.push({ field: "aliases", before: state.aliases, after: next.aliases });
+      set.aliases = next.aliases;
+    }
+  }
+  return changes.length === 0 ? null : { workId: state.workId, changes, set };
+}
+
 // ---------- 唱片 ----------
 
 /** 目录里一个唱片的版本（一个豆瓣条目）现在存着的资料。 */
 export interface MusicState {
   editionId: string;
-  // 它现在挂在哪个作品下
-  workId: string;
-  // 它最后挂的那个作品的标题：版本名按它算（见 music-albums.ts 的 editionNameOf）。
-  // 重算后这个版本要挪到别的作品下时，是挪过去以后那个作品的标题，调用方给进来
-  workTitle: string;
-  // 这个条目在豆瓣上的编号，和记着它的原始资料的那一行
-  subjectId: string;
+  // 记着原始资料的那一行
   rowId: string;
+  subjectId: string;
   raw: Record<string, unknown>;
   // 版本现在存着的资料
   attributes: Record<string, unknown>;
+  // 它挂着的那个作品的标题：版本名按它算（见 music-release.ts 的 withEditionName）
+  workTitle: string;
+  // 那个作品现在存着的资料。不给的是以前并到一起的：不跟着这一个条目重算
+  work?: WorkState;
 }
 
 /** 一个唱片的版本按现在的规则重算以后的样子，和它现在的样子差在哪儿。 */
@@ -75,13 +146,16 @@ export interface MusicPlan {
   next: {
     attributes: Record<string, unknown>;
     raw: Record<string, unknown>;
+    // 作品跟着条目重算时才有（见 planWork）
+    work?: WorkPlan;
   };
 }
 
 /**
- * 一个唱片的版本按现在的规则重算一遍。什么都不用改时返回 null。
+ * 一个唱片的版本连同它的作品按现在的规则重算一遍。什么都不用改时返回 null。
  * 原始资料里没有唱片名的重算不了，也返回 null（见 musicFromRaw），调用方另外报出来。
- * 作品不在这儿算：标题、艺术家、专辑类型、首发年份、流派、热度按名下的版本算，归完专辑一起写（见 music-albums.ts 的 planAlbums）。
+ * 版本层的字段照 importMusic 的写法：条目的标题和作品的不一样时，版本名就是条目的标题。
+ * 作品要改标题的话，版本名按改了以后的标题算。
  */
 export function planMusic(state: MusicState): MusicPlan | null {
   const music = musicFromRaw(state.subjectId, state.raw);
@@ -89,11 +163,12 @@ export function planMusic(state: MusicState): MusicPlan | null {
   const release = toMusicRelease(music);
   // 和 importMusic 一样：原始资料按 mergeRaw 合，名次和流派标签留着
   const raw = release.mergeRaw(state.raw);
-  // 版本层的字段照 importMusic 的写法：条目的标题和作品的不一样时，版本名就是条目的标题
-  const attributes = withEditionName(release.attributes, raw.title, state.workTitle);
+  const work = state.work ? planWork(state.work, release.work) : null;
+  const attributes = withEditionName(release.attributes, raw.title, work?.set.title ?? state.workTitle);
   const changes: FieldChange[] = [
     ...changedFields("raw", state.raw, raw),
     ...changedFields("edition", state.attributes, attributes),
+    ...(work?.changes ?? []).map((change) => ({ ...change, field: `work.${change.field}` })),
   ];
   if (changes.length === 0) return null;
   return {
@@ -102,7 +177,7 @@ export function planMusic(state: MusicState): MusicPlan | null {
     subjectId: state.subjectId,
     title: music.title,
     changes,
-    next: { attributes, raw },
+    next: { attributes, raw, work: work ?? undefined },
   };
 }
 
@@ -134,79 +209,15 @@ export function planBinding(
   return { editionId, before: attributes.binding, after, attributes: next };
 }
 
-/** 目录里一个书的作品，并到一起时用得着的几项。 */
-export interface BookWork {
-  id: string;
-  title: string;
-  author: string | null;
-  // 名下各个公共版本自己的作者：读过条目页的版本，原始资料里才有（见 store/books.ts 的 importBook）；早先导进来的没有
-  editionAuthors: readonly string[];
-  popularity: number | null;
-  // 名下有几个版本
-  editions: number;
-  createdAt: Date;
-}
-
-/** 同一本书分成了几个作品：留下哪个、并掉哪几个。 */
-export interface BookMerge {
-  keep: BookWork;
-  removed: BookWork[];
-  // 留下的那个作品的热度：几个里最大的（同 importBook 给已有的作品挂版本时的规矩）
-  popularity: number | null;
-}
-
 /**
- * 公共目录里的书，书名、作者一样的作品是同一本书（怎么算一样见 store/books.ts 的 findPublicBookWork，导入时按同一个规矩找）：
- * 书名只差标点、空白的，作者是同一个人的（写法可以不一样，见 title-keys.ts 的 samePerson），都算同一本。
- * 作者不只看作品上记的那一个，名下各个版本自己的作者也算：同一本书的不同版本，作者的写法一个只有中文名、
- * 另一个中文名英文名都写，还有的只写了英文名，拿各版本自己的作者比，两头才连得起来（只看作品上的那一个，连不到）。
- * 留下热度最大的那个（一样热时留版本多的、再留先导进来的），别的并进来。
- * 名下一个作者都认不出的作品不并：没有作者就没法确认是同一本书。交回的每一组里 removed 至少有一个。
+ * 一本书的作品按条目重算：标题和作者都是条目页上写的（同 douban/book.ts 的 toBookAttributes）。
+ * 原始资料里没有书名的（很早以前导进来的）算不了，返回 null。书不记别的叫法，这一项不给。
  */
-export function groupBooks(works: readonly BookWork[]): BookMerge[] {
-  // 一个作品名下认识的所有作者
-  const authorsOf = (work: BookWork): readonly (string | null)[] => [work.author, ...work.editionAuthors];
-  // 书名一样的放在一桶里，再两两比作者：作者的写法可以不一样，不能拿“书名|作者”当键分组
-  const byTitle = new Map<string, BookWork[]>();
-  for (const work of works) {
-    if (authorsOf(work).every((author) => !author)) continue;
-    const key = normalizeKey(work.title);
-    byTitle.set(key, [...(byTitle.get(key) ?? []), work]);
-  }
-  const groups: BookWork[][] = [];
-  for (const bucket of byTitle.values()) {
-    // 并查集：A 和 B 的作者是同一个人、B 和 C 也是时，三本并成一组
-    const parent = bucket.map((_, index) => index);
-    const find = (index: number): number => {
-      while (parent[index] !== index) {
-        parent[index] = parent[parent[index]];
-        index = parent[index];
-      }
-      return index;
-    };
-    bucket.forEach((mine, i) =>
-      bucket.forEach((theirs, j) => {
-        if (i >= j) return;
-        const same = authorsOf(mine).some((a) => authorsOf(theirs).some((b) => a && b && samePerson(a, b)));
-        if (same) parent[find(i)] = find(j);
-      }),
-    );
-    const merged = new Map<number, BookWork[]>();
-    bucket.forEach((work, index) => {
-      const root = find(index);
-      merged.set(root, [...(merged.get(root) ?? []), work]);
-    });
-    groups.push(...[...merged.values()].filter((group) => group.length > 1));
-  }
-  return groups.map((group) => {
-      const [keep, ...rest] = [...group].sort(
-        (a, b) =>
-          (b.popularity ?? 0) - (a.popularity ?? 0) ||
-          b.editions - a.editions ||
-          a.createdAt.getTime() - b.createdAt.getTime() ||
-          a.id.localeCompare(b.id),
-      );
-      const most = Math.max(...group.map((work) => work.popularity ?? 0));
-      return { keep, removed: rest, popularity: most > 0 ? most : null };
-    });
+export function bookWork(raw: Record<string, unknown>): WorkFacts | null {
+  const title = textOf(raw.title);
+  if (!title) return null;
+  return {
+    title,
+    attributes: sanitizeAttributes({ author: textOf(raw.author) }, BUILT_IN.book, "work"),
+  };
 }

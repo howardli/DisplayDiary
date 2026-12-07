@@ -185,8 +185,8 @@ export const works = pgTable(
     // 界面上写在标题下面（见 src/lib/works/names.ts 的 workNames），录入时的联想和书架上的搜索也按它找。
     chineseName: text("chinese_name"),
     // 别名：简称、另外的叫法，比如“GTA5”“GTA V”“超级马里奥兄弟”。中文名不在这里，在 chineseName。
-    // 游戏的别名是人工核对出来的（catalog:aliases）；唱片的别名是按名下版本的标题、条目页上的“又名”算出来的——
-    // 同一张专辑，各版本的标题有时写着不同的语言（见 src/lib/catalog/music-albums.ts 的 albumNames）；书现在没有。
+    // 游戏的别名是人工核对出来的（catalog:aliases）；唱片的别名是条目页上的“又名”，导入时照抄
+    // （见 src/lib/catalog/douban/music-release.ts 的 toMusicWork）；书现在没有。
     // 别名上不建索引：把数组拼成一串的 array_to_string 不是不可变的，进不了索引，查询时整张表扫一遍。
     // 七万多个作品、只在一个模板里找时全扫一遍大约四十毫秒（几乎全中的词接近六十毫秒），够快；
     // 真嫌慢了再给别名单独建一张表、加上索引
@@ -428,8 +428,8 @@ export const externalIds = pgTable(
   "external_ids",
   {
     id: id(),
-    // douban | douban-music | douban-album | isbn | launchbox
-    // douban-album 是豆瓣的专辑编号，记在唱片的作品上：同一张专辑的几个条目（版本）归在它下面，没有编号的作品没有这一行
+    // douban | douban-music | isbn | launchbox。以前还有 douban-album（豆瓣的专辑编号，记在唱片的作品上，
+    // 同一张专辑的几个条目归在它下面）：目录里的书和唱片现在一个条目一个作品、一个版本，不再写这一种，库里已有的行留着
     source: text("source").notNull(),
     externalId: text("external_id").notNull(),
     workId: uuid("work_id").references(() => works.id, { onDelete: "cascade" }),

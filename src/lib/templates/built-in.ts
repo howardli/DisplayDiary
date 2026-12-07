@@ -81,7 +81,7 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     hasEdition: true,
     suggestedTags: ["想听", "常听"],
     preference: ["mediaFormat"],
-    // 目录里的唱片，作品层的后三项和版本名都是从条目的资料里算出来的（见 src/lib/catalog/music-albums.ts）
+    // 目录里的唱片，作品层的后三项和版本名都是从条目的资料里算出来的（见 src/lib/catalog/douban/music-release.ts 的 toMusicWork）
     work: [
       { key: "artist", label: "艺术家", kind: "text" },
       { key: "albumType", label: "专辑类型", kind: "select", filterable: true, options: ALBUM_TYPES },

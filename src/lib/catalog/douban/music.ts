@@ -1,8 +1,8 @@
 // 解析豆瓣音乐的页面：榜单页（Top 250 和标签页是同一个模板）和条目页，读出来是一条条的 DoubanMusic。
 // 榜单页只用来列出候选和取名次；每张唱片的资料都从它的条目页读，那一页每一项有自己的标签，还多出出版者、条形码、曲目这些。
 // 这里只解析、不发请求，所以可以拿保存下来的页面来测。
-// 榜单那一行里哪一段是流派、哪一段是说明见 douban/music-genre.ts；读出来的条目怎么写进目录见 douban/music-release.ts，
-// 归到哪张专辑的作品下见 music-albums.ts。
+// 榜单那一行里哪一段是流派、哪一段是说明见 douban/music-genre.ts；读出来的条目怎么写进目录见 douban/music-release.ts。
+// 一个条目就是一个作品、一个版本，目录里的唱片不归并（见 store/subjects.ts）。
 import * as cheerio from "cheerio";
 import { normalizeDate } from "../../core/partial-date.ts";
 import { squash, toNumber } from "../../core/text.ts";
@@ -35,7 +35,8 @@ export interface DoubanMusic {
   discs?: number | null;
   // 条形码旁边那一行 ISRC(中国)
   isrc?: string | null;
-  // “其他版本”里链到的条目（页面上只列出几个），和这张专辑在豆瓣的编号（/albums/<编号>/）。没人关联过时是 null
+  // “其他版本”里链到的条目（页面上只列出几个），和这张专辑在豆瓣的编号（/albums/<编号>/）。没人关联过时是 null。
+  // 两样只记在版本的原始资料里，界面上不显示，导入时也不拿它归并
   otherVersions?: string[];
   albumId?: string | null;
   // 曲目，每首一行，照页面上的先后；分碟的标题（CD1：）也占一行

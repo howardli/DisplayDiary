@@ -1,5 +1,5 @@
 // 比较名字用的几个“长相”键，判断两个条目是不是同一样东西时用。
-// 导入（见 store/books.ts 的 importBook、music-albums.ts 的归专辑、launchbox/metadata.ts 的按标题归作品）和录入时系统的自动归类
+// 导入（见 launchbox/metadata.ts 的按标题归作品、catalog/douban/music-release.ts 的版本名）和录入时系统的自动归类
 // （见 src/lib/works/same-thing.ts）用的是同一套。
 // 单独放一个文件、不引别的：录入表单在浏览器里也要用它，不能把解析页面的那一套（cheerio）带进去。
 

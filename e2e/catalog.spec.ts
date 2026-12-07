@@ -32,14 +32,9 @@ let albumUrl = "";
 
 test.describe.configure({ mode: "serial" });
 
-// 公共目录里的书在标题联想里的那一行：它在目录里有两个版本，联想里一个作品只占一行
-const catalogBookOption = (page: Page) =>
-  page.getByRole("option", { name: /2 个版本/ });
-
-// 进了表单之后“你手里的是哪一个？”里的版本卡片
-const versions = (page: Page) => page.getByRole("group", { name: "版本" });
-const version = (page: Page, text: string) =>
-  versions(page).getByRole("button", { name: new RegExp(text) });
+// 公共目录里的书在标题联想里的那一行。目录里一个条目一个作品：同一本书的两个印次各占一行，靠第二行写的出版社分
+const catalogBookOption = (page: Page, publisher: string) =>
+  page.getByRole("option", { name: new RegExp(`${BOOK}.*${publisher}`) });
 
 // 表单里“形态”那一排：实体还是数字。收在“更多信息”里；选中的版本带着形态时不出这一排，改成带出来的那一项
 const shape = (page: Page) => page.getByRole("radiogroup", { name: "形态" });
@@ -47,7 +42,7 @@ const shape = (page: Page) => page.getByRole("radiogroup", { name: "形态" });
 // 录入表单里的备注
 const notes = (page: Page) => page.getByLabel("备注", { exact: true });
 
-// 目录里的专辑在标题联想里的那一行：它只有一个版本，点一下就选中
+// 目录里的专辑在标题联想里的那一行：点一下就选中它那一个版本
 const catalogAlbumOption = (page: Page, title: string) =>
   page.getByRole("option", { name: new RegExp(`${title}.*已有版本`) });
 
@@ -56,7 +51,7 @@ test.beforeAll(async () => {
   const covers = await imageServer(solidPng(600, 900, [200, 60, 60]));
   const coverUrl = `${covers.base}/cover.png`;
 
-  // 同一本书的两个版本：书名和作者一样，出版社和 ISBN 不同，导入后应该归到同一个作品下。
+  // 同一本书的两个印次：书名和作者一样，出版社和 ISBN 不同。目录里不归并，导入后是两个作品，各一个版本。
   // ISBN 是 13 位：978 开头，后面跟着这次运行的时间，免得和上次的撞上。
   const isbnPrefix = `978${String(stamp % 10_000_000_000).padStart(10, "0").slice(0, 9)}`;
   const books = [
@@ -102,7 +97,7 @@ test.beforeAll(async () => {
       return file;
     };
     await runScript("scripts/catalog-books.mts", ["--file", await write("books.json", books)]);
-    // 同一张专辑的两个条目：标题、表演者、专辑类型一样，介质、发行日期和厂牌不同，导入后应该归到同一个作品下
+    // 同一张专辑的两个条目：标题、表演者、专辑类型一样，介质、发行日期和厂牌不同。目录里不归并，导入后是两个作品，各一个版本
     const releases = [
       {
         subjectId: `${stamp}4`,
@@ -139,19 +134,12 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   await openForm(page, "category=book");
   await page.getByLabel("标题").fill(BOOK);
 
-  // 联想里这本书只有一行，点进去再挑是哪个版本
-  await expect(catalogBookOption(page)).toContainText("2 个版本");
-  await expect(catalogBookOption(page).locator("img")).toHaveAttribute("src", /^\/media\//);
-  await catalogBookOption(page).click();
-
-  // 目录里的两个版本各是一张卡片，都带着封面
-  await expect(version(page, "出版社")).toHaveCount(2);
-  const paperback = version(page, "乙出版社");
-  await expect(paperback).toHaveAttribute("aria-label", "平装 · 乙出版社 · 2008");
+  // 同一本书的两个印次各占一行，第二行写着装帧、出版社和年份，都带着封面
+  const paperback = catalogBookOption(page, "乙出版社");
+  await expect(paperback).toContainText("平装 · 乙出版社 · 2008");
   await expect(paperback.locator("img")).toHaveAttribute("src", /^\/media\//);
-  // 挑好之前还不能保存
-  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
-
+  await expect(catalogBookOption(page, "甲出版社")).toContainText("精装 · 甲出版社 · 2001");
+  // 点一下就选用了这一个，不用再挑版本
   await paperback.click();
   await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
   // 作者和出版社都是目录里带出来的：和能填的字段是同一套，带着值，只能看。
@@ -225,11 +213,11 @@ test("删掉藏品后，公共目录里的条目和封面还在", async ({ page 
   await page.getByRole("alertdialog").getByRole("button", { name: "删除" }).click();
   await expect(page).toHaveURL((url) => url.pathname === box);
 
-  // 目录里的两个版本还在，可以被别的藏品继续引用
+  // 目录里的两个条目还在，可以被别的藏品继续引用
   await openForm(page, "category=book");
   await page.getByLabel("标题").fill(BOOK);
-  await catalogBookOption(page).click();
-  await expect(version(page, "出版社")).toHaveCount(2);
+  await expect(catalogBookOption(page, "乙出版社")).toContainText("0 个藏品");
+  await expect(catalogBookOption(page, "甲出版社")).toBeVisible();
 
   // 目录里的封面没有跟着藏品被删掉
   expect(coverSrc).not.toBeNull();
@@ -280,25 +268,21 @@ test("录入唱片时能选到目录里的专辑：选上就行，封面用的�
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
 });
 
-test("同一张专辑的几个条目归到一个作品下：录入时先挑是哪一个版本", async ({ page }) => {
+test("同一张专辑的几个条目各是一行：录入时直接点手里那一个", async ({ page }) => {
   await openForm(page, "category=music");
   await page.getByLabel("标题").fill(RELEASES);
 
-  // 联想里这张专辑只有一行，点进去再挑版本
-  const option = page.getByRole("option", { name: new RegExp(`${RELEASES}.*2 个版本`) });
-  await expect(option).toBeVisible();
-  await option.click();
+  // 两个条目各占一行，第二行写着介质、发行日期和厂牌，封面也在
+  const lp = page.getByRole("option", { name: new RegExp(`${RELEASES}.*LP`) });
+  const cd = page.getByRole("option", { name: new RegExp(`${RELEASES}.*CD`) });
+  await expect(lp).toContainText("LP · 2011-05-03 · 乙唱片");
+  await expect(cd).toContainText("CD · 2001-09-14 · 甲唱片");
+  await expect(lp.locator("img")).toHaveAttribute("src", /^\/media\//);
 
-  // 两个条目各是一张卡片：介质、发行日期、厂牌都带着，封面也在
-  await expect(version(page, "CD")).toHaveCount(1);
-  await expect(version(page, "LP")).toHaveCount(1);
-  await expect(version(page, "CD")).toHaveAttribute("aria-label", "CD · 2001-09-14 · 甲唱片");
-  await expect(version(page, "LP")).toHaveAttribute("aria-label", "LP · 2011-05-03 · 乙唱片");
-  await expect(version(page, "LP").locator("img")).toHaveAttribute("src", /^\/media\//);
-
-  await version(page, "LP").click();
+  // 点一下就选用了这一个
+  await lp.click();
   await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
-  // 艺术家在作品上，两个版本共用；介质、发行日期、厂牌是这一个版本自己的
+  // 艺术家在作品上，是条目上写的；介质、发行日期、厂牌是这个版本自己的
   await expect(brought(page, "artist")).toContainText(RELEASES_ARTIST);
   await expect(brought(page, "mediaFormat")).toContainText("LP");
   await expect(brought(page, "releaseDate")).toContainText("2011-05-03");
@@ -371,7 +355,7 @@ test("自己新建的类别用书籍的模板，也能搜到目录里的东西",
   await openDetails(page);
   await expect(page.getByLabel("作者")).toBeVisible();
   await page.getByLabel("标题").fill(BOOK);
-  await expect(catalogBookOption(page)).toContainText("2 个版本");
+  await expect(catalogBookOption(page, "乙出版社")).toBeVisible();
 
   await page.getByLabel("标题").fill(`${name} 里的书`);
   await page.getByLabel("作者").fill("某人");

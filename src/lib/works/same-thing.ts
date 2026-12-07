@@ -2,8 +2,8 @@
 // 作品用户看不见，录重了也没法收拾，所以归类的活由系统干：保存时按这里的规矩找已有的作品（见 save.ts），
 // 联想底下“给《X》加一个自己的版本”那一行也按它认（见 title-picker.tsx）；目录里新收录了一样东西时，
 // 各空间自己录的同一样东西也按它认出来归过去（见 catalog/adopt.ts）。
-// 自带的三个模板和导入用的是同一套规矩（见 store/books.ts 的 findPublicBookWork、music-albums.ts 的 sameAlbum、
-// launchbox/editions.ts 的 groupByTitle）。只比资料、不连数据库，浏览器里也能加载。
+// 导入时只有游戏按标题归成一个作品（见 launchbox/editions.ts 的 groupByTitle）；目录里的书和唱片一个条目一个作品、一个版本，不归并
+// （见 catalog/store/subjects.ts）。只比资料、不连数据库，浏览器里也能加载。
 // 相对路径带着扩展名：目录的脚本要用 node 直接加载这个文件（见 catalog/adopt.ts）。
 
 import { normalizeKey, romanDigit, samePerson, titleKey } from "./title-keys.ts";

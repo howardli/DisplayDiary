@@ -60,7 +60,7 @@ export async function findImportedByLink(db: Db, link: DoubanLink): Promise<Impo
 
 /**
  * 按一个豆瓣的条目链接收录：目录里已经有了就直接用，没有就去豆瓣打开条目页，读出来写进公共目录。
- * 书和唱片的条目都是一个版本，归到同一本书、同一张专辑的作品下。
+ * 书和唱片的条目都是一个作品、一个版本（见 store/subjects.ts）。
  */
 export async function importByLink(
   db: Db,

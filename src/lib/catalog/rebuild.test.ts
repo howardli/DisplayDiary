@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { planBinding, planMusic, groupBooks, type BookWork, type MusicState } from "./rebuild.ts";
-import { samePerson } from "../works/title-keys.ts";
+import {
+  bookWork,
+  planBinding,
+  planMusic,
+  planWork,
+  type MusicState,
+  type WorkState,
+} from "./rebuild.ts";
 
-// 一个唱片的版本当初导进来时的样子：版本层是空的，那一行没写流派、最后一段是介质，被当成了流派
+// 一个唱片的版本当初导进来时的样子：版本层是空的，那一行没写流派、最后一段是介质，被当成了流派。
+// 没给 work：它挂在一个名下有好几个条目的作品下（以前并到一起的），作品不跟着这一个条目重算
 const imported: MusicState = {
   editionId: "e1",
-  workId: "w1",
-  workTitle: "范特西",
-  subjectId: "1406522",
   rowId: "r1",
+  subjectId: "1406522",
   raw: {
     title: "范特西",
     originalTitle: null,
@@ -24,6 +29,7 @@ const imported: MusicState = {
     coverUrl: null,
   },
   attributes: {},
+  workTitle: "范特西",
 };
 
 describe("唱片按现在的规则重算", () => {
@@ -44,12 +50,13 @@ describe("唱片按现在的规则重算", () => {
     expect(plan.next.raw).toMatchObject({ descriptors: ["专辑", "CD"], genre: null });
     expect(plan.editionId).toBe("e1");
     expect(plan.rowId).toBe("r1");
+    expect(plan.next.work).toBeUndefined();
   });
 
   it("版本名按作品的标题算：条目的标题和作品的不一样时，版本名是条目的标题", () => {
     const retitled = { ...imported, raw: { ...imported.raw, title: "范特西 (再版)" } };
     expect(planMusic(retitled)!.next.attributes).toMatchObject({ editionName: "范特西 (再版)" });
-    // 这个版本要并到标题是《范特西 (再版)》的作品下：按并过去以后的标题算，没有版本名
+    // 挂在标题是《范特西 (再版)》的作品下：两边一样，没有版本名
     expect(planMusic({ ...retitled, workTitle: "范特西 (再版)" })!.next.attributes).not.toHaveProperty("editionName");
     // 原来存的版本名对不上了：去掉，别的字段不动
     const plan = planMusic(imported)!;
@@ -66,6 +73,113 @@ describe("唱片按现在的规则重算", () => {
 
   it("原始资料里没有唱片名的重算不了", () => {
     expect(planMusic({ ...imported, raw: {} })).toBeNull();
+  });
+});
+
+describe("作品跟着条目重算", () => {
+  // 名下就这一个条目的作品，现在存着的资料和条目上写的不一样
+  const work: WorkState = {
+    workId: "w1",
+    title: "范特西",
+    attributes: { artist: "周杰倫", genre: "流行" },
+    popularity: 100_000,
+    chineseName: null,
+    aliases: [],
+    checked: false,
+  };
+  const artistChanges = [
+    { field: "work.artist", before: "周杰倫", after: "周杰伦" },
+    { field: "work.genre", before: "流行", after: undefined },
+    { field: "work.albumType", before: undefined, after: "album" },
+    { field: "work.firstReleaseYear", before: undefined, after: 2001 },
+  ];
+
+  it("唱片的版本重算时，它的作品也换成条目上写的：标题、艺术家、专辑类型、首发年份、流派", () => {
+    const plan = planMusic({ ...imported, work })!;
+    expect(plan.changes.slice(0, 5).map((change) => change.field)).toEqual([
+      "raw.descriptors",
+      "raw.genre",
+      "edition.format",
+      "edition.mediaFormat",
+      "edition.releaseDate",
+    ]);
+    expect(plan.changes.slice(5)).toEqual(artistChanges);
+    expect(plan.next.work).toEqual({
+      workId: "w1",
+      changes: artistChanges.map(({ field, ...change }) => ({ ...change, field: field.slice("work.".length) })),
+      set: { attributes: { artist: "周杰伦", albumType: "album", firstReleaseYear: 2001 } },
+    });
+  });
+
+  it("连着作品套过一遍、照算出来的样子存回去以后，再算一遍什么都不用改", () => {
+    const plan = planMusic({ ...imported, work })!;
+    expect(
+      planMusic({
+        ...imported,
+        attributes: plan.next.attributes,
+        raw: plan.next.raw,
+        work: { ...work, attributes: plan.next.work!.set.attributes! },
+      }),
+    ).toBeNull();
+  });
+
+  it("作品改了标题，版本名按改了以后的标题算", () => {
+    const retitled = { ...imported, raw: { ...imported.raw, title: "范特西 (再版)" } };
+    // 先按挂在《范特西》下的样子存着：版本名是条目的标题
+    const stored = planMusic(retitled)!.next.attributes;
+    expect(stored).toMatchObject({ editionName: "范特西 (再版)" });
+    const plan = planMusic({
+      ...retitled,
+      raw: planMusic(retitled)!.next.raw,
+      attributes: stored,
+      work: { ...work, title: "范特西" },
+    })!;
+    expect(plan.next.work!.set.title).toBe("范特西 (再版)");
+    // 条目的标题成了作品的标题：版本名去掉了
+    expect(plan.changes[0]).toEqual({ field: "edition.editionName", before: "范特西 (再版)", after: undefined });
+    expect(plan.next.attributes).not.toHaveProperty("editionName");
+  });
+
+  it("作品什么都不用改时，版本照常重算，计划里没有作品", () => {
+    const plan = planMusic({
+      ...imported,
+      work: { ...work, attributes: { artist: "周杰伦", albumType: "album", firstReleaseYear: 2001 } },
+    })!;
+    expect(plan.changes.map((change) => change.field)).toEqual([
+      "raw.descriptors",
+      "raw.genre",
+      "edition.format",
+      "edition.mediaFormat",
+      "edition.releaseDate",
+    ]);
+    expect(plan.next.work).toBeUndefined();
+  });
+
+  it("热度是条目上的评价人数；别的叫法给了才比，人工核对过的不动", () => {
+    const facts = { title: "范特西", attributes: work.attributes };
+    expect(planWork(work, { ...facts, popularity: 100_000 })).toBeNull();
+    expect(planWork(work, { ...facts, popularity: 120_000 })).toEqual({
+      workId: "w1",
+      changes: [{ field: "popularity", before: 100_000, after: 120_000 }],
+      set: { popularity: 120_000 },
+    });
+    expect(planWork(work, { ...facts, popularity: null })).toMatchObject({ set: { popularity: null } });
+
+    const named = { ...facts, chineseName: null, aliases: ["Fantasy"] };
+    expect(planWork(work, named)).toEqual({
+      workId: "w1",
+      changes: [{ field: "aliases", before: [], after: ["Fantasy"] }],
+      set: { aliases: ["Fantasy"] },
+    });
+    expect(planWork({ ...work, checked: true }, named)).toBeNull();
+  });
+
+  it("标题变了也写进去", () => {
+    expect(planWork(work, { title: "范特西 (再版)", attributes: work.attributes })).toEqual({
+      workId: "w1",
+      changes: [{ field: "title", before: "范特西", after: "范特西 (再版)" }],
+      set: { title: "范特西 (再版)" },
+    });
   });
 });
 
@@ -97,102 +211,35 @@ describe("书的装帧归到模板里的写法上", () => {
   });
 });
 
-describe("同一本书分成了几个作品", () => {
-  const day = (n: number) => new Date(Date.UTC(2026, 10, n));
-  const book = (
-    id: string,
-    title: string,
-    author: string | null,
-    popularity: number | null,
-    editions = 1,
-    created = 27,
-    editionAuthors: readonly string[] = [],
-  ): BookWork => ({
-    id,
-    title,
-    author,
-    editionAuthors,
-    popularity,
-    editions,
-    createdAt: day(created),
+describe("书的作品按条目重算", () => {
+  it("标题和作者是条目页上写的；原始资料里没有书名的算不了", () => {
+    expect(bookWork({ title: "围城", author: "钱锺书", publisher: "人民文学出版社" })).toEqual({
+      title: "围城",
+      attributes: { author: "钱锺书" },
+    });
+    expect(bookWork({ title: "围城", author: null })).toEqual({ title: "围城", attributes: {} });
+    expect(bookWork({ author: "某人" })).toBeNull();
   });
 
-  it("书名只差标点、作者只差国别标记的算同一本：留热度最大的，热度取几个里最大的", () => {
-    const groups = groupBooks([
-      book("a", "2001：太空漫游", "[英] 阿瑟·克拉克", 27752),
-      book("b", "2001太空漫游", "[英] 阿瑟·克拉克", 8135),
-      book("c", "无人生还", "[英] 阿加莎·克里斯蒂", 172200),
-      book("d", "无人生还", "阿加莎·克里斯蒂", 10292),
-      book("e", "苏菲的世界", "[挪] 乔斯坦·贾德", 65300),
-      book("f", "苏菲的世界", "[挪威] 乔斯坦·贾德", 15998),
-      book("g", "百年孤独", "[哥伦比亚] 加西亚·马尔克斯", 200000),
-    ]);
-    expect(groups.map((group) => [group.keep.id, group.removed.map((work) => work.id), group.popularity])).toEqual([
-      ["a", ["b"], 27752],
-      ["c", ["d"], 172200],
-      ["e", ["f"], 65300],
-    ]);
-  });
-
-  it("名字本身写得不一样的、书名一样的另一本书，都不算同一本", () => {
-    expect(
-      groupBooks([
-        book("a", "卡拉马佐夫兄弟", "[俄] 陀思妥耶夫斯基", 57238),
-        book("b", "卡拉马佐夫兄弟", "[俄] 费奥多尔·陀思妥耶夫斯基", 30288),
-        book("c", "人生", "路遥", 30000),
-        book("d", "人生", "某别人", 20000),
-      ]),
-    ).toEqual([]);
-  });
-
-  it("作者是同一个人、写法不一样的也算同一本：一边只有英文名另一边两个都写的，后面多带了别的写法的；隔着中间那个连得上的也并成一组", () => {
-    const groups = groupBooks([
-      book("a", "最好的告别", "[美] 阿图·葛文德（Atul Gawande）", 20000),
-      book("b", "最好的告别", "Atul Gawande", 500),
-      // 书名一样，作者是另一个人：不并
-      book("c", "最好的告别", "阿加莎·克里斯蒂 (Agatha Christie)", 100),
-      // 只有英文名的和只有中文名的直接比不是一个人，可都和中间那个（两个名字都写的）是同一个人
-      book("e", "Fearless", "Taylor Swift", 1000),
-      book("f", "Fearless", "Taylor Swift 泰勒·斯威夫特", 900),
-      book("g", "Fearless", "泰勒·斯威夫特", 800),
-    ]);
-    expect(groups.map((group) => [group.keep.id, group.removed.map((work) => work.id), group.popularity])).toEqual([
-      ["a", ["b"], 20000],
-      ["e", ["f", "g"], 1000],
-    ]);
-  });
-
-  it("名下一个作者都认不出的不并：没有作者就没法确认是同一本书", () => {
-    expect(
-      groupBooks([book("a", "论语", null, 100), book("b", "论语", null, 50), book("c", "论语", "孔子", 20)]),
-    ).toEqual([]);
-  });
-
-  it("作者也看名下各个版本自己的：一个只有中文名、一个只有英文名的，作品上的作者对不上，靠版本上两个名字都写的那一个连起来", () => {
-    // 只看作品上记的作者，这两个是两个人（见 title-keys.ts 的 samePerson）
-    expect(samePerson("阿加莎·克里斯蒂", "Agatha Christie")).toBe(false);
-    const groups = groupBooks([
-      book("a", "无人生还", "阿加莎·克里斯蒂", 172200),
-      book("b", "无人生还", "Agatha Christie", 10292, 1, 27, ["[英] 阿加莎·克里斯蒂 (Agatha Christie)"]),
-    ]);
-    expect(groups.map((group) => [group.keep.id, group.removed.map((work) => work.id)])).toEqual([["a", ["b"]]]);
-    // 作品上没有作者的，名下版本有作者也算
-    expect(
-      groupBooks([book("c", "书", null, 100, 1, 27, ["某人"]), book("d", "书", "某人", 50)]).map((group) => group.keep.id),
-    ).toEqual(["c"]);
-  });
-
-  it("一样热时留版本多的，再留先导进来的", () => {
-    const [group] = groupBooks([
-      book("late", "书", "某人", null, 1, 28),
-      book("early", "书", "某人", null, 1, 27),
-      book("many", "书", "某人", null, 2, 29),
-    ]);
-    expect(group.keep.id).toBe("many");
-    expect(group.removed.map((work) => work.id).sort()).toEqual(["early", "late"]);
-    // 都没有热度时热度留空，不是 0
-    expect(group.popularity).toBeNull();
-    const [tie] = groupBooks([book("late", "书", "某人", 100, 1, 28), book("early", "书", "某人", 100, 1, 27)]);
-    expect(tie.keep.id).toBe("early");
+  it("作品跟着条目换标题和作者。书不记别的叫法，这一项不给：作品上原来的不动", () => {
+    const work: WorkState = {
+      workId: "w2",
+      title: "围城：钱锺书代表作",
+      attributes: {},
+      popularity: 20_000,
+      chineseName: null,
+      aliases: [],
+      checked: false,
+    };
+    expect(planWork(work, bookWork({ title: "围城", author: "钱锺书" })!)).toEqual({
+      workId: "w2",
+      changes: [
+        { field: "title", before: "围城：钱锺书代表作", after: "围城" },
+        { field: "author", before: undefined, after: "钱锺书" },
+      ],
+      set: { title: "围城", attributes: { author: "钱锺书" } },
+    });
+    // 热度不从原始资料里重算，原来的不动
+    expect(planWork(work, bookWork({ title: "围城：钱锺书代表作" })!)).toBeNull();
   });
 });

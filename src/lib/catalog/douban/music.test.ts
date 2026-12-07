@@ -10,7 +10,6 @@ import {
   splitMusicInfo,
   type DoubanMusic,
 } from "./music.ts";
-import { albumWorkOf, releaseInfo } from "../music-albums.ts";
 import { normalizeDate } from "../../core/partial-date.ts";
 import { BUILT_IN } from "../../templates/built-in.ts";
 import {
@@ -275,7 +274,7 @@ describe("解析音乐榜单页", () => {
       rank: null,
       tags: [],
     });
-    const work = albumWorkOf([releaseInfo("1", release.raw)]);
+    const work = release.work;
     expect(work.attributes).toEqual({ albumType: "album", firstReleaseYear: 2009, genre: "流行" });
     expect(work.title).toBe("汉娜·蒙塔娜");
   });
@@ -462,14 +461,13 @@ describe("解析唱片条目页", () => {
       genre: "流行",
       releaseDate: "2003-07-31",
     });
-    // 作品按这一个版本算：艺术家、专辑类型、首发年份、流派在作品层，热度是评价人数，豆瓣的专辑编号记在作品上。
+    // 作品就是这一个条目：艺术家、专辑类型、首发年份、流派在作品层，热度是评价人数。豆瓣的专辑编号只记在原始资料里。
     // 唱片不挑中文名：条目页上的“又名”是繁体写法，照收当别名
-    const work = albumWorkOf([releaseInfo("1406522", release.raw)]);
+    const work = release.work;
     expect(work).toEqual({
       title: "叶惠美",
       attributes: { artist: "周杰伦", albumType: "album", firstReleaseYear: 2003, genre: "流行" },
       popularity: 119496,
-      albumId: "103820",
       chineseName: null,
       aliases: ["葉惠美"],
     });
@@ -562,12 +560,11 @@ describe("映射成要写进目录的资料", () => {
       rank: null,
       genre: "摇滚",
     });
-    const work = albumWorkOf([releaseInfo("5344708", release.raw)]);
+    const work = release.work;
     expect(work).toEqual({
       title: "万能青年旅店",
       attributes: { artist: "万能青年旅店", albumType: "album", firstReleaseYear: 2010, genre: "摇滚" },
       popularity: 100151,
-      albumId: null,
       chineseName: null,
       // 标题后面小一号的那个外文名是别名
       aliases: ["Omnipotent Youth Society"],
@@ -593,7 +590,7 @@ describe("映射成要写进目录的资料", () => {
 
   it("缺的字段就空着，不会编一个出来", () => {
     const [album] = parseMusicListPage(fantasy);
-    expect(albumWorkOf([releaseInfo(album.subjectId, toMusicRelease({ ...album, artist: null }).raw)]).attributes).toEqual({
+    expect(toMusicRelease({ ...album, artist: null }).work.attributes).toEqual({
       albumType: "album",
       firstReleaseYear: 2001,
       genre: "流行",
@@ -757,7 +754,7 @@ describe("唱片的版本层", () => {
   it("版本层的字段和 toMusicEdition 一样；又名照页面上写的记，同标题一模一样的、只差写法的也记", () => {
     expect(toMusicRelease(album).attributes).toEqual(toMusicEdition(album));
     expect(toMusicRelease(album).raw).toMatchObject({ originalTitle: null });
-    // 豆瓣上就有人把名字又写进了又名：照记，是别名不是别名留给取别名的时候去看（见 music-albums.ts 的 albumNames）
+    // 豆瓣上就有人把名字又写进了又名：照记，记进别名的事见 toMusicWork
     expect(toMusicRelease({ ...album, originalTitle: "范特西" }).raw).toMatchObject({ originalTitle: "范特西" });
     // 前后的空白去掉，中间连着的空白压成一个，同页面上别的资料一样
     expect(toMusicRelease({ ...album, originalTitle: "   范特西  /  Fantasy " }).raw).toMatchObject({

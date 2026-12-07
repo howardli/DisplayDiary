@@ -63,7 +63,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `spaces/` | 登录后的默认空间（第一次用到时建出来，`mutations.ts`）；`guard.ts` 里是页面和服务器操作开头的那两件事：认登录、找默认空间 | `db`、`auth` |
 | `add/` | 添加页的几个入口之间传递的东西（记在网址上的照片、关键词、入口），和跟着它们的两条上限（标题的字数 `TITLE_MAX`、照片的张数 `MAX_PHOTOS`） | — |
 | `api/` | 给浏览器用的接口函数和返回值的类型，一个接口一个文件，对应 `src/app/api/<名字>/route.ts` | `templates`、`works`、`items` |
-| `catalog/` | 公共目录：`douban/` 解析豆瓣的书和唱片，`launchbox/` 读 LaunchBox 的游戏数据库并同步，`store/` 把资料和封面写进目录；根上是收录（`adopt.ts`）、中文名和别名（`aliases.ts`）、按新规则重算（`rebuild.ts`）、把专辑归到一起（`music-albums.ts`）、从存下来的原始资料里读出一项（`raw.ts`） | `db`、`core`、`templates`、`works`、`images`、`storage` |
+| `catalog/` | 公共目录：`douban/` 解析豆瓣的书和唱片，`launchbox/` 读 LaunchBox 的游戏数据库并同步，`store/` 把资料和封面写进目录；根上是收录（`adopt.ts`）、中文名和别名（`aliases.ts`）、按新规则重算（`rebuild.ts`）、从存下来的原始资料里读出一项（`raw.ts`）。目录里的书和唱片一个条目一个作品、一个版本（`store/subjects.ts`），不归并；只有游戏按标题归成一个作品（`launchbox/editions.ts`） | `db`、`core`、`templates`、`works`、`images`、`storage` |
 | `items/` | 藏品：`types.ts` 是交给页面的数据，`filters.ts` 是筛选条件和网址，`payload.ts` 是提交上来的数据，`save/` 是保存的几步，`queries/` 是查询，`mutations.ts` 是删除，`actions.ts` 是服务器操作 | `db`、`core`、`templates`、`tags`、`categories`、`works`、`media`、`images`、`spaces`、`auth`、`add` |
 | `areas/` | 盒子（表和函数的名字里还是 area）：查询、改动、顺序（`order.ts`）、链接（`links.ts`）、名字长度（`model.ts`）、服务器操作 | `db`、`core`、`templates`、`categories`、`items`、`images`、`spaces` |
 

@@ -1,4 +1,5 @@
-// 把豆瓣读书的热门书导进公共目录，录入时可以直接引用。
+// 把豆瓣读书的热门书导进公共目录，录入时可以直接引用。一条豆瓣条目是一个作品、一个版本，目录里的书不归并
+// （见 src/lib/catalog/store/subjects.ts）。
 //
 // 用法：
 //   npm run catalog:books                                 Top 250
@@ -7,8 +8,7 @@
 //                                                        从豆瓣用户整理的高分书单里补经典，只留 9 分以上、5000 人以上评价的
 //   npm run catalog:books -- --subject 36892731            指定的条目
 //   npm run catalog:books -- --file books.json            从准备好的 JSON 导入，不访问豆瓣
-//   npm run catalog:books -- --refresh                    已经导进来的条目逐个重读条目页，版本上的资料和原始资料换成现在的，
-//                                                        作品的作者也按名下的版本重算（见 src/lib/catalog/book-works.ts）
+//   npm run catalog:books -- --refresh                    已经导进来的条目逐个重读条目页，版本上的资料、原始资料和作品换成现在的
 //                                                        （原始资料以前存得不全：作者、译者、ISBN、装帧和完整的出版日期没有留）
 // 都可以加 --limit 50（本次最多处理多少条）和 --no-covers（只写资料，不下载封面）。
 //

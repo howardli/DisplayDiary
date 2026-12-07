@@ -1,4 +1,4 @@
-// 把外部资料写进公共目录的几种做法（见同目录的 books.ts、music.ts、editions.ts）共用的事：导入的结果和选项。
+// 把外部资料写进公共目录的几种做法（见同目录的 editions.ts、subjects.ts，还有用它的 books.ts、music.ts）共用的事：导入的结果和选项。
 // 这里只有类型。
 
 /** 封面挂在版本上：封面是某一次发行的图，是版本层的资料，作品自己不存封面。 */
@@ -14,8 +14,8 @@ export interface ImportOutcome {
   coverAdded: boolean;
   // 这张封面是换掉原来那张的。只有 importEdition 会换封面，别的导入没给就是没有
   replacedCover?: boolean;
-  // 这一条这次有没有东西变了（资料变了、封面换了）。
-  // importEdition、importMusic 和重读过的书（见 importBook）做“没变就不动”，别的导入每次都写，没给就当是变了
+  // 这一条这次有没有东西变了。三个导入都做“没变就不动”，资料一模一样时是 false；封面看 coverAdded
+  // （importEdition 是连封面一起比的，换了封面也算变了）
   changed?: boolean;
   // 这个版本这次挪到了另一个作品下。只有 importEdition 会挪，别的导入没给就是没有
   moved?: boolean;

@@ -1,4 +1,4 @@
-// 在公共目录里按外部编号找东西：这个编号指向哪个版本、哪个作品，一个版本现在的封面。
+// 在公共目录里按外部编号找东西：这个编号指向哪个版本、一个版本现在的封面。
 // 还有比两份资料是不是一模一样的 sameData：导入时靠它做“没变就不动”。
 // 数据库连接由调用方传入，脚本和服务器接口都能用。只能在服务器端或脚本里使用；相对路径带着扩展名，脚本要用 node 直接加载这个文件。
 import { and, eq } from "drizzle-orm";
@@ -18,20 +18,6 @@ export async function findEdition(
     .where(and(eq(externalIds.source, source), eq(externalIds.externalId, externalId)))
     .limit(1);
   return row ?? null;
-}
-
-/** 这个外部编号指向的作品。 */
-export async function findWork(
-  db: Database,
-  source: string,
-  externalId: string,
-): Promise<{ workId: string } | null> {
-  const [row] = await db
-    .select({ workId: externalIds.workId })
-    .from(externalIds)
-    .where(and(eq(externalIds.source, source), eq(externalIds.externalId, externalId)))
-    .limit(1);
-  return row?.workId ? { workId: row.workId } : null;
 }
 
 /** 一个版本现在的封面连同它的来源地址，没有时是 null。 */

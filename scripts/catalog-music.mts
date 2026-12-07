@@ -1,10 +1,10 @@
 // 把豆瓣音乐的热门唱片导进公共目录，录入时可以直接引用。
 // 榜单页（Top 250、流派页）只用来列出候选和取名次，每张唱片的资料都从它的条目页读：条目页上每一项有自己的标签，
 // 还多出出版者、条形码、唱片数、ISRC、“其他版本”（专辑编号）、曲目和简介。
-// 一个条目是一个版本，归到同一张专辑的作品下（怎么算同一张见 src/lib/catalog/music-albums.ts）。
+// 一条豆瓣条目是一个作品、一个版本，目录里的唱片不归并（见 src/lib/catalog/store/subjects.ts）。
 // 封面挂在版本上；作品自己不存封面，界面上给它显示的图取它最早的那个有封面的版本。
-// 版本上按条目页写的记着形态、媒体格式、发行日期、厂牌、条码（见 src/lib/catalog/douban/music-release.ts 的 toMusicEdition），
-// 条目的标题和作品的不一样时还有版本名；作品上按名下的版本算出艺术家、专辑类型、首发年份、流派（见 music-albums.ts）。
+// 版本上按条目页写的记着形态、媒体格式、发行日期、厂牌、条码（见 src/lib/catalog/douban/music-release.ts 的 toMusicEdition）；
+// 作品上记着艺术家、专辑类型、首发年份、流派，都是条目上写的（见 toMusicWork）。
 // 条目页上没写介质的，这些留空。
 //
 // 用法：
@@ -121,7 +121,7 @@ interface Known {
   subjectId: string;
   raw: Record<string, unknown>;
   coverSource: string | null;
-  // 挂着的那个作品的热度（一张专辑取它几个版本里最大的）
+  // 挂着的那个作品的热度，也就是这个条目的评价人数
   popularity: number | null;
 }
 
