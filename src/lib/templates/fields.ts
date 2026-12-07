@@ -1,17 +1,18 @@
-// 用户在模板上自己加的字段：长什么样、怎么校验，以及怎么和自带的字段合成一个模板实际用的字段。
-// 都是不查数据库的纯函数，表单（浏览器）、服务器、测试共用同一套规则，
-// 所以这里不引入只能在服务器上用的东西。结构上的校验（zod）另放在 schema.ts。
-// 相对路径带着扩展名，是为了和同目录的 registry.ts 保持一致。
-
+import { DEFAULT_FIELDS } from "./built-in.ts";
 import {
-  DEFAULT_FIELDS,
-  hasEditionFields,
   type FieldDef,
   type FieldKind,
   type Format,
   type Layer,
   type TemplateDef,
-} from "./registry.ts";
+  hasEditionFields,
+} from "./definition.ts";
+
+// 用户在模板上自己加的字段：长什么样、怎么校验，以及怎么和自带的字段合成一个模板实际用的字段。
+// 都是不查数据库的纯函数，表单（浏览器）、服务器、测试共用同一套规则，
+// 所以这里不引入只能在服务器上用的东西。结构上的校验（zod）另放在 schema.ts。
+// 相对路径带着扩展名，是为了和同目录的 definition.ts、built-in.ts 保持一致。
+
 
 /** 一个自己加的字段存进数据库时的样子。 */
 export interface OwnField {

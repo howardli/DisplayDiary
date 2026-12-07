@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planBinding, planMusic, groupBooks, type BookWork, type MusicState } from "./rebuild.ts";
-import { samePerson } from "./title-keys.ts";
+import { samePerson } from "../works/title-keys.ts";
 
 // 一个唱片的版本当初导进来时的样子：版本层是空的，那一行没写流派、最后一段是介质，被当成了流派
 const imported: MusicState = {

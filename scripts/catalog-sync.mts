@@ -31,19 +31,12 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { METADATA_URL, SOURCE } from "../src/lib/catalog/launchbox.ts";
-import {
-  archiveFingerprint,
-  needDownload,
-  readRemoteArchive,
-  type RemoteArchive,
-  type SyncPlan,
-  type SyncState,
-} from "../src/lib/catalog/launchbox-sync.ts";
-import { importedState } from "../src/lib/catalog/store.ts";
+import { METADATA_URL, SOURCE } from "../src/lib/catalog/launchbox/metadata.ts";
+import type { SyncPlan } from "../src/lib/catalog/launchbox/sync.ts";
 import { CATALOG_USER_AGENT } from "../src/lib/catalog/user-agent.ts";
 import { openDb, openImportLock, option } from "./lib/cli.mts";
-import { BlockedError, reportBlocked } from "./lib/douban-page.mts";
+import { BlockedError } from "../src/lib/catalog/douban/block.ts";
+import { reportBlocked } from "./lib/douban-page.mts";
 import { tallyLine } from "./lib/import-works.mts";
 import {
   DEFAULT_UNCOVERED,
@@ -59,6 +52,14 @@ import {
   sleep,
   type SyncRun,
 } from "./lib/launchbox.mts";
+import { importedState } from "../src/lib/catalog/store/state.ts";
+import {
+  archiveFingerprint,
+  needDownload,
+  readRemoteArchive,
+  type RemoteArchive,
+  type SyncState,
+} from "../src/lib/catalog/launchbox/sync-state.ts";
 
 const USAGE =
   "用法：npm run catalog:sync [-- --dry-run] [--offline] [--file <文件>] [--no-covers] [--no-wait]";

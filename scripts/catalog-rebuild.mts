@@ -16,18 +16,8 @@
 // 可以重复运行：套过一遍以后再跑，什么都不会变。
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { editions, externalIds, works } from "../src/db/schema.ts";
-import {
-  albumType,
-  planAlbums,
-  releaseInfo,
-  type AlbumEdition,
-  type AlbumGroupPlan,
-  type AlbumPlan,
-  type AlbumWork,
-  type AlbumWorkState,
-} from "../src/lib/catalog/music-albums.ts";
+import { albumType, releaseInfo, type AlbumWork } from "../src/lib/catalog/music-albums.ts";
 import { bookAuthorOf, type BookEditionAuthor } from "../src/lib/catalog/book-works.ts";
-import { refreshBookAuthor, sameData } from "../src/lib/catalog/store.ts";
 import {
   describeChange,
   groupBooks,
@@ -42,6 +32,15 @@ import {
 } from "../src/lib/catalog/rebuild.ts";
 import { openDb } from "./lib/cli.mts";
 import type { Db } from "./lib/import-works.mts";
+import { refreshBookAuthor } from "../src/lib/catalog/store/books.ts";
+import { sameData } from "../src/lib/catalog/store/lookup.ts";
+import {
+  planAlbums,
+  type AlbumEdition,
+  type AlbumGroupPlan,
+  type AlbumPlan,
+  type AlbumWorkState,
+} from "../src/lib/catalog/music-album-plan.ts";
 
 const USAGE =
   "用法：npm run catalog:rebuild [-- --apply] [-- --no-merge]     不带 --apply 是只看会改什么，什么都不动；--no-merge 是先不并、只重算资料";

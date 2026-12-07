@@ -25,9 +25,9 @@ import {
   type AliasUpdate,
   type AliasWork,
 } from "../src/lib/catalog/aliases.ts";
-import { titleKey } from "../src/lib/catalog/launchbox.ts";
 import { openDb, option } from "./lib/cli.mts";
 import type { Db } from "./lib/import-works.mts";
+import { titleKey } from "../src/lib/works/title-keys.ts";
 
 const USAGE =
   "用法：npm run catalog:aliases [-- --apply <别名文件>] [--without <名单>]\n" +
@@ -46,7 +46,7 @@ const aliasEntries = applyPath ? parseAliases(await readFile(applyPath, "utf8"))
 const without = withoutPath ? parseWithoutAliases(await readFile(withoutPath, "utf8")) : [];
 const writing = applyPath !== undefined || withoutPath !== undefined;
 
-// 一条语句里的参数不能太多，分批写（同 store.ts 的 refreshPopularity）
+// 一条语句里的参数不能太多，分批写（同 store/state.ts 的 refreshPopularity）
 const BATCH = 5000;
 
 /** 把 --apply 算出来的写进库：换成新的中文名和别名、记上核对时间。不经过 drizzle 的 set，更新时间不动。 */

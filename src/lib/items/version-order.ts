@@ -1,7 +1,9 @@
+import { findField, valueLabel } from "../templates/values.ts";
+import type { TemplateDef, FieldDef } from "../templates/definition.ts";
+
 // 给一个作品的版本排序：用过的排前面，其次是这个人平时收得多的平台、地区、介质，最后保持原来的先后。
 // 还要挑出用来做筛选标签的字段。这里只做计算，服务器和客户端都能用。
 
-import { findField, valueLabel, type TemplateDef, type FieldDef } from "@/lib/templates/registry";
 
 /** 排序和筛选要看的那几项。 */
 export interface VersionLike {

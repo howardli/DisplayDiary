@@ -1,12 +1,10 @@
 // 把一串条目逐个写进公共目录，每导一个报一声，最后报总数。导入脚本共用。
 
-import {
-  CoverRefusedError,
-  importEdition,
-  type ImportOutcome,
-  type ImportOptions,
-} from "../../src/lib/catalog/store.ts";
-import { BlockedError, pauseBetweenCovers } from "./douban-page.mts";
+import { BlockedError } from "../../src/lib/catalog/douban/block.ts";
+import { pauseBetweenCovers } from "./douban-page.mts";
+import { CoverRefusedError } from "../../src/lib/catalog/store/covers.ts";
+import { importEdition } from "../../src/lib/catalog/store/editions.ts";
+import type { ImportOutcome, ImportOptions } from "../../src/lib/catalog/store/types.ts";
 
 // 图片服务器连着拒绝这么多张封面，就当它开始限制这台机器了，停下来
 const MAX_REFUSED_IN_A_ROW = 3;

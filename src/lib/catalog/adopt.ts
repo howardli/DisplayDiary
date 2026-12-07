@@ -1,5 +1,5 @@
 // 目录里新收录了一样东西以后，把各空间自己录的同一样东西归过去。
-// 手填保存时系统会先认一认这样东西在不在，认出来了就归到已有的下面（见 items/same-thing.ts 和 items/save.ts）。
+// 手填保存时系统会先认一认这样东西在不在，认出来了就归到已有的下面（见 works/same-thing.ts 和 items/save/index.ts）。
 // 可是有很多东西是自己先录的，目录里后来才有。这里管的是后半截：目录收录了它以后，把先前自己录的那一份并过来。
 // 比法和保存时用的是同一套，只是时间反过来了。
 //
@@ -12,8 +12,6 @@
 // 要在事务里调用，和导入是同一次写入。只能在服务器端或脚本里使用；相对路径带着扩展名，脚本要用 node 直接加载这个文件。
 
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
-import type { ExtractTablesWithRelations } from "drizzle-orm";
-import type { PostgresJsDatabase, PostgresJsTransaction } from "drizzle-orm/postgres-js";
 import {
   editions,
   items,
@@ -22,21 +20,15 @@ import {
   workRelations,
   type Media,
 } from "../../db/schema.ts";
-import type * as schema from "../../db/schema.ts";
-import { BUILT_IN, BUILT_IN_TEMPLATE_IDS, type BuiltInTemplateId } from "../templates/registry.ts";
+import type { Database, Tx } from "../../db/types.ts";
 import {
   chunkSpellings,
   sameRelease,
   sameThing,
   titleChunks,
   type ThingLike,
-} from "../items/same-thing.ts";
-
-type Db = PostgresJsDatabase<typeof schema>;
-type Tx = PostgresJsTransaction<
-  typeof schema,
-  ExtractTablesWithRelations<typeof schema>
->;
+} from "../works/same-thing.ts";
+import { BUILT_IN, BUILT_IN_TEMPLATE_IDS, type BuiltInTemplateId } from "../templates/built-in.ts";
 
 /** 事务提交之后要删掉的图片文件的记录：换成目录版本的自己填的版本带着封面。 */
 type Doomed = Pick<Media, "id" | "originalKey" | "mediumKey" | "thumbKey">;
@@ -46,7 +38,7 @@ export interface Adopted {
   works: number;
   // 换成了目录里版本的藏品有几件
   items: number;
-  // 要删的封面文件。记录已经在事务里删掉了，文件要等提交之后再删（见 store.ts 的 removeFiles）
+  // 要删的封面文件。记录已经在事务里删掉了，文件要等提交之后再删（见 store/covers.ts 的 removeFiles）
   doomed: Doomed[];
 }
 
@@ -72,7 +64,7 @@ const workRow = {
   aliases: works.aliases,
 } as const;
 
-/** 作品的中文名和别名拼成一串，按它模糊找用。和 items/queries.ts 的 aliasText 一样：这两列上没有索引，整张表扫。 */
+/** 作品的中文名和别名拼成一串，按它模糊找用。和 items/queries/sql.ts 的 aliasText 一样：这两列上没有索引，整张表扫。 */
 const aliasText = () =>
   sql`concat_ws(' ', ${works.chineseName}, array_to_string(${works.aliases}, ' '))`;
 
@@ -243,7 +235,7 @@ export async function adoptOwnThings(tx: Tx, workId: string): Promise<Adopted> {
 }
 
 /** 自己录的、目录里其实已经有同一样东西的作品（按自带的模板记的才算）。只读。 */
-export async function listLeftovers(db: Db): Promise<{ own: WorkRow; twin: WorkRow }[]> {
+export async function listLeftovers(db: Database): Promise<{ own: WorkRow; twin: WorkRow }[]> {
   return db.transaction(async (tx) => {
     const own = await tx
       .select(workRow)
@@ -262,7 +254,7 @@ export async function listLeftovers(db: Db): Promise<{ own: WorkRow; twin: WorkR
  * 把 listLeftovers 列出来的都并过去。一次事务：要么全并，要么一样都不动。
  * 导入时已经顺手并过新收录的（见 adoptOwnThings），这里是收以前攒下的。交回改了多少、要删的文件。
  */
-export async function adoptLeftovers(db: Db): Promise<Adopted> {
+export async function adoptLeftovers(db: Database): Promise<Adopted> {
   const leftovers = await listLeftovers(db);
   return db.transaction(async (tx) => {
     const result = nothingAdopted();

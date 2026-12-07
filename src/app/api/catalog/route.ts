@@ -1,11 +1,11 @@
-import { getSession } from "@/lib/auth";
-import { db } from "@/db";
-import { parseDoubanLink } from "@/lib/catalog/douban-link";
-import { doubanPausedReason, noteBlocked, oneAtATime } from "@/lib/catalog/douban-live";
-import { findImportedByLink, importByLink } from "@/lib/catalog/douban-subject";
-import { getEditionForForm } from "@/lib/items/queries";
-import { getDefaultSpaceId } from "@/lib/spaces";
-import type { CatalogImport } from "@/components/item-form/suggestions";
+import { getSession } from "@/lib/auth/session";
+import { db } from "@/db/index";
+import { parseDoubanLink } from "@/lib/catalog/douban/link";
+import { doubanPausedReason, noteBlocked, oneAtATime } from "@/lib/catalog/douban/live";
+import { findImportedByLink, importByLink } from "@/lib/catalog/douban/subject";
+import { ensureDefaultSpaceId } from "@/lib/spaces/mutations";
+import { getEditionForForm } from "@/lib/items/queries/lookup";
+import type { CatalogImport } from "@/lib/api/catalog";
 
 // 现在不去问豆瓣的原因，界面上照这句话说
 const PAUSED_MESSAGE = {
@@ -15,7 +15,7 @@ const PAUSED_MESSAGE = {
 
 /**
  * 录入时用：贴来一个豆瓣的书或唱片的条目链接，把它收录进公共目录，回答可以直接选用的那个版本。
- * 目录里已经有了就不用去问豆瓣。要去问时守着现场查的规矩（见 src/lib/catalog/douban-live.ts）：
+ * 目录里已经有了就不用去问豆瓣。要去问时守着现场查的规矩（见 src/lib/catalog/douban/live.ts）：
  * 一次一个，被拦了就停下，两个小时之内不再去。
  */
 export async function POST(request: Request) {
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     );
   }
   const link = parsed.link;
-  const spaceId = await getDefaultSpaceId();
+  const spaceId = await ensureDefaultSpaceId();
 
   // 目录里有了就不去问豆瓣，也不受“刚被拦过、歇一会儿”的限制
   const already = await findImportedByLink(db, link);

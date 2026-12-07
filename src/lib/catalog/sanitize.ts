@@ -1,7 +1,7 @@
 // 从外部拿到的字段，导入前按类别字段的规则过一遍。
 
-import type { TemplateDef, Format, Layer } from "../templates/registry.ts";
 import { layerSchema, type Attributes } from "../templates/validation.ts";
+import type { TemplateDef, Format, Layer } from "../templates/definition.ts";
 
 /**
  * 丢掉不合规的字段，其余的规范化后留下。

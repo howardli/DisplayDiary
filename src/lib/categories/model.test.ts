@@ -7,7 +7,7 @@ import {
   isFreeCategory,
   sortCategories,
   type CategoryInfo,
-} from "./model";
+} from "./model.ts";
 
 const info = (id: string, templateId: string | null, name = id): CategoryInfo => ({
   id,

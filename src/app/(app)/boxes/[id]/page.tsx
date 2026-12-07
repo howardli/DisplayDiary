@@ -1,19 +1,19 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { UNASSIGNED_ID, boxHref } from "@/lib/areas/links";
 import { getBox, getUnassigned, listAreas } from "@/lib/areas/queries";
-import { requireSession } from "@/lib/auth";
 import { planRow } from "@/lib/images/layout";
-import type { SearchParams } from "@/lib/items/filters";
-import { listItems } from "@/lib/items/queries";
-import { getDefaultSpaceId } from "@/lib/spaces";
-import { BoxView, type BoxCard } from "@/components/boxes/box-page";
-import { FilterBar } from "@/components/filter-bar";
-import { FlatList, readFilters } from "@/components/collection-view";
-import { ItemCard as Card } from "@/components/item-card";
-import { ListSkeleton } from "@/components/page-bits";
+import { firstParam, type SearchParams } from "@/lib/items/filters";
+import { requestSpace } from "@/lib/spaces/guard";
+import type { BoxCard } from "@/components/boxes/box-content";
+import { BoxView } from "@/components/boxes/box-page";
+import { FilterBar } from "@/components/collection/filter-bar";
+import { FlatList } from "@/components/collection/flat-list";
+import { readFilters } from "@/lib/items/queries/filters";
+import { ItemCard as Card } from "@/components/collection/item-card";
+import { ListSkeleton } from "@/components/shared/page-bits";
+import { listItems } from "@/lib/items/queries/cards";
 
 export const metadata: Metadata = {
   title: "盒子",
@@ -34,8 +34,6 @@ export default function BoxPage({
 // 盒子的编号都是 uuid。网址上不是这个样子的（除了“未装盒”那个固定的名字）就不用去查了
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
-
 async function BoxContent({
   params,
   searchParams,
@@ -43,10 +41,7 @@ async function BoxContent({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  // 先声明等真正的请求进来再往下走：预渲染阶段不读登录状态，也不查数据库。
-  await connection();
-  await requireSession();
-  const spaceId = await getDefaultSpaceId();
+  const spaceId = await requestSpace();
   const { id } = await params;
 
   // 未装盒在网址上是一个固定的名字，别的都是盒子的编号
@@ -65,7 +60,7 @@ async function BoxContent({
   // 未装盒没有自己的名字和排序：名字写死，跟着顶上的“排序”走
   const current = { id: box?.id ?? null, name: box?.name ?? "未装盒", sort: box?.sort ?? null };
   // 盒子里有两种排法：网格和陈列架，记在网址上
-  const view = first(search.view) === "shelf" ? "shelf" : "grid";
+  const view = firstParam(search.view) === "shelf" ? "shelf" : "grid";
 
   // 搜索、筛选时下面是只在这个盒子里找的一个平铺列表；平时是这个盒子里的全部卡片，按盒子自己定的方式排。
   // 两种都交给 BoxView，放在同一个壳里：搜索那一行是同一个，在里面改了条件、下面换了一种样子，

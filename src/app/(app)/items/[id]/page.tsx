@@ -1,49 +1,33 @@
-import { Fragment, Suspense } from "react";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
-import { PencilIcon, TagIcon } from "lucide-react";
-import { cn } from "cn";
-import { DeleteItemButton } from "@/components/delete-item-button";
-import { ItemNotice } from "@/components/item-notice";
-import { PageHeading } from "@/components/page-bits";
-import { PhotoGallery, type GalleryPhoto } from "@/components/photo-gallery";
+import { PencilIcon } from "lucide-react";
+import { DeleteItemButton } from "@/components/item-detail/delete-item-button";
+import { ItemNotice } from "@/components/item-detail/item-notice";
+import { PageHeading } from "@/components/shared/page-bits";
+import { PhotoGallery, type GalleryPhoto } from "@/components/item-detail/photo-gallery";
 import { slotRatioFor } from "@/lib/images/layout";
 import { boxHref } from "@/lib/areas/links";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isFreeCategory } from "@/lib/categories/model";
 import type { Media } from "@/db/schema";
-import { requireSession } from "@/lib/auth";
-import {
-  FORMAT_LABELS,
-  FREE_TEMPLATE,
-  RELATION_TYPES,
-  badgeLabels,
-  defaultFieldLabel,
-  isFormat,
-  layerFields,
-  valueLabels,
-  type Format,
-  type Layer,
-  type TemplateDef,
-} from "@/lib/templates/registry";
-import { buildUrl } from "@/lib/items/filters";
 import { parseSaveNote, saveNoteText } from "@/lib/items/save-note";
-import { workNames } from "@/lib/catalog/names";
-import { getItemDetail, type ItemDetail } from "@/lib/items/queries";
-import { getDefaultSpaceId } from "@/lib/spaces";
+import { workNames } from "@/lib/works/names";
+import { requestSpace } from "@/lib/spaces/guard";
 import { TemplateSet, templateOf } from "@/lib/templates/model";
 import { listTemplates } from "@/lib/templates/queries";
+import { getItemDetail } from "@/lib/items/queries/detail";
+import { FREE_TEMPLATE } from "@/lib/templates/built-in";
+import type { Format } from "@/lib/templates/definition";
+import { isFormat } from "@/lib/templates/values";
+import { ItemBadges } from "@/app/(app)/items/[id]/_view/item-badges";
+import { ItemFacts } from "@/app/(app)/items/[id]/_view/item-facts";
 
 export const metadata: Metadata = {
   title: "藏品详情",
 };
-
-// 徽标平时只有 24 点高；触屏上高一点，点得中
-const badgeTouch = "pointer-coarse:min-h-8";
 
 /** 相册里的一张图：编号和它自己的像素尺寸。放大查看时取哪一档，由图片自己的记录决定。 */
 function galleryPhoto({ id, width, height, originalKey, mediumKey }: Media): GalleryPhoto {
@@ -65,13 +49,10 @@ async function ItemContent({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  // 先声明等真正的请求进来再往下走：预渲染阶段不读登录状态，也不查数据库。
-  await connection();
-  await requireSession();
+  const spaceId = await requestSpace();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   // 保存时系统替人做了什么（手填的那样东西其实之前录过，归到了它下面）：网址上带着，页面上说一声
   const note = parseSaveNote(query.note);
-  const spaceId = await getDefaultSpaceId();
   const [detail, templates] = await Promise.all([
     getItemDetail(spaceId, id),
     listTemplates(spaceId),
@@ -125,171 +106,11 @@ async function ItemContent({
         {/* 这一句留在 ItemNotice 自己的状态里：网址上的参数去掉以后页面会重新渲染，不能跟着一起没了 */}
         <ItemNotice key={item.id} text={note ? saveNoteText(note) : undefined} />
 
-        {/* 形态、版本上的小标签、所在的盒和标签排成一行。触屏上徽标高一点，手指才点得中 */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* 已经不在手里的，标题下面第一眼就是它 */}
-          {item.lostAt && (
-            <Badge className={cn("bg-foreground text-background", badgeTouch)}>
-              已失去 {item.lostAt}
-            </Badge>
-          )}
-          {format && (
-            <Badge
-              variant={format === "digital" ? "secondary" : "outline"}
-              className={badgeTouch}
-            >
-              {FORMAT_LABELS[format]}
-            </Badge>
-          )}
-          {badgeLabels(template, edition?.attributes).map((badge) => (
-            <Badge key={badge} variant="outline" className={badgeTouch}>
-              {badge}
-            </Badge>
-          ))}
-          {/* 放进了盒子的话，点一下打开那个盒子 */}
-          {detail.area && (
-            <Badge asChild variant="secondary" className={badgeTouch}>
-              <Link href={boxHref(detail.area.id)}>{detail.area.name}</Link>
-            </Badge>
-          )}
-          {/* 点一下标签，到首页看打着同一个标签的藏品 */}
-          {detail.tags.map((tag) => (
-            <Badge key={tag.id} asChild variant="secondary" className={badgeTouch}>
-              <Link href={buildUrl("/", { tag: tag.name })}>
-                <TagIcon />
-                {tag.name}
-              </Link>
-            </Badge>
-          ))}
-        </div>
+        <ItemBadges detail={detail} template={template} format={format} />
 
-        {/* 目录里的资料、自己记的、入手和去向排成一张表，没填的不显示 */}
-        <Facts
-          rows={[
-            // 版本层空着的模板（手办这类）没有版本的信息
-            ...(template.hasEdition
-              ? [
-                  ...layerRows(detail, "work", template),
-                  ...layerRows(detail, "edition", template),
-                ]
-              : []),
-            // 藏品层是自己加的字段
-            ...layerRows(detail, "item", template),
-          ...commonRows(detail),
-        ]}
-        />
-
-        {/* 来源。目录里的是标准资料，不用标；自己录的东西、自己填的版本写明，看的人知道这份资料是谁写的 */}
-        {(work?.ownerSpaceId != null || edition?.ownerSpaceId != null) && (
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {[
-              work?.ownerSpaceId != null ? "这样东西是你自己录的，不在目录里" : null,
-              edition?.ownerSpaceId != null ? "版本资料是你自己填的" : null,
-            ]
-              .filter(Boolean)
-              .join("；")}
-            。
-          </p>
-        )}
-
-        {work && detail.outgoing.length + detail.incoming.length > 0 && (
-          <section className="flex flex-col gap-3">
-            <h2 className="label-caps">关联</h2>
-            <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
-              {detail.outgoing.map((relation) => (
-                <li key={`out-${relation.type}-${relation.workId}`}>
-                  {labelOf(relation.type, "label")}：
-                  <RelatedWork title={relation.title} />
-                </li>
-              ))}
-              {detail.incoming.map((relation) => (
-                <li key={`in-${relation.type}-${relation.workId}`}>
-                  {labelOf(relation.type, "inverseLabel")}：
-                  <RelatedWork title={relation.title} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {detail.editionUseCount > 1 && (
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            还有 {detail.editionUseCount - 1} 个藏品用的是同一个版本，
-            <Link
-              href={buildUrl("/", { q: item.title })}
-              className="ml-1 rounded-lg text-foreground underline decoration-gold/60 underline-offset-4 outline-none transition-colors hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              看一看
-            </Link>
-            。
-          </p>
-        )}
+        <ItemFacts detail={detail} template={template} />
       </div>
     </main>
-  );
-}
-
-/** 某一层的字段里填了内容的那些。template 是这件藏品所在类别用的模板。 */
-function layerRows(
-  detail: ItemDetail,
-  layer: Layer,
-  template: TemplateDef,
-): [string, string][] {
-  const format = isFormat(detail.edition?.attributes.format)
-    ? detail.edition.attributes.format
-    : undefined;
-  const attributes =
-    layer === "work"
-      ? detail.work?.attributes
-      : layer === "edition"
-        ? detail.edition?.attributes
-        : detail.item.attributes;
-  if (!attributes) return [];
-
-  return layerFields(template, layer, format).flatMap((field) => {
-    const values = valueLabels(field, attributes[field.key]).filter(Boolean);
-    return values.length > 0 ? [[field.label, values.join("、")] as [string, string]] : [];
-  });
-}
-
-/** 每个模板都有的默认字段：两个日期和备注。 */
-function commonRows({ item }: ItemDetail): [string, string][] {
-  const rows: [string, string][] = [];
-  if (item.acquiredAt) rows.push([defaultFieldLabel("acquiredAt"), item.acquiredAt]);
-  if (item.lostAt) rows.push([defaultFieldLabel("lostAt"), item.lostAt]);
-  if (item.notes) rows.push([defaultFieldLabel("notes"), item.notes]);
-  return rows;
-}
-
-// 关系的文字取决于从哪一边看：在重制版那边，原作是"原作"；在原作那边，它是"重制版"。
-function labelOf(type: string, side: "label" | "inverseLabel") {
-  return RELATION_TYPES.find((relation) => relation.value === type)?.[side] ?? "相关";
-}
-
-// 关联的作品本身没有单独的页面，先跳到按标题搜索的结果
-function RelatedWork({ title }: { title: string }) {
-    return (
-      <Link
-        href={buildUrl("/", { q: title })}
-        className="rounded-lg text-foreground underline decoration-gold/60 underline-offset-4 outline-none transition-colors hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        《{title}》
-      </Link>
-    );
-}
-
-/** 一张“名称：内容”的表。没有内容时整张不显示。 */
-function Facts({ rows }: { rows: [string, string][] }) {
-  if (rows.length === 0) return null;
-  return (
-    <dl className="grid grid-cols-[5.5em_1fr] gap-x-5 gap-y-1.5 text-sm leading-relaxed">
-      {rows.map(([label, value], index) => (
-        <Fragment key={index}>
-          <dt className="whitespace-nowrap text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
-        </Fragment>
-      ))}
-    </dl>
   );
 }
 

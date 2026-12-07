@@ -1,8 +1,8 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { SIZE_LIMITS } from "./config";
-import { processImage } from "./pipeline";
-import { fitInside, srcCandidates, srcSet, variantDims } from "./variants";
+import { SIZE_LIMITS } from "./config.ts";
+import { processImage } from "./pipeline.ts";
+import { fitInside, srcCandidates, srcSet, variantDims } from "./variants.ts";
 
 // 用纯色图当素材，生成快，也不依赖仓库里的文件
 const jpeg = (width: number, height: number) =>

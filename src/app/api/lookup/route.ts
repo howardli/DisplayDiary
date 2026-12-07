@@ -1,7 +1,8 @@
-import { getSession } from "@/lib/auth";
-import { lookupWorkEditions, lookupWorks } from "@/lib/items/queries";
-import { getDefaultSpaceId } from "@/lib/spaces";
+import { getSession } from "@/lib/auth/session";
+import { ensureDefaultSpaceId } from "@/lib/spaces/mutations";
 import { findTemplate, listTemplates } from "@/lib/templates/queries";
+import { lookupWorks, lookupWorkEditions } from "@/lib/items/queries/lookup";
+import type { LookupResponse } from "@/lib/api/lookup";
 
 /**
  * 录入时用：按标题联想已经录过的作品，或者取出一个作品的全部版本。
@@ -12,17 +13,17 @@ import { findTemplate, listTemplates } from "@/lib/templates/queries";
  */
 export async function GET(request: Request) {
   if (!(await getSession())) {
-    return Response.json({ error: "请先登录" }, { status: 401 });
+    return Response.json({ error: "请先登录" } satisfies LookupResponse, { status: 401 });
   }
 
   const params = new URL(request.url).searchParams;
-  const spaceId = await getDefaultSpaceId();
+  const spaceId = await ensureDefaultSpaceId();
 
   // 一个作品的全部版本，已经按这个人的习惯排好了序
   if (params.get("kind") === "editions") {
     const workId = params.get("work");
     const editions = workId ? await lookupWorkEditions(spaceId, workId) : [];
-    return Response.json({ editions });
+    return Response.json({ editions } satisfies LookupResponse);
   }
 
   const q = params.get("q") ?? "";
@@ -32,11 +33,11 @@ export async function GET(request: Request) {
       ? [requested]
       : []
     : (await listTemplates(spaceId)).map((template) => template.id);
-  if (templateIds.length === 0) return Response.json({ works: [] });
+  if (templateIds.length === 0) return Response.json({ works: [] } satisfies LookupResponse);
 
   const works = await lookupWorks(spaceId, q, {
     templateIds,
     excludeId: params.get("exclude") ?? undefined,
   });
-  return Response.json({ works });
+  return Response.json({ works } satisfies LookupResponse);
 }

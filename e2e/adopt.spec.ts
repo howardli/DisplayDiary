@@ -1,8 +1,8 @@
 import { createServer, type Server } from "node:http";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { E2E_DOUBAN_PORT } from "../playwright.config";
 import { ean13, solidPng } from "./images";
-import { login, logout, open, openDetails, openForm, workCard } from "./helpers";
+import { open, openDetails, openForm, workCard } from "./helpers";
 
 // 目录里新收录了一样东西以后，各空间自己录的同一样东西并过去（见 src/lib/catalog/adopt.ts）：
 // 用它的藏品换成目录里的版本，标题换成目录里那样东西的名字，自己录的那份删掉。
@@ -62,16 +62,6 @@ test.afterAll(async () => {
   for (const server of [douban, coverServer]) {
     if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
   }
-});
-
-test.beforeEach(async ({ page }) => {
-  await login(page);
-});
-
-test.afterEach(async ({ page }) => {
-  // 页面可能已经跳走了，退出按钮不一定还在，找不到就跳过
-  const logoutButton = page.getByRole("button", { name: "退出登录" });
-  if (await logoutButton.isVisible().catch(() => false)) await logout(page);
 });
 
 /** 书的条目页，从真实的页面上裁下来的结构（同 subject-link.spec.ts）。 */

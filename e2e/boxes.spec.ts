@@ -1,11 +1,9 @@
 import postgres from "postgres";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import {
   expectSignedIn,
   forgetSharedBox,
-  login,
-  logout,
   open,
   openDetails,
   openForm,
@@ -29,15 +27,6 @@ const VIEWPORT = { width: 1280, height: 1500 };
 test.use({ viewport: VIEWPORT });
 
 test.describe.configure({ mode: "serial" });
-
-test.beforeEach(async ({ page }) => {
-  await login(page);
-});
-
-test.afterEach(async ({ page }) => {
-  const logoutButton = page.getByRole("button", { name: "退出登录" });
-  if (await logoutButton.isVisible().catch(() => false)) await logout(page);
-});
 
 // ---------- 找东西 ----------
 

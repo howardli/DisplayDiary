@@ -1,5 +1,8 @@
 // 添加藏品时的入口，以及从一个页面走到另一个页面时记在网址上的东西。
-import type { FormEntry } from "@/components/item-form/form-state";
+// 这里只有入口的名字和网址上的参数，不带表单内部的数据结构。
+
+/** 从哪个入口进到表单来的。 */
+export type FormEntry = "manual" | "photo" | "search";
 
 export const FORM_ENTRIES: readonly FormEntry[] = ["manual", "photo", "search"];
 

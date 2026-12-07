@@ -1,8 +1,8 @@
-import { getSession } from "@/lib/auth";
+import { getSession } from "@/lib/auth/session";
 import type { ImageSize } from "@/lib/images/config";
 import { getMediaRow } from "@/lib/media/queries";
-import { IMAGE_SIZES } from "@/lib/media/url";
-import { getStorage } from "@/lib/storage";
+import { IMAGE_SIZES } from "@/lib/images/url";
+import { getStorage } from "@/lib/storage/index";
 
 // 内容不会再变，所以浏览器可以一直缓存；private 表示只有本人的浏览器能缓存。
 const CACHE_CONTROL = "private, max-age=31536000, immutable";

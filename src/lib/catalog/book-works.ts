@@ -1,4 +1,4 @@
-// 书的作品层怎么按名下的版本算。只看资料、不连数据库：导入时用（见 store.ts 的 importBook），
+// 书的作品层怎么按名下的版本算。只看资料、不连数据库：导入时用（见 store/books.ts 的 importBook），
 // 重算时也用（见 scripts/catalog-rebuild.mts），同唱片的 music-albums.ts。
 
 /** 一个书的版本上算作品的作者用得着的几项，都从它存着的原始资料里来。 */

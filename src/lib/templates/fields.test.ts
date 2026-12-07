@@ -7,18 +7,11 @@ import {
   type OwnField,
   type OwnFieldInput,
   type TemplateFieldsInput,
-} from "./fields";
-import {
-  BUILT_IN,
-  findField,
-  editionSummary,
-  hasEditionFields,
-  layerFields,
-  subtitleLabel,
-  type Layer,
-  type TemplateDef,
-} from "./registry";
-import { parseLayer } from "./validation";
+} from "./fields.ts";
+import { parseLayer } from "./validation.ts";
+import { BUILT_IN } from "./built-in.ts";
+import { findField, editionSummary, layerFields, subtitleLabel } from "./values.ts";
+import { type Layer, type TemplateDef, hasEditionFields } from "./definition.ts";
 
 // 表单交上来的一个字段，默认是最普通的文本
 const field = (overrides: Partial<OwnFieldInput> & { layer: Layer }): OwnFieldInput => ({

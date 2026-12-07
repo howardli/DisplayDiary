@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { BUILT_IN, FREE_TEMPLATE, type TemplateDef } from "@/lib/templates/registry";
 import type { Attributes } from "@/lib/templates/validation";
 import type { Source } from "@/lib/items/source";
 import {
@@ -12,7 +11,9 @@ import {
   type FormInitial,
   type FormState,
 } from "./form-state";
-import type { EditionSuggestion } from "./suggestions";
+import type { EditionLookup } from "@/lib/items/types";
+import { BUILT_IN, FREE_TEMPLATE } from "@/lib/templates/built-in";
+import type { TemplateDef } from "@/lib/templates/definition";
 
 describe("表单上出哪些字段", () => {
   const keys = (template: TemplateDef, layer: "work" | "edition" | "item", format?: "physical" | "digital") =>
@@ -163,7 +164,7 @@ describe("自己填版本时能照着填的底子", () => {
     editionId: string,
     source: Source,
     editionAttributes: Attributes,
-  ): EditionSuggestion => ({
+  ): EditionLookup => ({
     editionId,
     source,
     editionAttributes,

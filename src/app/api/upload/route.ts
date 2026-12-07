@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { getSession } from "@/lib/auth";
+import { getSession } from "@/lib/auth/session";
 import { MAX_UPLOAD_BYTES } from "@/lib/images/config";
 import {
   processImage,
   storageKeys,
   UnsupportedImageError,
 } from "@/lib/images/pipeline";
-import { insertMedia } from "@/lib/media/queries";
-import { mediaUrl } from "@/lib/media/url";
-import { getDefaultSpaceId } from "@/lib/spaces";
-import { getStorage } from "@/lib/storage";
+import { insertMedia } from "@/lib/media/mutations";
+import { mediaUrl } from "@/lib/images/url";
+import { ensureDefaultSpaceId } from "@/lib/spaces/mutations";
+import { getStorage } from "@/lib/storage/index";
+import type { UploadedPhoto } from "@/lib/api/upload";
 
 /** 上传一张图片，返回它的编号和缩略图地址。保存藏品时再把编号带上。 */
 export async function POST(request: Request) {
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
 
   await insertMedia({
     id,
-    spaceId: await getDefaultSpaceId(),
+    spaceId: await ensureDefaultSpaceId(),
     width: image.width,
     height: image.height,
     originalKey: keys.original,
@@ -68,5 +69,5 @@ export async function POST(request: Request) {
     url: mediaUrl(id, "thumb"),
     width: image.width,
     height: image.height,
-  });
+  } satisfies UploadedPhoto);
 }

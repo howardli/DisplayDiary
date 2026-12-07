@@ -4,10 +4,18 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { photo, solidPng } from "./images";
-import { brought, login, logout, open, openAdd, openForm, openSharedBox, sharedBox, workCard } from "./helpers";
+import {
+  brought,
+  open,
+  openAdd,
+  openForm,
+  openSharedBox,
+  sharedBox,
+  workCard,
+} from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
@@ -68,16 +76,6 @@ test.beforeAll(async () => {
     await rm(dir, { recursive: true, force: true });
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
-});
-
-test.beforeEach(async ({ page }) => {
-  await login(page);
-});
-
-test.afterEach(async ({ page }) => {
-  // 页面可能已经跳走了，退出按钮不一定还在，找不到就跳过
-  const logoutButton = page.getByRole("button", { name: "退出登录" });
-  if (await logoutButton.isVisible().catch(() => false)) await logout(page);
 });
 
 test("录入只能从盒子里进：盒子页的“录入”带着这个盒子到添加页，表头没有录入", async ({ page }) => {

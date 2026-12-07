@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { brought, login, logout, openDetails, openForm, workCard } from "./helpers";
+import { expect, test, type Page } from "./test";
+import { brought, openDetails, openForm, workCard } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
@@ -7,20 +7,10 @@ const TITLE = `归类测试小说 ${run}`;
 const AUTHOR = `归类测试作者 ${run}`;
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
-// 用户看不见作品：自己录的东西保存时，由系统按规矩归到已经录过的下面（见 src/lib/items/same-thing.ts），
+// 用户看不见作品：自己录的东西保存时，由系统按规矩归到已经录过的下面（见 src/lib/works/same-thing.ts），
 // 联想里同一样东西只占一行。这里用手填的书试：书是按名字和作者认的。
 
 test.describe.configure({ mode: "serial" });
-
-test.beforeEach(async ({ page }) => {
-  await login(page);
-});
-
-test.afterEach(async ({ page }) => {
-  // 页面可能已经跳走了，退出按钮不一定还在，找不到就跳过
-  const logoutButton = page.getByRole("button", { name: "退出登录" });
-  if (await logoutButton.isVisible().catch(() => false)) await logout(page);
-});
 
 /** 详情页里某一条信息的“内容”部分 */
 const fact = (page: Page, value: string) =>

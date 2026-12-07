@@ -22,7 +22,7 @@ import {
   parseSubjectPage,
   type DoubanBook,
   type DoubanListing,
-} from "../src/lib/catalog/douban.ts";
+} from "../src/lib/catalog/douban/book.ts";
 import {
   DOULIST_PAGE_SIZE,
   doulistPageUrl,
@@ -30,22 +30,14 @@ import {
   parseDoulistPage,
   parseDoulistTotal,
   passesThreshold,
-} from "../src/lib/catalog/douban-lists.ts";
-import {
-  findCoverId,
-  findEdition,
-  importBook,
-  CoverRefusedError,
-  type ImportOptions,
-} from "../src/lib/catalog/store.ts";
+} from "../src/lib/catalog/douban/book-lists.ts";
+import { BlockedError, NotFoundError } from "../src/lib/catalog/douban/block.ts";
 import { openDb, option } from "./lib/cli.mts";
-import {
-  BlockedError,
-  NotFoundError,
-  fetchPage,
-  pauseBetweenCovers,
-  reportBlocked,
-} from "./lib/douban-page.mts";
+import { fetchPage, pauseBetweenCovers, reportBlocked } from "./lib/douban-page.mts";
+import { findCoverId, findEdition } from "../src/lib/catalog/store/lookup.ts";
+import { importBook } from "../src/lib/catalog/store/books.ts";
+import { CoverRefusedError } from "../src/lib/catalog/store/covers.ts";
+import type { ImportOptions } from "../src/lib/catalog/store/types.ts";
 
 const USAGE =
   "用法：npm run catalog:books [-- --tag 小说,历史 --pages 5 | --doulist <编号> [--min-rating 9 --min-votes 5000] | --subject <编号> | --file <json> | --refresh | --limit <条数> | --no-covers]";

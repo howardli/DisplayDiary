@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { peekSession } from "@/lib/auth";
-import { safeNextPath } from "@/lib/safe-redirect";
+import { peekSession } from "@/lib/auth/session";
+import { safeNextPath } from "@/lib/auth/safe-redirect";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = {

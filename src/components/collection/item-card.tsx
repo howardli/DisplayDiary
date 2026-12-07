@@ -1,0 +1,195 @@
+import type { CSSProperties } from "react";
+import { ImageIcon } from "lucide-react";
+import Link from "next/link";
+import { cn } from "cn";
+import { cardSizes } from "@/lib/images/layout";
+import { workNames } from "@/lib/works/names";
+import type { ItemCard as ItemCardData } from "@/lib/items/types";
+import { Button } from "@/components/ui/button";
+import { CoverImage } from "@/components/shared/cover-image";
+
+// 压在图片上的小标签：已失去和照片张数。淡淡的底色加虚化，压在图片上也看得清。
+const tagClass =
+  "rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground backdrop-blur-md";
+
+// 标题下面的小标签：平台、媒体格式、装帧这些版本上的字段。不在图片上，不用半透明和虚化，一层很淡的底色就够。
+const pillClass =
+  "max-w-full truncate rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[11px] leading-4 text-muted-foreground";
+
+// 栏位：高度和同一行里的一样（--h），宽度按这一行栏位的形状（--slot）。一行里的栏位都一样大
+const slotClass = "relative h-(--h) w-[calc(var(--h)*var(--slot))]";
+
+// 没有封面时显示的占位块：栏位正中一个大大的首字，像书脊上的字。
+function Placeholder({ title, dim = false }: { title: string; dim?: boolean }) {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center">
+      <span
+        className={cn(
+          "font-serif text-5xl text-muted-foreground/40 select-none",
+          dim && "opacity-40",
+        )}
+      >
+        {title.trim().charAt(0) || "？"}
+      </span>
+    </div>
+  );
+}
+
+interface ItemCardProps {
+  item: ItemCardData;
+  // 这一行卡片的栏位形状（宽高比，宽 ÷ 高）。栏位是固定大小的，同一行里都一样，按类别来定（见 layout.ts）；
+  // 图片不一定也是这个形状，在栏位里按比例缩放，贴着长边或者宽边尽量填满
+  slot: number;
+  // tile 是网格里的卡片，栏位浮在一层很淡的底色上。
+  // shelf 是陈列架里的卡片，没有底色，底下带一条搁板，像直接立在架子上。
+  variant?: "tile" | "shelf";
+  // 整理的时候用：卡片下面还有一行手柄和“移到…”，窄的卡片放不下，卡片要保证一个最小的宽度。
+  // 栏位还是那么大，多出来的宽度留给标题和下面那一行
+  arranged?: boolean;
+}
+
+/**
+ * 网格和陈列架共用的卡片：一块固定大小的栏位，图片在里面完整显示、不裁切，底边对齐，
+ * 像立在同一个架子上。封面上不压字，下面依次是标题、别名、平台或装帧的小标签、一行说明。
+ */
+export function ItemCard({
+  item,
+  slot,
+  variant = "tile",
+  arranged = false,
+}: ItemCardProps) {
+  // 格子窄，标签最多两个
+  const badges = item.badges.slice(0, 2);
+  // 已经不在手里的：封面变灰，左上角标出来，一眼就能和还留着的分开。网格、陈列架、搜索结果都是这张卡片
+  const lost = item.lostAt !== null;
+
+  return (
+    <Link
+      href={`/items/${item.id}`}
+      aria-label={item.title}
+      // 这一行的栏位形状：栏位的宽度按它算
+      style={{ "--slot": slot } as CSSProperties}
+      className={cn(
+        "group block min-w-0 rounded-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        // 卡片和栏位一样宽
+        "w-[calc(var(--h)*var(--slot))]",
+        arranged && "min-w-36 pointer-coarse:min-w-40",
+      )}
+    >
+      {/* 栏位。网格里是一层很淡的底色；陈列架上什么都没有。压在封面上的小标签按它来定位 */}
+      <div
+        className={cn(
+          slotClass,
+          // 指到卡片上时轻轻托起来一点
+          variant === "tile" &&
+            "overflow-hidden rounded-2xl bg-foreground/[0.045] transition-[transform,box-shadow,background-color] duration-300 ease-out group-hover:-translate-y-0.5 group-hover:bg-foreground/[0.07] group-hover:shadow-lg group-hover:shadow-black/15",
+          variant === "shelf" &&
+            "transition-transform duration-300 ease-out group-hover:-translate-y-1",
+        )}
+      >
+        {item.cover ? (
+          <CoverImage
+            image={item.cover}
+            fit="responsive"
+            sizes={cardSizes(slot)}
+            className={cn(
+              // 整张放进去：图片比栏位瘦就贴着上下两边，比栏位胖就贴着左右两边，不拉伸、不裁切。
+              // 底边对齐，像立在架子上
+              "absolute inset-0 size-full object-contain object-bottom",
+              // 网格里的封面浮在底色上，四周留一圈，不顶着栏位的边；悬停时放大一点点，留白足够，不会伸出栏位
+              variant === "tile" &&
+                "p-2 transition-transform duration-500 ease-out group-hover:scale-[1.02] sm:p-2.5",
+              lost && "opacity-55 grayscale",
+            )}
+          />
+        ) : (
+          <Placeholder title={item.title} dim={lost} />
+        )}
+
+        {/* 只有“已失去”留在图片上：它是整张卡片的记号，要隔着几个格子也看得见。
+            平台、装帧这些字段不放这儿，会挡住封面上的字和图，放在标题下面。 */}
+        {lost && (
+          <span
+            className={cn(
+              tagClass,
+              // 反色的一块，比照片张数那个标签重
+              "absolute top-2 left-2 max-w-[70%] truncate bg-foreground text-background backdrop-blur-none",
+            )}
+          >
+            已失去{item.lostAt ? ` ${item.lostAt.slice(0, 4)}` : ""}
+          </span>
+        )}
+
+        {item.photoCount > 1 && (
+          <span className={cn(tagClass, "absolute top-2 right-2 inline-flex items-center gap-1")}>
+            <ImageIcon className="size-3" />
+            {item.photoCount}
+          </span>
+        )}
+      </div>
+
+      {/* 搁板的正面。它紧贴着栏位的底边，不压住封面；向左右伸到留白的边缘，相邻的卡片接起来就是一条。 */}
+      {variant === "shelf" && (
+        <span
+          aria-hidden="true"
+          className="-mx-2 block h-2.5 rounded-[2px] bg-gradient-to-b from-[#c99c68] via-[#8b6540] to-[#583d26] shadow-[0_14px_18px_-8px_rgba(0,0,0,0.5)]"
+        />
+      )}
+
+      <div
+        className={cn(
+          "truncate text-sm font-medium",
+          variant === "shelf" ? "mt-3" : "mt-2.5",
+          lost && "text-muted-foreground",
+        )}
+      >
+        {item.title}
+      </div>
+      {/* 中文名和别名：标题是外文原名时靠它认。有才占一行，没有的卡片不占，同一行里的高矮才整齐 */}
+      {workNames(item).length > 0 && (
+        <div className="truncate text-xs text-muted-foreground">{workNames(item).join(" / ")}</div>
+      )}
+      {/* 平台、媒体格式、装帧：同一个作品有好几个版本时，靠它们分清是哪一个，所以紧跟着标题，
+          排在说明那一行前面，和挑版本时的写法（editionSummary）一样。
+          放不下时换一行，不截字；一个标签自己就比格子宽时才省略 */}
+      {badges.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {badges.map((badge) => (
+            <span key={badge} className={pillClass}>
+              {badge}
+            </span>
+          ))}
+        </div>
+      )}
+      <div
+        className={cn(
+          "h-4 truncate text-xs text-muted-foreground",
+          // 上面是标签时隔开一点，标签自己的留白不够
+          badges.length > 0 && "mt-1",
+        )}
+      >
+        {item.subtitle}
+      </div>
+    </Link>
+  );
+}
+
+/**
+ * 一件都没有时显示的内容。filtered 是搜索、筛选之后没有符合条件的。
+ * 这里不放“录入”：录入只能在盒子里进行，所以只带人回盒子那儿。
+ */
+export function EmptyCollection({ filtered }: { filtered: boolean }) {
+  return (
+    <div className="flex flex-col items-center gap-4 rounded-3xl bg-foreground/[0.03] px-6 py-20 text-center">
+      <p className="font-serif text-2xl">{filtered ? "没有符合条件的藏品" : "还没有藏品"}</p>
+      <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+        {filtered ? "换个关键词，或者放宽筛选条件试试。" : "回到盒子里，点开一个盒子就能录入。"}
+      </p>
+      {!filtered && (
+        <Button asChild variant="outline" className="mt-2">
+          <Link href="/">回盒子</Link>
+        </Button>
+      )}
+    </div>
+  );
+}

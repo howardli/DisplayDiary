@@ -1,5 +1,5 @@
 // catalog:games 和 catalog:sync 共用的：读 LaunchBox 的数据文件，把整理好的版本和目录比一遍，把要写的写进去。
-// 哪些算变了在 src/lib/catalog/launchbox-sync.ts，写一条在 src/lib/catalog/store.ts 的 importEdition，这里只是把它们串起来。
+// 哪些算变了在 src/lib/catalog/launchbox/sync.ts，写一条在 src/lib/catalog/store/editions.ts 的 importEdition，这里只是把它们串起来。
 // 读的是本地的压缩包（launchbox/Metadata.zip），不解压；去服务器上拿新的那一份在 scripts/catalog-sync.mts。
 import { randomInt } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
@@ -7,42 +7,38 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import {
-  COMPUTER_PLATFORMS,
   METADATA_URL,
   SOURCE,
-  groupByTitle,
   parseMetadata,
   parsePlatforms,
-  titleKey,
-  toEditions,
-  workIds,
   type LaunchBoxEntry,
   type LaunchBoxGame,
-} from "../../src/lib/catalog/launchbox.ts";
+} from "../../src/lib/catalog/launchbox/metadata.ts";
 import {
   COMPUTER_CATEGORY,
   detailLines,
   inFullScope,
   labelOf,
   planSync,
-  rememberUncovered,
   resolveWorks,
   summaryLine,
   type SyncPlan,
-  type Uncovered,
-} from "../../src/lib/catalog/launchbox-sync.ts";
+} from "../../src/lib/catalog/launchbox/sync.ts";
+import { findZipEntry, readZipEntry, type ZipEntry } from "../../src/lib/catalog/zip.ts";
+import { BlockedError } from "../../src/lib/catalog/douban/block.ts";
+import { importWorks, type Db, type Tally } from "./import-works.mts";
+import { titleKey } from "../../src/lib/works/title-keys.ts";
+import { importEdition, type CatalogEditionInput } from "../../src/lib/catalog/store/editions.ts";
 import {
-  importEdition,
   importedState,
   refreshPopularity,
   removeEmptyWorks,
-  type CatalogEditionInput,
   type ImportedState,
-  type ImportOptions,
-} from "../../src/lib/catalog/store.ts";
-import { findZipEntry, readZipEntry, type ZipEntry } from "../../src/lib/zip.ts";
-import { BlockedError } from "./douban-page.mts";
-import { importWorks, type Db, type Tally } from "./import-works.mts";
+} from "../../src/lib/catalog/store/state.ts";
+import type { ImportOptions } from "../../src/lib/catalog/store/types.ts";
+import { COMPUTER_PLATFORMS } from "../../src/lib/catalog/launchbox/platforms.ts";
+import { groupByTitle, toEditions, workIds } from "../../src/lib/catalog/launchbox/editions.ts";
+import { rememberUncovered, type Uncovered } from "../../src/lib/catalog/launchbox/sync-state.ts";
 
 // 数据库的原始文件就放在这里：默认读压缩包，以前解压出来的 XML 也认
 export const DEFAULT_ZIP = "launchbox/Metadata.zip";
@@ -239,9 +235,9 @@ export async function writeUncovered(
 
 /**
  * 挑出来的条目整理成要写进目录的版本，照作品的先后（热门的在前），同一个作品的排在一起。
- * 每个作品用目录里的哪一个见 launchbox-sync.ts 的 resolveWorks：编号在整份数据库里定（all），
+ * 每个作品用目录里的哪一个见 launchbox/sync.ts 的 resolveWorks：编号在整份数据库里定（all），
  * 目录里已经有这个作品的沿用；来源改了条目的名字时，这一组的版本都归到该在的那个作品下，比对会把要挪的挑出来。
- * categories 是 Platforms.xml 里每个平台的类别：电脑上的条目不写形态（见 launchbox.ts 的 COMPUTER_PLATFORMS）。
+ * categories 是 Platforms.xml 里每个平台的类别：电脑上的条目不写形态（见 launchbox/platforms.ts 的 COMPUTER_PLATFORMS）。
  */
 export function catalogEditions(
   picked: LaunchBoxEntry[],
@@ -267,7 +263,7 @@ export interface SyncRun {
   db: Db;
   // 这次要看的全部版本，同一个作品的排在一起（热门的在前），第一个版本上带着作品。见 catalogEditions
   editions: CatalogEditionInput[];
-  // 目录里现在存着的，比对用（见 store.ts 的 importedState）
+  // 目录里现在存着的，比对用（见 store/state.ts 的 importedState）
   known: ImportedState;
   // 以前导过、新数据里没有了的条目数，只在汇总里报一声
   gone: number;

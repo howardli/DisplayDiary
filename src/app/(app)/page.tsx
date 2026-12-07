@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { CollectionView } from "@/components/collection-view";
-import { BoxesSkeleton } from "@/components/page-bits";
+import { CollectionView } from "@/app/(app)/_views/collection-view";
+import { BoxesSkeleton } from "@/components/shared/page-bits";
 
 export const metadata: Metadata = {
   title: "我的盒子",

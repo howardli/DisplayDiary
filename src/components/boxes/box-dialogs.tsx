@@ -22,7 +22,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/item-form/fields";
+import { NativeSelect } from "@/components/ui/native-select";
+import { AREA_NAME_MAX } from "@/lib/areas/model";
 
 interface BoxDialogProps {
   open: boolean;
@@ -30,8 +31,6 @@ interface BoxDialogProps {
 }
 
 type BoxOutcome = { ok: true } | { ok: false; error: string };
-
-const NAME_MAX = 40;
 
 /** 底下有确认和取消的弹窗，名字输入框按回车就能提交。 */
 function NameForm({
@@ -89,7 +88,7 @@ function NameForm({
         <Input
           id="box-name"
           value={name}
-          maxLength={NAME_MAX}
+          maxLength={AREA_NAME_MAX}
           autoFocus
           required
           placeholder="比如 书、游戏、常听的唱片"

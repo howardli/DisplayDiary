@@ -4,10 +4,10 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { E2E_DATABASE_URL, E2E_DATA_DIR } from "../playwright.config";
 import { solidPng } from "./images";
-import { login, logout, open, openDetails, openForm, openSharedBox } from "./helpers";
+import { open, openDetails, openForm, openSharedBox } from "./helpers";
 
 // 封面的显示规矩：
 // - 栏位是固定大小的：一行里的栏位都一样，形状按类别来定（书 7:10、唱片方、其余 3:4；混着几类的一行用 3:4）。
@@ -374,16 +374,6 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await covers?.close();
-});
-
-test.beforeEach(async ({ page }) => {
-  await login(page);
-});
-
-test.afterEach(async ({ page }) => {
-  // 页面可能已经跳走了，退出按钮不一定还在，找不到就跳过
-  const logoutButton = page.getByRole("button", { name: "退出登录" });
-  if (await logoutButton.isVisible().catch(() => false)) await logout(page);
 });
 
 const saveButton = (page: Page) => page.getByRole("button", { name: "保存", exact: true });

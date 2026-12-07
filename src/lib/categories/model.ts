@@ -8,6 +8,9 @@
 /** 自由添加的藏品记在这个类别下。它是内置的，不能改名、删除或藏起来。 */
 export const FREE_CATEGORY_ID = "other";
 
+/** 类别名字最多这么多个字。新建、改名时的输入框和服务器上的检查都用它。 */
+export const CATEGORY_NAME_MAX = 40;
+
 /** 交给浏览器组件的类别信息，都是可以直接序列化的普通值。 */
 export interface CategoryInfo {
   id: string;

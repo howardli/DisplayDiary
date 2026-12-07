@@ -6,7 +6,7 @@
 //     已导入的都在库里，过几个小时再运行会从停下的地方继续；
 //   - 请求里如实写明是哪个程序，不冒充浏览器。豆瓣因此拒绝的话就停下，不绕。
 //
-// 怎么算被拦写在 src/lib/catalog/douban-block.ts，录入时按 ISBN 现场查书也用它。
+// 怎么算被拦写在 src/lib/catalog/douban/block.ts，录入时按 ISBN 现场查书也用它。
 
 import { randomInt } from "node:crypto";
 import {
@@ -15,11 +15,8 @@ import {
   BlockedError,
   NotFoundError,
   blockedMessage,
-} from "../../src/lib/catalog/douban-block.ts";
+} from "../../src/lib/catalog/douban/block.ts";
 import { CATALOG_USER_AGENT } from "../../src/lib/catalog/user-agent.ts";
-
-// 脚本里的 catch 还在用这两个名字
-export { BlockedError, NotFoundError };
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));

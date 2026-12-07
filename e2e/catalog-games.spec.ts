@@ -4,10 +4,10 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { E2E_DATABASE_URL, E2E_DATA_DIR } from "../playwright.config";
 import { solidPng } from "./images";
-import { login, logout, open, openDetails, openForm } from "./helpers";
+import { open, openDetails, openForm } from "./helpers";
 
 type Rgb = [number, number, number];
 
@@ -35,7 +35,7 @@ const VERSIONS = PLATFORMS.length;
 
 /**
  * 一份 LaunchBox 数据：上面的那些条目。每个条目有日版、美版两张封面，
- * 导入时一个平台只算一个版本；封面按地区的先后挑，先后跟着平台走（见 src/lib/catalog/launchbox.ts）：
+ * 导入时一个平台只算一个版本；封面按地区的先后挑，先后跟着平台走（见 src/lib/catalog/launchbox/covers.ts）：
  * 任天堂的机器和 Dreamcast 上用日版那张，别的平台上用美版那张。换了新的数据时在此基础上改。
  */
 function games(base: string) {
@@ -199,16 +199,6 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await covers?.close();
-});
-
-test.beforeEach(async ({ page }) => {
-  await login(page);
-});
-
-test.afterEach(async ({ page }) => {
-  // 页面可能已经跳走了，退出按钮不一定还在，找不到就跳过
-  const logoutButton = page.getByRole("button", { name: "退出登录" });
-  if (await logoutButton.isVisible().catch(() => false)) await logout(page);
 });
 
 test("联想里一个作品只占一行；每个平台的版本在表单里各是一张卡片，各有各的封面", async ({

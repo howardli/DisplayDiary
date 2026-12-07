@@ -1,5 +1,5 @@
 // 生成登录密码的哈希。用法：npm run hash-password -- "你的密码"
-import { hashPassword } from "../src/lib/password.ts";
+import { hashPassword } from "../src/lib/auth/password.ts";
 
 const password = process.argv[2];
 if (!password) {

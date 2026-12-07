@@ -9,12 +9,8 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVerticalIcon } from "lucide-react";
 import { cn } from "cn";
-import { NativeSelect } from "@/components/item-form/fields";
-
-export interface MoveOption {
-  value: string;
-  label: string;
-}
+import { NativeSelect } from "@/components/ui/native-select";
+import type { MoveOption } from "./box-moves";
 
 interface DragHandle {
   attributes: DraggableAttributes;

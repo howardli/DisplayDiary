@@ -4,14 +4,12 @@ import {
   albumWorkOf,
   editionNameOf,
   joinsAlbum,
-  planAlbums,
   releaseInfo,
   sameAlbum,
   withEditionName,
-  type AlbumEdition,
-  type AlbumWorkState,
   type ReleaseInfo,
 } from "./music-albums.ts";
+import { planAlbums, type AlbumEdition, type AlbumWorkState } from "./music-album-plan.ts";
 
 const release = (subjectId: string, overrides: Partial<ReleaseInfo> = {}): ReleaseInfo => ({
   subjectId,

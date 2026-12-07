@@ -1,15 +1,10 @@
-// 由 registry.ts 里的字段定义生成校验规则。表单和服务器共用同一份规则，
+// 由 definition.ts 里的字段定义生成校验规则。表单和服务器共用同一份规则，
 // 目录导入也用它来校验从外部拿到的字段。那个脚本要用 node 直接加载这个文件，所以下面的相对路径带着扩展名。
 
 import { z } from "zod";
-import { isPartialDate } from "../partial-date.ts";
-import {
-  layerFields,
-  type TemplateDef,
-  type FieldDef,
-  type Format,
-  type Layer,
-} from "./registry.ts";
+import { isPartialDate } from "../core/partial-date.ts";
+import { layerFields } from "./values.ts";
+import type { TemplateDef, FieldDef, Format, Layer } from "./definition.ts";
 
 export type Attributes = Record<string, unknown>;
 
@@ -39,7 +34,7 @@ const textToNumber = (value: unknown) =>
 type ErrorMessage = (invalid: string) => (issue: { input: unknown }) => string;
 
 /**
- * 日期：只写到年、年月或年月日的某一种，写法是规范的（2019、2019-10、2019-10-05，见 src/lib/partial-date.ts）。
+ * 日期：只写到年、年月或年月日的某一种，写法是规范的（2019、2019-10、2019-10-05，见 src/lib/core/partial-date.ts）。
  * 模板里的日期字段和入手日期共用这一条规则。error 的约定和别处一样：没填时说“必填”，填错了说 invalid。
  */
 export function dateSchema(error: ErrorMessage, invalid: string): z.ZodType<string> {

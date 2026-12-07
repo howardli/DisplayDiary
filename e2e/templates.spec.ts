@@ -1,21 +1,20 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeFilters, login, logout, open, openDetails, openFilters, openForm, openSharedBox, pickDate } from "./helpers";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./test";
+import {
+  closeFilters,
+  open,
+  openDetails,
+  openFilters,
+  openForm,
+  openSharedBox,
+  pickDate,
+} from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
 test.describe.configure({ mode: "serial" });
-
-test.beforeEach(async ({ page }) => {
-  await login(page);
-});
-
-test.afterEach(async ({ page }) => {
-  // 页面可能已经跳走了，退出按钮不一定还在，找不到就跳过
-  const logoutButton = page.getByRole("button", { name: "退出登录" });
-  if (await logoutButton.isVisible().catch(() => false)) await logout(page);
-});
 
 // 详情页里某一条信息的“内容”部分
 const fact = (page: Page, value: string) =>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { TemplateSet, sortTemplates, templateOf, type TemplateInfo } from "./model";
-import { BUILT_IN, FREE_TEMPLATE } from "./registry";
-import type { OwnField } from "./fields";
+import { TemplateSet, sortTemplates, templateOf, type TemplateInfo } from "./model.ts";
+import type { OwnField } from "./fields.ts";
+import { BUILT_IN, FREE_TEMPLATE } from "./built-in.ts";
 
 const info = (id: string, name: string, builtIn = false): TemplateInfo => ({
   id,

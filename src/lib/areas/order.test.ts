@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AREA_SORT_LABELS, AREA_SORTS, insertAt, isAreaSort } from "./order";
+import { AREA_SORT_LABELS, AREA_SORTS, insertAt, isAreaSort } from "./order.ts";
 
 describe("盒子里的卡片按什么排", () => {
   it("只有这几种，别的值不认", () => {

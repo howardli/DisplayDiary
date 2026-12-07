@@ -1,7 +1,7 @@
 // 一张图在库里只记了一个宽高。这里是按它推出每一档的真实像素，以及交给浏览器挑的 srcset。
 // 只放计算，客户端和服务器都能用：pipeline.ts 带着 sharp，只能在服务器上用。
-import { SIZE_LIMITS, type ImageSize } from "./config";
-import { mediaUrl } from "@/lib/media/url";
+import { SIZE_LIMITS, type ImageSize } from "./config.ts";
+import { mediaUrl } from "./url.ts";
 
 export interface Dims {
   width: number;

@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  BUILT_IN,
-  BUILT_IN_LIST,
-  FREE_TEMPLATE,
-  type TemplateDef,
-  type Format,
-  type Layer,
-} from "./registry";
-import { parseLayer } from "./validation";
+import { parseLayer } from "./validation.ts";
+import { BUILT_IN, BUILT_IN_LIST, FREE_TEMPLATE } from "./built-in.ts";
+import type { TemplateDef, Format, Layer } from "./definition.ts";
 
 // 每个类别里，除了形态以外必须有值的字段：一个都没有。自带的模板里，作品和版本上没有一个是必填的：
 // 必须写的只有名字，作者、艺术家、平台、媒体格式这些想填再填。

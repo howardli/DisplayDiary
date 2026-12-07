@@ -8,7 +8,7 @@ import {
   planApply,
   type AliasWork,
 } from "./aliases.ts";
-import { titleKey } from "./launchbox.ts";
+import { titleKey } from "../works/title-keys.ts";
 
 describe("别名清单", () => {
   it("每行一个作品：等号前面是原名，后面是别名，先后照清单里的来", () => {

@@ -1,6 +1,10 @@
-// 列表、筛选相关的数据结构。服务器查询和界面共用。
-import type { WorkNames } from "@/lib/catalog/names";
-import type { Format, TemplateDef } from "@/lib/templates/registry";
+// 藏品的数据结构：列表和筛选用的、录入时联想用的、详情页用的。服务器和界面共用，
+// 所以这里不连数据库、不带 server-only：浏览器组件要的类型都从这儿拿，查询本身在 queries/ 里。
+import type { Area, Edition, Item, Media, Tag, Work } from "../../db/schema.ts";
+import type { CategoryInfo } from "../categories/model.ts";
+import type { WorkNames } from "../works/names.ts";
+import type { Source } from "./source.ts";
+import type { Format, TemplateDef } from "../templates/definition.ts";
 
 /**
  * 一张封面：编号，加上它自己的像素尺寸（摆正之后的）。
@@ -74,4 +78,95 @@ export interface ItemPage {
   total: number;
   page: number;
   pageCount: number;
+}
+
+// ---------- 录入时联想 ----------
+
+/**
+ * 录入时能选的一个版本，连同它的作品、封面和被引用的情况。
+ * 联想列表（/api/lookup）、挑版本的卡片和表单共用；显示用的文字（templateName、summary）已经在服务器上算好。
+ */
+export interface EditionLookup {
+  editionId: string;
+  workId: string;
+  workTitle: string;
+  editionAttributes: Record<string, unknown>;
+  workAttributes: Record<string, unknown>;
+  // 作品的中文名和别名，显示在标题下面
+  workChineseName: string | null;
+  workAliases: string[];
+  // 作品按哪个模板记的
+  templateId: string;
+  // 这个模板的名字，联想列表里标明是哪一类
+  templateName: string;
+  // 版本的说明，比如“PS5、Steam · 标准版”。显示用的文字已经在服务器上算好
+  summary: string;
+  // 已经有几个藏品用了这个版本
+  itemCount: number;
+  // 这个空间里最近一件用了这个版本的藏品
+  latestItemId: string | null;
+  // 版本的封面，版本没有时是作品的图（见 queries/sql.ts 的 coverEdition）
+  coverMediaId: string | null;
+  // 它所属的作品一共有几个可以选的版本
+  siblings: number;
+  // 作品的图：它最早的那个有封面的版本上的封面，没有时是 null。回到“选版本”那一步时显示它
+  workCoverMediaId: string | null;
+  // 版本自己的封面，没有时是 null。coverMediaId 在版本没有封面时顶上作品的图，这个不会。
+  // 自己填的数字版带着封面时，表单要知道它原来就有，没换的话留着
+  ownCoverMediaId: string | null;
+  // 版本的来源：目录的只能引用，不能改，也不能换封面；自己填的能改（见 src/lib/items/source.ts）
+  source: Source;
+  // 作品的来源
+  workSource: Source;
+}
+
+/** 录入时能选的一个作品，连同它版本的情况。只有一个版本时把它带上，点一下就能选。 */
+export interface WorkLookup extends WorkNames {
+  workId: string;
+  title: string;
+  // 作品按哪个模板记的
+  templateId: string;
+  // 模板的名字。跨着所有模板找的时候，联想列表里用它标明是哪一类
+  templateName: string;
+  // 作品自己填的信息，比如艺术家、作者
+  attributes: Record<string, unknown>;
+  // 作品的图：它最早的那个有封面的版本上的封面（见 queries/sql.ts 的 coverEdition），没有时是 null
+  coverMediaId: string | null;
+  // 东西的来源：目录的只能引用，不能改；自己录的能改
+  source: Source;
+  // 这个空间里可以选的版本有几个
+  editionCount: number;
+  // 这个空间里有几件藏品用的是它的版本
+  itemCount: number;
+  // 只有一个版本时就是它：点一下直接选用
+  onlyEdition?: EditionLookup;
+}
+
+// ---------- 详情页 ----------
+
+export interface WorkRelationView {
+  type: string;
+  workId: string;
+  title: string;
+}
+
+export interface ItemDetail {
+  item: Item;
+  // 所在的类别。万一它已经不在了（正常情况下删不掉有藏品的类别）就是 null
+  category: CategoryInfo | null;
+  edition: Edition | null;
+  work: Work | null;
+  photos: Media[];
+  tags: Pick<Tag, "id" | "name">[];
+  editionCover: Media | null;
+  // 给这个作品显示的图：它最早的那个有封面的版本上的封面（见 queries/sql.ts 的 coverEdition）。版本没有封面时用它
+  workCover: Media | null;
+  // 放在哪个盒子里，没装盒时是 null
+  area: Pick<Area, "id" | "name"> | null;
+  // 这个作品指向别的作品的关系
+  outgoing: WorkRelationView[];
+  // 别的作品指向这个作品的关系
+  incoming: WorkRelationView[];
+  // 有几个藏品共用这个版本
+  editionUseCount: number;
 }

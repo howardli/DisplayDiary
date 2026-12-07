@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE } from "./lib/session";
+import { SESSION_COOKIE } from "@/lib/auth/cookie";
 
 // 乐观检查：没有登录 cookie 就直接跳到登录页，省得先渲染一遍再跳。
 // 真正的校验在每个页面、服务器操作和接口里各自做，这里不负责。

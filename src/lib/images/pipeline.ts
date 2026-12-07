@@ -32,7 +32,7 @@ export interface ProcessedImage {
 /** 图片存成哪几档。 */
 export interface ProcessOptions {
   // 要不要单独存原图，默认存。目录里的封面不存：来源上的图多半比中图还小，原图占八成空间，
-  // 界面上却只看中图和缩略图（见 src/lib/catalog/store.ts 的 storeCover）
+  // 界面上却只看中图和缩略图（见 src/lib/catalog/store/covers.ts 的 storeCover）
   keepOriginal?: boolean;
 }
 

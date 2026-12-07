@@ -1,6 +1,6 @@
 import { mkdir, opendir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { Storage, StoredFile } from "./index";
+import type { Storage, StoredFile } from "./storage.ts";
 
 const isMissing = (error: unknown) =>
   (error as NodeJS.ErrnoException).code === "ENOENT";

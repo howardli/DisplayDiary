@@ -2,11 +2,8 @@
 // 都是不查数据库的纯函数：服务器把它从数据库里读出来交给页面，页面再交给浏览器组件。
 
 import { composeTemplate, type OwnField } from "./fields.ts";
-import {
-  BUILT_IN_TEMPLATE_IDS,
-  builtInTemplate,
-  type TemplateDef,
-} from "./registry.ts";
+import { BUILT_IN_TEMPLATE_IDS, builtInTemplate } from "./built-in.ts";
+import type { TemplateDef } from "./definition.ts";
 
 /** 交给浏览器组件的模板信息，都是可以直接序列化的普通值。 */
 export interface TemplateInfo {
@@ -61,9 +58,12 @@ export function sortTemplates<T extends { id: string; name: string; builtIn: boo
  * 一组模板，按编号找。服务器每次请求读一次，浏览器组件从属性里拿到一份。
  */
 export class TemplateSet {
+  // 字段明写出来，不用 constructor(readonly list) 那种简写：node 直接加载这个文件时只剥掉类型，不转换那种写法
+  readonly list: readonly TemplateInfo[];
   private readonly byId: ReadonlyMap<string, TemplateInfo>;
 
-  constructor(readonly list: readonly TemplateInfo[]) {
+  constructor(list: readonly TemplateInfo[]) {
+    this.list = list;
     this.byId = new Map(list.map((template) => [template.id, template]));
   }
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { PEEK_CLASS, peekSizes } from "@/lib/images/layout";
 import type { ItemCard } from "@/lib/items/types";
-import { CoverImage } from "@/components/cover-image";
+import { CoverImage } from "@/components/shared/cover-image";
 
 const countLabel = (count: number) => (count === 0 ? "还是空的" : `${count} 件`);
 
@@ -14,6 +14,11 @@ export interface BoxTileData {
   count: number;
   // 排在最前面的几件，从盒子里露出封面
   preview: ItemCard[];
+}
+
+/** 首页上的一个盒子：格子上要的那几样，加上它的编号。 */
+export interface HomeBox extends BoxTileData {
+  id: string;
 }
 
 /**

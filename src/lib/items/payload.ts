@@ -1,9 +1,9 @@
 // 录入表单提交给服务器的数据结构。表单（客户端）和保存逻辑（服务器）共用。
 
 import { z } from "zod";
-import { RELATION_TYPE_IDS } from "@/lib/templates/registry";
-import { DATE_HINT, dateSchema } from "@/lib/templates/validation";
-import { MAX_TAGS, TAG_NAME_MAX } from "@/lib/tags/normalize";
+import { DATE_HINT, dateSchema } from "../templates/validation.ts";
+import { MAX_TAGS, TAG_NAME_MAX } from "../tags/normalize.ts";
+import { RELATION_TYPE_IDS } from "../templates/built-in.ts";
 
 export const MAX_PHOTOS = 50;
 
@@ -66,8 +66,8 @@ export const itemPayloadSchema = z.object({
     .max(20, { error: "关联得太多了" })
     .optional(),
 
-  // 所有类别共通的信息，也就是每个模板都有的默认字段（见 src/lib/templates/registry.ts 的 DEFAULT_FIELDS）。
-  // 两个日期可以只写到年或者年月，见 src/lib/partial-date.ts
+  // 所有类别共通的信息，也就是每个模板都有的默认字段（见 src/lib/templates/built-in.ts 的 DEFAULT_FIELDS）。
+  // 两个日期可以只写到年或者年月，见 src/lib/core/partial-date.ts
   acquiredAt: optionalDate(),
   // 失去日期：不再拥有它的那一天。还留着的不传
   lostAt: optionalDate(),

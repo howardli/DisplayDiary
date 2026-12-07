@@ -12,7 +12,7 @@ export function option(name: string): string | undefined {
 }
 
 /** 按 .env 里的 DATABASE_URL 开一个连接池，最多 max 个连接。环境里已经有 DATABASE_URL 的话以它为准（端到端测试就是这么连测试库的）。 */
-function openClients(max: number) {
+export function openClients(max: number) {
   if (existsSync(".env")) {
     process.loadEnvFile(".env");
   }

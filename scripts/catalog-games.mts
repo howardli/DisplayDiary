@@ -46,10 +46,10 @@
 //
 // 可以重复运行：导过的，资料和库里的一模一样就不动，变了才更新；封面换了图才重新下载。
 import { existsSync } from "node:fs";
-import { popularFirst, SOURCE, titleKey, type LaunchBoxEntry } from "../src/lib/catalog/launchbox.ts";
-import { importedState } from "../src/lib/catalog/store.ts";
+import { SOURCE, type LaunchBoxEntry } from "../src/lib/catalog/launchbox/metadata.ts";
 import { openDb, openImportLock, option } from "./lib/cli.mts";
-import { BlockedError, reportBlocked } from "./lib/douban-page.mts";
+import { BlockedError } from "../src/lib/catalog/douban/block.ts";
+import { reportBlocked } from "./lib/douban-page.mts";
 import { tallyLine } from "./lib/import-works.mts";
 import {
   DEFAULT_UNCOVERED,
@@ -66,6 +66,9 @@ import {
   readPlatforms,
   type SyncRun,
 } from "./lib/launchbox.mts";
+import { titleKey } from "../src/lib/works/title-keys.ts";
+import { importedState } from "../src/lib/catalog/store/state.ts";
+import { popularFirst } from "../src/lib/catalog/launchbox/editions.ts";
 
 const USAGE =
   "用法：npm run catalog:games -- (--full | --platform <平台,平台> | --search <关键词> | --top <条数> | --names <名单> | --refresh)\n" +

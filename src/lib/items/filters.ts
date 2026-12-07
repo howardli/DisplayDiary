@@ -1,13 +1,14 @@
 // 把网址上的查询参数和筛选条件互相转换。服务器页面和筛选栏共用。
-import type { CategoryInfo } from "@/lib/categories/model";
-import type { TemplateSet } from "@/lib/templates/model";
-import { findField, isFormat, type Format } from "@/lib/templates/registry";
-import { cleanTagName } from "@/lib/tags/normalize";
+import type { CategoryInfo } from "../categories/model.ts";
+import type { TemplateSet } from "../templates/model.ts";
+import { cleanTagName } from "../tags/normalize.ts";
 import type {
   AttributeFilter,
   ItemFilters,
   SortKey,
-} from "./types";
+} from "./types.ts";
+import { findField, isFormat } from "../templates/values.ts";
+import type { Format } from "../templates/definition.ts";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -17,7 +18,8 @@ export type UrlParams = Record<string, string | string[] | number | undefined | 
 const SORT_KEYS: readonly SortKey[] = ["recent", "acquired", "title"];
 const FILTER_LAYERS = ["work", "edition", "item"] as const;
 
-const first = (value: string | string[] | undefined) =>
+/** 网址上的一个参数：同名给了几个时取第一个。 */
+export const firstParam = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
 
 /**
@@ -31,24 +33,24 @@ export function parseFilters(
   categories: readonly Pick<CategoryInfo, "id" | "templateId">[],
   templates: TemplateSet,
 ): ItemFilters {
-  const q = first(params.q)?.trim().slice(0, 100) || undefined;
+  const q = firstParam(params.q)?.trim().slice(0, 100) || undefined;
 
-  const category = categories.find((item) => item.id === first(params.category));
+  const category = categories.find((item) => item.id === firstParam(params.category));
   const template = category ? templates.def(category.templateId) : undefined;
 
-  const formatValue = first(params.format);
+  const formatValue = firstParam(params.format);
   const format: Format | undefined =
     isFormat(formatValue) && (!category || template?.hasFormat)
       ? formatValue
       : undefined;
 
-  const sortValue = first(params.sort);
+  const sortValue = firstParam(params.sort);
   const sort: SortKey =
     sortValue && SORT_KEYS.includes(sortValue as SortKey)
       ? (sortValue as SortKey)
       : "recent";
 
-  const pageNumber = Number(first(params.page));
+  const pageNumber = Number(firstParam(params.page));
   const page =
     Number.isInteger(pageNumber) && pageNumber > 1
       ? Math.min(pageNumber, 1000)
@@ -60,7 +62,7 @@ export function parseFilters(
       for (const [key, value] of Object.entries(params)) {
         if (!key.startsWith(`${layer}.`)) continue;
         const fieldKey = key.slice(layer.length + 1);
-        const single = first(value)?.slice(0, 100);
+        const single = firstParam(value)?.slice(0, 100);
         // 只认这个类别里可以筛选的字段
         const field = findField(template, layer, fieldKey, format);
         if (field?.filterable && single) {
@@ -70,7 +72,7 @@ export function parseFilters(
     }
   }
 
-  const tag = cleanTagName(first(params.tag) ?? "") || undefined;
+  const tag = cleanTagName(firstParam(params.tag) ?? "") || undefined;
 
   return {
     q,
@@ -83,6 +85,10 @@ export function parseFilters(
     page,
   };
 }
+
+/** 是不是在搜索或者筛选。只选了排序、翻到了别的页不算。 */
+export const isFiltered = (filters: ItemFilters): boolean =>
+  Boolean(filters.q || filters.category || filters.tag || filters.format || filters.attributes.length > 0);
 
 /**
  * 把查询参数拼成网址。空值不写进去，第一页也不写页码。

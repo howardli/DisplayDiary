@@ -13,7 +13,6 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { OwnField } from "@/lib/templates/fields";
 
 // 所有表共用的列，写成函数是为了每次调用都生成一个新的列定义。
 const id = () => uuid("id").defaultRandom().primaryKey();
@@ -26,7 +25,7 @@ const updatedAt = () =>
     .notNull()
     .defaultNow()
     .$onUpdate(() => new Date());
-// 模板相关的字段取值都放在这个 jsonb 里，字段清单见 src/lib/templates/registry.ts。
+// 模板相关的字段取值都放在这个 jsonb 里，字段清单见 src/lib/templates/definition.ts。
 const attributes = () =>
   jsonb("attributes")
     .$type<Record<string, unknown>>()
@@ -99,7 +98,7 @@ export const templates = pgTable(
 /**
  * 一个空间在一个模板上自己定的那部分。自带的模板本身不能改，往上加的字段记在这里；
  * 自己建的模板没有自带的部分，全部字段都在这里。
- * 自带字段本身（比如书的作者、出版社）写在代码里，见 src/lib/templates/registry.ts。
+ * 自带字段本身（比如书的作者、出版社）写在代码里，见 src/lib/templates/built-in.ts。
  */
 export const templateFields = pgTable(
   "template_fields",
@@ -114,7 +113,7 @@ export const templateFields = pgTable(
     hasFormat: boolean("has_format").notNull().default(false),
     // 自己加的字段，每个记着在哪一层
     fields: jsonb("fields")
-      .$type<OwnField[]>()
+      .$type<unknown[]>()
       .notNull()
       .default([]),
     // 打标签时点一下就能加上的几个
@@ -183,7 +182,7 @@ export const works = pgTable(
     attributes: attributes(),
     // 中文名：标题是外文原名的作品（游戏是 LaunchBox 上的英文名）在中文里通行的名字，比如“侠盗猎车手5”。只有一个，没有就是空；
     // 挑中文名的只有游戏，书不记，唱片也不分中文名还是外文名（标题以外的叫法都是别名），这两类这里是空的。
-    // 界面上写在标题下面（见 src/lib/catalog/names.ts 的 workNames），录入时的联想和书架上的搜索也按它找。
+    // 界面上写在标题下面（见 src/lib/works/names.ts 的 workNames），录入时的联想和书架上的搜索也按它找。
     chineseName: text("chinese_name"),
     // 别名：简称、另外的叫法，比如“GTA5”“GTA V”“超级马里奥兄弟”。中文名不在这里，在 chineseName。
     // 游戏的别名是人工核对出来的（catalog:aliases）；唱片的别名是按名下版本的标题、条目页上的“又名”算出来的——
@@ -222,7 +221,7 @@ export const workRelations = pgTable(
     toWorkId: uuid("to_work_id")
       .notNull()
       .references(() => works.id, { onDelete: "cascade" }),
-    // 取值见 src/lib/templates/registry.ts 里的 RELATION_TYPES。
+    // 取值见 src/lib/templates/built-in.ts 里的 RELATION_TYPES。
     type: text("type").notNull(),
     createdAt: createdAt(),
   },
@@ -308,7 +307,7 @@ export const items = pgTable(
     // 在盒子里的位置，从 0 开始。没装盒时这个值没有意义。
     position: integer("position").notNull().default(0),
     // 以下为所有类别共通的信息。其中的标题、入手日期、失去日期、备注是每个模板都有的四个默认字段
-    // （见 src/lib/templates/registry.ts 的 DEFAULT_FIELDS），不在模板的字段清单里，也删不掉、改不了。
+    // （见 src/lib/templates/built-in.ts 的 DEFAULT_FIELDS），不在模板的字段清单里，也删不掉、改不了。
     // 两个日期可以只写到年或者年月（2019、2019-10、2019-10-05），日期类型的列存不下前两种，所以按文字存；
     // 写法都是规范的，按字典序排先后大体就是从早到晚
     acquiredAt: text("acquired_at"),
@@ -378,7 +377,7 @@ export const itemTags = pgTable(
  * 图片：藏品照片、版本的官方封面。上传后先生成一行，保存藏品时再关联上去，
  * 所以两个归属可以同时为空（还没关联），但不能同时有多个。
  * 作品自己不存封面：封面是某一次发行的图，是版本层的资料。界面上给作品显示的图，取它最早的那个有封面的版本
- * （见 src/lib/items/queries.ts 的 coverEdition）。
+ * （见 src/lib/items/queries/sql.ts 的 coverEdition）。
  */
 export const media = pgTable(
   "media",

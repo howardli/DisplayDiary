@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { BUILT_IN, FREE_TEMPLATE, findField } from "@/lib/templates/registry";
 import {
   filterChoices,
   filterField,
@@ -7,7 +6,9 @@ import {
   sortVersions,
   valuesOf,
   type Preference,
-} from "./version-order";
+} from "./version-order.ts";
+import { BUILT_IN, FREE_TEMPLATE } from "../templates/built-in.ts";
+import { findField } from "../templates/values.ts";
 
 const platform = findField(BUILT_IN.game, "edition", "platform");
 const region = findField(BUILT_IN.game, "edition", "region");

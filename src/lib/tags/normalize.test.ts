@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BUILT_IN, FREE_TEMPLATE } from "@/lib/templates/registry";
-import { cleanTagName, MAX_TAGS, normalizeTagNames } from "./normalize";
-import { suggestionsFor } from "./suggestions";
+import { cleanTagName, MAX_TAGS, normalizeTagNames } from "./normalize.ts";
+import { suggestionsFor } from "./suggestions.ts";
+import { BUILT_IN, FREE_TEMPLATE } from "../templates/built-in.ts";
 
 describe("标签的名字", () => {
   it("去掉开头的 # 和首尾空白，中间的空白合成一个", () => {
@@ -32,8 +32,8 @@ describe("一组标签", () => {
 });
 
 describe("常用的标签", () => {
-  it("先给这个模板常用的，再给空间里用得多的，重复的不重复列", () => {
-    expect(suggestionsFor(BUILT_IN.book, ["已读", "最爱", "签名版"])).toEqual([
+  it("先给模板上写的常用几个，再给空间里用得多的，重复的不重复列", () => {
+    expect(suggestionsFor(BUILT_IN.book.suggestedTags, ["已读", "最爱", "签名版"])).toEqual([
       "想读",
       "在读",
       "已读",
@@ -43,12 +43,12 @@ describe("常用的标签", () => {
   });
 
   it("自由添加没有常用的，只用空间里用得多的", () => {
-    expect(suggestionsFor(FREE_TEMPLATE, ["最爱", "客厅"])).toEqual(["最爱", "客厅"]);
-    expect(suggestionsFor(undefined, [])).toEqual([]);
+    expect(suggestionsFor(FREE_TEMPLATE.suggestedTags, ["最爱", "客厅"])).toEqual(["最爱", "客厅"]);
+    expect(suggestionsFor([], [])).toEqual([]);
   });
 
   it("最多给 8 个", () => {
     const used = Array.from({ length: 20 }, (_, index) => `标签${index}`);
-    expect(suggestionsFor(BUILT_IN.game, used)).toHaveLength(8);
+    expect(suggestionsFor(BUILT_IN.game.suggestedTags, used)).toHaveLength(8);
   });
 });

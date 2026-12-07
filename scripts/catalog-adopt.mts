@@ -6,8 +6,8 @@
 // 并过去是什么意思见 adopt.ts 的开头：对得上目录版本的换成目录版本，藏品的标题换成目录里那样东西的名字。
 import { getStorage } from "../src/lib/storage/index.ts";
 import { adoptLeftovers, listLeftovers } from "../src/lib/catalog/adopt.ts";
-import { BUILT_IN, type BuiltInTemplateId } from "../src/lib/templates/registry.ts";
 import { openDb } from "./lib/cli.mts";
+import { BUILT_IN, type BuiltInTemplateId } from "../src/lib/templates/built-in.ts";
 
 const USAGE = "用法：npm run catalog:adopt [-- --apply]\n     不带 --apply 是列出能并的，什么都不改";
 

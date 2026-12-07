@@ -5,7 +5,7 @@ export const SAVE_NOTES = ["adopted", "reused"] as const;
 export type SaveNote = (typeof SAVE_NOTES)[number];
 
 /**
- * 网址上带着的是哪一句（见 app/items/actions.ts）。不认识的不算。
+ * 网址上带着的是哪一句（见 src/lib/items/actions.ts）。不认识的不算。
  * value 是 Next 交给页面的查询参数：没给时是 undefined，给重了是数组。
  */
 export const parseSaveNote = (value: unknown): SaveNote | undefined =>

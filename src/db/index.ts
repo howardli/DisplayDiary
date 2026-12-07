@@ -1,6 +1,9 @@
+import "server-only";
+// 网站用的数据库连接。只有服务器上的代码（页面、服务器操作、接口）从这里拿；
+// 命令行脚本不走这儿，自己按 .env 开连接（见 scripts/lib/cli.mts），所以它们能直接用 node 加载。
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import * as schema from "./schema";
+import * as schema from "./schema.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {

@@ -4,11 +4,11 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./test";
 import { E2E_DATABASE_URL, E2E_DATA_DIR, E2E_DOUBAN_PORT } from "../playwright.config";
 import { ean13, solidPng } from "./images";
 import postgres from "postgres";
-import { brought, login, logout, openAdd, openForm, workCard } from "./helpers";
+import { brought, openAdd, openForm, workCard } from "./helpers";
 
 // 贴一个豆瓣的条目链接，把书或唱片收录进公共目录。问的是一台假的豆瓣，不碰真的。
 //
@@ -122,16 +122,6 @@ test.afterAll(async () => {
   for (const server of [douban, coverServer]) {
     if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
   }
-});
-
-test.beforeEach(async ({ page }) => {
-  await login(page);
-});
-
-test.afterEach(async ({ page }) => {
-  // 页面可能已经跳走了，退出按钮不一定还在，找不到就跳过
-  const logoutButton = page.getByRole("button", { name: "退出登录" });
-  if (await logoutButton.isVisible().catch(() => false)) await logout(page);
 });
 
 /** 书的条目页，从真实的页面上裁下来的结构。 */

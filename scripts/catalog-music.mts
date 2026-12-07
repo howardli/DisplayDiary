@@ -3,7 +3,7 @@
 // 还多出出版者、条形码、唱片数、ISRC、“其他版本”（专辑编号）、曲目和简介。
 // 一个条目是一个版本，归到同一张专辑的作品下（怎么算同一张见 src/lib/catalog/music-albums.ts）。
 // 封面挂在版本上；作品自己不存封面，界面上给它显示的图取它最早的那个有封面的版本。
-// 版本上按条目页写的记着形态、媒体格式、发行日期、厂牌、条码（见 src/lib/catalog/douban-music.ts 的 toMusicEdition），
+// 版本上按条目页写的记着形态、媒体格式、发行日期、厂牌、条码（见 src/lib/catalog/douban/music-release.ts 的 toMusicEdition），
 // 条目的标题和作品的不一样时还有版本名；作品上按名下的版本算出艺术家、专辑类型、首发年份、流派（见 music-albums.ts）。
 // 条目页上没写介质的，这些留空。
 //
@@ -27,7 +27,7 @@
 // 封面有了就不动：条目页上的大图和当初从榜单页上下的是同一个文件。只有当初按中图的地址下过的那几百张换成大图。
 //
 // 流派页按“听过的人数”排序来取，不按评分：按评分排的话，排在前面的都是只有几百人评价的现场和 EP。
-// 取回来的还要过一道门槛（评分和评价人数，见 src/lib/catalog/douban-music.ts）。
+// 取回来的还要过一道门槛（评分和评价人数，见 src/lib/catalog/douban/music.ts）。
 // Top 250 和流派页上重复的唱片只导一次，名次和流派标签合在一起记。
 //
 // 访问豆瓣的规矩（放慢速度、被拦就停、如实标明身份）写在 scripts/lib/douban-page.mts 里。
@@ -37,21 +37,13 @@ import { externalIds, editions, media, works } from "../src/db/schema.ts";
 import {
   isClassic,
   mergeMusic,
-  musicFromRaw,
   parseMusicListPage,
   parseMusicSubjectPage,
   type DoubanMusic,
-} from "../src/lib/catalog/douban-music.ts";
-import {
-  CoverRefusedError,
-  ensureCover,
-  importMusic,
-  type ImportOptions,
-} from "../src/lib/catalog/store.ts";
+} from "../src/lib/catalog/douban/music.ts";
+import { BlockedError, NotFoundError } from "../src/lib/catalog/douban/block.ts";
 import { openDb, option } from "./lib/cli.mts";
 import {
-  BlockedError,
-  NotFoundError,
   fetchPage,
   isNetworkError,
   PAGE_PACE,
@@ -60,6 +52,10 @@ import {
 } from "./lib/douban-page.mts";
 import { importWorks, tallyLine, type Tally } from "./lib/import-works.mts";
 import { BLOCKED_WAIT_MS, sleep } from "./lib/launchbox.mts";
+import { CoverRefusedError, ensureCover } from "../src/lib/catalog/store/covers.ts";
+import { importMusic } from "../src/lib/catalog/store/music.ts";
+import type { ImportOptions } from "../src/lib/catalog/store/types.ts";
+import { musicFromRaw } from "../src/lib/catalog/douban/music-release.ts";
 
 const USAGE =
   "用法：npm run catalog:music [-- --tag 摇滚,民谣 [--pages 5] | --subjects [--all] | --file <json> | --limit <条数> | --no-covers | --keep-going]";

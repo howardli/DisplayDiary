@@ -1,18 +1,16 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { saveItemAction } from "@/app/items/actions";
+import { saveItemAction } from "@/lib/items/actions";
 import { ItemForm } from "@/components/item-form/item-form";
-import { FormSkeleton, PageHeading } from "@/components/page-bits";
+import { FormSkeleton, PageHeading } from "@/components/shared/page-bits";
 import { listAreas } from "@/lib/areas/queries";
 import { listAllCategories } from "@/lib/categories/queries";
-import { requireSession } from "@/lib/auth";
-import { initialFromDetail } from "@/lib/items/form-initial";
-import { getItemDetail } from "@/lib/items/queries";
-import { getDefaultSpaceId } from "@/lib/spaces";
+import { requestSpace } from "@/lib/spaces/guard";
 import { listTemplates } from "@/lib/templates/queries";
 import { listUsedTags } from "@/lib/tags/queries";
+import { getItemDetail } from "@/lib/items/queries/detail";
+import { initialFromDetail } from "@/components/item-form/form-initial";
 
 export const metadata: Metadata = {
   title: "编辑藏品",
@@ -28,11 +26,8 @@ export default function EditItemPage({ params }: PageProps<"/items/[id]/edit">) 
 }
 
 async function EditItemContent({ params }: { params: Promise<{ id: string }> }) {
-  // 先声明等真正的请求进来再往下走：预渲染阶段不读登录状态，也不查数据库。
-  await connection();
-  await requireSession();
+  const spaceId = await requestSpace();
   const { id } = await params;
-  const spaceId = await getDefaultSpaceId();
   const [detail, areas, categories, templates, tags] = await Promise.all([
     getItemDetail(spaceId, id),
     listAreas(spaceId),

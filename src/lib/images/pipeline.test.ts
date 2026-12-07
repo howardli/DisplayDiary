@@ -5,14 +5,14 @@ import path from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SIZE_LIMITS } from "./config";
+import { SIZE_LIMITS } from "./config.ts";
 import {
   imageFiles,
   isHeic,
   processImage,
   storageKeys,
   UnsupportedImageError,
-} from "./pipeline";
+} from "./pipeline.ts";
 
 const run = promisify(execFile);
 

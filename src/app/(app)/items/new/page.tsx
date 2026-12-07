@@ -1,40 +1,33 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { after, connection } from "next/server";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { saveItemAction } from "@/app/items/actions";
-import { SavedNotice } from "@/components/saved-notice";
+import { saveItemAction } from "@/lib/items/actions";
+import { SavedNotice } from "@/components/item-form/saved-notice";
 import { ItemForm } from "@/components/item-form/item-form";
 import {
   initialForNew,
-  type FormEntry,
   type FormInitial,
   type FormNotice,
 } from "@/components/item-form/form-state";
-import { FormSkeleton, PageHeading } from "@/components/page-bits";
-import { parseEntry, parsePhotoIds } from "@/lib/add/flow";
-import { initialFromEdition, initialFromWork } from "@/lib/items/form-initial";
+import { FormSkeleton, PageHeading } from "@/components/shared/page-bits";
+import { parseEntry, parsePhotoIds, type FormEntry } from "@/lib/add/flow";
 import { addHref, newItemsHref } from "@/lib/areas/links";
 import { listAreas, requireEntryBox } from "@/lib/areas/queries";
 import { categoryForTemplate, FREE_CATEGORY_ID } from "@/lib/categories/model";
 import { listAllCategories } from "@/lib/categories/queries";
-import { requireSession } from "@/lib/auth";
 import { listTemplates } from "@/lib/templates/queries";
-import type { SearchParams } from "@/lib/items/filters";
-import {
-  getEditionForForm,
-  getWorkForForm,
-  lookupWorkEditions,
-} from "@/lib/items/queries";
-import { deleteOrphanMedia, findPendingUploads } from "@/lib/media/queries";
-import { getDefaultSpaceId } from "@/lib/spaces";
+import { firstParam, type SearchParams } from "@/lib/items/filters";
+import { findPendingUploads } from "@/lib/media/queries";
+import { deleteOrphanMedia } from "@/lib/media/mutations";
+import { requestSpace } from "@/lib/spaces/guard";
 import { listUsedTags } from "@/lib/tags/queries";
+import { getEditionForForm, getWorkForForm, lookupWorkEditions } from "@/lib/items/queries/lookup";
+import { initialFromEdition, initialFromWork } from "@/components/item-form/form-initial";
 
 export const metadata: Metadata = {
   title: "录入藏品",
 };
-
-const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
 // “保存并再来一个”回到哪里：从哪个入口来的，就回到哪里，还是在这个盒子里
 const againFrom = (boxId: string): Record<FormEntry, { href: string; label: string } | null> => ({
@@ -61,11 +54,8 @@ export default function NewItemPage({ searchParams }: PageProps<"/items/new">) {
  * - box：在哪个盒子里录。录入只能从盒子进，新藏品放进它（表单里还能换成别的盒子）。
  */
 async function NewItemContent({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  // 先声明等真正的请求进来再往下走：预渲染阶段不读登录状态，也不查数据库。
-  await connection();
-  await requireSession();
+  const spaceId = await requestSpace();
   const params = await searchParams;
-  const spaceId = await getDefaultSpaceId();
 
   // 录入只能在盒子里进行。网址上没带盒子、或者盒子已经不在了，回首页去挑一个
   const box = await requireEntryBox(spaceId, params.box);
@@ -75,8 +65,8 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
   after(() => deleteOrphanMedia());
 
   const entry = parseEntry(params.entry);
-  const editionId = first(params.edition);
-  const workId = first(params.work);
+  const editionId = firstParam(params.edition);
+  const workId = firstParam(params.work);
   const [categories, templates, areas, tags, edition, work, photoIds] = await Promise.all([
     listAllCategories(spaceId),
     listTemplates(spaceId),
@@ -95,7 +85,7 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
   if (edition) {
     initial = initialFromEdition(edition, categoryOf(edition.templateId), photoIds);
     // 从添加页贴了一个豆瓣的链接，刚刚收进目录的：说一声。封面没下到不算失败，下次再贴这个链接会再试
-    const imported = first(params.imported);
+    const imported = firstParam(params.imported);
     if (imported === "ok" || imported === "nocover") {
       notice = {
         text:
@@ -110,32 +100,32 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
     initial = initialFromWork(work, categoryOf(work.templateId), photoIds, editions);
   } else {
     // 网址上带了类别就直接选好。不是这个空间能用的类别，或者带着的东西已经不在了，就当没选
-    const requested = first(params.category);
+    const requested = firstParam(params.category);
     initial = initialForNew(
       typeof requested === "string" && categories.some((item) => item.id === requested)
         ? requested
         : undefined,
       photoIds,
     );
-    const query = first(params.q);
+    const query = firstParam(params.q);
     if (typeof query === "string") initial.title = query.trim().slice(0, 300);
   }
   // 新录的藏品放进进来的这个盒子。表单里还能换成别的
   initial = { ...initial, areaId: box.id };
 
   const again = againFrom(box.id)[entry];
-  const savedId = first(params.saved);
-  const savedTitle = first(params.savedTitle);
+  const savedId = firstParam(params.saved);
+  const savedTitle = firstParam(params.savedTitle);
 
   // 离开的页面会被藏起来留着，回到同一个网址时接着用。所以带着不同的东西再来时，
   // 要按带来的东西认成另一张表单，不然上一张里填的还在。“已保存”的提示不算，它出现后会被去掉
   const formKey = JSON.stringify({
     entry,
-    category: first(params.category) ?? "",
+    category: firstParam(params.category) ?? "",
     edition: edition?.editionId ?? "",
     work: work?.workId ?? "",
     photos: photoIds,
-    q: first(params.q) ?? "",
+    q: firstParam(params.q) ?? "",
     box: box.id,
   });
 

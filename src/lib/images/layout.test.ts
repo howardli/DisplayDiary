@@ -13,7 +13,7 @@ import {
   planRow,
   rowSlotRatio,
   slotRatioFor,
-} from "./layout";
+} from "./layout.ts";
 
 describe("栏位的形状按类别来定", () => {
   it("书的模板 7:10，唱片的模板是方的，其余的都是 3:4", () => {

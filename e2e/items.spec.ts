@@ -1,5 +1,15 @@
-import { expect, test, type Page } from "@playwright/test";
-import { brought, expectSignedIn, login, logout, open, openDetails, openFilters, openForm, openSharedBox, pickDate, sharedBox } from "./helpers";
+import { expect, test, type Page } from "./test";
+import {
+  brought,
+  expectSignedIn,
+  open,
+  openDetails,
+  openFilters,
+  openForm,
+  openSharedBox,
+  pickDate,
+  sharedBox,
+} from "./helpers";
 import { photo } from "./images";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
@@ -11,16 +21,6 @@ test.describe.configure({ mode: "serial" });
 
 let physicalUrl = "";
 let digitalUrl = "";
-
-test.beforeEach(async ({ page }) => {
-  await login(page);
-});
-
-test.afterEach(async ({ page }) => {
-  // 页面可能已经跳走了，退出按钮不一定还在，找不到就跳过
-  const logoutButton = page.getByRole("button", { name: "退出登录" });
-  if (await logoutButton.isVisible().catch(() => false)) await logout(page);
-});
 
 // 多选字段是一个弹出来的列表，选完按 Esc 收起。
 async function pickOption(page: Page, field: string, option: string) {

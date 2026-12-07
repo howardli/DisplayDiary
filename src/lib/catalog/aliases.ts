@@ -1,7 +1,7 @@
 // 别名清单：一个作品一行，“外文原名 = 中文名, 别名……”。目录里的游戏只有 LaunchBox 上的英文名，
 // 中文名和别名是目录自己的资料，记在作品上（数据库里的 works.chinese_name 和 works.aliases），用 catalog:aliases --apply 写进去；
 // 清单只是写给那个命令看的文件。这里只把文字读成一个个作品和它的名字，不认作品、不写库，所以可以拿现成的文字来测。
-import { splitNames, type WorkNames } from "./names.ts";
+import { splitNames, type WorkNames } from "../works/names.ts";
 
 /** 清单里的一行：一个作品和它的名字，先后照清单里的来。哪个是中文名见 splitNames（一般写在最前面）。 */
 export interface AliasEntry {

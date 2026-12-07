@@ -7,11 +7,11 @@
 //       书名一样、作者是同一个人的作品并到一起
 // 游戏不在这儿：它们的资料在 LaunchBox 的数据包里，用 catalog:games -- --refresh 重套。
 
-import { normalizeBinding, normalizeKey } from "./douban.ts";
-import { musicFromRaw, toMusicRelease } from "./douban-music.ts";
+import { normalizeBinding } from "./douban/book.ts";
 import { withEditionName } from "./music-albums.ts";
-import { sameData } from "./store.ts";
-import { samePerson } from "./title-keys.ts";
+import { samePerson, normalizeKey } from "../works/title-keys.ts";
+import { sameData } from "./store/lookup.ts";
+import { musicFromRaw, toMusicRelease } from "./douban/music-release.ts";
 
 /** 一项资料的前后：“哪个字段：原来的 → 现在的”。字段带着它在哪一层，比如 edition.releaseDate、raw.genre。 */
 export interface FieldChange {
@@ -117,7 +117,7 @@ export interface BindingPlan {
 }
 
 /**
- * 版本上的装帧归到模板里的几种装帧上（见 douban.ts 的 normalizeBinding）。
+ * 版本上的装帧归到模板里的几种装帧上（见 douban/book.ts 的 normalizeBinding）。
  * 目录里存着的是当初从豆瓣上读到的写法：“平装16开”“Paperback”“コミック”，归不到一起的去掉。
  * 没有装帧、或者已经是归好的写法的，返回 null。
  */
@@ -139,7 +139,7 @@ export interface BookWork {
   id: string;
   title: string;
   author: string | null;
-  // 名下各个公共版本自己的作者：读过条目页的版本，原始资料里才有（见 store.ts 的 importBook）；早先导进来的没有
+  // 名下各个公共版本自己的作者：读过条目页的版本，原始资料里才有（见 store/books.ts 的 importBook）；早先导进来的没有
   editionAuthors: readonly string[];
   popularity: number | null;
   // 名下有几个版本
@@ -156,7 +156,7 @@ export interface BookMerge {
 }
 
 /**
- * 公共目录里的书，书名、作者一样的作品是同一本书（怎么算一样见 store.ts 的 findPublicBookWork，导入时按同一个规矩找）：
+ * 公共目录里的书，书名、作者一样的作品是同一本书（怎么算一样见 store/books.ts 的 findPublicBookWork，导入时按同一个规矩找）：
  * 书名只差标点、空白的，作者是同一个人的（写法可以不一样，见 title-keys.ts 的 samePerson），都算同一本。
  * 作者不只看作品上记的那一个，名下各个版本自己的作者也算：同一本书的不同版本，作者的写法一个只有中文名、
  * 另一个中文名英文名都写，还有的只写了英文名，拿各版本自己的作者比，两头才连得起来（只看作品上的那一个，连不到）。

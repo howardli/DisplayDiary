@@ -1,0 +1,109 @@
+"use client";
+
+// 标题输入框的联想列表里的行（见 title-picker.tsx）：小封面、两种行的样子、已经录过的作品那一行。
+import { ChevronRightIcon } from "lucide-react";
+import { workNames } from "@/lib/works/names";
+import { mediaUrl } from "@/lib/images/url";
+import type { EditionLookup, WorkLookup } from "@/lib/items/types";
+
+/** 联想列表里的小封面。没有封面的留一块同样大的空位，让书名对齐。 */
+export function Thumb({ mediaId }: { mediaId: string | null }) {
+  return (
+    <span className="flex h-11 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-foreground/[0.05]">
+      {mediaId && (
+        <img
+          src={mediaUrl(mediaId, "thumb")}
+          alt=""
+          className="h-full w-full object-contain"
+        />
+      )}
+    </span>
+  );
+}
+
+export const rowClass =
+  "flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted";
+// 贴在列表最底下那一行（新建，或者给已有的加一个自己的版本）
+export const newRowClass =
+  "flex w-full items-center gap-2 rounded-md border-t border-border px-2 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted";
+
+/**
+ * 已经录过的作品占一行，同一样东西只占一行。只有一个版本的，点一下就选用它；
+ * 有好几个版本的，进了表单再挑是哪一个（见 onPickWork）。
+ */
+export function WorkRow({
+  work,
+  kind,
+  onPickEdition,
+  onPickWork,
+}: {
+  work: WorkLookup;
+  // 跨着所有模板找的时候，每行后面标明是哪一类。只在一个模板里找时不用标
+  kind: string | null;
+  onPickEdition: (edition: EditionLookup) => void;
+  onPickWork: (work: WorkLookup) => void;
+}) {
+  const edition = work.onlyEdition;
+
+  if (edition) {
+    // 只有一个版本：这一行就是它，点一下直接选用
+    return (
+      <li key={work.workId} role="option" aria-selected={false}>
+        <button
+          type="button"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            onPickEdition(edition);
+          }}
+          className={rowClass}
+        >
+          <Thumb mediaId={edition.coverMediaId} />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="font-medium">{work.title}</span>
+            {/* 标题是外文原名，靠中文名和别名认出来是哪个作品，所以放在第二行的开头。
+                自己录的东西不在目录里，第二行也写明 */}
+            <span className="truncate text-xs text-muted-foreground">
+              {workNames(work).length > 0 && `${workNames(work).join(" / ")} · `}
+              {work.source === "own" && "自己录的 · "}
+              {edition.summary || "已有版本"}
+              {" · "}
+              {edition.itemCount} 个藏品
+            </span>
+          </span>
+          {kind && (
+            <span className="shrink-0 text-xs text-muted-foreground">{kind}</span>
+          )}
+        </button>
+      </li>
+    );
+  }
+
+  // 有好几个版本：进了表单再挑是哪一个
+  return (
+    <li key={work.workId} role="option" aria-selected={false}>
+      <button
+        type="button"
+        onMouseDown={(event) => {
+          event.preventDefault();
+          onPickWork(work);
+        }}
+        className={rowClass}
+      >
+        <Thumb mediaId={work.coverMediaId} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="font-medium">{work.title}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {workNames(work).length > 0 && `${workNames(work).join(" / ")} · `}
+            {work.source === "own" && "自己录的 · "}
+            {work.editionCount} 个版本
+            {work.itemCount > 0 && ` · 已有 ${work.itemCount} 件`}
+          </span>
+        </span>
+        {kind && (
+          <span className="shrink-0 text-xs text-muted-foreground">{kind}</span>
+        )}
+        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground/70" />
+      </button>
+    </li>
+  );
+}

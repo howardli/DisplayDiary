@@ -1,21 +1,21 @@
 // 录入表单内部的数据结构，以及把表单内容变成提交数据的规则。
 import { FREE_CATEGORY_ID } from "@/lib/categories/model";
+import type { Attributes } from "@/lib/templates/validation";
+import type { ItemPayload } from "@/lib/items/payload";
+import type { Source } from "@/lib/items/source";
+import { mediaUrl } from "@/lib/images/url";
+import type { FieldValue, FormValues } from "@/components/item-form/fields/field-input";
+import type { EditionLookup } from "@/lib/items/types";
+import type { PhotoDraft } from "@/components/item-form/photo/photo-draft";
 import {
   FORMAT_KEY,
-  layerFields,
   type FieldDef,
   type Format,
   type Layer,
   type TemplateDef,
-  type RelationType,
-} from "@/lib/templates/registry";
-import type { Attributes } from "@/lib/templates/validation";
-import type { ItemPayload } from "@/lib/items/payload";
-import type { Source } from "@/lib/items/source";
-import { mediaUrl } from "@/lib/media/url";
-import type { EditionSuggestion } from "./suggestions";
-import type { FieldValue, FormValues } from "@/components/item-form/fields";
-import type { PhotoDraft } from "@/components/item-form/photo-uploader";
+} from "@/lib/templates/definition";
+import { layerFields } from "@/lib/templates/values";
+import type { RelationType } from "@/lib/templates/built-in";
 
 /** 填了东西的值。“否”也算填了。 */
 export const hasValue = (value: FieldValue | undefined) =>
@@ -43,9 +43,6 @@ export function entryFields(template: TemplateDef, layer: Layer, format?: Format
  */
 export type FormMode = "new" | "existing" | "pickVersion" | "underWork" | "edit";
 
-/** 从哪个入口进到表单来的。 */
-export type FormEntry = "manual" | "photo" | "search";
-
 /** 表单顶上的一句提示，比如贴的豆瓣链接刚刚收录进了目录。 */
 export interface FormNotice {
   text: string;
@@ -61,9 +58,9 @@ export interface RelationDraft {
   toWorkTitle: string;
 }
 
-/** 每个模板都有的默认字段里，除去名称的那几个（见 src/lib/templates/registry.ts 的 DEFAULT_FIELDS）。 */
+/** 每个模板都有的默认字段里，除去名称的那几个（见 src/lib/templates/built-in.ts 的 DEFAULT_FIELDS）。 */
 export interface CommonValues {
-  // 两个日期都是规范的写法（见 src/lib/partial-date.ts），空着是空串
+  // 两个日期都是规范的写法（见 src/lib/core/partial-date.ts），空着是空串
   acquiredAt: string;
   lostAt: string;
   // 随便写。你手里这一份的价格、新旧、放在哪儿，都写在这儿
@@ -152,7 +149,7 @@ export interface FormInitial {
   workChineseName?: string | null;
   workAliases?: string[];
   // 挑版本那一步的卡片。页面已经读好时直接给，表单就不用再去取；自己填时它们也就是能照着填的那几个
-  editions?: EditionSuggestion[];
+  editions?: EditionLookup[];
   // 现在所在的盒子。以前没装盒的旧藏品不填
   areaId?: string;
   common: Partial<CommonValues>;
@@ -242,7 +239,7 @@ export const baseOf = ({
   editionId,
   source,
   editionAttributes,
-}: EditionSuggestion): EditionBase => ({
+}: EditionLookup): EditionBase => ({
   editionId,
   source,
   attributes: editionAttributes,
@@ -304,7 +301,7 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
  * 规则和服务器上的相对应：数字版不收照片，上传的图当成版本的官方封面；
  * 选了现成的版本时带版本的编号，它的资料只有自己填的才跟着交上去；
  * 关联作品只跟作品走，表单里出了关联的编辑器时才带。
- * 日期是从面板上选出来的，写法本来就是规范的（见 src/lib/partial-date.ts），原样交上去。
+ * 日期是从面板上选出来的，写法本来就是规范的（见 src/lib/core/partial-date.ts），原样交上去。
  */
 export function buildPayload(state: FormState, template?: TemplateDef): ItemPayload {
   const digital = state.edition.format === "digital";

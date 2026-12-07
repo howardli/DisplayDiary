@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSaveNote, saveNoteText } from "./save-note";
+import { parseSaveNote, saveNoteText } from "./save-note.ts";
 
 describe("保存时系统替人做了什么", () => {
   it("网址上只认这两个词；没给、给重了、不认识的都不算", () => {

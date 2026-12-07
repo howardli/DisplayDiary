@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BUILT_IN } from "../templates/registry.ts";
 import { sanitizeAttributes } from "./sanitize.ts";
+import { BUILT_IN } from "../templates/built-in.ts";
 
 describe("导入前校验字段", () => {
   it("合规的字段规范化后留下", () => {

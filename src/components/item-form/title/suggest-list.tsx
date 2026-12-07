@@ -1,0 +1,199 @@
+"use client";
+
+// 标题输入框下面的联想列表（见 title-picker.tsx）：“从豆瓣收录”那一行、正在找、找到的作品、去豆瓣找、新建。
+import type { RefObject } from "react";
+import { ExternalLinkIcon, Link2Icon, Loader2Icon, PlusIcon } from "lucide-react";
+import { doubanSearchUrl, onDouban, type DoubanLinkParse } from "@/lib/catalog/douban/link";
+import type { EditionLookup, WorkLookup } from "@/lib/items/types";
+import type { TemplateDef } from "@/lib/templates/definition";
+import { LinkImportRow } from "./link-import-row";
+import { WorkRow, newRowClass } from "./suggest-rows";
+import type { LinkProgress } from "./use-link-import";
+
+/** 搜不到的时候指的一条路：去豆瓣找（新标签页），找到后把条目页的地址贴回来就能收录（见 LinkImportRow）。 */
+function DoubanSearchRow({
+  keyword,
+  templateId,
+  inputRef,
+}: {
+  keyword: string;
+  templateId: string | undefined;
+  inputRef: RefObject<HTMLInputElement | null>;
+}) {
+  return (
+    // 搜不到的时候指一条路：目录里没有的，去豆瓣找到它的条目页，把地址贴回来就能收进来（见上面的“从豆瓣收录”）。
+    // 豆瓣在新标签页里打开，这一页不动；点下去的同时把关键词选中，贴回来的链接就替掉了它。
+    // 这一行不是可以选的项，所以不给 option 的角色
+    <li>
+      <a
+        href={doubanSearchUrl(keyword, templateId)}
+        target="_blank"
+        rel="noopener noreferrer"
+        onMouseDown={(event) => {
+          event.preventDefault();
+          inputRef.current?.focus();
+          inputRef.current?.select();
+        }}
+        className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+      >
+        <Link2Icon className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">目录里没有？去豆瓣找《{keyword}》</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            新开一页打开豆瓣，找到后把条目页的地址贴回这里
+          </span>
+        </span>
+        <ExternalLinkIcon className="size-4 shrink-0 text-muted-foreground/70" />
+      </a>
+    </li>
+  );
+}
+
+/** 贴在列表最底下的那一行：新建《关键词》。已经有同名的了，它就变成“给《关键词》加一个自己的版本”。 */
+function NewRow({
+  keyword,
+  sameName,
+  nothingFound,
+  onPickWork,
+  onCreateNew,
+  collapse,
+}: {
+  keyword: string;
+  // 结果里同名的那个作品（只差写法的算同名）
+  sameName: WorkLookup | undefined;
+  nothingFound: boolean;
+  onPickWork: (work: WorkLookup) => void;
+  // 点“新建《关键词》”时调用。不给就只是把联想列表收起来
+  onCreateNew?: (keyword: string) => void;
+  collapse: () => void;
+}) {
+  return (
+    // 贴在列表底下：结果再多，不用滚动也能新建
+    <li role="option" aria-selected={false} className="sticky bottom-0 bg-popover">
+      {sameName ? (
+        // 进了表单当是在它下面新增版本：基本信息用已有的，只填版本自己的
+        <button
+          type="button"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            onPickWork(sameName);
+          }}
+          className={newRowClass}
+        >
+          <PlusIcon className="size-4 shrink-0" />
+          给《{keyword}》加一个自己的版本
+        </button>
+      ) : (
+        <button
+          type="button"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            // 跨类别找的时候，新建要换个地方填；在表单里只要把列表收起来
+            if (onCreateNew) onCreateNew(keyword);
+            else collapse();
+          }}
+          className={newRowClass}
+        >
+          <PlusIcon className="size-4 shrink-0" />
+          新建《{keyword}》
+          {nothingFound && (
+            <span className="text-xs text-muted-foreground">还没有录过</span>
+          )}
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** 联想列表。哪一行出、什么时候出，由 TitlePicker 算好了交进来。 */
+export function SuggestionList({
+  template,
+  keyword,
+  link,
+  isLink,
+  linkState,
+  onStartImport,
+  works,
+  loading,
+  nothingFound,
+  sameName,
+  hasEditions,
+  inputRef,
+  onPickEdition,
+  onPickWork,
+  onCreateNew,
+  collapse,
+}: {
+  // 在哪个模板的作品里找。不给就在所有模板里找，每行后面标明是哪一类
+  template?: TemplateDef;
+  keyword: string;
+  // 输入的内容读出来的豆瓣链接，认不认得出条目都算
+  link: DoubanLinkParse;
+  // 是不是一个豆瓣的地址：这时不去找作品，列表里只有“从豆瓣收录”
+  isLink: boolean;
+  linkState: LinkProgress;
+  onStartImport: () => void;
+  works: WorkLookup[];
+  loading: boolean;
+  nothingFound: boolean;
+  sameName: WorkLookup | undefined;
+  hasEditions: boolean;
+  // 去豆瓣找的那一行点下去时，把输入框里的关键词选中
+  inputRef: RefObject<HTMLInputElement | null>;
+  onPickEdition: (edition: EditionLookup) => void;
+  onPickWork: (work: WorkLookup) => void;
+  onCreateNew?: (keyword: string) => void;
+  collapse: () => void;
+}) {
+  return (
+    // 列表里的按钮用 onMouseDown 响应，这样在输入框失焦之前就已经处理完了
+    <ul
+      role="listbox"
+      aria-label="已经录过的"
+      className="absolute top-full z-20 mt-2 max-h-80 w-full overflow-y-auto rounded-2xl bg-popover p-1.5 text-sm shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-border"
+    >
+      {link.ok && (
+        <LinkImportRow link={link.link} state={linkState} onStart={onStartImport} />
+      )}
+
+      {link.ok ? null : link.reason === "unsupported" ? (
+        <li className="px-2 py-2 leading-relaxed text-muted-foreground">
+          豆瓣的地址只认书和唱片的条目页。
+        </li>
+      ) : null}
+
+      {!isLink && loading && (
+        <li className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
+          <Loader2Icon className="size-4 animate-spin" />
+          正在找…
+        </li>
+      )}
+      {!isLink &&
+        !loading &&
+        works.map((work) => (
+          <WorkRow
+            key={work.workId}
+            work={work}
+            kind={template ? null : work.templateName}
+            onPickEdition={onPickEdition}
+            onPickWork={onPickWork}
+          />
+        ))}
+
+      {!isLink && !loading && nothingFound && hasEditions && (template ? onDouban(template.id) : true) && (
+        <DoubanSearchRow keyword={keyword} templateId={template?.id} inputRef={inputRef} />
+      )}
+
+      {!isLink && !loading && hasEditions && (
+        <NewRow
+          keyword={keyword}
+          sameName={sameName}
+          nothingFound={nothingFound}
+          onPickWork={onPickWork}
+          onCreateNew={onCreateNew}
+          collapse={collapse}
+        />
+      )}
+    </ul>
+  );
+}
