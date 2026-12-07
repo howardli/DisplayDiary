@@ -2,6 +2,8 @@ import postgres from "postgres";
 import { expect, test, type Page } from "./test";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import {
+  createBox,
+  escapeRegExp,
   expectSignedIn,
   forgetSharedBox,
   open,
@@ -30,10 +32,8 @@ test.describe.configure({ mode: "serial" });
 
 // ---------- 找东西 ----------
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 // 首页上的一格盒子是个链接，读出来是“盒子名，几件”（空盒子是“还是空的”）
-const tileName = (name: string) => new RegExp(`^${escape(name)}，`);
+const tileName = (name: string) => new RegExp(`^${escapeRegExp(name)}，`);
 const anyTile = (page: Page) =>
   page.getByRole("main").getByRole("link", { name: /，(\d+ 件|还是空的)$/ });
 const tile = (page: Page, name: string) =>
@@ -113,19 +113,6 @@ async function addItem(
   if (acquired) await pickDate(page, "入手日期", acquired);
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
-}
-
-// 在首页上新建一个盒子，返回它的地址
-async function createBox(page: Page, name: string): Promise<string> {
-  await open(page, "/");
-  await page.getByRole("button", { name: "新建盒子" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("名字").fill(name);
-  await dialog.getByRole("button", { name: "新建" }).click();
-  await expect(dialog).toBeHidden();
-  const href = await tile(page, name).getAttribute("href");
-  expect(href).toMatch(BOX_URL);
-  return href ?? "";
 }
 
 // 盒子页面的地址是 /boxes/编号，表单的网址上要的是编号
@@ -322,7 +309,7 @@ test("首页是一个个盒子：点开是里面的东西，再点一件是详�
 
   // 盒子上写着件数
   const records = tile(page, BOX);
-  await expect(records).toHaveAccessibleName(new RegExp(`^${escape(BOX)}，3 件$`));
+  await expect(records).toHaveAccessibleName(new RegExp(`^${escapeRegExp(BOX)}，3 件$`));
   const path = await records.getAttribute("href");
   expect(path).toMatch(BOX_URL);
 

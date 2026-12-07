@@ -3,6 +3,22 @@
 /** 把连续的空白（换行、缩进都算）合成一个空格，去掉首尾的空白。页面上的一段文字常常被换行和缩进切开。 */
 export const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/**
+ * 按 LIKE 的模式找一段文字之前先转义：模式里 \、%、_ 各有各的意思，要按原样找它们时得先转义。
+ * 搜藏品、找同一样东西、把目录里的东西并过去都用它（见 items/queries/sql.ts、catalog/adopt.ts）。
+ */
+export const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
+
+/**
+ * 一个名字收拾过之后合不合格：去掉首尾空白、把连续的空白合成一个（就是 squash）之后，
+ * 不能是空的，也不能超过 max 个字。合格时给出收拾好的名字，不合格时是 null。
+ * 盒子、类别、模板的名字都按它来（见 areas/、categories/、templates/ 各自的 mutations.ts）。
+ */
+export const cleanName = (raw: string, max: number): string | null => {
+  const name = squash(raw);
+  return name.length === 0 || name.length > max ? null : name;
+};
+
 /** 一段文字里的数字，比如页面上的评分、评价人数：空着（或者根本没给）的时候是 null，不是数字时也是 null。 */
 export const toNumber = (text: string | null | undefined): number | null => {
   const trimmed = text === undefined || text === null ? "" : squash(text);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { squash, toNumber } from "./text.ts";
+import { cleanName, squash, toNumber } from "./text.ts";
 
 describe("squash", () => {
   it("把换行和缩进合成一个空格，去掉首尾的空白", () => {
@@ -8,6 +8,21 @@ describe("squash", () => {
 
   it("空着的时候是空串", () => {
     expect(squash(" \n\t ")).toBe("");
+  });
+});
+
+describe("cleanName", () => {
+  it("收拾过之后拿它当名字：去掉首尾的空白，中间连续的空白合成一个", () => {
+    expect(cleanName("  常听的\n 唱片 ", 10)).toBe("常听的 唱片");
+  });
+
+  it("收拾完什么都不剩，或者超过了上限，就不合格", () => {
+    expect(cleanName(" \n ", 10)).toBeNull();
+    expect(cleanName("一二三四五", 4)).toBeNull();
+  });
+
+  it("正好到上限的算合格", () => {
+    expect(cleanName("一二三四五", 5)).toBe("一二三四五");
   });
 });
 

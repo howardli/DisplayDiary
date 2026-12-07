@@ -6,6 +6,7 @@ import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/index.ts";
 import { categories, editions, templateFields, templates, works } from "../../db/schema.ts";
+import { cleanName } from "../core/text.ts";
 import { cleanTagName } from "../tags/normalize.ts";
 import { TEMPLATE_NAME_MAX, assignKeys, checkFields } from "./fields.ts";
 import type { TemplateInfo } from "./model.ts";
@@ -21,12 +22,6 @@ export type TemplateResult =
   | { ok: false; error?: string; fieldErrors?: Record<string, string> };
 
 const fail = (error: string): TemplateResult => ({ ok: false, error });
-
-// 名字去掉首尾空白、把连续的空白合成一个之后，不能是空的，也不能太长。
-function cleanName(raw: string): string | null {
-  const name = raw.trim().replace(/\s+/g, " ");
-  return name.length === 0 || name.length > TEMPLATE_NAME_MAX ? null : name;
-}
 
 // 名字不能和这个空间能用的任何一个模板重名，自带的也算，不分大小写。
 async function nameTaken(spaceId: string, name: string, exceptId?: string): Promise<boolean> {
@@ -83,7 +78,7 @@ export async function saveTemplate(spaceId: string, raw: unknown): Promise<Templ
   const base = existing?.builtIn ? builtInTemplate(existing.id) : undefined;
   const hasFormat = base ? base.hasFormat : input.hasFormat;
   // 自带的模板名字是定死的，不改
-  const cleaned = base ? existing!.name : cleanName(input.name);
+  const cleaned = base ? existing!.name : cleanName(input.name, TEMPLATE_NAME_MAX);
   if (!base && !cleaned) return fail(`名字要在 1 到 ${TEMPLATE_NAME_MAX} 个字之间`);
   const name = cleaned!;
   if (!base && (await nameTaken(spaceId, name, existing?.id))) {

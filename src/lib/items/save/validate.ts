@@ -44,16 +44,13 @@ export async function validate(saving: Saving): Promise<SaveRefusal | null> {
   }
   // 版本的封面只有数字版有，而且只有自己的版本能换：新建时按传的来，更新时也是（没传就是不要封面了）。
   // 目录里的版本不能换封面；用的是现成的版本时，没传就保持原样
-  saving.coverMediaId =
-    digital && (newEditionOf(saving) || ownEditionOf(saving))
-      ? (payload.editionCoverMediaId ?? null)
-      : undefined;
+  const ownEdition = newEditionOf(saving) || ownEditionOf(saving);
+  saving.coverMediaId = digital && ownEdition ? (payload.editionCoverMediaId ?? null) : undefined;
 
   const mediaIds = photos.map((photo) => photo.mediaId);
   if (saving.coverMediaId) mediaIds.push(saving.coverMediaId);
   // 封面原来就挂在这个版本上时也算数：选了自己填过的数字版、没换封面，原样带回来的就是它
-  const coverEditionId =
-    newEditionOf(saving) || ownEditionOf(saving) ? saving.editionId : null;
+  const coverEditionId = ownEdition ? saving.editionId : null;
   if (
     (await countOwnedMedia(spaceId, mediaIds, saving.current?.itemId ?? null, coverEditionId)) !==
     new Set(mediaIds).size

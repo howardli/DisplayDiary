@@ -21,6 +21,7 @@ import {
   type Media,
 } from "../../db/schema.ts";
 import type { Database, Tx } from "../../db/types.ts";
+import { escapeLike } from "../core/text.ts";
 import {
   chunkSpellings,
   sameRelease,
@@ -29,6 +30,7 @@ import {
   type ThingLike,
 } from "../works/same-thing.ts";
 import { BUILT_IN, BUILT_IN_TEMPLATE_IDS, type BuiltInTemplateId } from "../templates/built-in.ts";
+import { retitleItems } from "./store/shared.ts";
 
 /** 事务提交之后要删掉的图片文件的记录：换成目录版本的自己填的版本带着封面。 */
 type Doomed = Pick<Media, "id" | "originalKey" | "mediumKey" | "thumbKey">;
@@ -38,7 +40,7 @@ export interface Adopted {
   works: number;
   // 换成了目录里版本的藏品有几件
   items: number;
-  // 要删的封面文件。记录已经在事务里删掉了，文件要等提交之后再删（见 store/covers.ts 的 removeFiles）
+  // 要删的封面文件。记录已经在事务里删掉了，文件要等提交之后再删（见 store/covers.ts 的 removeAdoptedCovers）
   doomed: Doomed[];
 }
 
@@ -80,8 +82,6 @@ const thingOf = (work: WorkRow): ThingLike => ({
 
 // 自带的三个模板的规矩。别的模板（自己建的）目录里没有，认不了亲
 const builtIn = (templateId: string) => BUILT_IN[templateId as BuiltInTemplateId];
-
-const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
 /**
  * 按一个名字粗筛：名字拆成一段一段，每一段都要在标题里出现（标点写法不一样的也找得到）；
@@ -208,11 +208,7 @@ async function moveWork(tx: Tx, own: WorkRow, workId: string, result: Adopted): 
   await tx.delete(works).where(eq(works.id, own.id));
 
   // 藏品的标题换成目录里那样东西的名字。挪过来的、换成目录版本的都在它名下了
-  await tx.execute(
-    sql`update items set title = ${target.title}
-        where title <> ${target.title}
-          and edition_id in (select id from editions where work_id = ${workId})`,
-  );
+  await retitleItems(tx, workId, target.title);
 }
 
 /**

@@ -61,7 +61,8 @@ export function TitlePicker({
   // 是豆瓣的地址（认不认得出条目都算）：这时不去找作品，列表换成“从豆瓣收录”
   const link = parseDoubanLink(value);
   const isLink = link.ok || link.reason === "unsupported";
-  const lookupEnabled = !locked && keyword !== "" && template?.hasEdition !== false && !isLink;
+  const hasEditions = template?.hasEdition !== false;
+  const lookupEnabled = !locked && keyword !== "" && hasEditions && !isLink;
   // 一边输入一边找已经录过的作品。只在一个模板里找时带上它：共用这个模板的类别，搜到的是同一批作品
   const { works, loading } = useWorkLookup(keyword, {
     template: template?.id,
@@ -83,7 +84,6 @@ export function TitlePicker({
   const nothingFound = !loading && works.length === 0;
   // 结果里有没有同名的（只差写法的算同名）。结果还没回来时当作没有：那一行先是“新建”，结果回来后再变
   const sameName = works.find((work) => titleMatches(work.templateId, keyword, work.title));
-  const hasEditions = template?.hasEdition !== false;
   return (
     <div className="relative flex flex-col gap-2">
       <Label htmlFor={id} data-required="true">

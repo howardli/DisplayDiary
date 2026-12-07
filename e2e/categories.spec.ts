@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "./test";
 import {
   closeFilters,
+  fact,
   open,
   openDetails,
   openFilters,
@@ -14,10 +15,6 @@ const run = Date.now().toString(36);
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
 test.describe.configure({ mode: "serial" });
-
-// 详情页里某一条信息的“内容”部分
-const fact = (page: Page, value: string) =>
-  page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
 
 /** 在录入表单里新建一个类别，建好之后它就选上了。template 是它用的模板的名字。 */
 async function createCategory(page: Page, name: string, template: string) {

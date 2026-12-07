@@ -50,17 +50,32 @@ export function Pagination({
 export const pageShellClass =
   "mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 pt-4 pb-12 sm:gap-8 sm:px-6 sm:py-8 lg:px-8";
 
+/** 只有几句话的页面（出错了、没找到）用的外框。 */
+export const messageShellClass =
+  "mx-auto flex w-full max-w-lg flex-col items-start gap-3 px-4 py-16";
+
+/** 页面标题的字：各页的 h1 都用它，外面再按各处的需要添（截断、只在手机上藏起来这些）。 */
+export const pageTitleClass =
+  "font-serif text-2xl leading-tight font-medium tracking-wide sm:text-[1.75rem]";
+
+/** 搜索和筛选那一行的占位：一个搜索框、一个筛选按钮，电脑上前面还有标题。 */
+function ToolbarSkeleton() {
+  return (
+    <div className="flex items-center gap-4 sm:gap-6">
+      <Skeleton className="hidden h-8 w-32 rounded-lg sm:block" />
+      <Skeleton className="h-10 min-w-0 flex-1 rounded-full sm:max-w-xs pointer-coarse:h-11" />
+      <Skeleton className="h-9 w-20 rounded-full pointer-coarse:h-11" />
+    </div>
+  );
+}
+
 /** 列表（陈列架、搜索结果、盒子里的东西）还在读取时显示的占位格子。版式：搜索和筛选一行，然后是卡片。 */
 export function ListSkeleton() {
   // 按六个最常见的 3:4 栏位来占位：和真的一样按这一行的宽度定高度，内容到了高度不会差太远
   const plan = planRow(Array.from({ length: 6 }, () => ({ slot: SLOT.default })));
   return (
     <div className={pageShellClass} aria-busy="true">
-      <div className="flex items-center gap-4 sm:gap-6">
-        <Skeleton className="hidden h-8 w-32 rounded-lg sm:block" />
-        <Skeleton className="h-10 min-w-0 flex-1 rounded-full sm:max-w-xs pointer-coarse:h-11" />
-        <Skeleton className="h-9 w-20 rounded-full pointer-coarse:h-11" />
-      </div>
+      <ToolbarSkeleton />
       <div className="@container">
         <ul
           className={cn("cover-row flex flex-wrap gap-x-(--gap) gap-y-7", ROW_CLASS)}
@@ -88,11 +103,7 @@ export function ListSkeleton() {
 export function BoxesSkeleton() {
   return (
     <div className={pageShellClass} aria-busy="true">
-      <div className="flex items-center gap-4 sm:gap-6">
-        <Skeleton className="hidden h-8 w-32 rounded-lg sm:block" />
-        <Skeleton className="h-10 min-w-0 flex-1 rounded-full sm:max-w-xs pointer-coarse:h-11" />
-        <Skeleton className="h-9 w-20 rounded-full pointer-coarse:h-11" />
-      </div>
+      <ToolbarSkeleton />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => (
           <Skeleton key={index} className="h-34 rounded-3xl sm:h-43" />
@@ -149,9 +160,7 @@ export function PageHeading({
         )}
         <div className="min-w-0">
           {kicker && <p className="label-caps mb-2">{kicker}</p>}
-          <h1 className="truncate font-serif text-2xl leading-tight font-medium tracking-wide sm:text-[1.75rem]">
-            {title}
-          </h1>
+          <h1 className={cn(pageTitleClass, "truncate")}>{title}</h1>
           {subtitle && <p className="mt-1 truncate text-sm text-muted-foreground">{subtitle}</p>}
         </div>
       </div>

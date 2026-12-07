@@ -159,7 +159,6 @@ export function BoxView({ box, cards, others, view, toolbar, flat, flatCount }: 
       {active && <ArrangeHint sortable={sortable} isBox={isBox} sort={sort} />}
 
       <BoxContent
-        filtered={filtered}
         flat={flat}
         shown={shown}
         active={active}

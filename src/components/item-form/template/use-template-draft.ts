@@ -24,6 +24,13 @@ const newField = (layer: Layer): Row => ({
 
 const rowOf = (field: OwnFieldDraft): Row => ({ ...field, uid: field.key ?? crypto.randomUUID() });
 
+// 同一层里，第 index 行往 direction 方向挨着的那一行在第几个。没有（已经在头上了或者尾上了）时是 undefined
+const neighborOf = (fields: Row[], index: number, direction: -1 | 1): number | undefined => {
+  const layer = fields[index].layer;
+  const siblings = fields.flatMap((field, i) => (field.layer === layer ? i : []));
+  return siblings[siblings.indexOf(index) + direction];
+};
+
 // 自带的模板连着公共目录，基本信息和版本不能动，只能往藏品上加字段
 const layersOf = (template: TemplateInfo | undefined): Layer[] =>
   template?.builtIn ? ["item"] : ["work", "edition", "item"];
@@ -100,21 +107,14 @@ export function useTemplateDraft(
   const move = (index: number, direction: -1 | 1) => {
     setFieldErrors({});
     setFields((list) => {
-      const layer = list[index].layer;
-      const siblings = list.flatMap((field, i) => (field.layer === layer ? i : []));
-      const from = siblings.indexOf(index);
-      const to = siblings[from + direction];
+      const to = neighborOf(list, index, direction);
       if (to === undefined) return list;
       const next = [...list];
       [next[index], next[to]] = [next[to], next[index]];
       return next;
     });
   };
-  const canMove = (index: number, direction: -1 | 1) => {
-    const layer = fields[index].layer;
-    const siblings = fields.flatMap((field, i) => (field.layer === layer ? i : []));
-    return siblings[siblings.indexOf(index) + direction] !== undefined;
-  };
+  const canMove = (index: number, direction: -1 | 1) => neighborOf(fields, index, direction) !== undefined;
 
   const submit = async () => {
     setPending(true);

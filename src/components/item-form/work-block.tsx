@@ -3,12 +3,15 @@
 // 作品定了下来的那一组：一张作品卡；下面按情况是挑版本的卡片（或者换成别的版本）、“用的是已经录过的版本”，
 // 或者一句“这是它下面的新版本”。
 import Link from "next/link";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { goldLinkClass, mutedLinkClass } from "@/components/shared/link-classes";
+import { EditionBar } from "./form-bits";
 import { mediaUrl } from "@/lib/images/url";
 import { EDITION_LABELS, THING_LABELS } from "@/lib/items/source";
 import type { EditionLookup } from "@/lib/items/types";
 import type { TemplateDef } from "@/lib/templates/definition";
-import { attrLabel, badgeLabels, editionSummary } from "@/lib/templates/values";
+import { attrLabel, badgeLabels } from "@/lib/templates/values";
 import { workNames } from "@/lib/works/names";
 import type { FormLayout } from "./form-layout";
 import { baseOf, type EditionBase, type FormInitial, type FormState } from "./form-state";
@@ -49,6 +52,9 @@ export function WorkCard({
   searchLink: string;
 }) {
   const { choosing, editing } = layout;
+  // 中文名和别名放在标题下面，只用来认这是哪个作品
+  const names = formWorkNames(form).join(" / ");
+  const summary = identitySummary(template, form.work, form.edition);
   return (
     <>
       <div
@@ -66,17 +72,8 @@ export function WorkCard({
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="font-serif text-lg leading-snug font-medium">{form.title}</p>
-          {/* 中文名和别名放在标题下面，只用来认这是哪个作品 */}
-          {formWorkNames(form).length > 0 && (
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {formWorkNames(form).join(" / ")}
-            </p>
-          )}
-          {identitySummary(template, form.work, form.edition) && (
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {identitySummary(template, form.work, form.edition)}
-            </p>
-          )}
+          {names && <p className="text-sm leading-relaxed text-muted-foreground">{names}</p>}
+          {summary && <p className="text-sm leading-relaxed text-muted-foreground">{summary}</p>}
           {/* 来源：东西是哪儿的、版本是哪儿的。能不能改就看它 */}
           <p className="text-xs leading-relaxed text-muted-foreground" data-slot="source">
             {form.workSource && `${THING_LABELS[form.workSource]} · `}
@@ -101,7 +98,7 @@ export function WorkCard({
           </p>
           <Link
             href={searchLink}
-            className="self-start rounded text-xs text-muted-foreground underline decoration-gold/60 underline-offset-4 outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            className={cn(mutedLinkClass, "self-start text-xs decoration-gold/60")}
           >
             不是它？重新搜
           </Link>
@@ -114,10 +111,7 @@ export function WorkCard({
           {form.existingUse.itemId && (
             <>
               {"，"}
-              <Link
-                href={`/items/${form.existingUse.itemId}`}
-                className="rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
+              <Link href={`/items/${form.existingUse.itemId}`} className={goldLinkClass}>
                 看一看
               </Link>
             </>
@@ -185,19 +179,11 @@ export function VersionChoice({
       )}
 
       {form.mode === "existing" && editionStep && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-foreground/[0.04] py-3 pr-3 pl-5 text-sm">
-          <span className="min-w-0 flex-1">
-            用的是已经录过的版本
-            {editionSummary(template, form.edition) && (
-              <>
-                ：<span className="text-muted-foreground">{editionSummary(template, form.edition)}</span>
-              </>
-            )}
-          </span>
+        <EditionBar label="用的是已经录过的版本" template={template} edition={form.edition}>
           <Button type="button" size="sm" variant="outline" onClick={pickAnother}>
             {form.versionCount > 1 ? "换一个版本" : "没有我这一版，自己填"}
           </Button>
-        </div>
+        </EditionBar>
       )}
 
       {form.mode === "underWork" && (

@@ -1,13 +1,19 @@
-import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { expect, test, type Page } from "./test";
-import { E2E_DATABASE_URL, E2E_DATA_DIR } from "../playwright.config";
 import { solidPng } from "./images";
-import { open, openDetails, openForm, openSharedBox } from "./helpers";
+import {
+  createBox,
+  listen,
+  open,
+  openDetails,
+  openForm,
+  openSharedBox,
+  runScript,
+  waitForUploads,
+} from "./helpers";
 
 // 封面的显示规矩：
 // - 栏位是固定大小的：一行里的栏位都一样，形状按类别来定（书 7:10、唱片方、其余 3:4；混着几类的一行用 3:4）。
@@ -324,12 +330,7 @@ async function startCoverServer() {
     response.writeHead(200, { "content-type": "image/png" });
     response.end(png);
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as { port: number };
-  return {
-    base: `http://127.0.0.1:${port}`,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
-  };
+  return listen(server);
 }
 
 /** 走真实的导入脚本，连的是测试数据库，不碰开发数据。 */
@@ -339,14 +340,7 @@ async function importFromJson(rows: unknown[]) {
   try {
     const file = path.join(dir, "games.json");
     await writeFile(file, JSON.stringify(rows));
-    await promisify(execFile)(
-      process.execPath,
-      ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/catalog-games.mts", "--file", file],
-      {
-        cwd: process.cwd(),
-        env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, DATA_DIR: E2E_DATA_DIR },
-      },
-    );
+    await runScript("scripts/catalog-games.mts", ["--file", file]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -402,14 +396,6 @@ async function fillTitle(page: Page, title: string) {
   await page.getByRole("heading", { name: "录入藏品" }).click();
 }
 
-/** 等表单里的照片都传完：保存按钮可以点了，缩略图换成了服务器上的地址。 */
-async function waitForUploads(page: Page) {
-  await expect(saveButton(page)).toBeEnabled({ timeout: 15000 });
-  await expect(page.locator("ul li img").first()).toHaveAttribute("src", /^\/media\//, {
-    timeout: 15000,
-  });
-}
-
 /** 录一本书：自己填的，没有封面。 */
 async function saveBook(page: Page, key: string, title: string) {
   await openForm(page, "category=book", boxIdOf(bookBox));
@@ -442,21 +428,6 @@ async function savePhotoItem(
   await expect(page).toHaveURL(ITEM_URL);
   await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
   remember(page, key);
-}
-
-/** 新建一个盒子，返回这个盒子的地址：首页上多出来的一格是个链接。 */
-async function createBox(page: Page, name: string): Promise<string> {
-  await open(page, "/");
-  await page.getByRole("button", { name: "新建盒子" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("名字").fill(name);
-  await dialog.getByRole("button", { name: "新建" }).click();
-  await expect(dialog).toBeHidden();
-  const tile = page.getByRole("main").getByRole("link", { name: new RegExp(`^${name}，`) });
-  await expect(tile).toBeVisible();
-  const href = await tile.getAttribute("href");
-  expect(href).toMatch(/^\/boxes\/[0-9a-f-]{36}$/);
-  return href ?? "";
 }
 
 const shapeOf = (label: string): Shape => Object.values(SHAPES).find((entry) => entry.label === label)!;

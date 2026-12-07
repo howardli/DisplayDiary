@@ -17,13 +17,11 @@ import {
 import { layerFields } from "@/lib/templates/values";
 import type { RelationType } from "@/lib/templates/built-in";
 
-/** 填了东西的值。“否”也算填了。 */
+/**
+ * 填了东西的值。“否”也算填了：是否类的字段选了“否”是人填的，没选才是空的（undefined）。
+ */
 export const hasValue = (value: FieldValue | undefined) =>
-  Array.isArray(value)
-    ? value.length > 0
-    : typeof value === "boolean"
-      ? value
-      : value !== undefined && value !== "";
+  Array.isArray(value) ? value.length > 0 : value !== undefined && value !== "";
 
 /**
  * 某一层里表单上出的字段：模板里定义了什么就是什么，自己录的和从目录里选中的用的是同一套。
@@ -46,9 +44,6 @@ export type FormMode = "new" | "existing" | "pickVersion" | "underWork" | "edit"
 /** 表单顶上的一句提示，比如贴的豆瓣链接刚刚收录进了目录。 */
 export interface FormNotice {
   text: string;
-  // 提示后面可以带一个链接
-  href?: string;
-  linkText?: string;
 }
 
 export interface RelationDraft {
@@ -161,6 +156,10 @@ const EMPTY_COMMON: CommonValues = {
   notes: "",
 };
 
+// 已经拍好的照片（在添加页拍的）带进表单，第一张当主图
+export const pendingPhotos = (photoIds: readonly string[]): FormInitial["photos"] =>
+  photoIds.map((mediaId, index) => ({ mediaId, isCover: index === 0 }));
+
 /** 新建一个藏品。没给类别就是自由添加。photoIds 是已经传好的照片，比如在添加页拍的。 */
 export function initialForNew(
   category: string = FREE_CATEGORY_ID,
@@ -175,7 +174,7 @@ export function initialForNew(
     item: {},
     tags: [],
     relations: [],
-    photos: photoIds.map((mediaId, index) => ({ mediaId, isCover: index === 0 })),
+    photos: pendingPhotos(photoIds),
     common: {},
   };
 }
@@ -225,14 +224,17 @@ export function toFormValues(attributes: Attributes): FormValues {
   return values;
 }
 
-/** 一张已经在库里的版本封面：表单里拿着它的编号，没换的话保存时原样带回去。 */
-export const storedCover = (mediaId: string): PhotoDraft => ({
+/** 一张已经在库里的图：表单里拿着它的编号，预览用服务器上的缩略图。 */
+const storedPhoto = (mediaId: string, name: string): PhotoDraft => ({
   key: mediaId,
-  name: "版本封面",
+  name,
   mediaId,
   previewUrl: mediaUrl(mediaId, "thumb"),
   status: "done",
 });
+
+/** 一张已经在库里的版本封面：表单里拿着它的编号，没换的话保存时原样带回去。 */
+export const storedCover = (mediaId: string): PhotoDraft => storedPhoto(mediaId, "版本封面");
 
 /** 一个可以选的版本，当作自己填版本时的底子。 */
 export const baseOf = ({
@@ -247,13 +249,7 @@ export const baseOf = ({
 
 /** 从页面给的初始数据生成表单状态。template 是这个类别用的模板。 */
 export function toFormState(initial: FormInitial, template?: TemplateDef): FormState {
-  const photos: PhotoDraft[] = initial.photos.map((photo) => ({
-    key: photo.mediaId,
-    name: "已上传的照片",
-    mediaId: photo.mediaId,
-    previewUrl: mediaUrl(photo.mediaId, "thumb"),
-    status: "done",
-  }));
+  const photos = initial.photos.map((photo) => storedPhoto(photo.mediaId, "已上传的照片"));
   const cover = initial.photos.find((photo) => photo.isCover);
 
   return {

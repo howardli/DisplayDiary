@@ -7,7 +7,8 @@ import { editions, works } from "../../../db/schema.ts";
 import type { Attributes } from "../../templates/validation.ts";
 import { workNames } from "../../works/names.ts";
 import { chunkSpellings, sameAttributes, sameThing, titleChunks, type ThingLike } from "../../works/same-thing.ts";
-import { aliasText, escapeLike, visibleToSpace } from "./sql.ts";
+import { aliasText, visibleToSpace } from "./sql.ts";
+import { escapeLike } from "../../core/text.ts";
 import { isFormat } from "../../templates/values.ts";
 import type { Format, TemplateDef } from "../../templates/definition.ts";
 

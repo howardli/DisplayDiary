@@ -9,6 +9,8 @@ import {
   renameAreaAction,
 } from "@/lib/areas/actions";
 import { insertAt } from "@/lib/areas/order";
+import { cn } from "cn";
+import { pageTitleClass } from "@/components/shared/page-bits";
 import type { BoxTileData, HomeBox } from "./box-tile";
 import { ArrangeBar, ArrangeButton } from "./arrange-bits";
 import { BoxGrid, SortableBoxGrid } from "./home-box-grid";
@@ -102,9 +104,7 @@ export function BoxesHome({ title, boxes, unassigned, categories, toolbar, flat 
   return (
     <>
       <ArrangeBar active={active} className="flex items-center gap-4 sm:gap-6">
-        <h1 className="max-sm:sr-only shrink-0 font-serif text-2xl leading-tight font-medium tracking-wide sm:text-[1.75rem]">
-          {title}
-        </h1>
+        <h1 className={cn(pageTitleClass, "max-sm:sr-only shrink-0")}>{title}</h1>
         {toolbar}
         {flat === undefined && (
           <div className="ml-auto flex shrink-0 items-center">
@@ -216,7 +216,6 @@ function HomeBoxDialogs({
 
     {dialog?.kind === "rename" && (
       <RenameBoxDialog
-        open
         onOpenChange={(open) => {
           if (!open) setDialog(null);
         }}
@@ -235,7 +234,6 @@ function HomeBoxDialogs({
 
     {dialog?.kind === "delete" && (
       <DeleteBoxDialog
-        open
         onOpenChange={(open) => {
           if (!open) setDialog(null);
         }}

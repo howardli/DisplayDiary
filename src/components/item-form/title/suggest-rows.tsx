@@ -7,7 +7,7 @@ import { mediaUrl } from "@/lib/images/url";
 import type { EditionLookup, WorkLookup } from "@/lib/items/types";
 
 /** 联想列表里的小封面。没有封面的留一块同样大的空位，让书名对齐。 */
-export function Thumb({ mediaId }: { mediaId: string | null }) {
+function Thumb({ mediaId }: { mediaId: string | null }) {
   return (
     <span className="flex h-11 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-foreground/[0.05]">
       {mediaId && (
@@ -44,11 +44,14 @@ export function WorkRow({
   onPickWork: (work: WorkLookup) => void;
 }) {
   const edition = work.onlyEdition;
+  // 第二行的开头：标题是外文原名，靠中文名和别名认出来是哪个作品；自己录的东西不在目录里，也写明
+  const names = workNames(work);
+  const lead = `${names.length > 0 ? `${names.join(" / ")} · ` : ""}${work.source === "own" ? "自己录的 · " : ""}`;
 
   if (edition) {
     // 只有一个版本：这一行就是它，点一下直接选用
     return (
-      <li key={work.workId} role="option" aria-selected={false}>
+      <li role="option" aria-selected={false}>
         <button
           type="button"
           onMouseDown={(event) => {
@@ -60,11 +63,8 @@ export function WorkRow({
           <Thumb mediaId={edition.coverMediaId} />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="font-medium">{work.title}</span>
-            {/* 标题是外文原名，靠中文名和别名认出来是哪个作品，所以放在第二行的开头。
-                自己录的东西不在目录里，第二行也写明 */}
             <span className="truncate text-xs text-muted-foreground">
-              {workNames(work).length > 0 && `${workNames(work).join(" / ")} · `}
-              {work.source === "own" && "自己录的 · "}
+              {lead}
               {edition.summary || "已有版本"}
               {" · "}
               {edition.itemCount} 个藏品
@@ -80,7 +80,7 @@ export function WorkRow({
 
   // 有好几个版本：进了表单再挑是哪一个
   return (
-    <li key={work.workId} role="option" aria-selected={false}>
+    <li role="option" aria-selected={false}>
       <button
         type="button"
         onMouseDown={(event) => {
@@ -93,8 +93,7 @@ export function WorkRow({
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium">{work.title}</span>
           <span className="truncate text-xs text-muted-foreground">
-            {workNames(work).length > 0 && `${workNames(work).join(" / ")} · `}
-            {work.source === "own" && "自己录的 · "}
+            {lead}
             {work.editionCount} 个版本
             {work.itemCount > 0 && ` · 已有 ${work.itemCount} 件`}
           </span>

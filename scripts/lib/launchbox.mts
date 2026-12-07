@@ -26,6 +26,7 @@ import {
 } from "../../src/lib/catalog/launchbox/sync.ts";
 import { findZipEntry, readZipEntry, type ZipEntry } from "../../src/lib/catalog/zip.ts";
 import { BlockedError } from "../../src/lib/catalog/douban/block.ts";
+import { sleep } from "./cli.mts";
 import { importWorks, type Db, type Tally } from "./import-works.mts";
 import { titleKey } from "../../src/lib/works/title-keys.ts";
 import { importEdition, type CatalogEditionInput } from "../../src/lib/catalog/store/editions.ts";
@@ -51,9 +52,6 @@ export const DEFAULT_UNCOVERED = "launchbox/uncovered.json";
 
 // 被图片服务器拦了、又接着下时，歇这么久
 export const BLOCKED_WAIT_MS = 2 * 60 * 60 * 1000;
-
-export const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
 
 // ---------- 读文件 ----------
 
@@ -194,7 +192,7 @@ export function goneCount(
  * 不记的话，来源上那几张坏图每天都要重新下一遍。
  * 读出记录，按条目编号找。文件没有、或者读不出来，就当没记过：顶多把那些图再试一遍。
  */
-export async function readUncovered(path: string): Promise<Map<string, Uncovered>> {
+async function readUncovered(path: string): Promise<Map<string, Uncovered>> {
   let rows: unknown;
   try {
     rows = JSON.parse(await readFile(path, "utf8"));
@@ -222,7 +220,7 @@ export async function readUncovered(path: string): Promise<Map<string, Uncovered
 }
 
 /** 记下来。先写到旁边的临时文件再改名，写到一半断了也不会留下半截。条目按编号排好，内容没变时文件也不变。 */
-export async function writeUncovered(
+async function writeUncovered(
   path: string,
   records: ReadonlyMap<string, Uncovered>,
 ): Promise<void> {
@@ -243,7 +241,7 @@ export function catalogEditions(
   picked: LaunchBoxEntry[],
   all: LaunchBoxEntry[],
   known: ImportedState,
-  categories: ReadonlyMap<string, string> = new Map(),
+  categories: ReadonlyMap<string, string>,
 ): CatalogEditionInput[] {
   const groups = groupByTitle(picked);
   const works = resolveWorks(groups, known, workIds(all));

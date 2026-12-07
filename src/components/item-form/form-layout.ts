@@ -31,6 +31,12 @@ export interface FormLayout {
   formatLocked: boolean;
   showWork: boolean;
   showEdition: boolean;
+  // 关联作品的编辑器出不出来。关联是作品自己的资料，表单里出了它的编辑器时才改得了：新建作品时，或者编辑自己录的作品时。
+  // 录入时选中自己录的东西，基本信息的字段能改，关联不动：表单里没有它的清单（见 form-state.ts 的 buildPayload）
+  editsRelations: boolean;
+  // 开始自己填版本、而有能照着填的版本时，“照着哪一个填”的选项在“更多信息”里（见 details-section.tsx）。
+  // 版本层没有要填的东西的模板（手办这类）不出“版本”这一组，也就没有照着填这一说
+  withBases: boolean;
   // 表单上出的字段：模板里有什么就是什么，自己录的和选中的用的是同一套。形态是单独选的，不在其中
   shown: FieldsByLayer;
   // 选中作品或版本时带出来的字段：只出有值的，空着的不占地方
@@ -74,6 +80,8 @@ export function layoutOf(
     form.mode === "existing" || editing ? editionLocked && Boolean(format) : false;
   const showWork = template.hasEdition && !choosing;
   const showEdition = template.hasEdition && editionStep && !choosing;
+  const editsRelations = showWork && !workLocked && (form.mode === "new" || editing);
+  const withBases = editionStep && form.mode === "underWork" && form.bases.length > 0;
 
   const shown: FieldsByLayer = {
     work: showWork ? entryFields(template, "work") : [],
@@ -120,6 +128,8 @@ export function layoutOf(
     formatLocked,
     showWork,
     showEdition,
+    editsRelations,
+    withBases,
     shown,
     locked,
     editable,

@@ -10,7 +10,10 @@ export const SIZE_LIMITS = {
 
 export type ImageSize = keyof typeof SIZE_LIMITS;
 
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_UPLOAD_MB = 25;
+export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
+/** 图太大时那句话里的“25MB”：表单里先拦一次，到了服务器再拦一次，两处说的是同一个数。 */
+export const MAX_UPLOAD_LABEL = `${MAX_UPLOAD_MB}MB`;
 
 // 手机端只接受这三种格式。iPhone 会自动把 HEIC 转成 JPEG 再上传，比传原图快。
 export const UPLOAD_ACCEPT = "image/jpeg,image/png,image/webp";

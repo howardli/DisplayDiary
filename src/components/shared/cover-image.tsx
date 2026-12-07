@@ -8,11 +8,10 @@ export interface CoverRef extends StoredImage {
 
 /**
  * 按什么规矩给图：
- * - responsive：带上 srcset，让浏览器按显示的位置从几档里挑。列表里的卡片、缩略图用。
- * - natural：只取中图，按它自己的像素显示，不放大。详情页的主图用。
+ * - responsive：带上 srcset，让浏览器按显示的位置从几档里挑。列表里的卡片、详情页的图用。
  * - full：取最好的那一档（有原图取原图）。放大查看用。
  */
-export type CoverFit = "responsive" | "natural" | "full";
+export type CoverFit = "responsive" | "full";
 
 interface CoverImageProps {
   image: CoverRef;
@@ -53,18 +52,6 @@ export function CoverImage({
         src={candidates[0].url}
         srcSet={srcSet(candidates)}
         sizes={sizes}
-        width={dims.medium.width}
-        height={dims.medium.height}
-      />
-    );
-  }
-
-  if (fit === "natural") {
-    return (
-      <img
-        {...common}
-        alt={alt}
-        src={mediaUrl(image.id, "medium")}
         width={dims.medium.width}
         height={dims.medium.height}
       />

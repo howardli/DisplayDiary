@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./test";
 import {
   brought,
   expectSignedIn,
+  fact,
   open,
   openDetails,
   openFilters,
@@ -9,6 +10,7 @@ import {
   openSharedBox,
   pickDate,
   sharedBox,
+  waitForUploads,
 } from "./helpers";
 import { photo } from "./images";
 
@@ -37,23 +39,12 @@ async function pickOption(page: Page, field: string, option: string) {
 const badge = (page: Page, text: string) =>
   page.locator("[data-slot=badge]").filter({ hasText: new RegExp(`^${text}$`) });
 
-// 详情页里某一条信息的“内容”部分
-const fact = (page: Page, value: string) =>
-  page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
-
 // 详情页的备注里有这句（备注可以有好几行）
 const note = (page: Page, text: string) =>
   page.locator("dl dd").filter({ hasText: text });
 
 // 录入表单里的备注。你手里这一份的事（价格、新旧、放在哪儿）都写在这儿
 const notes = (page: Page) => page.getByLabel("备注", { exact: true });
-
-// 等照片都传完：保存按钮可以点了，缩略图换成了服务器上的地址。
-async function waitForUploads(page: Page) {
-  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
-  const images = page.locator("ul li img");
-  await expect(images.first()).toHaveAttribute("src", /^\/media\//, { timeout: 15000 });
-}
 
 test("选了游戏之后必填的只有标题：模板里的字段都是选填的，想填再填", async ({ page }) => {
   await openForm(page);

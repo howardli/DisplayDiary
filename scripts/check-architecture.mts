@@ -55,7 +55,7 @@ const ALLOWED: Record<string, readonly string[]> = {
   "lib/tags": ["db"],
   "lib/works": ["lib/core", "lib/templates"],
   "lib/templates": ["lib/core", "db", "lib/tags", "lib/spaces"],
-  "lib/categories": ["db", "lib/templates", "lib/spaces"],
+  "lib/categories": ["db", "lib/core", "lib/templates", "lib/spaces"],
   "lib/media": ["db", "lib/images", "lib/storage"],
   "lib/auth": ["db"],
   // 认登录状态、找默认空间：各处的服务器操作（actions.ts）都靠它

@@ -69,7 +69,7 @@ export function groupByTitle(entries: LaunchBoxEntry[]): LaunchBoxEntry[][] {
 const FIRST_GAME_YEAR = 1950;
 
 /** 这个日期可信：不早于 1950 年，不晚于明年。不可信的不采信，当作没有。 */
-export function plausibleDate(date: string | null | undefined): boolean {
+function plausibleDate(date: string | null | undefined): boolean {
   const year = Number(date?.slice(0, 4));
   return (
     /^\d{4}/.test(date ?? "") &&

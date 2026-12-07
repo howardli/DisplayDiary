@@ -22,8 +22,6 @@ export type IsbnLookup =
   // 被豆瓣拦了，message 是一句说明
   | { status: "blocked"; message: string };
 
-export type IsbnLookupOptions = LiveOptions;
-
 /** 豆瓣按 ISBN 找书的地址，会跳到这本书的条目页。 */
 export const isbnUrl = (isbn: string) => `${BOOK_ORIGIN}/isbn/${isbn}/`;
 
@@ -34,7 +32,7 @@ export const isbnUrl = (isbn: string) => `${BOOK_ORIGIN}/isbn/${isbn}/`;
 export async function lookupBookByIsbn(
   db: Db,
   isbn: string,
-  options: IsbnLookupOptions = {},
+  options: LiveOptions = {},
 ): Promise<IsbnLookup> {
   const page = await fetchDoubanPage(isbnUrl(isbn), options);
   if (page.status !== "ok") return page;

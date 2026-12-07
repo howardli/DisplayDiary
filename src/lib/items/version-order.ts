@@ -50,14 +50,19 @@ export function sortVersions<T extends VersionLike>(
     .map((entry) => entry.version);
 }
 
+/** 模板的 preference 里列的字段（见 src/lib/templates/definition.ts），只算版本层上真有的那些。 */
+export function preferenceFields(template: TemplateDef): FieldDef[] {
+  return (template.preference ?? [])
+    .map((key) => findField(template, "edition", key))
+    .filter((field): field is FieldDef => field !== undefined);
+}
+
 /**
  * 版本多的时候用它来筛：偏好字段里第一个有候选项的（游戏的平台、唱片的介质）。
  * 没有这样的字段时不筛。
  */
 export function filterField(category: TemplateDef): FieldDef | undefined {
-  return (category.preference ?? [])
-    .map((key) => findField(category, "edition", key))
-    .find((field) => field?.options?.length);
+  return preferenceFields(category).find((field) => field.options?.length);
 }
 
 /** 筛选标签：这些版本在这个字段上有哪些取值，照第一次出现的先后。 */

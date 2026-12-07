@@ -10,7 +10,7 @@ import ts from "typescript";
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** 每个文件归哪个“模块”。依赖表、导入写法都按它来说。 */
-export function unitOf(file: string): string {
+function unitOf(file: string): string {
   const parts = file.split("/");
   const [top, a, b] = parts;
   if (top === "scripts") return a === "lib" ? "scripts/lib" : "scripts";
@@ -28,7 +28,7 @@ export function unitOf(file: string): string {
 export const isTest = (file: string) => /\.test\.tsx?$/.test(file) || file.startsWith("e2e/");
 
 /** 一个导入的写法。 */
-export interface Spec {
+interface Spec {
   text: string;
   // 编译后还在不在：`import type`、`import { type A }` 编译后不存在
   typeOnly: boolean;
@@ -54,7 +54,7 @@ export interface FileInfo {
 }
 
 /** 指令的那一行（use client、use server、server-only），带着它在文件里的行号（从 0 数）。 */
-export function directives(text: string): { name: string; line: number }[] {
+function directives(text: string): { name: string; line: number }[] {
   const found: { name: string; line: number }[] = [];
   text.split("\n").forEach((raw, line) => {
     const bare = raw.replace(/["']/g, "").replace(/;$/, "").trimEnd();
@@ -113,7 +113,7 @@ function typeOnlyImport(node: ts.ImportDeclaration): boolean {
 }
 
 /** 读一个源码文件：它导入和再导出了什么、引用了哪些包、指令在第几行。file 是相对仓库根目录的路径。 */
-export function readSource(file: string): FileInfo {
+function readSource(file: string): FileInfo {
   const text = fs.readFileSync(path.join(root, file), "utf8");
   const source = ts.createSourceFile(
     file,

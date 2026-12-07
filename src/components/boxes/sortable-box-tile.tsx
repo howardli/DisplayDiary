@@ -4,7 +4,6 @@
 import {
   ChevronDownIcon,
   ChevronUpIcon,
-  GripVerticalIcon,
   PencilIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -13,6 +12,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { cn } from "cn";
 import { boxHref } from "@/lib/areas/links";
 import { Button } from "@/components/ui/button";
+import { DragHandle } from "./arrange-bits";
 import { BoxTile, type HomeBox } from "./box-tile";
 
 /** 整理时的一格盒子：盒子下面有一行手柄和管理按钮，按住手柄能拖着排先后。 */
@@ -43,17 +43,7 @@ export function SortableBoxTile({
     >
       <BoxTile data={box} href={boxHref(box.id)} />
       <div className="mt-1.5 flex flex-wrap items-center gap-0.5">
-        {/* touch-none：手指按在手柄上拖动时，不让页面跟着滚动 */}
-        <button
-          type="button"
-          {...attributes}
-          {...listeners}
-          aria-label="拖动调整顺序"
-          title="按住拖动可以排盒子的先后"
-          className="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground outline-none transition-colors select-none hover:bg-foreground/[0.1] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing pointer-coarse:min-size-10"
-        >
-          <GripVerticalIcon className="size-4" />
-        </button>
+        <DragHandle attributes={attributes} listeners={listeners} title="按住拖动可以排盒子的先后" />
         <Button
           variant="ghost"
           size="icon-sm"

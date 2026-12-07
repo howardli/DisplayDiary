@@ -21,7 +21,7 @@ export interface FieldChange {
 }
 
 /** 报出来时怎么写一项的值：没有就是“（没有）”，别的照 JSON 的写法。 */
-export const showValue = (value: unknown): string =>
+const showValue = (value: unknown): string =>
   value === undefined || value === null ? "（没有）" : JSON.stringify(value);
 
 /** 把一项改动写成一句话。 */

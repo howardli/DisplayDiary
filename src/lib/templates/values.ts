@@ -52,7 +52,7 @@ export function fieldValueLabel(field: FieldDef, value: unknown): string {
 }
 
 /** 从 attributes 里按字段取出所有显示文字，字段不存在时返回空数组。 */
-export function attrLabels(
+function attrLabels(
   template: TemplateDef,
   layer: Layer,
   attributes: Record<string, unknown> | null | undefined,

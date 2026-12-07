@@ -4,18 +4,13 @@ import "server-only";
 import { and, asc, desc, eq, isNull, max, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { areas, items } from "../../db/schema.ts";
+import { cleanName } from "../core/text.ts";
 import { findCategory } from "../categories/queries.ts";
 import { AREA_NAME_MAX } from "./model.ts";
 import { insertAt, type AreaSort } from "./order.ts";
 export type AreaResult = { ok: true; id: string } | { ok: false; error: string };
 
 const fail = (error: string): AreaResult => ({ ok: false, error });
-
-// 名字去掉首尾空白、把连续的空白合成一个之后，不能是空的，也不能太长。
-function cleanName(raw: string): string | null {
-  const name = raw.trim().replace(/\s+/g, " ");
-  return name.length === 0 || name.length > AREA_NAME_MAX ? null : name;
-}
 
 async function nameTaken(
   spaceId: string,
@@ -45,7 +40,7 @@ export async function createArea(
   rawName: string,
   { fillWithCategory }: { fillWithCategory?: string } = {},
 ): Promise<AreaResult> {
-  const name = cleanName(rawName);
+  const name = cleanName(rawName, AREA_NAME_MAX);
   if (!name) return fail(`名字要在 1 到 ${AREA_NAME_MAX} 个字之间`);
   if (await nameTaken(spaceId, name)) {
     return fail("已经有一个叫这个名字的盒子了");
@@ -99,7 +94,7 @@ export async function renameArea(
   areaId: string,
   rawName: string,
 ): Promise<AreaResult> {
-  const name = cleanName(rawName);
+  const name = cleanName(rawName, AREA_NAME_MAX);
   if (!name) return fail(`名字要在 1 到 ${AREA_NAME_MAX} 个字之间`);
   if (await nameTaken(spaceId, name, areaId)) {
     return fail("已经有一个叫这个名字的盒子了");

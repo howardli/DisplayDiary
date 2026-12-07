@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./test";
-import { brought, openDetails, openForm, workCard } from "./helpers";
+import { brought, fact, openDetails, openForm, workCard } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
@@ -11,10 +11,6 @@ const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 // 联想里同一样东西只占一行。这里用手填的书试：书是按名字和作者认的。
 
 test.describe.configure({ mode: "serial" });
-
-/** 详情页里某一条信息的“内容”部分 */
-const fact = (page: Page, value: string) =>
-  page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
 
 /** 标题输入框下面联想出来的列表。 */
 const list = (page: Page) => page.getByRole("listbox", { name: "已经录过的" });

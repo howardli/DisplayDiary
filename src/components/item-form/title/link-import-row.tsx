@@ -2,6 +2,8 @@
 
 // 联想列表最上面的那一行：“从豆瓣收录”。输入的是书或唱片的条目页地址时才有，见 title-picker.tsx。
 import { Link2Icon, Loader2Icon } from "lucide-react";
+import { cn } from "cn";
+import { goldLinkClass } from "@/components/shared/link-classes";
 import type { DoubanKind, DoubanLink } from "@/lib/catalog/douban/link";
 import { rowClass } from "./suggest-rows";
 import type { LinkProgress } from "./use-link-import";
@@ -32,7 +34,7 @@ export function LinkImportRow({
               event.preventDefault();
               void onStart();
             }}
-            className="self-start rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
+            className={cn(goldLinkClass, "self-start")}
           >
             再试一次
           </button>

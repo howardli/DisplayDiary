@@ -25,12 +25,10 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { AREA_NAME_MAX } from "@/lib/areas/model";
 
-interface BoxDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}
-
 type BoxOutcome = { ok: true } | { ok: false; error: string };
+
+/** 弹窗关掉时告诉外面。 */
+type OnOpenChange = (open: boolean) => void;
 
 /** 底下有确认和取消的弹窗，名字输入框按回车就能提交。 */
 function NameForm({
@@ -114,6 +112,7 @@ function NameForm({
 /**
  * 新建盒子。录进来的藏品都在盒子里，只有以前没装盒的旧藏品才留在“未装盒”；
  * 那儿还有东西时，可以顺便把其中某个类别的放进新盒子。
+ * 首页上一直挂着它，开和关由外面管（open）。
  */
 export function NewBoxDialog({
   open,
@@ -121,7 +120,9 @@ export function NewBoxDialog({
   categories,
   unassignedCount,
   onCreate,
-}: BoxDialogProps & {
+}: {
+  open: boolean;
+  onOpenChange: OnOpenChange;
   categories: { id: string; label: string }[];
   // “未装盒”里还有几件旧藏品。一件都没有就不问“顺便放进一些藏品”
   unassignedCount: number;
@@ -164,30 +165,29 @@ export function NewBoxDialog({
   );
 }
 
-/** 重命名盒子。 */
+/**
+ * 重命名盒子。只在打开时才挂上（见 boxes-home.tsx），所以每次打开都是一个新表单，名字从当前的名字开始。
+ */
 export function RenameBoxDialog({
-  open,
   onOpenChange,
   currentName,
   onRename,
-}: BoxDialogProps & {
+}: {
+  onOpenChange: OnOpenChange;
   currentName: string;
   onRename: (name: string) => Promise<BoxOutcome>;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
-        {/* 只在打开时才渲染，所以每次打开都是一个新的表单，名字从当前的名字开始 */}
-        {open && (
-          <NameForm
-            title="重命名盒子"
-            description="改个名字，藏品和顺序都不变。"
-            initialName={currentName}
-            submitLabel="保存"
-            onClose={() => onOpenChange(false)}
-            onSubmit={onRename}
-          />
-        )}
+        <NameForm
+          title="重命名盒子"
+          description="改个名字，藏品和顺序都不变。"
+          initialName={currentName}
+          submitLabel="保存"
+          onClose={() => onOpenChange(false)}
+          onSubmit={onRename}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -196,15 +196,16 @@ export function RenameBoxDialog({
 /**
  * 删除盒子之前先确认。里面还有藏品时要先选一个别的盒子：每件藏品都要在一个盒子里，
  * 它们会整体挪到那个盒子的最后，然后才删。没有别的盒子可放时不让删。
+ * 和重命名一样只在打开时才挂上。
  */
 export function DeleteBoxDialog({
-  open,
   onOpenChange,
   name,
   itemCount,
   others,
   onDelete,
-}: BoxDialogProps & {
+}: {
+  onOpenChange: OnOpenChange;
   name: string;
   itemCount: number;
   // 别的盒子，里面的藏品可以挪过去
@@ -218,7 +219,7 @@ export function DeleteBoxDialog({
   const ready = !needsTarget || moveTo !== "";
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog open onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>删除“{name}”这个盒子？</AlertDialogTitle>

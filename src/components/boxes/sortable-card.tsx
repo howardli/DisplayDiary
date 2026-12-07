@@ -1,50 +1,26 @@
 "use client";
 
-import type { ReactNode } from "react";
-import type {
-  DraggableAttributes,
-  DraggableSyntheticListeners,
-} from "@dnd-kit/core";
+import type { ComponentProps, ReactNode } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVerticalIcon } from "lucide-react";
 import { cn } from "cn";
 import { NativeSelect } from "@/components/ui/native-select";
+import { DragHandle } from "./arrange-bits";
 import type { MoveOption } from "./box-moves";
 
-interface DragHandle {
-  attributes: DraggableAttributes;
-  listeners: DraggableSyntheticListeners;
-}
-
-/**
- * 整理时卡片下面那一行：一个“移到…”下拉框；能拖着排顺序的盒子还带一个手柄。
- * 手柄只在按住它时才触发拖动，不影响页面上下滑动。
- */
+/** 整理时卡片下面那一行：一个“移到…”下拉框；能拖着排顺序的盒子还带一个手柄（见 DragHandle）。 */
 function ArrangeControls({
   moveOptions,
   onMove,
-  dragHandle,
+  handle,
 }: {
   moveOptions: MoveOption[];
   onMove: (target: string) => void;
-  dragHandle?: DragHandle;
+  handle?: Omit<ComponentProps<typeof DragHandle>, "title">;
 }) {
   return (
     <div className="mt-1.5 flex items-center gap-1.5">
-      {dragHandle && (
-        // touch-none：手指按在手柄上拖动时，不让页面跟着滚动
-        <button
-          type="button"
-          {...dragHandle.attributes}
-          {...dragHandle.listeners}
-          aria-label="拖动调整顺序"
-          title="按住拖动可以调整顺序"
-          className="flex size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground outline-none transition-colors select-none hover:bg-foreground/[0.1] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing pointer-coarse:min-size-10"
-        >
-          <GripVerticalIcon className="size-4" />
-        </button>
-      )}
+      {handle && <DragHandle {...handle} title="按住拖动可以调整顺序" />}
       <NativeSelect
         aria-label="移到…"
         className="h-8 min-w-0 flex-1 rounded-full px-3 text-xs pointer-coarse:min-h-10"
@@ -86,11 +62,7 @@ export function SortableCard({
       className={cn("flex flex-col", isDragging && "opacity-30")}
     >
       {children}
-      <ArrangeControls
-        moveOptions={moveOptions}
-        onMove={onMove}
-        dragHandle={{ attributes, listeners }}
-      />
+      <ArrangeControls moveOptions={moveOptions} onMove={onMove} handle={{ attributes, listeners }} />
     </li>
   );
 }

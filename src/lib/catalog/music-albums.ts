@@ -15,6 +15,7 @@ import { sanitizeAttributes } from "./sanitize.ts";
 import { normalizeDate } from "../core/partial-date.ts";
 import { BUILT_IN } from "../templates/built-in.ts";
 import { splitLine } from "./douban/music-genre.ts";
+import { numberOf, stringsOf, textOf } from "./raw.ts";
 
 /** 一个版本（豆瓣的一个条目）归专辑时用得着的几项，都从它存着的原始资料里来。 */
 
@@ -34,12 +35,6 @@ export interface ReleaseInfo {
   albumId: string | null;
   votes: number | null;
 }
-
-const stringsOf = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-const numberOf = (value: unknown): number | null => (typeof value === "number" ? value : null);
-const textOf = (value: unknown): string | null =>
-  typeof value === "string" && value !== "" ? value : null;
 
 /** 发行日期那一年的四位数字。页面上的写法有好几种（见 src/lib/core/partial-date.ts 的 normalizeDate），认不出的当作没有。 */
 const yearOf = (text: string | null): number | null => {
@@ -201,7 +196,7 @@ export function withEditionName(attributes: Attributes, title: unknown, workTitl
  * 又名的几个名字怎么分开见 akaNames；全是符号的（★、†、++）也是别名。
  * 别名的先后：别的版本自己的名字在前（多半是这张专辑在另一种文字里通行的名字），各版本的又名在后，评价人数多的版本在前。
  */
-export function albumNames(releases: readonly ReleaseInfo[], title: string): WorkNames {
+function albumNames(releases: readonly ReleaseInfo[], title: string): WorkNames {
   const titled = hasHan(title);
   const titleKey = normalizeKey(title);
   // 同一个名字只记一次：认的是不分大小写、标点、空白的“长相”，记下来的是写法。先记的排在前头，后来的是同一个名字时只换写法

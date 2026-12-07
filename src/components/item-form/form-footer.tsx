@@ -30,7 +30,7 @@ export function FormAlert({ error, sessionExpired }: { error: string; sessionExp
 export function SaveBar({
   choosing,
   uploading,
-  fieldErrorCount,
+  hasFieldErrors,
   continueHref,
   continueLabel,
   editing,
@@ -40,7 +40,8 @@ export function SaveBar({
   // 还在挑版本：保存按钮先收起来，它这时候是灰的，留着会把“先选一个版本”挤出屏幕
   choosing: boolean;
   uploading: boolean;
-  fieldErrorCount: number;
+  // 服务器说有字段没填好
+  hasFieldErrors: boolean;
   // “保存并再来一个”回到哪里。不给就没有这个按钮
   continueHref?: string;
   continueLabel: string;
@@ -61,7 +62,7 @@ export function SaveBar({
             ? "先选一个版本"
             : uploading
               ? "照片还在上传…"
-              : fieldErrorCount > 0
+              : hasFieldErrors
                 ? "有必填项没填好，请检查上面标红的字段"
                 : ""}
         </span>

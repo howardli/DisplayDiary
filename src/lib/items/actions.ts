@@ -3,8 +3,8 @@
 // 藏品的服务器操作：保存、删除。录入表单和详情页上的按钮调用。只能在服务器端使用。
 import { redirect } from "next/navigation";
 import { withSaved } from "../add/flow.ts";
-import { safeNextPath } from "../auth/safe-redirect.ts";
-import { inSpace } from "../spaces/guard.ts";
+import { isSitePath, safeNextPath } from "../auth/safe-redirect.ts";
+import { EXPIRED, inSpace } from "../spaces/guard.ts";
 import { itemPayloadSchema } from "./payload.ts";
 import { saveItem } from "./save/index.ts";
 import { deleteItem } from "./mutations.ts";
@@ -37,21 +37,16 @@ export async function saveItemAction(
     const result = await saveItem(spaceId, parsed.data);
     if (!result.ok) return result;
 
-    // “保存并再来一个”：回到来时的入口，把刚存好的那一件带上，那边浮一条提示
+    // “保存并再来一个”：回到来时的入口，把刚存好的那一件带上，那边浮一条提示。来时的入口只能是站内的地址
     const again = formData.get("then") === "again";
     const continueTo = formData.get("continue");
-    if (
-      again &&
-      typeof continueTo === "string" &&
-      continueTo.startsWith("/") &&
-      !continueTo.startsWith("//")
-    ) {
+    if (again && isSitePath(continueTo)) {
       redirect(withSaved(continueTo, result.id, parsed.data.title, result.note));
     }
 
     // 保存时系统替人认了亲的，到详情页上说一声
     redirect(result.note ? `/items/${result.id}?note=${result.note}` : `/items/${result.id}`);
-  }, { error: "登录状态已过期，请重新登录后再保存" });
+  }, { error: `${EXPIRED}后再保存` });
 }
 
 /**

@@ -4,10 +4,9 @@ import { and, eq, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { media, type Media } from "../../db/schema.ts";
 import { getStorage } from "../storage/index.ts";
+import type { MediaFileKeys, PhotoInput } from "./types.ts";
 
 type NewMedia = typeof media.$inferInsert;
-
-type FileKeys = Pick<Media, "id" | "originalKey" | "mediumKey" | "thumbKey">;
 
 const fileKeys = {
   id: media.id,
@@ -21,7 +20,7 @@ const fileKeys = {
  * 文件删失败只会留下没人引用的垃圾文件，反过来做的话，
  * 失败时会出现指向不存在文件的记录。
  */
-export async function deleteMediaFiles(rows: FileKeys[]): Promise<void> {
+export async function deleteMediaFiles(rows: MediaFileKeys[]): Promise<void> {
   const storage = getStorage();
   const keys = rows.flatMap((row) => [
     row.originalKey,
@@ -41,11 +40,6 @@ export async function deleteMediaFiles(rows: FileKeys[]): Promise<void> {
 export async function insertMedia(row: NewMedia): Promise<Media> {
   const [inserted] = await db.insert(media).values(row).returning();
   return inserted;
-}
-
-export interface PhotoInput {
-  mediaId: string;
-  isCover: boolean;
 }
 
 /**

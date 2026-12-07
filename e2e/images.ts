@@ -45,7 +45,7 @@ export function solidPng(width: number, height: number, [r, g, b]: Rgb): Buffer 
   return png(width, height, () => [r, g, b]);
 }
 
-export const COLORS: Rgb[] = [
+const COLORS: Rgb[] = [
   [200, 60, 60],
   [60, 180, 80],
   [60, 90, 210],
@@ -66,7 +66,7 @@ export function photo(index: number) {
 // ---------- ISBN ----------
 
 /** EAN-13（ISBN-13 也是它）的校验位：奇数位乘 1、偶数位乘 3，加起来凑到 10 的倍数差多少。 */
-export function ean13CheckDigit(first12: string): number {
+function ean13CheckDigit(first12: string): number {
   const sum = first12
     .split("")
     .reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);

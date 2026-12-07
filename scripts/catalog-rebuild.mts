@@ -34,6 +34,8 @@ import { openDb } from "./lib/cli.mts";
 import type { Db } from "./lib/import-works.mts";
 import { refreshBookAuthor } from "../src/lib/catalog/store/books.ts";
 import { sameData } from "../src/lib/catalog/store/lookup.ts";
+import { retitleItems } from "../src/lib/catalog/store/shared.ts";
+import { textOf } from "../src/lib/catalog/raw.ts";
 import {
   planAlbums,
   type AlbumEdition,
@@ -232,15 +234,6 @@ async function writeAlbumWork(
   return group.workId;
 }
 
-/** 藏品指着的是版本，版本挪了它就跟着到了另一个作品下；它的展示标题等于作品标题，一起换。 */
-async function retitleItems(tx: Db, workId: string, title: string): Promise<void> {
-  await tx.execute(
-    sql`update items set title = ${title}
-        where title <> ${title}
-          and edition_id in (select id from editions where work_id = ${workId})`,
-  );
-}
-
 /** 把算出来的改动写进库。一个事务：要么全写进去，要么一条都不写。 */
 async function writeAll(
   db: Db,
@@ -365,11 +358,9 @@ function reportMusic(total: number, plans: MusicPlan[], unknown: number): void {
     console.log("按字段数（一个版本可能改好几项）：");
     for (const [field, n] of fields) console.log(`  ${field.padEnd(22)} ${count(n)}`);
   }
-  if (plans.length > 0) {
-    console.log(`头 ${Math.min(SAMPLES, plans.length)} 个：`);
-    for (const plan of plans.slice(0, SAMPLES)) {
-      console.log(`  《${plan.title}》  ${plan.changes.map(describeChange).join("；")}`);
-    }
+  console.log(`头 ${Math.min(SAMPLES, plans.length)} 个：`);
+  for (const plan of plans.slice(0, SAMPLES)) {
+    console.log(`  《${plan.title}》  ${plan.changes.map(describeChange).join("；")}`);
   }
 }
 
@@ -547,7 +538,7 @@ try {
   // 唱片的版本层和原始资料
   const states = await loadMusic(db);
   // 原始资料里没有唱片名的重算不了（见 musicFromRaw），归专辑也不算它们
-  const known = states.filter((state) => typeof state.raw.title === "string" && state.raw.title !== "");
+  const known = states.filter((state) => textOf(state.raw.title) !== null);
 
   // 同一张专辑并到一起：按重算以后的资料归
   const after = new Map(

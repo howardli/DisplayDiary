@@ -3,6 +3,7 @@
 // 录入和编辑藏品共用的表单。只管把各部分拼起来：
 // 状态和操作在 use-item-form.ts，操作之后表单怎么变在 form-transitions.ts，表单上出什么在 form-layout.ts；
 // 各部分在 work-block.tsx、identity-block.tsx、surface-fields.tsx、photo-section.tsx、details-section.tsx、form-footer.tsx。
+import type { ReactNode } from "react";
 import { categoryChangeError, type CategoryInfo } from "@/lib/categories/model";
 import type { TemplateInfo } from "@/lib/templates/model";
 import type { FormEntry } from "@/lib/add/flow";
@@ -84,12 +85,15 @@ export function ItemForm({
   useWhenFirstTrue(ui.errorInside, ui.openDetails);
   // 在表单里选中了带着资料的作品或版本：带出来的字段在“更多信息”里，也摊开一次让人看见
   useWhenFirstTrue(layout.locked.work.length + layout.locked.edition.length > 0, ui.openDetails);
-  // 开始自己填版本、而有能照着填的版本时也摊开一次：“照着哪一个填”的选项在里面。
-  // 版本层没有要填的东西的模板（手办这类）不出“版本”这一组，也就没有照着填这一说
-  useWhenFirstTrue(layout.editionStep && form.mode === "underWork" && form.bases.length > 0, ui.openDetails);
+  // 开始自己填版本、而有能照着填的版本时也摊开一次：“照着哪一个填”的选项在里面
+  useWhenFirstTrue(layout.withBases, ui.openDetails);
 
   // 已经拍了照片，或者就是来拍照的：照片放在最上面。进表单时就定下来，不会因为后来加了照片忽然挪位置
   const photosFirst = entry === "photo" || initial.photos.length > 0;
+  // 形态的输入框：摆在明面上还是收在“更多信息”里由 layout 说（formatOnSurface / formatInDetails），两边用的是同一个
+  const formatField = (
+    <FormatField template={template} layout={layout} form={form} error={ui.errorFor("edition.format")} chooseFormat={ui.chooseFormat} />
+  );
 
   return (
     <form
@@ -114,7 +118,7 @@ export function ItemForm({
         <SurfaceFields
           form={form}
           layout={layout}
-          formatField={<FormatField template={template} layout={layout} form={form} error={ui.errorFor("edition.format")} chooseFormat={ui.chooseFormat} />}
+          formatField={formatField}
           errorFor={ui.errorFor}
           setLayer={ui.setLayer}
           setCommon={ui.setCommon}
@@ -130,17 +134,12 @@ export function ItemForm({
         <DetailsSection
           open={ui.detailsOpen}
           onToggle={ui.setDetailsOpen}
-          labels={detailLabels(
-            layout.inDetails,
-            // 关联的编辑器和能改的字段一起出：新建作品时，或者编辑自己录的作品时
-            layout.showWork && !layout.workLocked && (form.mode === "new" || editing),
-            formatInDetails,
-          )}
+          labels={detailLabels(layout.inDetails, layout.editsRelations, formatInDetails)}
           errorInside={ui.errorInside}
           // 带出来的形态收在这里时也是一格只能看的值，一起算进去
           filled={filledDetails(form, layout.inDetails) + (formatLocked && formatInDetails ? 1 : 0)}
         >
-          <MoreDetails ui={ui} areas={areas} usedTags={usedTags} sharedEditionCount={sharedEditionCount} />
+          <MoreDetails ui={ui} areas={areas} usedTags={usedTags} sharedEditionCount={sharedEditionCount} formatField={formatField} />
         </DetailsSection>
       )}
 
@@ -151,7 +150,7 @@ export function ItemForm({
       <SaveBar
         choosing={choosing}
         uploading={form.photos.some((photo) => photo.status === "uploading")}
-        fieldErrorCount={Object.keys(result.fieldErrors ?? {}).length}
+        hasFieldErrors={Object.keys(result.fieldErrors ?? {}).length > 0}
         continueHref={continueHref}
         continueLabel={continueLabel}
         editing={editing}
@@ -228,11 +227,13 @@ function MoreDetails({
   areas,
   usedTags,
   sharedEditionCount,
+  formatField,
 }: {
   ui: ItemFormUi;
   areas: { id: string; name: string }[];
   usedTags: string[];
   sharedEditionCount: number;
+  formatField: ReactNode;
 }) {
   const { form, template, layout } = ui;
   return (
@@ -240,12 +241,11 @@ function MoreDetails({
       form={form}
       template={template}
       layout={layout}
-      editing={layout.editing}
       sharedEditionCount={sharedEditionCount}
       areas={areas}
       usedTags={usedTags}
       errorFor={ui.errorFor}
-      formatField={<FormatField template={template} layout={layout} form={form} error={ui.errorFor("edition.format")} chooseFormat={ui.chooseFormat} />}
+      formatField={formatField}
       set={ui.set}
       setLayer={ui.setLayer}
       chooseBase={ui.chooseBase}

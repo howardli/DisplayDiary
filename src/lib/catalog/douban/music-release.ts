@@ -6,6 +6,7 @@ import { BUILT_IN } from "../../templates/built-in.ts";
 import { FORMAT_KEY, type Format } from "../../templates/definition.ts";
 import type { Attributes } from "../../templates/validation.ts";
 import { sanitizeAttributes } from "../sanitize.ts";
+import { numberOf, stringsOf, textOf } from "../raw.ts";
 import { readParts, type DoubanMusic } from "./music.ts";
 
 // 只有条目页上才有的几项，再导入时旧资料里有、这次没读到的要留着（见 toMusicRelease 的 mergeRaw）
@@ -21,11 +22,6 @@ const SUBJECT_KEYS = [
   "page",
 ] as const;
 
-// 旧资料里存着的标签和名次
-const stringsOf = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-const numberOf = (value: unknown): number | null => (typeof value === "number" ? value : null);
-
 // ---------- 版本层 ----------
 
 const anyOf = (descriptors: readonly string[], pattern: RegExp) =>
@@ -34,23 +30,26 @@ const anyOf = (descriptors: readonly string[], pattern: RegExp) =>
 // 几寸的唱片：7"、12 inch、7寸
 const inches = (size: number) => new RegExp(`(^|[^\\d])${size}\\s*(?:"|″|inch|寸|吋)`, "i");
 
+// 几种介质在说明里的写法
+const SACD = /\bsacd\b|super audio/i;
+const VINYL = /黑胶|黑膠|蓝胶|\bvinyl\b|\blp\b|\brecord\b|vinyle/i;
+const CASSETTE = /磁带|磁帶|卡带|cassette/i;
+const CD = /\bcd\b|\bcd-?r\b|\d\s*cd\b|音乐cd|音樂光碟片|音乐光碟|ＣＤ/i;
+const DIGITAL = /数字|數字|\bdigital\b|\bmpg\b|\bmp3\b/i;
+// 模板的媒体格式里没有的介质（蓝光、DVD、VCD、USB）：只用来判断是不是实体，媒体格式留空
+const OTHER_DISCS = /blu-?ray|\bdvd\d*\b|\bvcd\b|\busb\b|ＤＶＤ|光碟/i;
+
 // 说明里写着哪种介质。有先后：少见的在前头，免得被常见的盖过去（黑胶的 EP 也是一张黑胶）
 const MEDIA: readonly (readonly [RegExp, string])[] = [
-  [/\bsacd\b|super audio/i, "sacd"],
-  [/黑胶|黑膠|蓝胶|\bvinyl\b|\blp\b|\brecord\b|vinyle/i, "lp"],
-  [/磁带|磁帶|卡带|cassette/i, "cassette"],
-  [/\bcd\b|\bcd-?r\b|\d\s*cd\b|音乐cd|音樂光碟片|音乐光碟|ＣＤ/i, "cd"],
-  [/数字|數字|\bdigital\b|\bmpg\b|\bmp3\b/i, "digital"],
+  [SACD, "sacd"],
+  [VINYL, "lp"],
+  [CASSETTE, "cassette"],
+  [CD, "cd"],
+  [DIGITAL, "digital"],
 ];
 
-// 说明里写着实体介质的几种写法。模板的媒体格式里没有的介质（DVD、VCD、USB）也算实体，只是媒体格式留空
-const PHYSICAL: readonly RegExp[] = [
-  /\bsacd\b|super audio/i,
-  /黑胶|黑膠|蓝胶|\bvinyl\b|\blp\b|\brecord\b|vinyle/i,
-  /磁带|磁帶|卡带|cassette/i,
-  /\bcd\b|\bcd-?r\b|\d\s*cd\b|blu-?ray|\bdvd\d*\b|\bvcd\b|\busb\b|音乐cd|音樂光碟片|音乐光碟|ＣＤ|ＤＶＤ|光碟/i,
-];
-const DIGITAL = /数字|數字|\bdigital\b|\bmpg\b|\bmp3\b/i;
+// 说明里写着实体介质的几种写法：模板的媒体格式里有的那四种，加上 OTHER_DISCS 这些没有的
+const PHYSICAL: readonly RegExp[] = [SACD, VINYL, CASSETTE, CD, OTHER_DISCS];
 
 /** 说明里的介质：写了实体介质没有、写了数字没有、对得上模板里哪一种媒体格式。 */
 function mediaOf(descriptors: readonly string[]) {
@@ -165,8 +164,6 @@ export function toMusicRelease(music: DoubanMusic): MusicRelease {
   };
 }
 
-const textOf = (value: unknown): string | null =>
-  typeof value === "string" && value !== "" ? value : null;
 // 资料里没有这一项时是 undefined（存进数据库时键就没了），有的话按 textOf
 const optionalText = (value: unknown): string | null | undefined =>
   value === undefined ? undefined : textOf(value);

@@ -11,10 +11,20 @@ import type { PhotoDraft } from "@/components/item-form/photo/photo-draft";
  * 选一个现成的版本时表单里先拿着它的封面。目录里的版本带着封面时只能看，先拿出来显示；
  * 自己填的数字版原来就有封面时能换。版本自己没有封面时是 null
  */
-export function coverOf(edition: EditionLookup): PhotoDraft | null {
+const coverOf = (edition: EditionLookup): PhotoDraft | null => {
   const mediaId = edition.source === "catalog" ? edition.coverMediaId : edition.ownCoverMediaId;
   return mediaId ? storedCover(mediaId) : null;
-}
+};
+
+/**
+ * 形态换过之后跟着变的几样：实体和数字的藏品层字段不一样，之前的填写不再适用；数字版不收照片。
+ * 版本的封面不在这儿管：各个场合对它的处理不一样。
+ */
+const byFormat = (state: FormState, digital: boolean): Pick<FormState, "item" | "photos" | "coverKey"> => ({
+  item: {},
+  photos: digital ? [] : state.photos,
+  coverKey: digital ? null : state.coverKey,
+});
 
 /** 换类别之后的状态。编辑时在用同一个模板的类别之间换的，作品和版本都还能用，调用方只改类别就行。 */
 export function afterCategoryChange(
@@ -41,12 +51,9 @@ export function formatChanged(previous: FormState, next: Format): FormState {
   return {
     ...previous,
     edition: { ...previous.edition, [FORMAT_KEY]: next },
-    // 实体和数字的藏品层字段不一样，之前的填写不再适用
-    item: {},
-    // 数字版不收照片，实体没有版本封面
-    photos: next === "digital" ? [] : previous.photos,
-    coverKey: next === "digital" ? null : previous.coverKey,
+    // 实体没有版本封面
     editionCover: next === "digital" ? previous.editionCover : null,
+    ...byFormat(previous, next === "digital"),
   };
 }
 
@@ -151,14 +158,8 @@ export function baseChosen(current: FormState, baseId: string): FormState {
     ...current,
     baseId,
     edition: next ? { [FORMAT_KEY]: next, ...fields } : fields,
-    // 底子的形态和现在的不一样：藏品层的字段和照片按新形态重来，同 formatChanged
-    ...(baseFormat !== undefined && baseFormat !== currentFormat
-      ? {
-          item: {},
-          photos: baseFormat === "digital" ? [] : current.photos,
-          coverKey: baseFormat === "digital" ? null : current.coverKey,
-        }
-      : {}),
+    // 底子的形态和现在的不一样：藏品层的字段和照片按新形态重来
+    ...(baseFormat !== undefined && baseFormat !== currentFormat ? byFormat(current, baseFormat === "digital") : {}),
   };
 }
 
@@ -238,13 +239,7 @@ export function versionRepointed(previous: FormState, edition: EditionLookup): F
     editionSource: edition.source,
     editionCover: coverOf(edition),
     // 形态跟着新版本走，藏品层的字段和照片按新形态重来
-    ...(next !== previous.edition.format
-      ? {
-          item: {},
-          photos: next === "digital" ? [] : previous.photos,
-          coverKey: next === "digital" ? null : previous.coverKey,
-        }
-      : {}),
+    ...(next !== previous.edition.format ? byFormat(previous, next === "digital") : {}),
   };
 }
 

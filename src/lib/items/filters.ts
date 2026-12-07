@@ -18,6 +18,9 @@ export type UrlParams = Record<string, string | string[] | number | undefined | 
 const SORT_KEYS: readonly SortKey[] = ["recent", "acquired", "title"];
 const FILTER_LAYERS = ["work", "edition", "item"] as const;
 
+/** 搜索的关键词最多这么长。网址上的先截短，联想时发给服务器的也一样（见 queries/lookup.ts 的 lookupWorks）。 */
+export const QUERY_MAX = 100;
+
 /** 网址上的一个参数：同名给了几个时取第一个。 */
 export const firstParam = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
@@ -33,7 +36,7 @@ export function parseFilters(
   categories: readonly Pick<CategoryInfo, "id" | "templateId">[],
   templates: TemplateSet,
 ): ItemFilters {
-  const q = firstParam(params.q)?.trim().slice(0, 100) || undefined;
+  const q = firstParam(params.q)?.trim().slice(0, QUERY_MAX) || undefined;
 
   const category = categories.find((item) => item.id === firstParam(params.category));
   const template = category ? templates.def(category.templateId) : undefined;

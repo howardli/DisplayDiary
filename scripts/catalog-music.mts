@@ -42,7 +42,7 @@ import {
   type DoubanMusic,
 } from "../src/lib/catalog/douban/music.ts";
 import { BlockedError, NotFoundError } from "../src/lib/catalog/douban/block.ts";
-import { openDb, option } from "./lib/cli.mts";
+import { openDb, option, sleep } from "./lib/cli.mts";
 import {
   fetchPage,
   isNetworkError,
@@ -51,7 +51,7 @@ import {
   reportBlocked,
 } from "./lib/douban-page.mts";
 import { importWorks, tallyLine, type Tally } from "./lib/import-works.mts";
-import { BLOCKED_WAIT_MS, sleep } from "./lib/launchbox.mts";
+import { BLOCKED_WAIT_MS } from "./lib/launchbox.mts";
 import { CoverRefusedError, ensureCover } from "../src/lib/catalog/store/covers.ts";
 import { importMusic } from "../src/lib/catalog/store/music.ts";
 import type { ImportOptions } from "../src/lib/catalog/store/types.ts";

@@ -45,7 +45,6 @@ export function useCategoryDialogs({
     dialog,
     setDialog,
     editing,
-    setEditing,
     freshTemplate,
     setFreshTemplate,
     editTemplate,

@@ -51,7 +51,7 @@ export function AddHub({ box, initialQuery, photoIds }: AddHubProps) {
     try {
       const { id } = await uploadPhoto(file);
       router.push(
-        newItemsHref(box.id, { entry: "photo", photos: photos ? `${photos},${id}` : id }),
+        newItemsHref(box.id, { entry: "photo", photos: photoParam([...photoIds, id]) }),
       );
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : "上传失败");

@@ -3,9 +3,11 @@
 // 标题输入框下面的联想列表（见 title-picker.tsx）：“从豆瓣收录”那一行、正在找、找到的作品、去豆瓣找、新建。
 import type { RefObject } from "react";
 import { ExternalLinkIcon, Link2Icon, Loader2Icon, PlusIcon } from "lucide-react";
+import { cn } from "cn";
 import { doubanSearchUrl, onDouban, type DoubanLinkParse } from "@/lib/catalog/douban/link";
 import type { EditionLookup, WorkLookup } from "@/lib/items/types";
 import type { TemplateDef } from "@/lib/templates/definition";
+import { popupListClass } from "@/components/item-form/form-bits";
 import { LinkImportRow } from "./link-import-row";
 import { WorkRow, newRowClass } from "./suggest-rows";
 import type { LinkProgress } from "./use-link-import";
@@ -150,7 +152,7 @@ export function SuggestionList({
     <ul
       role="listbox"
       aria-label="已经录过的"
-      className="absolute top-full z-20 mt-2 max-h-80 w-full overflow-y-auto rounded-2xl bg-popover p-1.5 text-sm shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-border"
+      className={cn(popupListClass, "w-full max-h-80 overflow-y-auto")}
     >
       {link.ok && (
         <LinkImportRow link={link.link} state={linkState} onStart={onStartImport} />

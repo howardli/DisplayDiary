@@ -1,6 +1,6 @@
 // 保存时系统替人做了什么，保存完了要说一声。表单、保存和详情页共用，这里不连数据库。
 
-export const SAVE_NOTES = ["adopted", "reused"] as const;
+const SAVE_NOTES = ["adopted", "reused"] as const;
 
 export type SaveNote = (typeof SAVE_NOTES)[number];
 

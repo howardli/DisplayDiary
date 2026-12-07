@@ -8,8 +8,8 @@ export class BlockedError extends Error {}
 export class NotFoundError extends Error {}
 
 // 被拦时会被带到这些地址，或者页面上出现这些字样
-export const BLOCKED_URL = /passport\/login|accounts\.douban\.com|sec\.douban\.com|\/misc\/sorry/i;
-export const BLOCKED_TEXT = /异常请求|请输入验证码|请求过于频繁|操作频繁/;
+const BLOCKED_URL = /passport\/login|accounts\.douban\.com|sec\.douban\.com|\/misc\/sorry/i;
+const BLOCKED_TEXT = /异常请求|请输入验证码|请求过于频繁|操作频繁/;
 
 /**
  * 一个豆瓣页面的应答是不是被拦了：状态码不对、被带到登录或验证页、页面上出现“异常请求”。

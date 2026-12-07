@@ -12,20 +12,7 @@
     --font-heading: var(--font-serif);
     /* 正文用系统字体，中文优先用苹方、冬青黑体或微软雅黑 */
     --font-sans: ui-sans-serif, system-ui, -apple-system, "PingFang SC",
-      "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
+    "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
     --color-gold: var(--gold);
     --color-ring: var(--ring);
     --color-input: var(--input);
@@ -79,20 +66,7 @@
     --input: oklch(0.35 0.04 50 / 18%);
     --ring: oklch(0.66 0.12 62);
     --gold: oklch(0.58 0.12 60);
-    --chart-1: oklch(0.58 0.12 60);
-    --chart-2: oklch(0.5 0.09 40);
-    --chart-3: oklch(0.45 0.07 30);
-    --chart-4: oklch(0.4 0.06 20);
-    --chart-5: oklch(0.35 0.04 50);
     --radius: 0.75rem;
-    --sidebar: oklch(0.955 0.012 82);
-    --sidebar-foreground: oklch(0.27 0.025 50);
-    --sidebar-primary: oklch(0.33 0.035 48);
-    --sidebar-primary-foreground: oklch(0.975 0.012 85);
-    --sidebar-accent: oklch(0.925 0.018 78);
-    --sidebar-accent-foreground: oklch(0.27 0.025 50);
-    --sidebar-border: oklch(0.35 0.04 50 / 12%);
-    --sidebar-ring: var(--ring);
     /* 页面顶上的一团暖光，像灯光打在墙上 */
     --glow: oklch(0.88 0.1 80 / 0.36);
     /* 背景上那层很淡的纸纹 */
@@ -119,19 +93,6 @@
     --input: oklch(0.9 0.03 80 / 14%);
     --ring: oklch(0.82 0.11 75);
     --gold: oklch(0.82 0.11 75);
-    --chart-1: oklch(0.82 0.11 75);
-    --chart-2: oklch(0.71 0.022 68);
-    --chart-3: oklch(0.6 0.04 60);
-    --chart-4: oklch(0.5 0.035 58);
-    --chart-5: oklch(0.4 0.03 55);
-    --sidebar: oklch(0.225 0.016 55);
-    --sidebar-foreground: oklch(0.93 0.014 80);
-    --sidebar-primary: oklch(0.82 0.11 75);
-    --sidebar-primary-foreground: oklch(0.22 0.03 52);
-    --sidebar-accent: oklch(0.28 0.02 58);
-    --sidebar-accent-foreground: oklch(0.93 0.014 80);
-    --sidebar-border: oklch(0.9 0.03 80 / 9%);
-    --sidebar-ring: var(--ring);
     --glow: oklch(0.78 0.1 70 / 0.12);
     /* 深色底上纸纹再浓就发灰了 */
     --grain: 0.12;

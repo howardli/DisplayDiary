@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { UNASSIGNED_ID, boxHref } from "@/lib/areas/links";
+import { BOX_ID, UNASSIGNED_ID, boxHref } from "@/lib/areas/links";
 import { getBox, getUnassigned, listAreas } from "@/lib/areas/queries";
 import { planRow } from "@/lib/images/layout";
 import { firstParam, type SearchParams } from "@/lib/items/filters";
@@ -31,9 +31,7 @@ export default function BoxPage({
   );
 }
 
-// 盒子的编号都是 uuid。网址上不是这个样子的（除了“未装盒”那个固定的名字）就不用去查了
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
+// 网址上的编号不是盒子的编号（见 BOX_ID）、也不是“未装盒”那个固定的名字，就不用去查了
 async function BoxContent({
   params,
   searchParams,
@@ -46,7 +44,7 @@ async function BoxContent({
 
   // 未装盒在网址上是一个固定的名字，别的都是盒子的编号
   const unassigned = id === UNASSIGNED_ID;
-  if (!unassigned && !UUID.test(id)) notFound();
+  if (!unassigned && !BOX_ID.test(id)) notFound();
 
   const search = await searchParams;
   const { categories, tags, filters, filtered } = await readFilters(spaceId, search);

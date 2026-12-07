@@ -7,7 +7,8 @@ import { db } from "../../../db/index.ts";
 import { editions, items, works } from "../../../db/schema.ts";
 import { TemplateSet, templateOf } from "../../templates/model.ts";
 import { listTemplates } from "../../templates/queries.ts";
-import { sortVersions, valuesOf, type Preference } from "../version-order.ts";
+import { preferenceFields, sortVersions, valuesOf, type Preference } from "../version-order.ts";
+import { QUERY_MAX } from "../filters.ts";
 import { sourceOf, type Source } from "../source.ts";
 import type { EditionLookup, WorkLookup } from "../types.ts";
 import {
@@ -15,13 +16,13 @@ import {
   byTitle,
   coverId,
   editionVisibleToSpace,
-  escapeLike,
   qualified,
   visibleToSpace,
   workCoverId,
 } from "./sql.ts";
-import { editionSummary, findField } from "../../templates/values.ts";
-import type { FieldDef, TemplateDef } from "../../templates/definition.ts";
+import { escapeLike } from "../../core/text.ts";
+import { editionSummary } from "../../templates/values.ts";
+import type { TemplateDef } from "../../templates/definition.ts";
 
 // 有几个藏品在用这个版本。
 const useCount = sql<number>`(
@@ -157,9 +158,9 @@ interface WorkBase {
 // 作品连同它的图。这条查询只查作品一张表，所以子查询里的表名、列名都要写全
 const workCover = workCoverId(qualified(works, "id"), qualified(works, "owner_space_id"));
 
+// 只查作品一张表，按给出的条件取前几个
 async function workRows(
   where: SQL[],
-  orderBy: SQL[],
   limit: number,
   templates: TemplateSet,
 ): Promise<WorkBase[]> {
@@ -176,7 +177,6 @@ async function workRows(
     })
     .from(works)
     .where(and(...where))
-    .orderBy(...orderBy)
     .limit(limit);
   return rows.map((row) => {
     const { ownerId, ...rest } = row;
@@ -204,7 +204,7 @@ async function withEditions(
 ): Promise<WorkLookup[]> {
   if (workIds.length === 0) return [];
   const [rows, versions] = await Promise.all([
-    workRows([...where, inArray(works.id, workIds)], [], workIds.length, templates),
+    workRows([...where, inArray(works.id, workIds)], workIds.length, templates),
     editionRows(
       spaceId,
       [inArray(editions.workId, workIds)],
@@ -251,7 +251,7 @@ export async function lookupWorks(
     limit?: number;
   } = {},
 ): Promise<WorkLookup[]> {
-  const title = query.trim().slice(0, 100);
+  const title = query.trim().slice(0, QUERY_MAX);
   const where: SQL[] = [visibleToSpace(spaceId)];
   if (title) {
     const pattern = `%${escapeLike(title)}%`;
@@ -299,9 +299,7 @@ export async function getWorkForForm(
  * 只看模板的 preference 里列的字段，见 src/lib/templates/definition.ts。
  */
 async function editionPreferences(spaceId: string, template: TemplateDef): Promise<Preference[]> {
-  const fields = (template.preference ?? [])
-    .map((key) => findField(template, "edition", key))
-    .filter((field): field is FieldDef => Boolean(field));
+  const fields = preferenceFields(template);
   if (fields.length === 0) return [];
 
   // 这个人每一件藏品所在的版本

@@ -6,6 +6,7 @@ import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
 import {
   FIELD_KIND_LABELS,
   FIELD_LABEL_MAX,
+  OPTIONS_MAX,
   isChoice,
   type OwnFieldDraft,
 } from "@/lib/templates/fields";
@@ -120,7 +121,7 @@ export function FieldRow({
           value={field.options}
           onChange={(options) => onChange({ options })}
           placeholder="候选项，输入后回车添加"
-          max={50}
+          max={OPTIONS_MAX}
         />
       )}
 

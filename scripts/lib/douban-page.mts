@@ -10,16 +10,13 @@
 
 import { randomInt } from "node:crypto";
 import {
-  BLOCKED_TEXT,
-  BLOCKED_URL,
   BlockedError,
   NotFoundError,
   blockedMessage,
+  looksBlocked,
 } from "../../src/lib/catalog/douban/block.ts";
 import { CATALOG_USER_AGENT } from "../../src/lib/catalog/user-agent.ts";
-
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+import { sleep } from "./cli.mts";
 
 /**
  * 两张封面之间歇一会儿。
@@ -54,7 +51,7 @@ export async function fetchPage(
   }
   const html = await response.text();
   const landed = response.url || url;
-  if (!response.ok || BLOCKED_URL.test(landed) || BLOCKED_TEXT.test(html.slice(0, 20000))) {
+  if (looksBlocked(response.status, landed, html)) {
     throw new BlockedError(blockedMessage(response.status, landed));
   }
   return html;

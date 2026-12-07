@@ -1,8 +1,19 @@
-import { createServer, type Server } from "node:http";
-import { expect, test, type Page } from "./test";
+import { createServer } from "node:http";
+import { expect, test } from "./test";
 import { E2E_DOUBAN_PORT } from "../playwright.config";
 import { ean13, solidPng } from "./images";
-import { open, openDetails, openForm, workCard } from "./helpers";
+import {
+  bookPage,
+  fact,
+  imageServer,
+  listen,
+  open,
+  openDetails,
+  openForm,
+  visibleMain,
+  workCard,
+  type LocalServer,
+} from "./helpers";
 
 // 目录里新收录了一样东西以后，各空间自己录的同一样东西并过去（见 src/lib/catalog/adopt.ts）：
 // 用它的藏品换成目录里的版本，标题换成目录里那样东西的名字，自己录的那份删掉。
@@ -23,71 +34,40 @@ const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
 test.describe.configure({ mode: "serial" });
 
-// 详情页里某一条信息的“内容”部分
-const fact = (page: Page, value: string) =>
-  page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
-
-// 页内跳转之后，上一个页面还会隐藏着留在文档里，所以只看看得见的那个
-const visible = (page: Page) => page.locator("main").filter({ visible: true });
-
-let coverServer: Server;
-let douban: Server;
+let coverServer: LocalServer;
+let douban: LocalServer;
 
 test.beforeAll(async () => {
   // 封面从本地的图片服务上拿，不访问外网
-  const cover = solidPng(600, 900, [90, 140, 180]);
-  coverServer = createServer((_request, response) => {
-    response.writeHead(200, { "content-type": "image/png" });
-    response.end(cover);
-  });
-  await new Promise<void>((resolve) => coverServer.listen(0, "127.0.0.1", resolve));
-  const { port } = coverServer.address() as { port: number };
-  const coverUrl = `http://127.0.0.1:${port}/cover.png`;
+  coverServer = await imageServer(solidPng(600, 900, [90, 140, 180]));
 
-  douban = createServer((request, response) => {
-    const { pathname } = new URL(request.url ?? "/", "http://douban.local");
-    if (pathname !== `/subject/${SUBJECT_ID}/`) {
-      response.writeHead(404);
-      response.end();
-      return;
-    }
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(bookPage(coverUrl));
-  });
-  // 端口是定死的：环境变量要在服务器启动之前写好
-  await new Promise<void>((resolve) => douban.listen(E2E_DOUBAN_PORT, "127.0.0.1", resolve));
+  douban = await listen(
+    createServer((request, response) => {
+      const { pathname } = new URL(request.url ?? "/", "http://douban.local");
+      if (pathname !== `/subject/${SUBJECT_ID}/`) {
+        response.writeHead(404);
+        response.end();
+        return;
+      }
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(
+        bookPage({
+          title: CATALOG_TITLE,
+          author: AUTHOR,
+          isbn: ISBN,
+          publisher: "认亲出版社",
+          coverUrl: `${coverServer.base}/cover.png`,
+        }),
+      );
+    }),
+    // 端口是定死的：环境变量要在服务器启动之前写好
+    E2E_DOUBAN_PORT,
+  );
 });
 
 test.afterAll(async () => {
-  for (const server of [douban, coverServer]) {
-    if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
-  }
+  for (const server of [douban, coverServer]) await server?.close();
 });
-
-/** 书的条目页，从真实的页面上裁下来的结构（同 subject-link.spec.ts）。 */
-function bookPage(coverUrl: string) {
-  return `
-<html><head>
-  <meta property="og:title" content="${CATALOG_TITLE}">
-  <meta property="og:image" content="${coverUrl}">
-</head><body>
-  <div id="wrapper">
-    <h1><span property="v:itemreviewed">${CATALOG_TITLE}</span></h1>
-    <div id="mainpic">
-      <a class="nbg" href="${coverUrl}"><img></a>
-    </div>
-    <div id="info">
-      作者：${AUTHOR}<br>
-      出版社：认亲出版社<br>
-      出版年：2001-3<br>
-      ISBN：${ISBN}<br>
-      装帧：精装
-    </div>
-    <div><strong class="ll rating_num " property="v:average"> 9.1 </strong></div>
-    <div><span property="v:votes">300</span>人评价</div>
-  </div>
-</body></html>`;
-}
 
 test("目录收录了一本书，自己先录过的那本并过去：藏品换成目录里的版本，标题跟着目录走", async ({ page }) => {
   // 目录里还没有这本书：手填录一本。写法和目录里的只差一个连字符，ISBN 记在版本上
@@ -140,5 +120,5 @@ test("目录收录了一本书，自己先录过的那本并过去：藏品换�
   // 东西是目录里的了：编辑页上标题只能看
   await open(page, `${path}/edit`);
   await expect(page.getByLabel("标题")).toHaveAttribute("readonly", "");
-  await expect(visible(page).getByText("来自公共目录", { exact: false })).toBeVisible();
+  await expect(visibleMain(page).getByText("来自公共目录", { exact: false })).toBeVisible();
 });

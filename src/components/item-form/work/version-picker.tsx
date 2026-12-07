@@ -8,6 +8,7 @@ import { EDITION_LABELS } from "@/lib/items/source";
 import { mediaUrl } from "@/lib/images/url";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { chipClass, chipOffClass, chipOnClass } from "@/components/item-form/form-bits";
 import type { EditionLookup } from "@/lib/items/types";
 import { fetchEditions } from "@/lib/api/lookup";
 import { FORMAT_KEY, FORMAT_LABELS, type TemplateDef } from "@/lib/templates/definition";
@@ -51,12 +52,6 @@ function linesOf(
       .join(" · "),
   ];
 }
-
-const chipClass =
-  "h-9 rounded-full border px-4 text-sm transition-[background-color,border-color,color] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-10";
-const chipOn = "border-primary bg-primary text-primary-foreground";
-const chipOff =
-  "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground";
 
 const tileClass =
   "group flex min-w-0 flex-col gap-2 rounded-2xl p-2 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -120,7 +115,7 @@ export function VersionPicker({ workId, template, editions: given, onPick, onNew
               role="radio"
               aria-checked={current === choice.value}
               onClick={() => setFilter(choice.value)}
-              className={cn(chipClass, current === choice.value ? chipOn : chipOff)}
+              className={cn(chipClass, current === choice.value ? chipOnClass : chipOffClass)}
             >
               {choice.label}
             </button>

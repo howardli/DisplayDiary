@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, max, ne, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { categories, items } from "../../db/schema.ts";
+import { cleanName } from "../core/text.ts";
 import { findTemplate } from "../templates/queries.ts";
 import { CATEGORY_NAME_MAX, FREE_CATEGORY_ID, type CategoryInfo } from "./model.ts";
 import { columns, load, toInfo, visibleToSpace } from "./queries.ts";
@@ -14,12 +15,6 @@ export type CategoryResult =
   | { ok: false; error: string };
 
 const fail = (error: string): CategoryResult => ({ ok: false, error });
-
-// 名字去掉首尾空白、把连续的空白合成一个之后，不能是空的，也不能太长。
-function cleanName(raw: string): string | null {
-  const name = raw.trim().replace(/\s+/g, " ");
-  return name.length === 0 || name.length > CATEGORY_NAME_MAX ? null : name;
-}
 
 // 名字不能和这个空间能用的任何一个类别重名，内置的也算，不分大小写。
 async function nameTaken(spaceId: string, name: string, exceptId?: string): Promise<boolean> {
@@ -50,7 +45,7 @@ export async function createCategory(
   const template = await findTemplate(spaceId, templateId);
   if (!template) return fail("新建类别时要选一个模板");
 
-  const name = cleanName(rawName);
+  const name = cleanName(rawName, CATEGORY_NAME_MAX);
   if (!name) return fail(`名字要在 1 到 ${CATEGORY_NAME_MAX} 个字之间`);
   if (await nameTaken(spaceId, name)) {
     return fail("已经有一个叫这个名字的类别了");
@@ -83,7 +78,7 @@ export async function renameCategory(
   id: string,
   rawName: string,
 ): Promise<CategoryResult> {
-  const name = cleanName(rawName);
+  const name = cleanName(rawName, CATEGORY_NAME_MAX);
   if (!name) return fail(`名字要在 1 到 ${CATEGORY_NAME_MAX} 个字之间`);
   if (await nameTaken(spaceId, name, id)) {
     return fail("已经有一个叫这个名字的类别了");

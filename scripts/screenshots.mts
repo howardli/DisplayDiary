@@ -2,7 +2,7 @@
 //
 // 用法：npm run screenshots -- http://localhost:3000 "登录密码" [输出目录]
 // 默认保存到项目下的 screenshots/ 目录（不进仓库）。
-// 想看到盒子里有东西，先用 npm run seed:demo -- <地址> "<密码>" --boxes 放一批示例藏品。
+// 想看到盒子里有东西，先用 npm run seed:demo -- <地址> "<密码>" 放一批示例藏品。
 import { mkdirSync } from "node:fs";
 import { chromium, type Locator, type Page } from "@playwright/test";
 

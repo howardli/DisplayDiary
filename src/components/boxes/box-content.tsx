@@ -34,7 +34,6 @@ export interface BoxCard {
  * 空盒子是一句说明；平时按网格或者陈列架排着；整理时卡片下带“移到…”，手动排列的盒子还能拖着排。
  */
 export function BoxContent({
-  filtered,
   flat,
   shown,
   active,
@@ -50,8 +49,7 @@ export function BoxContent({
   onDragEnd,
   onDragCancel,
 }: {
-  // 搜索、筛选时下面是平铺的列表，没有排好的卡片可整理
-  filtered: boolean;
+  // 搜索、筛选时下面是平铺的列表（见 flat），没有排好的卡片可整理
   flat?: ReactNode;
   shown: BoxCard[];
   // 正在整理
@@ -74,7 +72,7 @@ export function BoxContent({
 }) {
   const plan = planRow(shown);
   let content: ReactNode;
-  if (filtered) {
+  if (flat !== undefined) {
     content = flat;
   } else if (shown.length === 0) {
     content = (

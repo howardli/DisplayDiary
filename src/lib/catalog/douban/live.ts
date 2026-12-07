@@ -33,7 +33,7 @@ export interface LiveOptions extends PageOptions, ImportOptions {
   ensureCoverImpl?: typeof ensureCover;
 }
 
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export type FetchedPage =
   | { status: "ok"; html: string; landed: string }

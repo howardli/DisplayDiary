@@ -1,7 +1,7 @@
 // 把服务器读出来的数据整理成录入表单的初始内容：编辑一件已有的藏品，或者从添加页带着搜到的版本、作品进表单。
 // 页面（服务器组件）调用，结果交给 ItemForm。
 import { sourceOf } from "@/lib/items/source";
-import type { FormInitial } from "./form-state";
+import { pendingPhotos, type FormInitial } from "./form-state";
 import type { EditionLookup, ItemDetail, WorkLookup } from "@/lib/items/types";
 import { RELATION_TYPE_IDS, type RelationType } from "@/lib/templates/built-in";
 
@@ -47,10 +47,6 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
     },
   };
 }
-
-// 已经拍好的照片跟着网址过来，第一张当主图
-const pendingPhotos = (photoIds: string[]): FormInitial["photos"] =>
-  photoIds.map((mediaId, index) => ({ mediaId, isCover: index === 0 }));
 
 /**
  * 从添加页搜到了一个现成的版本，带着它进表单：作品和版本都是现成的，只要填自己这一份。

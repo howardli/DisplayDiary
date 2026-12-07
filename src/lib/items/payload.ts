@@ -1,11 +1,10 @@
 // 录入表单提交给服务器的数据结构。表单（客户端）和保存逻辑（服务器）共用。
 
 import { z } from "zod";
+import { MAX_PHOTOS, TITLE_MAX } from "../add/flow.ts";
 import { DATE_HINT, dateSchema } from "../templates/validation.ts";
 import { MAX_TAGS, TAG_NAME_MAX } from "../tags/normalize.ts";
 import { RELATION_TYPE_IDS } from "../templates/built-in.ts";
-
-export const MAX_PHOTOS = 50;
 
 // 空字符串和 null 都当作没填。
 const blankToUndefined = (value: unknown) =>
@@ -43,7 +42,7 @@ export const itemPayloadSchema = z.object({
     z
       .string({ error: "请填写标题" })
       .min(1, { error: "请填写标题" })
-      .max(300, { error: "标题太长了" }),
+      .max(TITLE_MAX, { error: "标题太长了" }),
   ),
 
   // 新建藏品时三选一：选用已有版本、在已有作品下新增版本、新建作品

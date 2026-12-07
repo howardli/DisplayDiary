@@ -108,7 +108,7 @@ export function ItemCard({
 
         {/* 只有“已失去”留在图片上：它是整张卡片的记号，要隔着几个格子也看得见。
             平台、装帧这些字段不放这儿，会挡住封面上的字和图，放在标题下面。 */}
-        {lost && (
+        {item.lostAt !== null && (
           <span
             className={cn(
               tagClass,
@@ -116,7 +116,7 @@ export function ItemCard({
               "absolute top-2 left-2 max-w-[70%] truncate bg-foreground text-background backdrop-blur-none",
             )}
           >
-            已失去{item.lostAt ? ` ${item.lostAt.slice(0, 4)}` : ""}
+            已失去 {item.lostAt.slice(0, 4)}
           </span>
         )}
 

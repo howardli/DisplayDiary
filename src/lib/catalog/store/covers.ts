@@ -56,7 +56,7 @@ export async function downloadCover(
  * 来源上的图多半比中图还小，原图占八成空间，界面上却只看中图和缩略图。
  * “原图”一栏指向中图，取原图的地址照样打得开，只是交出来的是中图。
  */
-export async function storeCover(
+async function storeCover(
   db: Database,
   editionId: string,
   input: Buffer,
@@ -99,10 +99,7 @@ export async function storeCover(
 }
 
 /** 被换下来的封面的文件。记录删掉之后才轮到它们。 */
-async function removeFiles(
-  storage: Storage,
-  rows: { id: string; originalKey: string; mediumKey: string; thumbKey: string }[],
-): Promise<void> {
+async function removeFiles(storage: Storage, rows: Adopted["doomed"]): Promise<void> {
   // 原图和中图可能是同一个文件，按路径去重
   const keys = [
     ...new Set(rows.flatMap((row) => [row.originalKey, row.mediumKey, row.thumbKey])),
@@ -151,17 +148,17 @@ export async function ensureCover(
 /**
  * 补一张封面，没弄成也不抛出，交回原因（coverFailed）：没下到（断线、超时）、下到了却认不出这张图，都算。
  * 资料已经写进库里了，一张图不该让这一条导入算出错：版本留在目录里、界面上显示无图，下次再补（见 importEdition）。
- * 换图没换成的，原来那张还在。被图片服务器拒绝的照常抛出（CoverRefusedError），调用方要停下来，别一张接一张地再去要。
+ * 来源上的图换了就重新下载（ensureCover 的 replaceChanged）；换图没换成的，原来那张还在。
+ * 被图片服务器拒绝的照常抛出（CoverRefusedError），调用方要停下来，别一张接一张地再去要。
  */
 export async function ensureCoverSoftly(
   db: Database,
   editionId: string,
   coverUrl: string | null,
   options: ImportOptions,
-  replaceChanged: boolean,
 ): Promise<Pick<ImportOutcome, "coverMediaId" | "coverAdded" | "replacedCover" | "coverFailed">> {
   try {
-    const cover = await ensureCover(db, editionId, coverUrl, options, replaceChanged);
+    const cover = await ensureCover(db, editionId, coverUrl, options, true);
     return { ...cover, coverFailed: null };
   } catch (error) {
     if (error instanceof CoverRefusedError) throw error;

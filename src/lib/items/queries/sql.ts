@@ -5,9 +5,6 @@ import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { editions, media, works } from "../../../db/schema.ts";
 import type { CardCover } from "../types.ts";
 
-// LIKE 的模式里这几个字符各有各的意思，要按原样找它们时得先转义
-export const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
-
 // 归这个空间的作品，或者公共目录里的作品。公共目录不归任何空间，所有空间都能引用。
 export const visibleToSpace = (spaceId: string) =>
   sql`(${works.ownerSpaceId} = ${spaceId} or ${works.ownerSpaceId} is null)`;

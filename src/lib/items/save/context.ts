@@ -4,6 +4,7 @@ import type { Attributes } from "../../templates/validation.ts";
 import type { ItemPayload } from "../payload.ts";
 import type { SaveNote } from "../save-note.ts";
 import type { Format, TemplateDef } from "../../templates/definition.ts";
+import type { PhotoInput } from "../../media/types.ts";
 
 /** 不保存，把原因回给表单。error 是表单顶上的一句话；fieldErrors 的键是“层.字段名”，比如 edition.platform。 */
 export interface SaveRefusal {
@@ -14,11 +15,6 @@ export interface SaveRefusal {
 
 // note：保存时系统替人做了什么（认了亲、用的是已有的版本），保存完了要在页面上说一声，见 save-note.ts
 export type SaveResult = { ok: true; id: string; note?: SaveNote } | SaveRefusal;
-
-export interface PhotoInput {
-  mediaId: string;
-  isCover: boolean;
-}
 
 /** 修改时原来的藏品：它现在挂在哪个作品、哪个版本下。 */
 export interface Current {

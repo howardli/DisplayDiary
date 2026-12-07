@@ -22,7 +22,7 @@ export interface Tally {
 }
 
 /** 各个来源不一样的几处。不给就是豆瓣的规矩。 */
-export interface ImportBehavior<I> {
+interface ImportBehavior<I> {
   // 两张封面之间歇一会儿
   pauseBetweenCovers?: () => Promise<void>;
   // 没找到封面时，接在“已导入”后面说的话

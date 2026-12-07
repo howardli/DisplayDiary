@@ -7,6 +7,7 @@ import { createCategoryAction } from "@/lib/categories/actions";
 import { CATEGORY_NAME_MAX, type CategoryInfo } from "@/lib/categories/model";
 import { templateOf, type TemplateInfo } from "@/lib/templates/model";
 import { Button } from "@/components/ui/button";
+import { mutedLinkClass } from "@/components/shared/link-classes";
 import {
   Dialog,
   DialogContent,
@@ -117,7 +118,7 @@ export function NewCategoryDialog({
               <button
                 type="button"
                 onClick={() => onEditTemplate("new")}
-                className="rounded text-muted-foreground underline decoration-border underline-offset-4 outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                className={mutedLinkClass}
               >
                 新建一个模板
               </button>
@@ -125,7 +126,7 @@ export function NewCategoryDialog({
                 <button
                   type="button"
                   onClick={() => onEditTemplate(template)}
-                  className="rounded text-muted-foreground underline decoration-border underline-offset-4 outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className={mutedLinkClass}
                 >
                   {empty ? "先给它加几个字段" : "改它的字段"}
                 </button>

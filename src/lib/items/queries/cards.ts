@@ -13,11 +13,10 @@ import {
   contains,
   coverEdition,
   coverInfo,
-  escapeLike,
   qualified,
 } from "./sql.ts";
-import { badgeLabels, findField, isFormat, subtitleLabel } from "../../templates/values.ts";
-import type { Format } from "../../templates/definition.ts";
+import { escapeLike } from "../../core/text.ts";
+import { badgeLabels, findField, subtitleLabel } from "../../templates/values.ts";
 
 // 藏品所在类别用的模板。每张卡片都要靠它算角标和副标题，用子查询省得再连一张表
 const categoryTemplateId = sql<string | null>`(
@@ -31,8 +30,6 @@ export const cardColumns = {
   title: items.title,
   category: items.category,
   categoryTemplateId,
-  createdAt: items.createdAt,
-  acquiredAt: items.acquiredAt,
   lostAt: items.lostAt,
   editionAttributes: editions.attributes,
   // 副标题记在作品层的模板（版本层没有字段的那些）要用到
@@ -66,8 +63,6 @@ export type CardRow = {
   category: string;
   // 藏品所在类别用的模板。有藏品在用的类别不能删，所以总有值
   categoryTemplateId: string | null;
-  createdAt: Date;
-  acquiredAt: string | null;
   lostAt: string | null;
   editionAttributes: Record<string, unknown> | null;
   workAttributes: Record<string, unknown> | null;
@@ -81,9 +76,6 @@ export type CardRow = {
 export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
   const template = templates.def(row.categoryTemplateId);
   const attributes = row.editionAttributes;
-  const format: Format | null = isFormat(attributes?.format)
-    ? attributes.format
-    : null;
   return {
     id: row.id,
     title: row.title,
@@ -91,22 +83,19 @@ export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
     chineseName: row.workChineseName ?? null,
     aliases: row.workAliases?.slice(0, row.workChineseName ? 1 : 2) ?? [],
     category: row.category,
-    createdAt: row.createdAt.toISOString(),
-    acquiredAt: row.acquiredAt,
     lostAt: row.lostAt,
     // 没有照片的藏品用版本的官方封面，版本没有再用作品的。查询里已经按这个先后取好了
     cover: row.cover ?? null,
     // 栏位的形状跟着类别用的模板走
     slot: slotRatioFor(template?.id),
     photoCount: row.photoCount,
-    format,
     badges: template ? badgeLabels(template, attributes) : [],
     subtitle: template ? subtitleLabel(template, row.workAttributes, attributes) : "",
   };
 }
 
 // 卡片要带上版本和作品的信息，所以连上这两张表。盒子的查询也要用，所以导出。
-export const cardQuery = () =>
+const cardQuery = () =>
   db
     .select(cardColumns)
     .from(items)

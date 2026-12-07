@@ -9,6 +9,7 @@ import { normalizeKey, samePerson } from "../../works/title-keys.ts";
 import { adoptOwnThings, nothingAdopted } from "../adopt.ts";
 import { bookAuthorOf, type BookEditionAuthor } from "../book-works.ts";
 import { toBookAttributes, type DoubanBook } from "../douban/book.ts";
+import { numberOf, textOf } from "../raw.ts";
 import { ensureCover, removeAdoptedCovers } from "./covers.ts";
 import { findEdition, sameData } from "./lookup.ts";
 import type { ImportOptions, ImportOutcome } from "./types.ts";
@@ -76,7 +77,7 @@ async function refreshBookEdition(
  * 一个书的公共作品名下，各个公共版本自己的作者和评价人数，都从原始资料里来（见 BookEditionAuthor）。
  * 别人自己在这个作品下录的版本不算：它们的资料不来自豆瓣。算作品的作者用（见 bookAuthorOf）。
  */
-export async function bookEditionAuthors(tx: Tx, workId: string): Promise<BookEditionAuthor[]> {
+async function bookEditionAuthors(tx: Tx, workId: string): Promise<BookEditionAuthor[]> {
   const rows = await tx
     .select({ subjectId: externalIds.externalId, raw: externalIds.raw })
     .from(externalIds)
@@ -90,8 +91,8 @@ export async function bookEditionAuthors(tx: Tx, workId: string): Promise<BookEd
     );
   return rows.map((row) => ({
     subjectId: row.subjectId,
-    author: typeof row.raw.author === "string" && row.raw.author !== "" ? row.raw.author : null,
-    votes: typeof row.raw.votes === "number" ? row.raw.votes : null,
+    author: textOf(row.raw.author),
+    votes: numberOf(row.raw.votes),
   }));
 }
 
@@ -115,6 +116,15 @@ export async function refreshBookAuthor(tx: Tx, workId: string): Promise<boolean
     )
     .returning({ id: works.id });
   return changed.length > 0;
+}
+
+/** 同一本书又导进来一个版本、或者多读了一遍条目页：作品的热度取原来记的和这个版本的评价人数里大的那个。 */
+async function bumpPopularity(tx: Tx, workId: string, votes: number | null): Promise<void> {
+  if (!votes) return;
+  await tx
+    .update(works)
+    .set({ popularity: sql`greatest(coalesce(${works.popularity}, 0), ${votes})` })
+    .where(eq(works.id, workId));
 }
 
 /**
@@ -195,12 +205,7 @@ export async function importBook(
     if (existing) {
       const same = await refreshBookEdition(tx, existing.editionId, edition, book.isbn, raw);
       // 同一本书多读了一遍，热度取大的
-      if (book.votes) {
-        await tx
-          .update(works)
-          .set({ popularity: sql`greatest(coalesce(${works.popularity}, 0), ${book.votes})` })
-          .where(eq(works.id, existing.workId));
-      }
+      await bumpPopularity(tx, existing.workId, book.votes);
       // 作品的作者按名下的版本重算：条目页上现在的写法跟着进来
       const reauthored = await refreshBookAuthor(tx, existing.workId);
       return {
@@ -214,12 +219,7 @@ export async function importBook(
     let workId = await findPublicBookWork(tx, book.title, book.author);
     if (workId) {
       // 同一本书的另一个版本，热度取大的
-      if (book.votes) {
-        await tx
-          .update(works)
-          .set({ popularity: sql`greatest(coalesce(${works.popularity}, 0), ${book.votes})` })
-          .where(eq(works.id, workId));
-      }
+      await bumpPopularity(tx, workId, book.votes);
     } else {
       const [created] = await tx
         .insert(works)

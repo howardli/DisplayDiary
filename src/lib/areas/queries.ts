@@ -23,7 +23,7 @@ export async function listAreas(spaceId: string): Promise<AreaOption[]> {
 }
 
 // 首页的盒子卡片上，每个盒子露出排在最前面的几件
-export const BOX_PREVIEW_COUNT = 3;
+const BOX_PREVIEW_COUNT = 3;
 
 /** 首页上的一张盒子卡片要的：名字、件数，和露出来的那几件。 */
 export interface BoxSummary {
@@ -87,11 +87,7 @@ async function previewsIn(
     .where(and(eq(items.spaceId, spaceId), inArray(items.areaId, ids)))
     .as("ranked");
 
-  return db
-    .select({ ...cardColumns, areaId: items.areaId })
-    .from(items)
-    .leftJoin(editions, eq(items.editionId, editions.id))
-    .leftJoin(works, eq(editions.workId, works.id))
+  return cardQuery()
     .innerJoin(ranked, eq(ranked.id, items.id))
     .where(lt(ranked.rank, BOX_PREVIEW_COUNT + 1))
     .orderBy(asc(items.areaId), asc(ranked.rank));

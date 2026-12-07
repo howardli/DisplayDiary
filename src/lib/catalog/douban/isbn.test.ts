@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG_USER_AGENT } from "../user-agent.ts";
-import { isbnUrl, lookupBookByIsbn, type IsbnLookupOptions } from "./isbn.ts";
+import { isbnUrl, lookupBookByIsbn } from "./isbn.ts";
+import type { LiveOptions } from "./live.ts";
 
-type ImportBook = NonNullable<IsbnLookupOptions["importBookImpl"]>;
+type ImportBook = NonNullable<LiveOptions["importBookImpl"]>;
 
 // 从真实的条目页上裁下来的片段，只留了解析要用的部分。
 const subjectPage = `
@@ -82,6 +83,14 @@ function fakeImport(outcome: Record<string, unknown> = {}) {
 
 const noPause = async () => {};
 
+// 大多数用例都这样查：不等，用一个记下每次调用的假导入
+const lookup = (douban: ReturnType<typeof fakeDouban>, importer = fakeImport()) =>
+  lookupBookByIsbn(fakeDb, "9780306406157", {
+    fetchImpl: douban.fetchImpl,
+    pauseMs: noPause,
+    importBookImpl: importer.importBookImpl,
+  });
+
 describe("按 ISBN 去豆瓣找书", () => {
   it("跳到条目页就解析出来，用链接上的 ISBN 导进公共目录", async () => {
     const douban = fakeDouban(() => ({ status: 200, body: subjectPage, landed: SUBJECT_URL }));
@@ -116,13 +125,8 @@ describe("按 ISBN 去豆瓣找书", () => {
   });
 
   it("豆瓣没有这本书（404）就是没找到，不去写目录", async () => {
-    const douban = fakeDouban(() => undefined);
     const importer = fakeImport();
-    const result = await lookupBookByIsbn(fakeDb, "9780306406157", {
-      fetchImpl: douban.fetchImpl,
-      pauseMs: noPause,
-      importBookImpl: importer.importBookImpl,
-    });
+    const result = await lookup(fakeDouban(() => undefined), importer);
     expect(result).toEqual({ status: "not_found" });
     expect(importer.calls).toHaveLength(0);
   });
@@ -134,11 +138,7 @@ describe("按 ISBN 去豆瓣找书", () => {
       landed: "https://accounts.douban.com/passport/login?redir=https%3A%2F%2Fbook.douban.com",
     }));
     const importer = fakeImport();
-    const result = await lookupBookByIsbn(fakeDb, "9780306406157", {
-      fetchImpl: douban.fetchImpl,
-      pauseMs: noPause,
-      importBookImpl: importer.importBookImpl,
-    });
+    const result = await lookup(douban, importer);
     expect(result.status).toBe("blocked");
     if (result.status === "blocked") {
       expect(result.message).toContain("状态码 200");
@@ -154,11 +154,7 @@ describe("按 ISBN 去豆瓣找书", () => {
       { status: 200, body: "<html>检测到异常请求，请输入验证码</html>" },
     ]) {
       const douban = fakeDouban(() => reply);
-      const result = await lookupBookByIsbn(fakeDb, "9780306406157", {
-        fetchImpl: douban.fetchImpl,
-        pauseMs: noPause,
-        importBookImpl: fakeImport().importBookImpl,
-      });
+      const result = await lookup(douban);
       expect(result.status, JSON.stringify(reply)).toBe("blocked");
     }
   });
@@ -170,11 +166,7 @@ describe("按 ISBN 去豆瓣找书", () => {
       landed: "https://search.douban.com/book/subject_search?search_text=9780306406157",
     }));
     const importer = fakeImport();
-    const result = await lookupBookByIsbn(fakeDb, "9780306406157", {
-      fetchImpl: douban.fetchImpl,
-      pauseMs: noPause,
-      importBookImpl: importer.importBookImpl,
-    });
+    const result = await lookup(douban, importer);
     expect(result).toEqual({ status: "not_found" });
     expect(importer.calls).toHaveLength(0);
   });

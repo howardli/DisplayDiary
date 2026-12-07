@@ -1,8 +1,7 @@
 // 平铺的一页卡片（首页搜索时、陈列架、盒子里筛选出来的结果），下面是分页。见 app/(app)/_views/collection-view.tsx。
 import type { SearchParams } from "@/lib/items/filters";
 import type { ItemPage } from "@/lib/items/types";
-import { ItemGrid } from "./item-grid";
-import { ItemShelf } from "./item-shelf";
+import { ItemTiles } from "./item-tiles";
 import { Pagination } from "@/components/shared/page-bits";
 
 /** 平铺的一页卡片，下面是分页。陈列架、搜索结果、盒子里的筛选结果都是它。 */
@@ -22,11 +21,7 @@ export function FlatList({
 }) {
   return (
     <>
-      {view === "grid" ? (
-        <ItemGrid items={page.items} filtered={filtered} />
-      ) : (
-        <ItemShelf items={page.items} filtered={filtered} />
-      )}
+      <ItemTiles view={view} items={page.items} filtered={filtered} />
       <Pagination
         basePath={basePath}
         params={params}

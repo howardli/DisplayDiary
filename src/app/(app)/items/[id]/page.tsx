@@ -29,6 +29,10 @@ export const metadata: Metadata = {
   title: "藏品详情",
 };
 
+// 图片占左边的一半，文字占右边；外框真正的页面和加载时的占位都用它，免得内容到了版式跳一下
+const detailShellClass =
+  "mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:gap-10 sm:px-6 sm:py-8 lg:flex-row lg:gap-14 lg:px-8";
+
 /** 相册里的一张图：编号和它自己的像素尺寸。放大查看时取哪一档，由图片自己的记录决定。 */
 function galleryPhoto({ id, width, height, originalKey, mediumKey }: Media): GalleryPhoto {
   return { id, width, height, originalIsMedium: originalKey === mediumKey };
@@ -74,7 +78,7 @@ async function ItemContent({
   const box = detail.area ? boxHref(detail.area.id) : undefined;
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:gap-10 sm:px-6 sm:py-8 lg:flex-row lg:gap-14 lg:px-8">
+    <main className={detailShellClass}>
       {/* 图片占左边的一半，画框在这一栏里居中。外面这一层是容器：手机上画框按它的宽度来定多大 */}
       <div className="@container flex min-w-0 flex-col lg:w-1/2">
         <PhotoGallery
@@ -116,10 +120,7 @@ async function ItemContent({
 
 function DetailSkeleton() {
   return (
-    <main
-      className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:gap-10 sm:px-6 sm:py-8 lg:flex-row lg:gap-14 lg:px-8"
-      aria-busy="true"
-    >
+    <main className={detailShellClass} aria-busy="true">
       {/* 按一个最常见的 3:4 画框来占位，大小和真的一样 */}
       <div className="@container flex min-w-0 flex-col lg:w-1/2">
         <Skeleton className="mx-auto aspect-[3/4] w-full max-w-[calc(62dvh*0.75)] rounded-3xl lg:aspect-auto lg:h-[min(520px,70dvh)] lg:w-[calc(min(520px,70dvh)*0.75)]" />

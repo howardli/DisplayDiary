@@ -2,9 +2,11 @@
 // 只能在服务器端渲染，不改东西。
 import { Fragment } from "react";
 import Link from "next/link";
+import { cn } from "cn";
 import { buildUrl } from "@/lib/items/filters";
 import type { ItemDetail } from "@/lib/items/types";
 import type { TemplateDef } from "@/lib/templates/definition";
+import { goldLinkClass } from "@/components/shared/link-classes";
 import { commonRows, labelOf, layerRows } from "./fact-rows";
 
 // 关联的作品本身没有单独的页面，先跳到按标题搜索的结果
@@ -12,7 +14,7 @@ function RelatedWork({ title }: { title: string }) {
   return (
     <Link
       href={buildUrl("/", { q: title })}
-      className="rounded-lg text-foreground underline decoration-gold/60 underline-offset-4 outline-none transition-colors hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
+      className={cn(goldLinkClass, "rounded-lg transition-colors")}
     >
       《{title}》
     </Link>
@@ -79,7 +81,7 @@ function SharedEditionNote({ detail }: { detail: ItemDetail }) {
       还有 {detail.editionUseCount - 1} 个藏品用的是同一个版本，
       <Link
         href={buildUrl("/", { q: detail.item.title })}
-        className="ml-1 rounded-lg text-foreground underline decoration-gold/60 underline-offset-4 outline-none transition-colors hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
+        className={cn(goldLinkClass, "ml-1 rounded-lg transition-colors")}
       >
         看一看
       </Link>

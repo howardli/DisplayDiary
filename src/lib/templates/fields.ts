@@ -1,3 +1,4 @@
+import { squash } from "../core/text.ts";
 import { DEFAULT_FIELDS } from "./built-in.ts";
 import {
   type FieldDef,
@@ -12,7 +13,6 @@ import {
 // 都是不查数据库的纯函数，表单（浏览器）、服务器、测试共用同一套规则，
 // 所以这里不引入只能在服务器上用的东西。结构上的校验（zod）另放在 schema.ts。
 // 相对路径带着扩展名，是为了和同目录的 definition.ts、built-in.ts 保持一致。
-
 
 /** 一个自己加的字段存进数据库时的样子。 */
 export interface OwnField {
@@ -88,8 +88,7 @@ export type FieldsResult =
   | { ok: false; errors: Record<string, string> };
 
 // 名字比较时不分大小写；全角的空格之类也先压成一个空格
-const sameLabel = (a: string, b: string) =>
-  a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
+const sameLabel = (a: string, b: string) => squash(a).toLowerCase() === squash(b).toLowerCase();
 
 /**
  * 字段本身合不合规。结构先由 templateFieldsSchema 把关，这里管结构之外的事：

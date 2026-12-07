@@ -1,13 +1,10 @@
-import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { expect, test, type Page } from "./test";
-import { E2E_DATABASE_URL, E2E_DATA_DIR } from "../playwright.config";
 import { solidPng } from "./images";
-import { open, openDetails, openForm } from "./helpers";
+import { fact, listen, open, openDetails, openForm, runScript } from "./helpers";
 
 type Rgb = [number, number, number];
 
@@ -53,10 +50,6 @@ function games(base: string) {
     ],
   }));
 }
-
-// 详情页里某一条信息的“内容”部分
-const fact = (page: Page, value: string) =>
-  page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
 
 /** 联想里这个游戏的那一行。一个作品只占一行，上面写着它有几个版本。（底下“新建”那一行也带着游戏名，所以按“个版本”认） */
 const workRow = (page: Page) =>
@@ -119,27 +112,7 @@ async function startCoverServer() {
     response.writeHead(200, { "content-type": "image/png" });
     response.end(solidPng(600, 900, color));
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as { port: number };
-  return {
-    base: `http://127.0.0.1:${port}`,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
-  };
-}
-
-/** 走真实的脚本，连的是测试数据库，不碰开发数据。交回它打印的话。 */
-async function runScript(script: string, args: string[]) {
-  // 必须异步等它：封面所在的图片服务跑在这个进程里，同步等待的话它就没法应答了。
-  const { stdout, stderr } = await promisify(execFile)(
-    process.execPath,
-    ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", script, ...args],
-    {
-      cwd: process.cwd(),
-      env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, DATA_DIR: E2E_DATA_DIR },
-    },
-  );
-  // 封面没下到这类提醒走的是标准错误，一并收着
-  return stdout + stderr;
+  return listen(server);
 }
 
 /**

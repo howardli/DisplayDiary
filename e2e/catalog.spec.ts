@@ -1,20 +1,19 @@
-import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { expect, test, type Page } from "./test";
-import { E2E_DATABASE_URL } from "../playwright.config";
 import { solidPng } from "./images";
 import {
   brought,
   closeFilters,
+  fact,
+  imageServer,
   open,
   openDetails,
   openFilters,
   openForm,
   openSharedBox,
+  runScript,
   sharedBox,
 } from "./helpers";
 
@@ -32,10 +31,6 @@ let itemUrl = "";
 let albumUrl = "";
 
 test.describe.configure({ mode: "serial" });
-
-// 详情页里某一条信息的“内容”部分
-const fact = (page: Page, value: string) =>
-  page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
 
 // 公共目录里的书在标题联想里的那一行：它在目录里有两个版本，联想里一个作品只占一行
 const catalogBookOption = (page: Page) =>
@@ -56,29 +51,10 @@ const notes = (page: Page) => page.getByLabel("备注", { exact: true });
 const catalogAlbumOption = (page: Page, title: string) =>
   page.getByRole("option", { name: new RegExp(`${title}.*已有版本`) });
 
-/** 走真实的导入脚本，连的是测试数据库，不碰开发数据。 */
-async function importFromFile(script: string, file: string) {
-  // 必须异步等它：封面所在的图片服务跑在这个进程里，同步等待的话它就没法应答了。
-  await promisify(execFile)(
-    process.execPath,
-    ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", script, "--file", file],
-    {
-      cwd: process.cwd(),
-      env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, DATA_DIR: "data-test/media" },
-    },
-  );
-}
-
 test.beforeAll(async () => {
   // 封面从本地的图片服务上拿，不访问外网。
-  const cover = solidPng(600, 900, [200, 60, 60]);
-  const server: Server = createServer((_request, response) => {
-    response.writeHead(200, { "content-type": "image/png" });
-    response.end(cover);
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as { port: number };
-  const coverUrl = `http://127.0.0.1:${port}/cover.png`;
+  const covers = await imageServer(solidPng(600, 900, [200, 60, 60]));
+  const coverUrl = `${covers.base}/cover.png`;
 
   // 同一本书的两个版本：书名和作者一样，出版社和 ISBN 不同，导入后应该归到同一个作品下。
   // ISBN 是 13 位：978 开头，后面跟着这次运行的时间，免得和上次的撞上。
@@ -125,7 +101,7 @@ test.beforeAll(async () => {
       await writeFile(file, JSON.stringify(rows));
       return file;
     };
-    await importFromFile("scripts/catalog-books.mts", await write("books.json", books));
+    await runScript("scripts/catalog-books.mts", ["--file", await write("books.json", books)]);
     // 同一张专辑的两个条目：标题、表演者、专辑类型一样，介质、发行日期和厂牌不同，导入后应该归到同一个作品下
     const releases = [
       {
@@ -151,11 +127,11 @@ test.beforeAll(async () => {
         votes: 200,
       },
     ];
-    await importFromFile("scripts/catalog-music.mts", await write("music.json", [album]));
-    await importFromFile("scripts/catalog-music.mts", await write("releases.json", releases));
+    await runScript("scripts/catalog-music.mts", ["--file", await write("music.json", [album])]);
+    await runScript("scripts/catalog-music.mts", ["--file", await write("releases.json", releases)]);
   } finally {
     await rm(dir, { recursive: true, force: true });
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await covers.close();
   }
 });
 

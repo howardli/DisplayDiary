@@ -3,6 +3,7 @@
 // 一边输入一边找已经录过的作品。标题输入框的联想列表和关联作品的输入框共用。
 import { useEffect, useState } from "react";
 import { fetchWorks } from "@/lib/api/lookup";
+import { QUERY_MAX } from "@/lib/items/filters";
 import type { WorkLookup } from "@/lib/items/types";
 
 /**
@@ -26,7 +27,7 @@ export function useWorkLookup(
     if (!enabled) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const found = await fetchWorks({ q: keyword.slice(0, 100), template, exclude });
+      const found = await fetchWorks({ q: keyword.slice(0, QUERY_MAX), template, exclude });
       if (!cancelled) setResult({ keyword, works: found });
     }, 250);
     return () => {

@@ -34,7 +34,7 @@ import { dirname } from "node:path";
 import { METADATA_URL, SOURCE } from "../src/lib/catalog/launchbox/metadata.ts";
 import type { SyncPlan } from "../src/lib/catalog/launchbox/sync.ts";
 import { CATALOG_USER_AGENT } from "../src/lib/catalog/user-agent.ts";
-import { openDb, openImportLock, option } from "./lib/cli.mts";
+import { openDb, openImportLock, option, sleep } from "./lib/cli.mts";
 import { BlockedError } from "../src/lib/catalog/douban/block.ts";
 import { reportBlocked } from "./lib/douban-page.mts";
 import { tallyLine } from "./lib/import-works.mts";
@@ -49,7 +49,6 @@ import {
   pickFull,
   readGames,
   readPlatforms,
-  sleep,
   type SyncRun,
 } from "./lib/launchbox.mts";
 import { importedState } from "../src/lib/catalog/store/state.ts";

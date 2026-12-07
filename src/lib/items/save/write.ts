@@ -1,21 +1,21 @@
 import "server-only";
 // 保存的最后一步：在一个事务里把作品、版本、藏品写进库，提交之后再动图片文件和标签。只能在服务器端使用。
 import { randomUUID } from "node:crypto";
-import { and, count, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "../../../db/index.ts";
 import type { Tx } from "../../../db/types.ts";
-import { editions, items, media, works, workRelations } from "../../../db/schema.ts";
+import { editions, items, works, workRelations } from "../../../db/schema.ts";
 import { attachPhotos, deleteMediaFiles, setEditionCover } from "../../media/mutations.ts";
+import type { MediaFileKeys } from "../../media/types.ts";
 import { pruneUnusedTags, setItemTags } from "../../tags/mutations.ts";
+import { dropOrphanEdition } from "../mutations.ts";
 import { newEditionOf, ownEditionOf, type SaveResult, type Saving } from "./context.ts";
-
-/** 事务提交之后要删掉的图片文件：换走的自己填的版本带着封面。 */
-type Doomed = Pick<typeof media.$inferSelect, "id" | "originalKey" | "mediumKey" | "thumbKey">;
 
 export async function write(saving: Saving): Promise<SaveResult> {
   const { spaceId, payload, target, current } = saving;
   const itemId = current?.itemId ?? randomUUID();
-  const doomed: Doomed[] = [];
+  // 事务提交之后要删掉的图片文件：换走的自己填的版本带着封面
+  const doomed: MediaFileKeys[] = [];
 
   await db.transaction(async (tx) => {
     if (saving.handlesWork) {
@@ -153,49 +153,12 @@ async function writeWork(tx: Tx, saving: Saving, itemId: string) {
 }
 
 /**
- * 修改时换到了别的版本上：原来的版本是自己填的、现在没有藏品在用了，一并删掉，它挂着的作品也是。
+ * 修改时换到了别的版本上：原来的版本是自己填的、现在没有藏品在用了，一并删掉，它挂着的作品也是（见 dropOrphanEdition）。
  * 目录里的版本和作品不归这个空间，留着给别人引用。
- * 换走的版本没人用了，它的封面要删：数据库里的记录在事务里删，文件记进 doomed，等提交之后再删。
  */
-async function dropReplaced(tx: Tx, saving: Saving, doomed: Doomed[]) {
-  const { spaceId, current } = saving;
-  const previousEditionId = current?.editionId ?? null;
-  const previousEditionOwned = current?.editionOwned ?? false;
-  const previousWorkId = current?.workId ?? null;
-  const previousWorkOwned = current?.workOwned ?? false;
-  if (!(previousEditionId && previousEditionId !== saving.editionId && previousEditionOwned)) {
-    return;
-  }
-
-  const [using] = await tx
-    .select({ total: count() })
-    .from(items)
-    .where(eq(items.editionId, previousEditionId));
-  if ((using?.total ?? 0) > 0) return;
-
-  doomed.push(
-    ...(await tx
-      .select({
-        id: media.id,
-        originalKey: media.originalKey,
-        mediumKey: media.mediumKey,
-        thumbKey: media.thumbKey,
-      })
-      .from(media)
-      .where(eq(media.editionId, previousEditionId))),
-  );
-  await tx.delete(editions).where(eq(editions.id, previousEditionId));
-
-  // 作品归这个空间、而且已经没有版本了才删。作品之间的关系会跟着作品一起级联删除。
-  if (previousWorkOwned && previousWorkId !== null && previousWorkId !== saving.workId) {
-    const [left] = await tx
-      .select({ total: count() })
-      .from(editions)
-      .where(eq(editions.workId, previousWorkId));
-    if ((left?.total ?? 0) === 0) {
-      await tx
-        .delete(works)
-        .where(and(eq(works.id, previousWorkId), eq(works.ownerSpaceId, spaceId)));
-    }
-  }
+async function dropReplaced(tx: Tx, saving: Saving, doomed: MediaFileKeys[]) {
+  const previous = saving.current?.editionId ?? null;
+  if (!previous || previous === saving.editionId) return;
+  // 归不归这个空间由 dropOrphanEdition 对着库再认一遍，公共目录里的版本它不动
+  await dropOrphanEdition(tx, saving.spaceId, previous, doomed, saving.workId);
 }

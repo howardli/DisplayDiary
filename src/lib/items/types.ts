@@ -17,16 +17,15 @@ export interface CardCover {
   originalIsMedium: boolean;
 }
 
-/** 网格和陈列架上的一张卡片需要的信息，显示用的文字已经在服务器上算好。 */
+/**
+ * 网格和陈列架上的一张卡片需要的信息，显示用的文字已经在服务器上算好。
+ * 所用作品的中文名和别名（见 WorkNames）显示在标题下面；自由添加的藏品没有作品：中文名是 null，别名是空数组。
+ */
 export interface ItemCard extends WorkNames {
   id: string;
   title: string;
-  // 所用作品的中文名和别名（见 WorkNames），显示在标题下面。卡片窄，名字只放前两个：中文名和最常用的那个别名。
-  // 自由添加的藏品没有作品：中文名是 null，别名是空数组
   // 类别的编号
   category: string;
-  createdAt: string;
-  acquiredAt: string | null;
   // 失去日期。有值的就是已经不在手里的，卡片上要一眼看出来
   lostAt: string | null;
   // 藏品的主图，没有照片时是版本的官方封面，版本没有再用作品的。都没有时是 null
@@ -35,7 +34,6 @@ export interface ItemCard extends WorkNames {
   // 一行里的栏位都一样大，图片在里面按比例尽量填满
   slot: number;
   photoCount: number;
-  format: Format | null;
   // 标题下面的小标签，比如平台、媒体格式、装帧
   badges: string[];
   // 标题下面的一行说明，比如版本名、地区

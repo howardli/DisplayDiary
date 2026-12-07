@@ -31,8 +31,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `src/db/` | 表结构 `schema.ts`；连接 `index.ts`（只能在服务器上用，脚本自己连，见 `scripts/lib/cli.mts`）；`Database`、`Tx` 两个类型 `types.ts`；迁移 `migrations/` |
 | `src/types/` | 给没有自带类型定义的包补的类型声明（现在只有 `heic-decode.d.ts`） |
 | `src/lib/` | 领域，一个目录一个模块，见下一节 |
-| `src/components/ui/` | 基础控件（shadcn 生成的那些，加上 `native-select.tsx`），不含业务，谁都能用 |
-| `src/components/shared/` | 各处共用的小件：页头、分页、骨架屏（`page-bits.tsx`），封面（`cover-image.tsx`），指针粗细（`use-coarse-pointer.ts`） |
+| `src/components/ui/` | 基础控件（shadcn 生成的那些，加上 `native-select.tsx`），不含业务，谁都能用。生成的文件只留下项目用到的部分，没人用的子组件删掉了；要用时 `npx shadcn add <名字>` 再生成 |
+| `src/components/shared/` | 各处共用的小件：页头、分页、骨架屏（`page-bits.tsx`），封面（`cover-image.tsx`），像链接的按钮的样式（`link-classes.ts`），指针粗细（`use-coarse-pointer.ts`） |
 | `src/components/layout/` | 表头 |
 | `src/components/collection/` | 平铺的藏品：卡片、网格、陈列架、排一行的版面、搜索和筛选 |
 | `src/components/boxes/` | 盒子：首页的格子、盒子页、整理模式（拖动、“移到…”）、弹窗 |
@@ -50,20 +50,20 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 | 模块 | 管什么 | 可以依赖 |
 | --- | --- | --- |
-| `core/` | 谁也不依赖的小工具：日期的写法（可以只写到年、年月）、文字的收拾（`text.ts`：压掉多余的空白、从一段文字里读数字） | — |
+| `core/` | 谁也不依赖的小工具：日期的写法（可以只写到年、年月）、文字的收拾（`text.ts`：压掉多余的空白、从一段文字里读数字、收拾名字 `cleanName`、给 LIKE 转义 `escapeLike`） | — |
 | `db/` | 表结构和连接 | — |
 | `storage/` | 图片存储，第一版存在本地目录；`index.ts` 是入口 | — |
 | `images/` | 图片的配置、转码（照片三档、目录封面两档）、地址、版面（栏位、排一行） | `core` |
 | `tags/` | 标签：清理、联想、查询（`queries.ts`）、改动（`mutations.ts`）；`types.ts` 是浏览器也用的类型 | `db` |
 | `works/` | 作品：中文名和别名、“是不是同一样东西”的判断、标题的各种写法 | `core`、`templates` |
 | `templates/` | 模板：字段的数据结构（`definition.ts`）、自带的三个（`built-in.ts`）、候选项（`options.ts`）、自己加的字段怎么合成和校验（`fields.ts`、`validation.ts`、`schema.ts`）、按模板读值的写法（`values.ts`）、查询、改动、服务器操作 | `core`、`db`、`tags`、`spaces` |
-| `categories/` | 类别（录入时选的分类，一个类别用一个模板）：`model.ts` 是常量和纯函数，另有查询、改动和服务器操作 | `db`、`templates`、`spaces` |
-| `media/` | 图片的数据库记录：查询（`queries.ts`），插入、挂到藏品或版本上、删除时连文件一起删（`mutations.ts`） | `db`、`images`、`storage` |
+| `categories/` | 类别（录入时选的分类，一个类别用一个模板）：`model.ts` 是常量和纯函数，另有查询、改动和服务器操作 | `db`、`core`、`templates`、`spaces` |
+| `media/` | 图片的数据库记录：查询（`queries.ts`），插入、挂到藏品或版本上、删除时连文件一起删（`mutations.ts`）；`types.ts` 是浏览器也用的类型 | `db`、`images`、`storage` |
 | `auth/` | 登录：cookie、密码、会话、安全跳转、服务器操作（登录、退出） | `db` |
 | `spaces/` | 登录后的默认空间（第一次用到时建出来，`mutations.ts`）；`guard.ts` 里是页面和服务器操作开头的那两件事：认登录、找默认空间 | `db`、`auth` |
-| `add/` | 添加页的几个入口之间传递的东西（记在网址上的照片、关键词、入口） | — |
+| `add/` | 添加页的几个入口之间传递的东西（记在网址上的照片、关键词、入口），和跟着它们的两条上限（标题的字数 `TITLE_MAX`、照片的张数 `MAX_PHOTOS`） | — |
 | `api/` | 给浏览器用的接口函数和返回值的类型，一个接口一个文件，对应 `src/app/api/<名字>/route.ts` | `templates`、`works`、`items` |
-| `catalog/` | 公共目录：`douban/` 解析豆瓣的书和唱片，`launchbox/` 读 LaunchBox 的游戏数据库并同步，`store/` 把资料和封面写进目录；根上是收录（`adopt.ts`）、中文名和别名（`aliases.ts`）、按新规则重算（`rebuild.ts`）、把专辑归到一起（`music-albums.ts`） | `db`、`core`、`templates`、`works`、`images`、`storage` |
+| `catalog/` | 公共目录：`douban/` 解析豆瓣的书和唱片，`launchbox/` 读 LaunchBox 的游戏数据库并同步，`store/` 把资料和封面写进目录；根上是收录（`adopt.ts`）、中文名和别名（`aliases.ts`）、按新规则重算（`rebuild.ts`）、把专辑归到一起（`music-albums.ts`）、从存下来的原始资料里读出一项（`raw.ts`） | `db`、`core`、`templates`、`works`、`images`、`storage` |
 | `items/` | 藏品：`types.ts` 是交给页面的数据，`filters.ts` 是筛选条件和网址，`payload.ts` 是提交上来的数据，`save/` 是保存的几步，`queries/` 是查询，`mutations.ts` 是删除，`actions.ts` 是服务器操作 | `db`、`core`、`templates`、`tags`、`categories`、`works`、`media`、`images`、`spaces`、`auth`、`add` |
 | `areas/` | 盒子（表和函数的名字里还是 area）：查询、改动、顺序（`order.ts`）、链接（`links.ts`）、名字长度（`model.ts`）、服务器操作 | `db`、`core`、`templates`、`categories`、`items`、`images`、`spaces` |
 

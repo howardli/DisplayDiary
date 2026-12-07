@@ -1,5 +1,5 @@
 // 表单里的一张图：刚选的、传完的、出错的，都记成 PhotoDraft。
-import { MAX_UPLOAD_BYTES } from "@/lib/images/config";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/images/config";
 
 /** 表单里的一张图。上传成功后才有服务器给的编号。 */
 export interface PhotoDraft {
@@ -25,7 +25,7 @@ export function createDraft(file: File): PhotoDraft {
         file,
         previewUrl: "",
         status: "error",
-        error: "超过 25MB",
+        error: `超过 ${MAX_UPLOAD_LABEL}`,
       }
     : {
         key: newKey(),

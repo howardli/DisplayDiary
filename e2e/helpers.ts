@@ -1,5 +1,8 @@
+import { execFile } from "node:child_process";
+import { createServer, type Server } from "node:http";
+import { promisify } from "node:util";
 import { expect, type Page } from "@playwright/test";
-import { E2E_PASSWORD } from "../playwright.config";
+import { E2E_DATABASE_URL, E2E_DATA_DIR, E2E_PASSWORD } from "../playwright.config";
 
 /** 应用里每个页面都有的退出按钮，用它判断当前是不是已经登录。 */
 export async function expectSignedIn(page: Page) {
@@ -75,30 +78,38 @@ const SHARED_BOX = "测试盒子";
 // 记着共用的盒子的编号，免得每用一次都回首页去认
 let sharedBoxId: string | undefined;
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const sharedBoxLink = (page: Page) =>
-  page
-    .getByRole("main")
-    .getByRole("link", { name: new RegExp(`^${escapeRegExp(SHARED_BOX)}，`) });
+// 首页上盒子那一格是个链接，读出来是“盒子名，几件”（空盒子是“还是空的”）
+const boxLink = (page: Page, name: string) =>
+  page.getByRole("main").getByRole("link", { name: new RegExp(`^${escapeRegExp(name)}，`) });
 
 /** 测试库被整个清过之后调用：记着的那个盒子已经不在了，下次用到时重新认。 */
 export function forgetSharedBox(): void {
   sharedBoxId = undefined;
 }
 
+/** 在首页上新建一个盒子，返回它的地址。 */
+export async function createBox(page: Page, name: string): Promise<string> {
+  await open(page, "/");
+  await page.getByRole("button", { name: "新建盒子" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("名字").fill(name);
+  await dialog.getByRole("button", { name: "新建" }).click();
+  await expect(dialog).toBeHidden();
+  const link = boxLink(page, name);
+  await expect(link).toBeVisible();
+  const href = await link.getAttribute("href");
+  expect(href).toMatch(/^\/boxes\/[0-9a-f-]{36}$/);
+  return href ?? "";
+}
+
 /** 共用的那个盒子的编号。首页上还没有就在“新建盒子”里建一个。 */
 export async function sharedBox(page: Page): Promise<string> {
   if (sharedBoxId) return sharedBoxId;
   await open(page, "/");
-  if ((await sharedBoxLink(page).count()) === 0) {
-    await page.getByRole("button", { name: "新建盒子" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("名字").fill(SHARED_BOX);
-    await dialog.getByRole("button", { name: "新建" }).click();
-    await dialog.waitFor({ state: "hidden" });
-  }
-  const href = await sharedBoxLink(page).getAttribute("href");
+  const link = boxLink(page, SHARED_BOX);
+  const href = (await link.count()) > 0 ? await link.getAttribute("href") : await createBox(page, SHARED_BOX);
   sharedBoxId = (href ?? "").split("/").pop();
   if (!sharedBoxId) throw new Error("共用的盒子没建出来");
   return sharedBoxId;
@@ -155,6 +166,24 @@ export const brought = (page: Page, key: string) =>
 export const workCard = (page: Page) =>
   page.locator('[data-slot="work-card"]').filter({ visible: true });
 
+/** 详情页里某一条信息的“内容”部分。 */
+export const fact = (page: Page, value: string) =>
+  page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
+
+/** 页内跳转之后，上一个页面还会隐藏着留在文档里，所以只看看得见的那个。 */
+export const visibleMain = (page: Page) => page.locator("main").filter({ visible: true });
+
+/** 添加页上手填名称的框，和它上面的搜索框。 */
+export const nameBox = (page: Page) => page.getByRole("textbox", { name: "名称" });
+export const searchBox = (page: Page) => page.getByRole("textbox", { name: "搜索" });
+
+/** 等表单里的照片都传完：保存按钮可以点了，缩略图换成了服务器上的地址。 */
+export async function waitForUploads(page: Page) {
+  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
+  const images = page.locator("ul li img");
+  await expect(images.first()).toHaveAttribute("src", /^\/media\//, { timeout: 15000 });
+}
+
 /**
  * 录入表单里选填的东西都收在“更多信息”里。要填它们之前先点开；
  * 已经开着就不动（编辑一件填过的藏品时，表单会自己摊开）。
@@ -189,4 +218,88 @@ export async function pickDate(page: Page, label: string, value: string) {
   if (day) await picker.getByRole("button", { name: String(Number(day)), exact: true }).click();
   else await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
+}
+
+// ---------- 跑脚本 ----------
+
+/**
+ * 走真实的脚本，连的是测试数据库，不碰开发数据。交回它打印的话（标准输出和标准错误接在一起）。
+ * 必须异步等它：封面所在的图片服务跑在这个进程里，同步等待的话它就没法应答了。
+ */
+export async function runScript(script: string, args: string[]): Promise<string> {
+  const { stdout, stderr } = await promisify(execFile)(
+    process.execPath,
+    ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", script, ...args],
+    {
+      cwd: process.cwd(),
+      env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, DATA_DIR: E2E_DATA_DIR },
+    },
+  );
+  // 封面没下到这类提醒走的是标准错误，一并收着
+  return stdout + stderr;
+}
+
+// ---------- 本地的假服务器 ----------
+// 测试不访问外网：封面从测试进程里开的图片服务上拿，豆瓣是一台假的（见 adopt.spec.ts、subject-link.spec.ts）。
+
+/** 测试进程里开起来的一台本地服务：地址，和关掉它的办法。 */
+export interface LocalServer {
+  base: string;
+  close: () => Promise<void>;
+}
+
+/**
+ * 把一台现成的服务在本机上开起来。port 平时不给，随便挑一个空着的；
+ * 假的豆瓣要定死端口，因为测试服务器的环境变量得在它启动之前就写好。
+ */
+export async function listen(server: Server, port = 0): Promise<LocalServer> {
+  await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
+  const { port: chosen } = server.address() as { port: number };
+  return {
+    base: `http://127.0.0.1:${chosen}`,
+    // 没开起来过的关掉也不报错：开到一半就失败了的，收尾时照样能调
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+/** 只发同一张图的图片服务：目录里的封面要下的时候都从它上面拿。 */
+export async function imageServer(png: Buffer): Promise<LocalServer> {
+  return listen(
+    createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "image/png" });
+      response.end(png);
+    }),
+  );
+}
+
+/** 假的豆瓣上一本书的条目页，从真实的页面上裁下来的结构。 */
+export function bookPage(book: {
+  title: string;
+  author: string;
+  isbn: string;
+  publisher: string;
+  coverUrl: string;
+}): string {
+  const { title, author, isbn, publisher, coverUrl } = book;
+  return `
+<html><head>
+  <meta property="og:title" content="${title}">
+  <meta property="og:image" content="${coverUrl}">
+</head><body>
+  <div id="wrapper">
+    <h1><span property="v:itemreviewed">${title}</span></h1>
+    <div id="mainpic">
+      <a class="nbg" href="${coverUrl}"><img></a>
+    </div>
+    <div id="info">
+      作者：${author}<br>
+      出版社：${publisher}<br>
+      出版年：2001-3<br>
+      ISBN：${isbn}<br>
+      装帧：精装
+    </div>
+    <div><strong class="ll rating_num " property="v:average"> 9.1 </strong></div>
+    <div><span property="v:votes">300</span>人评价</div>
+  </div>
+</body></html>`;
 }

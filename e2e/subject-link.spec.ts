@@ -1,14 +1,26 @@
-import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { expect, test, type Page } from "./test";
-import { E2E_DATABASE_URL, E2E_DATA_DIR, E2E_DOUBAN_PORT } from "../playwright.config";
+import { E2E_DATABASE_URL, E2E_DOUBAN_PORT } from "../playwright.config";
 import { ean13, solidPng } from "./images";
 import postgres from "postgres";
-import { brought, openAdd, openForm, workCard } from "./helpers";
+import {
+  bookPage,
+  brought,
+  fact,
+  imageServer,
+  listen,
+  nameBox,
+  openAdd,
+  openForm,
+  runScript,
+  searchBox,
+  visibleMain,
+  workCard,
+  type LocalServer,
+} from "./helpers";
 
 // 贴一个豆瓣的条目链接，把书或唱片收录进公共目录。问的是一台假的豆瓣，不碰真的。
 //
@@ -48,12 +60,6 @@ test.describe.configure({ mode: "serial" });
 // 假的豆瓣收到过哪些请求
 const asked: string[] = [];
 
-// 页内跳转之后，上一个页面还会隐藏着留在文档里，所以只看看得见的那个
-const visible = (page: Page) => page.locator("main").filter({ visible: true });
-
-const searchBox = (page: Page) => page.getByRole("textbox", { name: "搜索" });
-const nameBox = (page: Page) => page.getByRole("textbox", { name: "名称" });
-
 /** 联想列表里“从豆瓣收录…”的那一行。 */
 const importRow = (page: Page, noun: string) =>
   page
@@ -62,30 +68,20 @@ const importRow = (page: Page, noun: string) =>
     .filter({ hasText: `从豆瓣收录${noun}` })
     .filter({ visible: true });
 
-// 详情页里某一条信息的“内容”部分
-const fact = (page: Page, value: string) =>
-  page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
-
 // 表单顶上那句提示
 const notice = (page: Page, text: string | RegExp) =>
   page.getByRole("status").filter({ hasText: text }).filter({ visible: true });
 
-let coverServer: Server;
-let douban: Server;
+let coverServer: LocalServer;
+let douban: LocalServer;
 let coverUrl = "";
 
 test.beforeAll(async () => {
   // 封面从本地的图片服务上拿，不访问外网
-  const cover = solidPng(600, 900, [180, 90, 140]);
-  coverServer = createServer((_request, response) => {
-    response.writeHead(200, { "content-type": "image/png" });
-    response.end(cover);
-  });
-  await new Promise<void>((resolve) => coverServer.listen(0, "127.0.0.1", resolve));
-  const { port } = coverServer.address() as { port: number };
-  coverUrl = `http://127.0.0.1:${port}/cover.png`;
+  coverServer = await imageServer(solidPng(600, 900, [180, 90, 140]));
+  coverUrl = `${coverServer.base}/cover.png`;
 
-  douban = createServer((request, response) => {
+  const fakeDouban = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? "/", "http://douban.local");
     asked.push(pathname);
     const page = (body: string) => {
@@ -93,9 +89,9 @@ test.beforeAll(async () => {
       response.end(body);
     };
     if (pathname === `/subject/${BOOK_ID}/`) {
-      page(bookPage(BOOK_TITLE, BOOK_AUTHOR, BOOK_ISBN));
+      page(bookPageOf(BOOK_TITLE, BOOK_AUTHOR, BOOK_ISBN));
     } else if (pathname === `/subject/${ISBN_BOOK_ID}/`) {
-      page(bookPage(ISBN_BOOK_TITLE, BOOK_AUTHOR, ISBN_BOOK_ISBN));
+      page(bookPageOf(ISBN_BOOK_TITLE, BOOK_AUTHOR, ISBN_BOOK_ISBN));
     } else if (pathname === `/isbn/${ISBN_BOOK_ISBN}/`) {
       // 按 ISBN 的链接会跳到条目页
       response.writeHead(302, { Location: `/subject/${ISBN_BOOK_ID}/` });
@@ -105,7 +101,7 @@ test.beforeAll(async () => {
     } else if (pathname === `/music/subject/${ALBUM2_ID}/`) {
       page(musicPage(ALBUM2_TITLE, ALBUM_ARTIST));
     } else if (pathname === `/subject/${AGAIN_ID}/`) {
-      page(bookPage(AGAIN_TITLE, AGAIN_AUTHOR, AGAIN_ISBN));
+      page(bookPageOf(AGAIN_TITLE, AGAIN_AUTHOR, AGAIN_ISBN));
     } else if (pathname === `/subject/${BLOCKED_ID}/`) {
       response.writeHead(403);
       response.end();
@@ -115,38 +111,25 @@ test.beforeAll(async () => {
     }
   });
   // 端口是定死的：环境变量要在服务器启动之前写好
-  await new Promise<void>((resolve) => douban.listen(E2E_DOUBAN_PORT, "127.0.0.1", resolve));
+  douban = await listen(fakeDouban, E2E_DOUBAN_PORT);
 });
 
 test.afterAll(async () => {
-  for (const server of [douban, coverServer]) {
-    if (server?.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
-  }
+  for (const server of [douban, coverServer]) await server?.close();
 });
 
-/** 书的条目页，从真实的页面上裁下来的结构。 */
-function bookPage(title: string, author: string, isbn: string) {
-  return `
-<html><head>
-  <meta property="og:title" content="${title}">
-  <meta property="og:image" content="${coverUrl}">
-</head><body>
-  <div id="wrapper">
-    <h1><span property="v:itemreviewed">${title}</span></h1>
-    <div id="mainpic">
-      <a class="nbg" href="${coverUrl}"><img></a>
-    </div>
-    <div id="info">
-      作者：${author}<br>
-      出版社：贴链接出版社<br>
-      出版年：2001-3<br>
-      ISBN：${isbn}<br>
-      装帧：精装
-    </div>
-    <div><strong class="ll rating_num " property="v:average"> 9.1 </strong></div>
-    <div><span property="v:votes">300</span>人评价</div>
-  </div>
-</body></html>`;
+/** 这几本书的条目页，出版社都一样。 */
+function bookPageOf(title: string, author: string, isbn: string) {
+  return bookPage({ title, author, isbn, publisher: "贴链接出版社", coverUrl });
+}
+
+/** 在添加页贴一个书或唱片的条目链接收录：进了表单，停在一个现成的版本上。 */
+async function importLink(page: Page, link: string, noun: string) {
+  await openAdd(page);
+  await searchBox(page).fill(link);
+  await importRow(page, noun).click();
+  // 网址上后面还跟着盒子，所以只认中间带着版本的编号
+  await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
 }
 
 /** 唱片的条目页，从真实的页面上裁下来的结构。标题没有 v:itemreviewed，信息块里一位表演者一行。 */
@@ -214,12 +197,9 @@ test("添加页贴书的链接：收进目录，直接进表单，顶上说一�
 
 test("同一个链接再贴一次：目录里已经有了，不再去问豆瓣", async ({ page }) => {
   asked.length = 0;
-  await openAdd(page);
-  await searchBox(page).fill(`https://book.douban.com/subject/${BOOK_ID}/`);
-  await importRow(page, "这本书").click();
-  await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
+  await importLink(page, `https://book.douban.com/subject/${BOOK_ID}/`, "这本书");
   // 原来就有的，不用再说“收录了”
-  await expect(visible(page).getByText(BOOK_TITLE, { exact: true })).toBeVisible();
+  await expect(visibleMain(page).getByText(BOOK_TITLE, { exact: true })).toBeVisible();
   await expect(notice(page, "收录")).toHaveCount(0);
   expect(asked).toEqual([]);
 });
@@ -228,20 +208,14 @@ test("书的 ISBN 链接也行：跟着跳到条目页。已经按条目收录�
   page,
 }) => {
   asked.length = 0;
-  await openAdd(page);
-  await searchBox(page).fill(`https://book.douban.com/isbn/${ISBN_BOOK_ISBN}/`);
-  await importRow(page, "这本书").click();
-  await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
-  await expect(visible(page).getByText(ISBN_BOOK_TITLE, { exact: true })).toBeVisible();
+  await importLink(page, `https://book.douban.com/isbn/${ISBN_BOOK_ISBN}/`, "这本书");
+  await expect(visibleMain(page).getByText(ISBN_BOOK_TITLE, { exact: true })).toBeVisible();
   expect(asked).toEqual([`/isbn/${ISBN_BOOK_ISBN}/`, `/subject/${ISBN_BOOK_ID}/`]);
 
   // 第一本书是按条目链接收录的，条目页上带着 ISBN：贴它的 ISBN 链接也不用再问豆瓣
   asked.length = 0;
-  await openAdd(page);
-  await searchBox(page).fill(`https://book.douban.com/isbn/${BOOK_ISBN}/`);
-  await importRow(page, "这本书").click();
-  await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
-  await expect(visible(page).getByText(BOOK_TITLE, { exact: true })).toBeVisible();
+  await importLink(page, `https://book.douban.com/isbn/${BOOK_ISBN}/`, "这本书");
+  await expect(visibleMain(page).getByText(BOOK_TITLE, { exact: true })).toBeVisible();
   expect(asked).toEqual([]);
 });
 
@@ -251,14 +225,7 @@ async function importBooksFromJson(rows: unknown[], flags: string[] = []) {
   try {
     const file = path.join(dir, "books.json");
     await writeFile(file, JSON.stringify(rows));
-    await promisify(execFile)(
-      process.execPath,
-      ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/catalog-books.mts", "--file", file, ...flags],
-      {
-        cwd: process.cwd(),
-        env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, DATA_DIR: E2E_DATA_DIR },
-      },
-    );
+    await runScript("scripts/catalog-books.mts", ["--file", file, ...flags]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -305,10 +272,7 @@ test("封面没下到的，再贴一次链接：封面补上，版本上的资�
 
   // 目录里有它、可封面不在：贴链接时再去问一回豆瓣
   asked.length = 0;
-  await openAdd(page);
-  await searchBox(page).fill(`https://book.douban.com/subject/${AGAIN_ID}/`);
-  await importRow(page, "这本书").click();
-  await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
+  await importLink(page, `https://book.douban.com/subject/${AGAIN_ID}/`, "这本书");
   expect(asked).toEqual([`/subject/${AGAIN_ID}/`]);
   await expect(workCard(page).locator("img")).toHaveAttribute("src", /^\/media\//);
 
@@ -340,11 +304,8 @@ test("封面没下到的，再贴一次链接：封面补上，版本上的资�
 
 test("添加页贴唱片的链接：收进目录，艺术家在作品层", async ({ page }) => {
   asked.length = 0;
-  await openAdd(page);
   // 手机网页上的地址也认
-  await searchBox(page).fill(`https://m.douban.com/music/subject/${ALBUM_ID}/`);
-  await importRow(page, "这张唱片").click();
-  await expect(page).toHaveURL(/\/items\/new\?.*edition=[0-9a-f-]{36}/);
+  await importLink(page, `https://m.douban.com/music/subject/${ALBUM_ID}/`, "这张唱片");
 
   // 艺术家在卡片上有一次，带出来的那一格还有一次：认卡片上的，限定在卡片里找
   const card = workCard(page);
@@ -378,7 +339,7 @@ test("表单里贴链接：原地选好，不跳页；自由添加时自动换�
   // 还在原来的页面上，作品卡已经选好。选好了作品类别那一栏就不出了；
   // 卡上写着艺术家，说明类别已经换成唱片（书的模板上没有这个字段）
   await expect(page).toHaveURL(/\/items\/new\?box=[0-9a-f-]{36}$/);
-  const main = visible(page);
+  const main = visibleMain(page);
   await expect(main.getByText(ALBUM2_TITLE, { exact: true })).toBeVisible();
   await expect(workCard(page).getByText(ALBUM_ARTIST)).toBeVisible();
   await expect(main.getByText("来自公共目录", { exact: false })).toBeVisible();
@@ -398,7 +359,7 @@ test("在书籍里贴了一张唱片的链接：先换成唱片的类别再选�
   await importRow(page, "这张唱片").click();
 
   // 书的模板上没有艺术家：卡上写着他，说明已经按唱片记了
-  const main = visible(page);
+  const main = visibleMain(page);
   await expect(main.getByText(ALBUM2_TITLE, { exact: true })).toBeVisible();
   await expect(workCard(page).getByText(ALBUM_ARTIST)).toBeVisible();
   await expect(page.getByLabel("作者")).toHaveCount(0);

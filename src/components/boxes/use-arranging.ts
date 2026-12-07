@@ -18,7 +18,7 @@ import { toast } from "sonner";
 export type Sensors = ReturnType<typeof useSensors>;
 
 /** 整理时的一套状态和操作。 */
-export interface Arranging<T> {
+interface Arranging<T> {
   // 现在显示的那几项：没在整理、或者本地没有改动时就是服务器给的，否则按本地的顺序
   shown: T[];
   // 各项的编号，按显示的先后：整理中是本地的顺序，否则是服务器给的

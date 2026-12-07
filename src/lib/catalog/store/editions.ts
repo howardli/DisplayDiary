@@ -58,7 +58,7 @@ export async function importEdition(
 
   // 没弄成也不算这一条出错（见 ensureCoverSoftly）：资料已经写进去了，封面留着以后补。
   // 排头那个版本的图没下到时，界面上给这个作品显示的图取它别的有封面的版本，不用另外补
-  const cover = await ensureCoverSoftly(db, editionId, input.coverUrl, options, true);
+  const cover = await ensureCoverSoftly(db, editionId, input.coverUrl, options);
   return {
     workId,
     editionId,

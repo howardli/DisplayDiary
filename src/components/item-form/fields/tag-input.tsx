@@ -5,6 +5,7 @@ import { XIcon } from "lucide-react";
 import { cn } from "cn";
 import { field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
+import { popupListClass } from "@/components/item-form/form-bits";
 import { cleanTagName, MAX_TAGS, TAG_NAME_MAX } from "@/lib/tags/normalize";
 
 interface TagInputProps {
@@ -101,7 +102,7 @@ export function TagInput({ value, onChange, used, suggestions, error }: TagInput
           <ul
             role="listbox"
             aria-label="匹配的标签"
-            className="absolute top-full z-20 mt-2 w-full overflow-hidden rounded-2xl bg-popover p-1.5 text-sm shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-border"
+            className={cn(popupListClass, "w-full overflow-hidden")}
           >
             {matches.map((tag) => (
               <li key={tag} role="option" aria-selected={false}>

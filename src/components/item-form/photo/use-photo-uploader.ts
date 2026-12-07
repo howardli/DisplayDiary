@@ -106,14 +106,10 @@ export function usePhotoUploader({
   const move = (key: string, offset: number) =>
     onChange((previous) => movePhoto(previous, key, offset));
 
-  // 把拖着的那张放到目标所在的位置上
+  // 把拖着的那张放到目标所在的位置上。两张里有一张不在、或者本来就是同一张时 dropPhotoOn 原样交回，不动
   const dropOn = (targetKey: string) => {
     if (!dragKey) return;
-    const from = photos.findIndex((photo) => photo.key === dragKey);
-    const to = photos.findIndex((photo) => photo.key === targetKey);
-    if (from >= 0 && to >= 0 && from !== to) {
-      onChange((previous) => dropPhotoOn(previous, dragKey, targetKey));
-    }
+    onChange((previous) => dropPhotoOn(previous, dragKey, targetKey));
     setDragKey(null);
   };
 

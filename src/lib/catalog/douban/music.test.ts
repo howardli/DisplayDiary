@@ -733,6 +733,12 @@ describe("唱片的版本层", () => {
     expect(musicFormat(["专辑", "DVD"])).toBe("physical");
     expect(musicMediaFormat(["专辑", "Album vinyle"])).toBe("lp");
     expect(musicFormat(["专辑", "Album vinyle"])).toBe("physical");
+    // 写着 MP3、MPG 的是数字发行。这两个词要整个出现：前面紧挨着别的字母的不算
+    expect(musicMediaFormat(["专辑", "MP3"])).toBe("digital");
+    expect(musicFormat(["专辑", "MP3"])).toBe("digital");
+    expect(musicMediaFormat(["单曲", "MPG"])).toBe("digital");
+    expect(musicMediaFormat(["专辑", "xmp3"])).toBeUndefined();
+    expect(musicFormat(["专辑", "xmp3"])).toBeUndefined();
     // 什么都看不出是什么介质的，不写媒体格式，形态也不替它选
     expect(musicMediaFormat(["Live"])).toBeUndefined();
     expect(musicFormat(["Live"])).toBeUndefined();

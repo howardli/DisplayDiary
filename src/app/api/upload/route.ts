@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getSession } from "@/lib/auth/session";
-import { MAX_UPLOAD_BYTES } from "@/lib/images/config";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/images/config";
 import {
   processImage,
   storageKeys,
@@ -23,10 +23,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "没有收到文件" }, { status: 400 });
   }
   if (file.size > MAX_UPLOAD_BYTES) {
-    return Response.json(
-      { error: "单张图片不能超过 25MB" },
-      { status: 413 },
-    );
+    return Response.json({ error: `单张图片不能超过 ${MAX_UPLOAD_LABEL}` }, { status: 413 });
   }
 
   let image;

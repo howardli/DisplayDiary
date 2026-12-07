@@ -2,10 +2,12 @@
 
 import { useId, useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
+import { cn } from "cn";
 import { workNames } from "@/lib/works/names";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { popupListClass } from "@/components/item-form/form-bits";
 import type { RelationDraft } from "@/components/item-form/form-state";
 import { useWorkLookup } from "@/components/item-form/title/use-work-lookup";
 import { RELATION_TYPES, type RelationType } from "@/lib/templates/built-in";
@@ -140,7 +142,7 @@ function WorkPicker({
         <ul
           role="listbox"
           aria-label="匹配的"
-          className="absolute top-full z-20 mt-2 max-h-60 w-full overflow-y-auto rounded-2xl bg-popover p-1.5 text-sm shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-border"
+          className={cn(popupListClass, "w-full max-h-60 overflow-y-auto")}
         >
           {matches.length === 0 && (
             <li className="px-2 py-2 text-muted-foreground">没有找到</li>

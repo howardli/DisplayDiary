@@ -11,7 +11,7 @@ import {
   type FormNotice,
 } from "@/components/item-form/form-state";
 import { FormSkeleton, PageHeading } from "@/components/shared/page-bits";
-import { parseEntry, parsePhotoIds, type FormEntry } from "@/lib/add/flow";
+import { TITLE_MAX, parseEntry, parsePhotoIds, type FormEntry } from "@/lib/add/flow";
 import { addHref, newItemsHref } from "@/lib/areas/links";
 import { listAreas, requireEntryBox } from "@/lib/areas/queries";
 import { categoryForTemplate, FREE_CATEGORY_ID } from "@/lib/categories/model";
@@ -108,14 +108,12 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
       photoIds,
     );
     const query = firstParam(params.q);
-    if (typeof query === "string") initial.title = query.trim().slice(0, 300);
+    if (typeof query === "string") initial.title = query.trim().slice(0, TITLE_MAX);
   }
   // 新录的藏品放进进来的这个盒子。表单里还能换成别的
   initial = { ...initial, areaId: box.id };
 
   const again = againFrom(box.id)[entry];
-  const savedId = firstParam(params.saved);
-  const savedTitle = firstParam(params.savedTitle);
 
   // 离开的页面会被藏起来留着，回到同一个网址时接着用。所以带着不同的东西再来时，
   // 要按带来的东西认成另一张表单，不然上一张里填的还在。“已保存”的提示不算，它出现后会被去掉
@@ -150,9 +148,7 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
           notice={notice}
         />
       </main>
-      {typeof savedId === "string" && typeof savedTitle === "string" && (
-        <SavedNotice itemId={savedId} title={savedTitle.slice(0, 300)} />
-      )}
+      <SavedNotice params={params} />
     </>
   );
 }

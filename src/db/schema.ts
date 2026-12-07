@@ -459,16 +459,10 @@ export const externalIds = pgTable(
   ],
 );
 
-export type Space = typeof spaces.$inferSelect;
-export type Template = typeof templates.$inferSelect;
-export type TemplateFields = typeof templateFields.$inferSelect;
-export type Category = typeof categories.$inferSelect;
+// 各表一行的类型，查询藏品、标签、图片的代码在用（见 src/lib/items/types.ts 等）。
 export type Work = typeof works.$inferSelect;
-export type WorkRelation = typeof workRelations.$inferSelect;
 export type Edition = typeof editions.$inferSelect;
 export type Area = typeof areas.$inferSelect;
 export type Item = typeof items.$inferSelect;
 export type Tag = typeof tags.$inferSelect;
-export type ItemTag = typeof itemTags.$inferSelect;
 export type Media = typeof media.$inferSelect;
-export type ExternalId = typeof externalIds.$inferSelect;

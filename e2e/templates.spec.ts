@@ -2,6 +2,7 @@ import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "./test";
 import {
   closeFilters,
+  fact,
   open,
   openDetails,
   openFilters,
@@ -15,10 +16,6 @@ const run = Date.now().toString(36);
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
 test.describe.configure({ mode: "serial" });
-
-// 详情页里某一条信息的“内容”部分
-const fact = (page: Page, value: string) =>
-  page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
 
 // 表单里“更多信息”那个折叠框，收着的时候里面的也能找
 const detailsBox = (page: Page) =>

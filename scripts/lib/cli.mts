@@ -1,9 +1,13 @@
-// 脚本共用的小工具：读命令行参数、连数据库、导入脚本之间的锁。
+// 脚本共用的小工具：读命令行参数、连数据库、导入脚本之间的锁、等一会儿。
 
 import { existsSync } from "node:fs";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../../src/db/schema.ts";
+
+/** 等一会儿（毫秒）。导入脚本把请求隔开、被拦之后歇一会儿都用它。 */
+export const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 某个选项的值，比如 option("--limit") 取 --limit 50 里的 50。没给时是 undefined。 */
 export function option(name: string): string | undefined {

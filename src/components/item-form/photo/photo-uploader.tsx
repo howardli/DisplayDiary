@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { UPLOAD_ACCEPT } from "@/lib/images/config";
+import { MAX_PHOTOS } from "@/lib/add/flow";
+import { dropzoneClass } from "@/components/item-form/form-bits";
 import type { PhotoDraft } from "./photo-draft";
 import { usePhotoUploader, type PhotoControls } from "./use-photo-uploader";
 
@@ -25,7 +27,7 @@ interface PhotoUploaderProps {
   // 外面已经有标题时把它藏起来，免得同一个名字出现两遍
   hideLabel?: boolean;
   hint?: string;
-  // 最多几张。传 1 就是只要一张，再选图会替换掉原来的。
+  // 最多几张，不说就是一件藏品能放的那么多（见 flow.ts 的 MAX_PHOTOS）。传 1 就是只要一张，再选图会替换掉原来的。
   max?: number;
 }
 
@@ -41,7 +43,7 @@ export function PhotoUploader({
   label,
   hideLabel = false,
   hint,
-  max = 50,
+  max = MAX_PHOTOS,
 }: PhotoUploaderProps) {
   const controls = usePhotoUploader({ photos, coverKey, onChange, onCoverChange, max });
   const { touch, cameraRef, onPick } = controls;
@@ -106,7 +108,6 @@ function PhotoTile({
   const { remove, move, setDragKey, dropOn } = controls;
   return (
         <li
-          key={photo.key}
           draggable
           onDragStart={() => setDragKey(photo.key)}
           onDragOver={(event) => event.preventDefault()}
@@ -221,10 +222,7 @@ function PickArea({
           }}
           onDragLeave={() => setDraggingOver(false)}
           onDrop={onDropFiles}
-          className={cn(
-            "flex cursor-pointer flex-col items-center gap-1.5 rounded-3xl border border-dashed border-border px-4 py-9 text-center text-sm text-muted-foreground outline-none transition-[border-color,background-color] hover:border-foreground/25 hover:bg-foreground/[0.03] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-            draggingOver && "border-ring bg-foreground/[0.04]",
-          )}
+          className={cn(dropzoneClass, draggingOver && "border-ring bg-foreground/[0.04]")}
         >
           {touch ? (
             <span>从相册选，或者把图片拖到这里</span>

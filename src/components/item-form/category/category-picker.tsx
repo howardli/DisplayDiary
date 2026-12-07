@@ -4,6 +4,8 @@ import { PlusIcon } from "lucide-react";
 import { cn } from "cn";
 import { isFreeCategory, type CategoryInfo } from "@/lib/categories/model";
 import type { TemplateInfo } from "@/lib/templates/model";
+import { chipClass, chipOffClass, chipOnClass } from "@/components/item-form/form-bits";
+import { goldLinkClass, mutedLinkClass } from "@/components/shared/link-classes";
 import { ManageDialog, NewCategoryDialog } from "./category-dialogs";
 import { TemplateDialog } from "@/components/item-form/template/template-dialog";
 import { useCategoryDialogs } from "./use-category-dialogs";
@@ -71,10 +73,13 @@ export function CategoryPicker({
               title={reason ?? undefined}
               onClick={() => onChange(item)}
               className={cn(
-                "h-9 rounded-full border px-4 text-sm transition-[background-color,border-color,color] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-10",
+                chipClass,
                 item.id === value
-                  ? "border-primary bg-primary text-primary-foreground disabled:opacity-100"
-                  : "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground disabled:opacity-50 disabled:hover:border-input disabled:hover:text-muted-foreground",
+                  ? cn(chipOnClass, "disabled:opacity-100")
+                  : cn(
+                      chipOffClass,
+                      "disabled:opacity-50 disabled:hover:border-input disabled:hover:text-muted-foreground",
+                    ),
               )}
             >
               {item.name}
@@ -103,7 +108,7 @@ export function CategoryPicker({
           <button
             type="button"
             onClick={() => onChange(null)}
-            className="ml-1 rounded text-foreground underline decoration-gold/60 underline-offset-4 outline-none hover:text-gold focus-visible:ring-3 focus-visible:ring-ring/50"
+            className={cn(goldLinkClass, "ml-1")}
           >
             改为自由添加
           </button>
@@ -114,7 +119,7 @@ export function CategoryPicker({
         <button
           type="button"
           onClick={() => setDialog("manage")}
-          className="rounded text-xs text-muted-foreground underline decoration-border underline-offset-4 outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={cn(mutedLinkClass, "text-xs")}
         >
           管理类别和模板
         </button>
