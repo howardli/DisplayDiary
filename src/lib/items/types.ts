@@ -138,6 +138,11 @@ export interface WorkLookup extends WorkNames {
   itemCount: number;
   // 只有一个版本时就是它：点一下直接选用
   onlyEdition?: EditionLookup;
+  // 打的是一串 ISBN、这一行是对上的（见 queries/lookup.ts 的 lookupWorks）：对上的那一版。
+  // 点这一行直接选用它，不用再在版本里挑
+  isbnEdition?: EditionLookup;
+  // 名字对不上、是按基本信息里的某一项找到的（作者、艺术家、开发商这些，见 lookup-match.ts）：那一项的文字，比如“作者：鲁迅”
+  matchedBasic?: string;
 }
 
 // ---------- 详情页 ----------
@@ -148,12 +153,31 @@ export interface WorkRelationView {
   title: string;
 }
 
+/**
+ * 自己录的一样东西，可能就是已经有的另一样东西（目录里的，或者这个空间以前录的）。
+ * 挂着它的藏品上一直提示，点了“并过去”才并（见 queries/merge.ts 和 mutations.ts 的 mergeOwnThing）。
+ * 显示用的文字已经在服务器上算好。
+ */
+export interface MergeCandidate extends WorkNames {
+  workId: string;
+  title: string;
+  source: Source;
+  // 是凭版本上的 ISBN 一样找到的；否则是按规矩认出来是同一样东西
+  byIsbn: boolean;
+  // 它的基本信息和版本的说明，比如“刘慈欣 · 平装 · 重庆出版社 · 2008”“Switch、PS5 等 10 个版本”
+  summary: string;
+  // 这个空间里已经有几件藏品在用它
+  itemCount: number;
+}
+
 export interface ItemDetail {
   item: Item;
   // 所在的类别。万一它已经不在了（正常情况下删不掉有藏品的类别）就是 null
   category: CategoryInfo | null;
   edition: Edition | null;
   work: Work | null;
+  // 挂的是自己录的东西时，它可能就是已经有的哪几样（见 queries/merge.ts）。别的时候是空的
+  mergeCandidates: MergeCandidate[];
   photos: Media[];
   tags: Pick<Tag, "id" | "name">[];
   editionCover: Media | null;

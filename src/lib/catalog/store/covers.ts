@@ -9,10 +9,12 @@ import { MAX_UPLOAD_BYTES } from "../../images/config.ts";
 import { imageFiles, processImage, storageKeys } from "../../images/pipeline.ts";
 import { getStorage } from "../../storage/index.ts";
 import type { Storage } from "../../storage/storage.ts";
-import type { Adopted } from "../adopt.ts";
 import { CATALOG_USER_AGENT } from "../user-agent.ts";
 import { findCover, findCoverId } from "./lookup.ts";
 import type { ImportOptions, ImportOutcome } from "./types.ts";
+
+/** 一张封面记录里指着文件的几栏。记录删掉时带出来，文件等事务提交之后再删。 */
+type CoverFiles = Pick<Media, "originalKey" | "mediumKey" | "thumbKey">;
 
 /**
  * 图片服务器拒绝了这张封面（403 或 418）。
@@ -99,7 +101,7 @@ async function storeCover(
 }
 
 /** 被换下来的封面的文件。记录删掉之后才轮到它们。 */
-async function removeFiles(storage: Storage, rows: Adopted["doomed"]): Promise<void> {
+async function removeFiles(storage: Storage, rows: CoverFiles[]): Promise<void> {
   // 原图和中图可能是同一个文件，按路径去重
   const keys = [
     ...new Set(rows.flatMap((row) => [row.originalKey, row.mediumKey, row.thumbKey])),
@@ -110,14 +112,6 @@ async function removeFiles(storage: Storage, rows: Adopted["doomed"]): Promise<v
       console.error(`删除旧的封面文件失败：${keys[index]}`, result.reason);
     }
   });
-}
-
-/**
- * 导入时认了亲（见 adopt.ts）：换成目录版本的自己填的版本带着封面，记录已经在事务里删掉了，
- * 文件等提交之后再删。没有要删的就不去碰存储
- */
-export async function removeAdoptedCovers(adopted: Adopted): Promise<void> {
-  if (adopted.doomed.length > 0) await removeFiles(getStorage(), adopted.doomed);
 }
 
 /**

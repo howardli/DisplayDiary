@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { samePerson, titleKey } from "./title-keys.ts";
 
-// 书的作者、唱片的表演者是不是同一个人。导入时归书、归专辑和录入时系统的自动归类都按它比。
+// 书的作者、唱片的表演者是不是同一个人。找自己录的可能就是已经有的哪一样、并过去时认亲都按它比（见 same-thing.ts）。
 describe("两个署名是不是同一个人", () => {
   it("只差国别标记、括号里的说明、大小写、重音符号、标点空白的，算同一个人", () => {
     expect(samePerson("[英] 阿加莎·克里斯蒂", "阿加莎·克里斯蒂")).toBe(true);

@@ -1,5 +1,6 @@
 import "server-only";
-// 一件藏品的详情：连同它的类别、作品、版本、照片、标签、所在的盒和关联。详情页和编辑页用。只能在服务器端使用。
+// 一件藏品的详情：连同它的类别、作品、版本、照片、标签、所在的盒和关联。详情页和编辑页用。
+// 详情页那一份还带着“它可能就是已经有的哪几样”（见 getItemDetailWithMerge）。只能在服务器端使用。
 import { and, count, eq, sql } from "drizzle-orm";
 import { db } from "../../../db/index.ts";
 import { areas, editions, items, media, works, workRelations } from "../../../db/schema.ts";
@@ -8,6 +9,7 @@ import { listPhotos } from "../../media/queries.ts";
 import { tagsForItem } from "../../tags/queries.ts";
 import type { ItemDetail } from "../types.ts";
 import { coverEdition } from "./sql.ts";
+import { findMergeCandidates } from "./merge.ts";
 
 /** 详情页和编辑页要的全部数据。找不到或者不属于这个空间时返回 null。 */
 export async function getItemDetail(
@@ -52,32 +54,32 @@ export async function getItemDetail(
     useCount,
     itemTagRows,
   ] = await Promise.all([
-      findCategory(spaceId, item.category),
-      listPhotos(item.id),
-      edition
-        ? db.select().from(media).where(eq(media.editionId, edition.id)).limit(1)
-        : [],
-      work
-        ? db
-            .select()
-            .from(media)
-            .where(eq(media.editionId, coverEdition(sql`${work.id}`, sql`${work.ownerSpaceId}`)))
-            .limit(1)
-        : [],
-      item.areaId
-        ? db
-            .select({ id: areas.id, name: areas.name })
-            .from(areas)
-            .where(and(eq(areas.id, item.areaId), eq(areas.spaceId, spaceId)))
-            .limit(1)
-        : [],
-      relations("outgoing"),
-      relations("incoming"),
-      edition
-        ? db.select({ total: count() }).from(items).where(eq(items.editionId, edition.id))
-        : [],
-      tagsForItem(item.id),
-    ]);
+    findCategory(spaceId, item.category),
+    listPhotos(item.id),
+    edition
+      ? db.select().from(media).where(eq(media.editionId, edition.id)).limit(1)
+      : [],
+    work
+      ? db
+          .select()
+          .from(media)
+          .where(eq(media.editionId, coverEdition(sql`${work.id}`, sql`${work.ownerSpaceId}`)))
+          .limit(1)
+      : [],
+    item.areaId
+      ? db
+          .select({ id: areas.id, name: areas.name })
+          .from(areas)
+          .where(and(eq(areas.id, item.areaId), eq(areas.spaceId, spaceId)))
+          .limit(1)
+      : [],
+    relations("outgoing"),
+    relations("incoming"),
+    edition
+      ? db.select({ total: count() }).from(items).where(eq(items.editionId, edition.id))
+      : [],
+    tagsForItem(item.id),
+  ]);
 
   return {
     item,
@@ -85,6 +87,7 @@ export async function getItemDetail(
     // 没有版本的藏品（自由添加的）这两层是空的
     edition: edition ?? null,
     work: work ?? null,
+    mergeCandidates: [],
     photos,
     tags: itemTagRows,
     editionCover: editionCovers[0] ?? null,
@@ -94,4 +97,17 @@ export async function getItemDetail(
     incoming,
     editionUseCount: useCount[0]?.total ?? 0,
   };
+}
+
+/**
+ * 详情页用的那一份：再多找一步。挂的是自己录的东西时，它可能就是已经有的哪几样，找出来了页面上一直提示，点了才并（见 merge.ts）。
+ * 编辑页用上面那一份就好，省得每次多查几遍。
+ */
+export async function getItemDetailWithMerge(
+  spaceId: string,
+  itemId: string,
+): Promise<ItemDetail | null> {
+  const detail = await getItemDetail(spaceId, itemId);
+  if (!detail || detail.work?.ownerSpaceId !== spaceId) return detail;
+  return { ...detail, mergeCandidates: await findMergeCandidates(spaceId, detail.work) };
 }

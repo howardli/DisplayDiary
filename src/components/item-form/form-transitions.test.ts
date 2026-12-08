@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type { EditionLookup } from "@/lib/items/types";
+import type { EditionLookup, WorkLookup } from "@/lib/items/types";
 import type { Source } from "@/lib/items/source";
 import { BUILT_IN } from "@/lib/templates/built-in";
 import {
   afterCategoryChange,
   anotherPicked,
   baseChosen,
+  choosingWhileEditing,
   editionPicked,
+  editionPickedWhileEditing,
   formatChanged,
   formatChosen,
+  newStarted,
   titleChanged,
   versionRepointed,
+  workPicked,
 } from "./form-transitions";
 import { baseOf, emptyState, storedCover, type FormState } from "./form-state";
 
@@ -201,5 +205,107 @@ describe("换类别、改标题", () => {
     });
     const editing: FormState = { ...picked, id: "item-1", mode: "edit" };
     expect(titleChanged(editing, "新标题")).toEqual({ ...editing, title: "新标题" });
+  });
+
+  it("点了联想底下的“新建《标题》”：名字就是它，是在自己填了，改标题也还是；选了现成的就不算了", () => {
+    const picked: FormState = { ...fresh(), mode: "existing", editionId: "e1", workId: "work-1", title: "旧标题" };
+    expect(newStarted(picked, "巫师三")).toMatchObject({
+      title: "巫师三",
+      mode: "new",
+      handEntry: true,
+      editionId: undefined,
+      workId: undefined,
+    });
+    // 编辑一件还没挂着作品的：只是记下在自己填，别的都不动
+    const converting: FormState = { ...fresh(), id: "item-1", mode: "edit", title: "巫师三" };
+    expect(newStarted(converting, "巫师三")).toEqual({ ...converting, handEntry: true });
+    expect(titleChanged(newStarted(fresh(), "甲"), "乙")).toMatchObject({ title: "乙", handEntry: true });
+    const chosen = editionPicked(edition("e1", "catalog", { platform: ["ps5"] }));
+    expect({ ...newStarted(fresh(), "甲"), ...chosen }).toMatchObject({ handEntry: false, mode: "existing" });
+  });
+});
+
+describe("编辑一件还没挂着作品的（自由添加的正要改成书、唱片、游戏）", () => {
+  const work = (editionCount: number): WorkLookup => ({
+    workId: "work-1",
+    title: "The Witcher 3: Wild Hunt",
+    templateId: "game",
+    templateName: "游戏",
+    attributes: { developer: "CDPR" },
+    chineseName: null,
+    aliases: [],
+    coverMediaId: "cover-1",
+    source: "catalog",
+    editionCount,
+    itemCount: 0,
+  });
+  // 编辑一件自由添加的，正要改成游戏：还没挂在哪个作品上
+  const converting = (): FormState => ({
+    ...emptyState("other"),
+    id: "item-1",
+    mode: "edit",
+    title: "巫师三",
+    photos: [storedCover("m1")],
+    coverKey: "m1",
+    common: { acquiredAt: "2024", lostAt: "", notes: "趁着打折买的" },
+    areaId: "box-1",
+  });
+
+  it("选了一个现成的版本：改挂到它上面，还是修改这一件；照片、备注、盒子都留着", () => {
+    const next = editionPickedWhileEditing(
+      converting(),
+      edition("e1", "catalog", { platform: ["ps5"], format: "physical" }, { workAttributes: { developer: "CDPR" } }),
+    );
+    expect(next).toMatchObject({
+      id: "item-1",
+      mode: "edit",
+      handEntry: false,
+      workId: "work-1",
+      editionId: "e1",
+      title: "The Witcher 3: Wild Hunt",
+      work: { developer: "CDPR" },
+      edition: { platform: ["ps5"], format: "physical" },
+      photos: [storedCover("m1")],
+      coverKey: "m1",
+      common: { notes: "趁着打折买的" },
+      areaId: "box-1",
+    });
+  });
+
+  it("选的是数字版：数字版没有照片，原来的照片不留", () => {
+    const next = editionPickedWhileEditing(converting(), edition("e1", "catalog", { format: "digital" }));
+    expect(next).toMatchObject({ mode: "edit", photos: [], coverKey: null });
+  });
+
+  it("选中的有好几个版本：先进挑版本那一步。标题和基本信息先换成这样东西的，照片留着", () => {
+    const next = choosingWhileEditing(converting(), work(3));
+    expect(next).toMatchObject({
+      id: "item-1",
+      mode: "pickVersion",
+      workId: "work-1",
+      title: "The Witcher 3: Wild Hunt",
+      work: { developer: "CDPR" },
+      workSource: "catalog",
+      photos: [storedCover("m1")],
+      common: { notes: "趁着打折买的" },
+    });
+    // 挑好了挂上去：还是修改这一件，标题和基本信息就是刚才换上的
+    expect(versionRepointed(next, edition("e2", "catalog", { platform: ["switch"], format: "physical" }))).toMatchObject({
+      id: "item-1",
+      mode: "edit",
+      editionId: "e2",
+      title: "The Witcher 3: Wild Hunt",
+      work: { developer: "CDPR" },
+      photos: [storedCover("m1")],
+    });
+  });
+
+  it("联想里选中的作品只有一个版本：就在它下面填一个新版本（新建时也是这样），不是在点“新建”自己填", () => {
+    expect(workPicked(work(1), { ...newStarted(fresh(), "巫师三") })).toMatchObject({
+      mode: "underWork",
+      handEntry: false,
+      title: "The Witcher 3: Wild Hunt",
+    });
+    expect(workPicked(work(3), fresh())).toMatchObject({ mode: "pickVersion", bases: [], baseId: null });
   });
 });

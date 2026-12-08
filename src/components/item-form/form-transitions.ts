@@ -73,6 +73,8 @@ export function editionPicked(edition: EditionLookup): Partial<FormState> {
     editionCover: coverOf(edition),
     editionSource: edition.source,
     workSource: edition.workSource,
+    // 选了现成的版本就不是在自己填了
+    handEntry: false,
     // 选了现成的版本就不是在照着谁填了
     bases: [],
     baseId: null,
@@ -106,6 +108,7 @@ export function workPicked(work: WorkLookup, current: FormState): Partial<FormSt
     editionCover: null,
     editionSource: null,
     workSource: work.source,
+    handEntry: false,
     versionCount: work.editionCount,
     bases: work.editionCount > 1 || !work.onlyEdition ? [] : [baseOf(work.onlyEdition)],
     baseId: null,
@@ -114,6 +117,36 @@ export function workPicked(work: WorkLookup, current: FormState): Partial<FormSt
     workAliases: work.aliases,
     coverMediaId: work.coverMediaId,
     existingUse: null,
+  };
+}
+
+/**
+ * 编辑一件还没挂着作品的东西（自由添加的改成书、唱片、游戏），从联想里选了一个现成的版本：
+ * 藏品改挂着它，标题和基本信息跟着它走，还是修改这一件。
+ * 和新建时不一样，它自己的照片留着（选的是数字版就不留，数字版没有照片）。
+ */
+export function editionPickedWhileEditing(current: FormState, edition: EditionLookup): FormState {
+  const digital = edition.editionAttributes[FORMAT_KEY] === "digital";
+  return {
+    ...current,
+    ...editionPicked(edition),
+    mode: "edit",
+    photos: digital ? [] : current.photos,
+    coverKey: digital ? null : current.coverKey,
+  };
+}
+
+/**
+ * 编辑一件还没挂着作品的东西，联想里选中的有好几个版本：先进挑版本那一步，挑好了挂上去（见 versionRepointed）。
+ * 标题和基本信息先换成这样东西的，照片留着。
+ */
+export function choosingWhileEditing(current: FormState, work: WorkLookup): FormState {
+  return {
+    ...current,
+    ...workPicked(work, current),
+    mode: "pickVersion",
+    photos: current.photos,
+    coverKey: current.coverKey,
   };
 }
 
@@ -267,4 +300,13 @@ export function titleChanged(current: FormState, title: string): FormState {
         coverMediaId: null,
         existingUse: null,
       };
+}
+
+/**
+ * 点了联想底下的“新建《标题》”：名字就是它，其余的自己填。另成一个自己录的，目录里有的也一样；
+ * 真是同一样东西的话，存完了详情页上会一直提示，点了“并过去”才并（见 src/lib/items/queries/merge.ts）。
+ * 自带的模板（书籍、唱片、游戏）一开头只出标题，点了这一行字段才出来（见 form-layout.ts 的 pickFirst)
+ */
+export function newStarted(current: FormState, title: string): FormState {
+  return { ...titleChanged(current, title), handEntry: true };
 }

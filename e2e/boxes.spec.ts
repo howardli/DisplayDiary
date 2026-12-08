@@ -12,6 +12,7 @@ import {
   pickDate,
 } from "./helpers";
 import { wipeTestSpace } from "./wipe-test-space";
+import { catalogAlbum, catalogGame, importCatalog, pickFromCatalog } from "./fixtures";
 
 // 每次运行用不一样的名字，反复跑也不会互相干扰。
 const run = Date.now().toString(36);
@@ -89,7 +90,24 @@ const reset = async () => {
   await wipeTestSpace();
   forgetSharedBox();
 };
-test.beforeAll(reset);
+// 用例要的专辑和游戏先进公共目录：走真实的导入脚本，不带封面，不访问外网。
+// 这几件都从目录里选，所以先进公共目录
+test.beforeAll(async () => {
+  const stamp = Date.now();
+  await importCatalog(
+    "music",
+    [ALBUM(1), ALBUM(2), `活着 ${run}`, `三体 ${run}`, `红楼梦 ${run}`, `Zelda ${run}`].map((title, index) =>
+      catalogAlbum(`${stamp}${index}`, title, `歌手 ${index} ${run}`),
+    ),
+  );
+  await importCatalog(
+    "games",
+    [GAME(1), GAME(2), GAME(3)].map((title, index) =>
+      catalogGame(`${stamp}${index}`, title, "Nintendo Switch"),
+    ),
+  );
+  await reset();
+});
 test.afterAll(reset);
 
 // 在 box 这个盒子里直接录一件。录入只能在盒子里进行，所以表单的网址上带着盒子
@@ -105,10 +123,8 @@ async function addItem(
   const path = await boxPath(page, box);
   await openForm(page, "", boxIdOf(path));
   await page.getByRole("radio", { name: category }).click();
-  await page.getByLabel("标题", { exact: true }).fill(title);
-  // 点一下标题栏，让联想列表收起来
-  await page.getByRole("heading", { name: "录入藏品" }).click();
-  // 选了类别之后别的都不用填：艺术家、平台这些是选填的
+  // 从目录里选：点联想里它那一行，资料都是目录里的
+  await pickFromCatalog(page, title);
   // 入手日期是从面板上选的
   if (acquired) await pickDate(page, "入手日期", acquired);
   await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -338,7 +354,7 @@ test("录入时能换成别的盒子，详情页上能回到那个盒子，删�
   await expect(select).toHaveValue(boxIdOf(from));
   await expect(select.getByRole("option")).toHaveText(["选一个盒子", BOX, BOX2]);
   await select.selectOption({ label: BOX2 });
-  await page.getByLabel("标题", { exact: true }).fill(GAME(2));
+  await pickFromCatalog(page, GAME(2));
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
   // 保存后跳到的详情页上有盒子名，点它打开那个盒子；返回箭头也指回那儿

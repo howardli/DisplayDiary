@@ -17,15 +17,15 @@ import {
   visibleMain,
   workCard,
 } from "./helpers";
+import { catalogGame, importCatalog, pickFromCatalog } from "./fixtures";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
 const run = stamp.toString(36);
 const ALBUM = `添加测试专辑 ${run}`;
 const ARTIST = `添加测试歌手 ${run}`;
+const GAME = `添加测试游戏 ${run}`;
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
-
-let gameTitle = "";
 
 test.describe.configure({ mode: "serial" });
 
@@ -34,7 +34,8 @@ const option = (page: Page, text: string | RegExp) =>
   page.getByRole("option", { name: text }).filter({ visible: true });
 
 test.beforeAll(async () => {
-  // 目录里的专辑走真实的导入脚本，封面从本地的图片服务上拿，不访问外网
+  // 目录里的专辑和游戏走真实的导入脚本，专辑的封面从本地的图片服务上拿，不访问外网。
+  // 这个游戏从目录里选，所以先进公共目录
   const covers = await imageServer(solidPng(600, 600, [60, 120, 200]));
 
   const dir = await mkdtemp(path.join(tmpdir(), "display-diary-add-"));
@@ -58,6 +59,7 @@ test.beforeAll(async () => {
     await rm(dir, { recursive: true, force: true });
     await covers.close();
   }
+  await importCatalog("games", [catalogGame(`${stamp}9`, GAME, "Nintendo Switch")]);
 });
 
 test("录入只能从盒子里进：盒子页的“录入”带着这个盒子到添加页，表头没有录入", async ({ page }) => {
@@ -133,16 +135,15 @@ test("跨着所有类别搜，选一个目录里的专辑，信息都是现成�
 });
 
 test("搜到录过的版本时提醒一声，照样能再录一份", async ({ page }) => {
-  gameTitle = `添加测试游戏 ${run}`;
   await openForm(page, "category=game");
-  await page.getByLabel("标题").fill(gameTitle);
+  await pickFromCatalog(page, GAME);
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   const first = page.url();
 
   // 再从添加页搜它：录过的版本也在联想里（跨类别时每行最后还标着是哪一类）
   await openAdd(page);
-  await searchBox(page).fill(gameTitle);
+  await searchBox(page).fill(GAME);
   await expect(option(page, /1 个藏品/)).toContainText("游戏");
   await option(page, /1 个藏品/).click();
   const main = visibleMain(page);
@@ -157,8 +158,8 @@ test("搜到录过的版本时提醒一声，照样能再录一份", async ({ pa
 
   await expect(page).toHaveURL(ITEM_URL);
   expect(page.url()).not.toBe(first);
-  await open(page, `/?q=${encodeURIComponent(gameTitle)}`);
-  await expect(page.getByRole("link", { name: gameTitle })).toHaveCount(2);
+  await open(page, `/?q=${encodeURIComponent(GAME)}`);
+  await expect(page.getByRole("link", { name: GAME })).toHaveCount(2);
 });
 
 test("搜索没找到就带着关键词去新建", async ({ page }) => {

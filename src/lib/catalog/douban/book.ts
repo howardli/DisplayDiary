@@ -3,6 +3,7 @@
 
 import * as cheerio from "cheerio";
 import { normalizeDate } from "../../core/partial-date.ts";
+import { normalizeIsbn } from "../../core/isbn.ts";
 import { sanitizeAttributes } from "../sanitize.ts";
 import { BUILT_IN } from "../../templates/built-in.ts";
 import { FORMAT_KEY } from "../../templates/definition.ts";
@@ -149,14 +150,6 @@ export function normalizeBinding(label: string): string | null {
   if (known) return known[1];
   if (/盒装|盒裝|box/i.test(text)) return "盒装";
   if (/套装|套裝|\bset\b/i.test(text)) return "套装";
-  return null;
-}
-
-/** ISBN 只留下数字和末尾的 X。位数不对的当作没有。 */
-export function normalizeIsbn(text: string | null | undefined): string | null {
-  const digits = (text ?? "").replace(/[^0-9Xx]/g, "").toUpperCase();
-  if (digits.length === 13 && /^97[89]/.test(digits)) return digits;
-  if (digits.length === 10) return digits;
   return null;
 }
 

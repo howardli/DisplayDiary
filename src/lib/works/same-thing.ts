@@ -1,10 +1,9 @@
 // 自己录的时候判断“是不是同一样东西”，也就是该不该归到同一个作品下。
-// 作品用户看不见，录重了也没法收拾，所以归类的活由系统干：保存时按这里的规矩找已有的作品（见 save.ts），
-// 联想底下“给《X》加一个自己的版本”那一行也按它认（见 title-picker.tsx）；目录里新收录了一样东西时，
-// 各空间自己录的同一样东西也按它认出来归过去（见 catalog/adopt.ts）。
+// 归不归由用户说了算：联想底下“给《X》加一个自己的版本”那一行按它认（见 title-picker.tsx）；
+// 自己录的东西找得到同一样已有的，藏品上一直提示，点了“并过去”才并（见 items/queries/merge.ts 和 items/mutations.ts）。
 // 导入时只有游戏按标题归成一个作品（见 launchbox/editions.ts 的 groupByTitle）；目录里的书和唱片一个条目一个作品、一个版本，不归并
 // （见 catalog/store/subjects.ts）。只比资料、不连数据库，浏览器里也能加载。
-// 相对路径带着扩展名：目录的脚本要用 node 直接加载这个文件（见 catalog/adopt.ts）。
+// 相对路径带着扩展名：目录的脚本要用 node 直接加载这个文件（见 catalog/launchbox/editions.ts）。
 
 import { normalizeKey, romanDigit, samePerson, titleKey } from "./title-keys.ts";
 import type { Attributes } from "../templates/validation.ts";
@@ -110,7 +109,7 @@ export function sameAttributes(mine: Attributes, theirs: Attributes): boolean {
 const CODE_KEYS = ["isbn", "barcode"] as const;
 
 // 条码比的时候去掉分隔符、不分大小写（手填的可能带着连字符）
-const codeOf = (value: unknown): string =>
+export const codeOf = (value: unknown): string =>
   typeof value === "string" ? value.toUpperCase().replace(/[^0-9A-Z]/g, "") : "";
 
 // 一项取值的长相：数组排好序再比，先后不算
@@ -118,11 +117,11 @@ const look = (value: unknown): string =>
   JSON.stringify(Array.isArray(value) ? [...value].sort() : value);
 
 /**
- * 自己填的一个版本是不是目录里的这一个。两种情况算：
+ * 自己录的一个版本是不是已有的这一个。两种情况算：
  * - 条码一样（书的 ISBN、唱片和游戏的条码）；
- * - 自己填了的每一项，目录的这个版本上都有、而且一样。只看自己填了的：目录里的资料更全，多出来的不算数。
- *   自己填了形态、目录的没带，就算不一样：那是“目录的版本加上自己选的形态”（见录入表单的 chooseFormat）。
- * 对得上几个由调用的人数：恰好一个才换过去，对不上或者分不清就不动（见 catalog/adopt.ts）。
+ * - 自己填了的每一项，已有的这个版本上都有、而且一样。只看自己填了的：目录里的资料更全，多出来的不算数。
+ *   自己填了形态、目录的没带，就算不一样：那是“目录的版本加上自己选的形态”（见录入表单的 formatChosen）。
+ * 对得上几个由调用的人数：恰好一个才换过去，对不上或者分不清就不动（见 items/mutations.ts 的 mergeOwnThing）。
  */
 export function sameRelease(mine: Record<string, unknown>, theirs: Record<string, unknown>): boolean {
   if (CODE_KEYS.some((key) => codeOf(mine[key]) && codeOf(mine[key]) === codeOf(theirs[key]))) {

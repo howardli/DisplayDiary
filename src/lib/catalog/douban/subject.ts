@@ -3,7 +3,8 @@
 // 取页面和下封面的规矩和导入脚本一样，写在 douban/live.ts 里；一次一个、被拦就停也在那里。
 // 数据库连接由调用方传入，fetch 和写库的函数也可以换成假的，方便测试。
 
-import { normalizeIsbn, parseSubjectPage } from "./book.ts";
+import { ISBN_SOURCE, normalizeIsbn } from "../../core/isbn.ts";
+import { parseSubjectPage } from "./book.ts";
 import { lookupBookByIsbn } from "./isbn.ts";
 import type { DoubanLink } from "./link.ts";
 import { parseMusicSubjectPage } from "./music.ts";
@@ -51,7 +52,7 @@ export async function findImportedByLink(db: Db, link: DoubanLink): Promise<Impo
     link.kind === "music"
       ? await findEdition(db, "douban-music", link.subjectId)
       : "isbn" in link
-        ? await findEdition(db, "isbn", normalizeIsbn(link.isbn) ?? link.isbn)
+        ? await findEdition(db, ISBN_SOURCE, normalizeIsbn(link.isbn) ?? link.isbn)
         : await findEdition(db, "douban", link.subjectId);
   if (!edition) return null;
   const coverMediaId = await findCoverId(db, edition.editionId);

@@ -17,8 +17,8 @@ export async function validate(saving: Saving): Promise<SaveRefusal | null> {
   saving.itemAttributes = itemLayer.ok ? itemLayer.value : {};
 
   // ---------- 关联作品 ----------
-  // 关联是作品的属性。表单里出了关联的编辑器时才带清单来，带了才按它改。
-  // 归到自己录的已有作品下时，新填的关联只往上加（见 write.ts）。
+  // 关联是作品的属性。表单里出了关联的编辑器时才带清单来，带了才按它改：
+  // 新建作品和修改自己录的作品时有编辑器；选的是已有的作品时没有，那一层不动。
   const relations = payload.relations;
   if (relations && relations.length > 0) {
     const ids = [...new Set(relations.map((relation) => relation.toWorkId))];

@@ -1,13 +1,13 @@
 "use server";
 
-// 藏品的服务器操作：保存、删除。录入表单和详情页上的按钮调用。只能在服务器端使用。
+// 藏品的服务器操作：保存、删除、把自己录的东西并到已有的下面。录入表单和详情页上的按钮调用。只能在服务器端使用。
 import { redirect } from "next/navigation";
 import { withSaved } from "../add/flow.ts";
 import { isSitePath, safeNextPath } from "../auth/safe-redirect.ts";
 import { EXPIRED, inSpace } from "../spaces/guard.ts";
 import { itemPayloadSchema } from "./payload.ts";
 import { saveItem } from "./save/index.ts";
-import { deleteItem } from "./mutations.ts";
+import { deleteItem, mergeOwnThing } from "./mutations.ts";
 
 export interface SaveState {
   error?: string;
@@ -44,7 +44,7 @@ export async function saveItemAction(
       redirect(withSaved(continueTo, result.id, parsed.data.title, result.note));
     }
 
-    // 保存时系统替人认了亲的，到详情页上说一声
+    // 保存时系统替人做了什么（用的是已有的版本），到详情页上说一声
     redirect(result.note ? `/items/${result.id}?note=${result.note}` : `/items/${result.id}`);
   }, { error: `${EXPIRED}后再保存` });
 }
@@ -61,4 +61,28 @@ export async function deleteItemAction(formData: FormData): Promise<void> {
     const back = formData.get("back");
     redirect(back ? safeNextPath(back) : "/");
   }, undefined);
+}
+
+export interface MergeState {
+  // 并过去了：说一声并到了哪一样下面
+  merged?: string;
+  error?: string;
+}
+
+/**
+ * 把自己录的一样东西并到已经有的那样东西下：详情页上的提示里点了“并过去”（见 mutations.ts 的 mergeOwnThing）。
+ * 并到哪一样只能从找出来的那几样里挑，服务器上再认一遍，不认表单报上来的。
+ */
+export async function mergeThingAction(
+  _previous: MergeState,
+  formData: FormData,
+): Promise<MergeState> {
+  return inSpace(async (spaceId) => {
+    const result = await mergeOwnThing(
+      spaceId,
+      String(formData.get("own") ?? ""),
+      String(formData.get("target") ?? ""),
+    );
+    return result.ok ? { merged: `并过去了：现在挂在《${result.title}》下面。` } : { error: result.error };
+  }, { error: `${EXPIRED}后再试` });
 }

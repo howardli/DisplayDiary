@@ -5,11 +5,20 @@
 //
 // 图片是代码生成的渐变色块，长宽比各不相同，用来看排版够用了。
 // 录入只能在盒子里进行，所以先按类别建四个盒子（唱片、游戏、书、杂物），再把示例藏品录进各自的盒子。
+// 书、唱片、游戏先在公共目录里找（和录入表单一样，先从目录里找，找不到再自己填）：
+// 找得到就从目录里选，资料和封面都是目录里的，所以先照 README 把目录导进来（catalog:games、catalog:books、catalog:music）；
+// 找不到的那几件点联想底下的“新建”自己填，填的是下面每件的 work、edition 里写的那些。
 // 注意：它会往你指定的那个应用的数据里加十几条示例藏品，想清楚了再跑。
 import { chromium, type Page } from "@playwright/test";
 import { gradientPng } from "./lib/demo-images.mts";
-import { BUILT_IN, type BuiltInTemplateId, FREE_TEMPLATE } from "../src/lib/templates/built-in.ts";
-import { FORMAT_LABELS, type FieldDef, type Format, type Layer, type TemplateDef } from "../src/lib/templates/definition.ts";
+import { BUILT_IN, type BuiltInTemplateId } from "../src/lib/templates/built-in.ts";
+import {
+  FORMAT_LABELS,
+  type FieldDef,
+  type Format,
+  type Layer,
+  type TemplateDef,
+} from "../src/lib/templates/definition.ts";
 import { layerFields } from "../src/lib/templates/values.ts";
 
 const args = process.argv.slice(2);
@@ -63,26 +72,27 @@ const image = (
 // 模板某一层里各个字段的取值：多选的字段给几个值，其余的给一个
 type FieldValues = Record<string, string | string[]>;
 
-// 一件示例藏品，按录入表单上的样子写：类别、形态、作品和版本两层的字段（键是字段的 key）、
-// 你手里这一份的事（入手日期、备注）、照片
+// 一件示例藏品，按录入表单上的样子写：类别、标题、你手里这一份的事（入手日期、备注）、照片。
+// 书、唱片、游戏的标题先在公共目录里找，找得到就从目录里选，基本信息和版本都是目录里带出来的；
+// 找不到就自己填，填的是 work、edition 里写的（键是字段的 key）
 interface DemoItem {
   category: DemoCategory;
-  format?: Format;
+  // 标题用的是 LaunchBox 和豆瓣上的写法，才找得到目录里的那一个
   title: string;
+  // 这样子东西在目录里有好几个版本时挑哪一个，写卡片上的那个词（比如 Switch）；不写就挑排在最前的
+  version?: string;
+  // 目录里的版本没带形态时（电脑上的游戏就是这样）替它选的形态。版本自己带着形态时选不了，这一项不起作用
+  format?: Format;
   work?: FieldValues;
   edition?: FieldValues;
   common?: { acquiredAt?: string; notes?: string };
   images: DemoImage[];
 }
 
-// 选了书籍、唱片、游戏这些类别，必须写的只有标题；模板里的字段（作者、平台、媒体格式，连同出版社、地区、
-// 版本名）都是选填的，想填再填，从目录里选中作品和版本时它们带着值出现。价格、新旧、放在哪儿写在备注里。
-// 示例里字段和备注都填了，用来看卡片上的小标签和详情页上的表。
 const DEMO_ITEMS: DemoItem[] = [
   {
     category: "game",
-    format: "physical",
-    title: "塞尔达传说 王国之泪",
+    title: "The Legend of Zelda: Tears of the Kingdom",
     work: { developer: "Nintendo", firstReleaseYear: "2023" },
     edition: { platform: ["switch"], editionName: "标准版", region: "hk-zh" },
     // 你手里这一份的事（价格、新旧、放在哪儿）随手写在备注里
@@ -95,16 +105,17 @@ const DEMO_ITEMS: DemoItem[] = [
   },
   {
     category: "game",
-    format: "digital",
-    title: "赛博朋克 2077",
+    title: "Cyberpunk 2077",
     work: { developer: "CD PROJEKT RED", firstReleaseYear: "2020" },
     edition: { platform: ["steam"], editionName: "终极版" },
+    // 电脑上的版本：数字版，上传的图是版本的封面
+    version: "PC",
+    format: "digital",
     common: { acquiredAt: "2024-06-01", notes: "Steam 上买的，199 元" },
     images: [image(600, 900, "amber")],
   },
   {
     category: "music",
-    format: "physical",
     title: "Random Access Memories",
     work: { artist: "Daft Punk" },
     edition: { mediaFormat: "lp", label: "Columbia", region: "us" },
@@ -113,7 +124,6 @@ const DEMO_ITEMS: DemoItem[] = [
   },
   {
     category: "music",
-    format: "physical",
     title: "范特西",
     work: { artist: "周杰伦" },
     edition: { mediaFormat: "cd", region: "tw" },
@@ -122,21 +132,11 @@ const DEMO_ITEMS: DemoItem[] = [
   },
   {
     category: "book",
-    format: "physical",
     title: "三体",
     work: { author: "刘慈欣" },
     edition: { publisher: "重庆出版社", language: "zh-hans", publishDate: "2008", binding: "paperback" },
     common: { acquiredAt: "2019-10-05", notes: "93 元\n书房 · 第三层" },
     images: [image(600, 900, "rose")],
-  },
-  {
-    category: "book",
-    format: "physical",
-    title: "The Design of Everyday Things",
-    work: { author: "Don Norman", originalLanguage: "英文" },
-    edition: { publisher: "Basic Books", language: "en", binding: "hardcover" },
-    common: { notes: "近全新，有作者的签名，145 元" },
-    images: [image(620, 930, "teal")],
   },
   // 下面这些自由添加：不选类别，想记的都写在备注里
   {
@@ -190,7 +190,6 @@ const DEMO_ITEMS: DemoItem[] = [
   // 故意不放图片，用来看没有封面时的样子
   {
     category: "book",
-    format: "physical",
     title: "沙丘",
     work: { author: "Frank Herbert" },
     edition: { publisher: "读客文化", language: "zh-hans", binding: "paperback" },
@@ -223,15 +222,16 @@ async function pickOption(page: Page, field: FieldDef, value: string): Promise<v
   await page.keyboard.press("Escape");
 }
 
+// 自己填时按模板里的字段填某一层：多选的从列表里挑，下拉的选，日期从面板上选，其余的打字
 async function fillLayer(
   page: Page,
-  category: TemplateDef,
+  template: TemplateDef,
   layer: Layer,
   values: FieldValues,
 ): Promise<void> {
   for (const [key, raw] of Object.entries(values)) {
-    const field = layerFields(category, layer).find((candidate) => candidate.key === key);
-    if (!field) throw new Error(`${category.id} 的 ${layer} 层没有字段 ${key}`);
+    const field = layerFields(template, layer).find((candidate) => candidate.key === key);
+    if (!field) throw new Error(`${template.id} 的 ${layer} 层没有字段 ${key}`);
     const value = Array.isArray(raw) ? raw : [raw];
     if (field.kind === "multiselect") {
       for (const item of value) await pickOption(page, field, item);
@@ -274,27 +274,87 @@ async function pickDate(page: Page, label: string, value: string): Promise<void>
   await picker.waitFor({ state: "hidden" });
 }
 
-async function addItem(page: Page, item: DemoItem, boxId: string): Promise<void> {
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * 书、唱片、游戏先从目录里选：在联想里找标题一模一样的那一行，点它。
+ * 这样子东西有好几个版本时先挑是哪一个：按 version 写的挑，没写就挑排在最前的。
+ * 目录里没有这样东西时返回 false。
+ */
+async function pickFromCatalog(page: Page, item: DemoItem): Promise<boolean> {
+  await page.getByLabel("标题", { exact: true }).fill(item.title);
+  const list = page.getByRole("listbox", { name: "已经录过的" });
+  const row = list
+    .getByRole("option", { name: new RegExp(`^${escapeRegExp(item.title)}\\s`) })
+    .first();
+  // 联想要等一小会儿才出来；等不到就是目录里没有
+  const found = await row.waitFor({ state: "visible", timeout: 8000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!found) return false;
+  await row.click();
+
+  const chooser = page.getByRole("group", { name: "版本" });
+  if (await chooser.isVisible()) {
+    const wanted = item.version
+      ? chooser.getByRole("button", { name: item.version, exact: true })
+      : null;
+    const tile = wanted && (await wanted.count()) > 0 ? wanted : chooser.getByRole("button").first();
+    await tile.click();
+  }
+  return true;
+}
+
+/**
+ * 目录里没有这样东西：点联想底下的“新建《标题》”，模板里的字段就都出来了（标题已经填好了），交回 true。
+ * 列表里没有这一行时交回 false。
+ */
+async function startHandFilling(page: Page, item: DemoItem): Promise<boolean> {
+  const row = page
+    .getByRole("listbox", { name: "已经录过的" })
+    .getByRole("option", { name: new RegExp(`^新建《${escapeRegExp(item.title)}》`) });
+  if (!(await row.isVisible())) return false;
+  await row.click();
+  return true;
+}
+
+/** 录一件示例藏品。书、唱片、游戏在目录里找不到、又没法自己填时什么都不录，返回 false。 */
+async function addItem(page: Page, item: DemoItem, boxId: string): Promise<boolean> {
   const free = item.category === "other";
-  // 自由添加没有模板，按 FREE_TEMPLATE 走：它没有作品和版本，名字那一栏叫“名称”
-  const category = item.category === "other" ? FREE_TEMPLATE : BUILT_IN[item.category];
+  // 书、唱片、游戏是不是自己填的（目录里没有）
+  let handFilled = false;
   // 录入只能在盒子里进行：表单的网址上带着盒子，新藏品放进它
   await page.goto(`${base}/items/new?box=${boxId}`);
   await settle(page);
 
-  // 自由添加是默认的，不用选
-  if (!free) await page.getByRole("radio", { name: category.label }).click();
-  await page.getByLabel(category.hasEdition ? "标题" : "名称", { exact: true }).fill(item.title);
-  // 点一下标题栏，让联想列表收起来，免得挡住下面的控件
-  await page.getByRole("heading", { name: "录入藏品" }).click();
-  // 模板里的字段都是选填的，收在“更多信息”里；形态也在里面，默认是实体。数字版的先改形态，再填版本
-  await openDetails(page);
-  if (item.format === "digital") {
-    await page.getByRole("radio", { name: FORMAT_LABELS.digital }).click();
+  if (free) {
+    // 自由添加是默认的，不用选；它没有模板（按 FREE_TEMPLATE 走），名字那一栏叫“名称”
+    await page.getByLabel("名称", { exact: true }).fill(item.title);
+    // 点一下标题栏，让输入框失焦
+    await page.getByRole("heading", { name: "录入藏品" }).click();
+  } else {
+    // 自由添加是默认的，先换成那个类别
+    await page.getByRole("radio", { name: item.category === "game" ? "游戏" : item.category === "music" ? "唱片" : "书籍" }).click();
+    // 目录里有就从目录里选，资料和封面都是目录里的；没有就自己填
+    if (!(await pickFromCatalog(page, item))) {
+      if (!(await startHandFilling(page, item))) return false;
+      handFilled = true;
+    }
   }
-  if (category.hasEdition) {
-    await fillLayer(page, category, "work", item.work ?? {});
-    await fillLayer(page, category, "edition", item.edition ?? {});
+
+  // 模板里的字段都是选填的，收在“更多信息”里。新打开的表单它是收着的，填之前先点开
+  await openDetails(page);
+  // 目录里的版本没带形态时替它选一个；带着形态时那一排只能看，选不了，就不用管
+  if (item.format) {
+    const shape = page.getByRole("radio", { name: FORMAT_LABELS[item.format] });
+    if (await shape.isEnabled()) await shape.click();
+  }
+  // 自己填的：按模板里的字段填作品和版本两层。数字版的先改了形态再填版本
+  if (handFilled) {
+    const template = BUILT_IN[item.category as BuiltInTemplateId];
+    await fillLayer(page, template, "work", item.work ?? {});
+    await fillLayer(page, template, "edition", item.edition ?? {});
   }
 
   const common = item.common ?? {};
@@ -313,6 +373,7 @@ async function addItem(page: Page, item: DemoItem, boxId: string): Promise<void>
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.waitForURL(/\/items\/[0-9a-f-]{36}$/);
   await settle(page);
+  return true;
 }
 
 // 这个标题的藏品是不是已经录过了。重复运行这个脚本时，录过的会跳过。
@@ -321,8 +382,6 @@ async function alreadyAdded(page: Page, title: string): Promise<boolean> {
   await settle(page);
   return (await page.getByRole("link", { name: title, exact: true }).count()) > 0;
 }
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // 首页上每个盒子是一格链接，读出来的名字是“盒子名，几件”，地址是 /boxes/编号。返回编号，没有这个盒子时返回 null
 async function boxId(page: Page, name: string): Promise<string | null> {
@@ -378,7 +437,10 @@ try {
     const boxId = boxes.get(item.category);
     // DEMO_BOXES 给每个类别都建了盒子，一定查得到
     if (!boxId) throw new Error(`没有给“${item.category}”建盒子`);
-    await addItem(page, item, boxId);
+    if (!(await addItem(page, item, boxId))) {
+      console.log(`${progress} 没录上：${item.title}`);
+      continue;
+    }
     added += 1;
     console.log(`${progress} 已录入：${item.title}`);
   }

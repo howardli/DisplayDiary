@@ -51,7 +51,7 @@ function DoubanSearchRow({
   );
 }
 
-/** 贴在列表最底下的那一行：新建《关键词》。已经有同名的了，它就变成“给《关键词》加一个自己的版本”。 */
+/** 贴在列表最底下的那一行：新建《关键词》。已经有同名的了，它就变成“给《关键词》加一个自己的版本”，上面再贴一行“不是它？新建”。 */
 function NewRow({
   keyword,
   sameName,
@@ -69,41 +69,63 @@ function NewRow({
   onCreateNew?: (keyword: string) => void;
   collapse: () => void;
 }) {
+  // 跨类别找的时候，新建要换个地方填；在表单里把字段展开自己填（见 form-transitions.ts 的 newStarted），没有这一步时只要把列表收起来
+  const createNew = () => {
+    if (onCreateNew) onCreateNew(keyword);
+    else collapse();
+  };
   return (
-    // 贴在列表底下：结果再多，不用滚动也能新建
-    <li role="option" aria-selected={false} className="sticky bottom-0 bg-popover">
-      {sameName ? (
-        // 进了表单当是在它下面新增版本：基本信息用已有的，只填版本自己的
-        <button
-          type="button"
-          onMouseDown={(event) => {
-            event.preventDefault();
-            onPickWork(sameName);
-          }}
-          className={newRowClass}
-        >
-          <PlusIcon className="size-4 shrink-0" />
-          给《{keyword}》加一个自己的版本
-        </button>
-      ) : (
-        <button
-          type="button"
-          onMouseDown={(event) => {
-            event.preventDefault();
-            // 跨类别找的时候，新建要换个地方填；在表单里只要把列表收起来
-            if (onCreateNew) onCreateNew(keyword);
-            else collapse();
-          }}
-          className={newRowClass}
-        >
-          <PlusIcon className="size-4 shrink-0" />
-          新建《{keyword}》
-          {nothingFound && (
-            <span className="text-xs text-muted-foreground">还没有录过</span>
-          )}
-        </button>
+    <>
+      {sameName && (
+        // 名字一样、其实是另一样东西的（同名的书、别的机器上的游戏）也从这儿新建，不被“加一个自己的版本”那一行挡住。
+        // 这一行不是可以选的项，所以不给 option 的角色
+        <li>
+          <button
+            type="button"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              createNew();
+            }}
+            className={cn(newRowClass, "text-xs text-muted-foreground")}
+          >
+            <PlusIcon className="size-4 shrink-0" />
+            不是它？新建《{keyword}》
+          </button>
+        </li>
       )}
-    </li>
+      {/* 贴在列表底下：结果再多，不用滚动也能新建 */}
+      <li role="option" aria-selected={false} className="sticky bottom-0 bg-popover">
+        {sameName ? (
+          // 进了表单当是在它下面新增版本：基本信息用已有的，只填版本自己的
+          <button
+            type="button"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              onPickWork(sameName);
+            }}
+            className={newRowClass}
+          >
+            <PlusIcon className="size-4 shrink-0" />
+            给《{keyword}》加一个自己的版本
+          </button>
+        ) : (
+          <button
+            type="button"
+            onMouseDown={(event) => {
+              event.preventDefault();
+              createNew();
+            }}
+            className={newRowClass}
+          >
+            <PlusIcon className="size-4 shrink-0" />
+            新建《{keyword}》
+            {nothingFound && (
+              <span className="text-xs text-muted-foreground">还没有录过</span>
+            )}
+          </button>
+        )}
+      </li>
+    </>
   );
 }
 

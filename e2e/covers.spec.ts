@@ -8,12 +8,12 @@ import {
   createBox,
   listen,
   open,
-  openDetails,
   openForm,
   openSharedBox,
   runScript,
   waitForUploads,
 } from "./helpers";
+import { catalogAlbum, catalogBook, importCatalog, pickFromCatalog } from "./fixtures";
 
 // 封面的显示规矩：
 // - 栏位是固定大小的：一行里的栏位都一样，形状按类别来定（书 7:10、唱片方、其余 3:4；混着几类的一行用 3:4）。
@@ -354,6 +354,12 @@ const itemUrls = new Map<string, string>();
 test.beforeAll(async () => {
   const server = await startCoverServer();
   covers = server;
+  // 这几件都从目录里选，所以先进公共目录：
+  // 这几本没有封面的书和一张唱片也先进公共目录，走真实的导入脚本，不带封面
+  await importCatalog("books", ["一", "二", "三"].map((n, index) =>
+    catalogBook(`${stamp}${index}`, `${BOOK} ${n}`, "某人"),
+  ));
+  await importCatalog("music", [catalogAlbum(`${stamp}${9}`, MUSIC, "某人")]);
   await importFromJson(
     Object.entries(SHAPES).map(([platform, { width, height }], index) => ({
       databaseId: `${stamp}${index}`,
@@ -390,18 +396,10 @@ async function saveVersion(page: Page, shape: Shape) {
   remember(page, shape.label);
 }
 
-/** 填标题，顺手把标题底下弹出来的联想列表收起来（它挡着下面的字段）。 */
-async function fillTitle(page: Page, title: string) {
-  await page.getByLabel("标题", { exact: true }).fill(title);
-  await page.getByRole("heading", { name: "录入藏品" }).click();
-}
-
-/** 录一本书：自己填的，没有封面。 */
+/** 录一本书：目录里的，没有封面。 */
 async function saveBook(page: Page, key: string, title: string) {
   await openForm(page, "category=book", boxIdOf(bookBox));
-  await fillTitle(page, title);
-  await openDetails(page);
-  await page.getByLabel("作者").fill("某人");
+  await pickFromCatalog(page, title);
   await saveButton(page).click();
   await expect(page).toHaveURL(ITEM_URL);
   remember(page, key);
@@ -506,17 +504,15 @@ test("再录三本书和一张带照片的唱片", async ({ page }) => {
   bookBox = await createBox(page, `封面测试·书 ${run}`);
   musicBox = await createBox(page, `封面测试·唱片 ${run}`);
 
-  // 书：自己填的，没有封面。三本是给陈列架用的：手机上一行放三本
+  // 书：目录里的，没有封面。三本是给陈列架用的：手机上一行放三本
   await saveBook(page, "书一", `${BOOK} 一`);
   await saveBook(page, "书二", `${BOOK} 二`);
   await saveBook(page, "书三", `${BOOK} 三`);
 
   // 唱片：拍了一张方形的照片当封面
   await openForm(page, "category=music", boxIdOf(musicBox));
-  await fillTitle(page, MUSIC);
-  await openDetails(page);
-  await page.getByLabel("艺术家").fill("某人");
-  await page.getByLabel("媒体格式").selectOption("cd");
+  // 目录里的唱片，没有封面；这个版本什么介质都没记，形态也没带
+  await pickFromCatalog(page, MUSIC);
   await page.locator("input[type=file]").setInputFiles([
     { name: "square.png", mimeType: "image/png", buffer: solidPng(600, 600, [60, 120, 200]) },
   ]);

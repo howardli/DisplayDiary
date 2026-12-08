@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { PencilIcon } from "lucide-react";
 import { DeleteItemButton } from "@/components/item-detail/delete-item-button";
 import { ItemNotice } from "@/components/item-detail/item-notice";
+import { MergeOffer } from "@/components/item-detail/merge-offer";
 import { PageHeading } from "@/components/shared/page-bits";
 import { PhotoGallery, type GalleryPhoto } from "@/components/item-detail/photo-gallery";
 import { slotRatioFor } from "@/lib/images/layout";
@@ -18,7 +19,7 @@ import { workNames } from "@/lib/works/names";
 import { requestSpace } from "@/lib/spaces/guard";
 import { TemplateSet, templateOf } from "@/lib/templates/model";
 import { listTemplates } from "@/lib/templates/queries";
-import { getItemDetail } from "@/lib/items/queries/detail";
+import { getItemDetailWithMerge } from "@/lib/items/queries/detail";
 import { FREE_TEMPLATE } from "@/lib/templates/built-in";
 import type { Format } from "@/lib/templates/definition";
 import { isFormat } from "@/lib/templates/values";
@@ -55,15 +56,17 @@ async function ItemContent({
 }) {
   const spaceId = await requestSpace();
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  // 保存时系统替人做了什么（手填的那样东西其实之前录过，归到了它下面）：网址上带着，页面上说一声
+  // 保存时系统替人做了什么（填的版本之前就有了，用的是它）：网址上带着，页面上说一声
   const note = parseSaveNote(query.note);
   const [detail, templates] = await Promise.all([
-    getItemDetail(spaceId, id),
+    getItemDetailWithMerge(spaceId, id),
     listTemplates(spaceId),
   ]);
   if (!detail) notFound();
 
   const { item, work, edition } = detail;
+  // 挂的是自己录的东西：它可能就是已经有的哪几样，页面上一直提示，点了才并（见 merge-offer.tsx）
+  const ownThing = work?.ownerSpaceId === spaceId ? { workId: work.id, title: work.title } : null;
   // 没有照片时显示的封面：版本的官方封面，版本没有再用作品的
   const fallback = detail.editionCover ?? detail.workCover;
   // 所在的类别用的模板。自由添加的没有，按 FREE_TEMPLATE 走，这样下面读字段的代码只有一套
@@ -109,6 +112,9 @@ async function ItemContent({
 
         {/* 这一句留在 ItemNotice 自己的状态里：网址上的参数去掉以后页面会重新渲染，不能跟着一起没了 */}
         <ItemNotice key={item.id} text={note ? saveNoteText(note) : undefined} />
+
+        {/* 一直挂着：并过去了那一句结果要留在它自己的状态里，刷新以后还在 */}
+        <MergeOffer own={ownThing} candidates={detail.mergeCandidates} />
 
         <ItemBadges detail={detail} template={template} format={format} />
 

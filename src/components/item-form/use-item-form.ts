@@ -22,8 +22,11 @@ import {
   afterCategoryChange,
   anotherPicked,
   baseChosen,
+  choosingWhileEditing,
   editionPicked,
+  editionPickedWhileEditing,
   formatChosen,
+  newStarted,
   ownVersionStarted,
   switchStarted,
   titleChanged,
@@ -98,6 +101,8 @@ export interface FormActions {
   repoint: (edition: EditionLookup) => void;
   // 改了标题：在已有的东西下填着的时候改回“新建”；编辑时就是改名
   changeTitle: (title: string) => void;
+  // 点了联想底下的“新建《标题》”：名字就是它，其余的自己填
+  createNew: (title: string) => void;
 }
 
 function useFormActions({
@@ -118,6 +123,10 @@ function useFormActions({
   setForm: (update: (previous: FormState) => FormState) => void;
 }): FormActions {
   const editing = form.id !== undefined;
+  // 编辑时回到挑版本那一步之前的样子：不换了就原样回来（见 swapVersion、pickWork）
+  const beforeSwap = useRef<FormState | null>(null);
+  // 编辑时这件东西还没挂着作品：自由添加的正要改成书、唱片、游戏。也能从联想里选一个挂上去
+  const attaching = (state: FormState) => state.id !== undefined && state.workId === undefined;
 
   const changeCategory = (target: CategoryInfo | null) => {
     const id = target?.id ?? FREE_CATEGORY_ID;
@@ -139,17 +148,31 @@ function useFormActions({
    * 选用一个现成的版本：作品和版本的信息都从它那里来，照片重新开始。
    * 它是另一类标品时，先换成它那个模板的类别：自由添加时贴了一个豆瓣链接，或者在“书籍”里贴了一张唱片的。
    * 从联想里点出来的不会是另一类，那里只列当前类别的作品。
+   * 编辑一件还没挂着作品的东西（自由添加的改成书、唱片、游戏）时，是把它改挂到这个版本上，见 editionPickedWhileEditing。
    */
   const pickEdition = (edition: EditionLookup) => {
     if (edition.templateId !== selected?.templateId) {
       const target = categoryForTemplate(list, edition.templateId);
       if (target) changeCategory(target);
     }
-    set(editionPicked(edition));
+    // 换类别那一步排在前面，这里拿到的是换完以后的状态
+    setForm((previous) =>
+      attaching(previous)
+        ? editionPickedWhileEditing(previous, edition)
+        : { ...previous, ...editionPicked(edition) },
+    );
   };
 
   // 选中了一个作品：它有好几个版本时先挑是哪一个，只有一个就在它下面新增（见 workPicked）
-  const pickWork = (work: WorkLookup) => set(workPicked(work, form));
+  const pickWork = (work: WorkLookup) => {
+    if (attaching(form)) {
+      // 记下现在的样子：挑版本那一步的“不换了”回到还没选的时候
+      beforeSwap.current = form;
+      setForm(() => choosingWhileEditing(form, work));
+      return;
+    }
+    set(workPicked(work, form));
+  };
 
   // 挑版本的那一步点了“自己填”：它读到的版本清单带过来，都是能照着填的
   const newVersion = (bases: EditionBase[] = []) => set(ownVersionStarted(form, template, bases));
@@ -157,7 +180,6 @@ function useFormActions({
   const pickAnother = () => setForm(() => anotherPicked(form, template));
 
   // 编辑时的“换成别的版本”：记下现在的样子，回到挑版本那一步。不换了就原样回来
-  const beforeSwap = useRef<FormState | null>(null);
   const swapVersion = () => {
     beforeSwap.current = form;
     setForm(() => switchStarted(form));
@@ -171,6 +193,7 @@ function useFormActions({
     setForm(() => versionRepointed(form, edition));
   };
   const changeTitle = (title: string) => setForm(() => titleChanged(form, title));
+  const createNew = (title: string) => setForm(() => newStarted(form, title));
 
   return {
     changeCategory,
@@ -184,6 +207,7 @@ function useFormActions({
     keepVersion,
     repoint,
     changeTitle,
+    createNew,
   };
 }
 

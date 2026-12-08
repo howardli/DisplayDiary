@@ -6,8 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { editions, externalIds, works } from "../../../db/schema.ts";
 import type { Database, Tx } from "../../../db/types.ts";
 import type { Attributes } from "../../templates/validation.ts";
-import { adoptOwnThings, nothingAdopted, type Adopted } from "../adopt.ts";
-import { ensureCoverSoftly, removeAdoptedCovers } from "./covers.ts";
+import { ensureCoverSoftly } from "./covers.ts";
 import { sameData } from "./lookup.ts";
 import { retitleItems } from "./shared.ts";
 import type { ImportOptions, ImportOutcome } from "./types.ts";
@@ -39,6 +38,7 @@ export interface CatalogEditionInput {
  * 来源把条目改了名字的：版本挪到该在的那个作品下，作品的标题跟着来源改，指着这些版本的藏品的标题一起换（见 retitleItems）。
  * 一个游戏在各个平台、各个地区的版本就是这么导进来的，见 src/lib/catalog/launchbox/editions.ts。
  * 作品的中文名和别名不归来源管：来源的数据里没有它，这里新建时不写、更新时不碰（见 catalog:aliases --apply）。
+ * 只写目录自己的东西：各空间自己录的和目录里同一样东西的，不在这里并，由人在藏品的详情页上确认（见 src/lib/items/queries/merge.ts）。
  * 入了库就不删：只写、只改。
  */
 export async function importEdition(
@@ -46,15 +46,12 @@ export async function importEdition(
   input: CatalogEditionInput,
   options: ImportOptions = {},
 ): Promise<ImportOutcome> {
-  const { workId, editionId, created, changed, moved, adopted } = await db.transaction(async (tx) => {
+  const { workId, editionId, created, changed, moved } = await db.transaction(async (tx) => {
     const work = await upsertWork(tx, input);
     // 版本：规矩同上
     const edition = await upsertEdition(tx, input, work.workId, work.changed);
     return { workId: work.workId, ...edition };
   });
-
-  // 认亲换掉的自己填的版本带着封面：文件在这里删。放在补封面之前，封面下失败也不留下没人引用的文件
-  await removeAdoptedCovers(adopted);
 
   // 没弄成也不算这一条出错（见 ensureCoverSoftly）：资料已经写进去了，封面留着以后补。
   // 排头那个版本的图没下到时，界面上给这个作品显示的图取它别的有封面的版本，不用另外补
@@ -78,13 +75,12 @@ interface WrittenWork {
   changed: boolean;
 }
 
-/** 写进去的版本：它的编号、这次新建了没有、有没有东西变了、挪没挪，和认亲的结果（见 adopt.ts）。 */
+/** 写进去的版本：它的编号、这次新建了没有、有没有东西变了、挪没挪。 */
 interface WrittenEdition {
   editionId: string;
   created: boolean;
   changed: boolean;
   moved: boolean;
-  adopted: Adopted;
 }
 
 /** 作品：导过就和手里的比一比，不一样才写；没导过就新建。 */
@@ -208,7 +204,6 @@ async function upsertEdition(
       created: false,
       changed: workChanged || !same || moved,
       moved,
-      adopted: nothingAdopted(),
     };
   }
 
@@ -225,9 +220,7 @@ async function upsertEdition(
       raw: input.raw,
     })
     .onConflictDoNothing();
-  // 目录里新收录了这个游戏（或者它在又一个平台上的版本）：各空间自己录的同一样东西并过来，见 adopt.ts
-  const adopted = await adoptOwnThings(tx, workId);
-  return { editionId: edition.id, created: true, changed: true, moved: false, adopted };
+  return { editionId: edition.id, created: true, changed: true, moved: false };
 }
 
 /**

@@ -170,7 +170,7 @@ describe("贴一个豆瓣的条目链接，收录进公共目录", () => {
 
     expect(result).toMatchObject({ status: "found", coverMissing: false });
     expect(douban.calls[0].url).toBe(MUSIC_URL);
-    // 解析出来的那一条原样交给 importMusic 去归专辑、写目录
+    // 解析出来的那一条原样交给 importMusic 写进目录（一个条目一个作品、一个版本）
     expect(importer.calls[0]).toMatchObject({
       subjectId: "1406522",
       title: "叶惠美",

@@ -4,7 +4,8 @@
 //   唱片：按当初从豆瓣读到的资料（external_ids.raw）重新算流派和说明，补上版本层的形态、媒体格式、版本名、发行日期、厂牌、条形码
 //   书：装帧归到模板里的几种装帧上
 //   两样的作品都跟着条目重算（planWork）：标题、基本信息、热度，唱片的别名从“又名”里来。只算作品名下就这一个条目的，
-//   目录里一个条目一个作品（见 store/subjects.ts）；以前并到一起的（名下好几个条目）不跟着其中一个换，不动
+//   目录里一个条目一个作品（见 store/subjects.ts）；以前并到一起的，迁移 0023 每个只留了评价人数最多的那一条。
+//   万一还有名下好几个条目的（手工并进去的），不跟着其中一个换，不动
 // 游戏不在这儿：它们的资料在 LaunchBox 的数据包里，用 npm run catalog:games -- --refresh 重套。
 
 import { musicFromRaw, toMusicRelease, withEditionName } from "./douban/music-release.ts";
@@ -129,7 +130,7 @@ export interface MusicState {
   attributes: Record<string, unknown>;
   // 它挂着的那个作品的标题：版本名按它算（见 music-release.ts 的 withEditionName）
   workTitle: string;
-  // 那个作品现在存着的资料。不给的是以前并到一起的：不跟着这一个条目重算
+  // 那个作品现在存着的资料。不给的是名下不止这一个条目的（见 store/subjects.ts 的 followsSubject）：不跟着这一个条目重算
   work?: WorkState;
 }
 

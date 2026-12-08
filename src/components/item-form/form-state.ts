@@ -95,6 +95,9 @@ export interface FormState {
   editionSource: Source | null;
   // 选中的东西来自哪里，还没选中时是 null
   workSource: Source | null;
+  // 点了联想底下的“新建《标题》”，剩下的自己填。自带的模板（书籍、唱片、游戏）一开头只出标题，点了它字段才出来
+  // （见 form-layout.ts 的 pickFirst）
+  handEntry: boolean;
   // 选中的作品一共有几个可以选的版本。“换一个版本”还是“自己填一个新版本”看它
   versionCount: number;
   // 自己填版本时，这样东西名下能照着填的版本；baseId 是现在照着的是哪一个，没照着时是 null
@@ -196,6 +199,7 @@ export function emptyState(category: string, template?: TemplateDef): FormState 
     editionCover: null,
     editionSource: null,
     workSource: null,
+    handEntry: false,
     versionCount: 0,
     bases: [],
     baseId: null,
@@ -276,6 +280,7 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
     editionCover: initial.editionCoverMediaId ? storedCover(initial.editionCoverMediaId) : null,
     editionSource: initial.editionSource ?? null,
     workSource: initial.workSource ?? null,
+    handEntry: false,
     versionCount: initial.versionCount ?? 0,
     // 页面读好的版本清单，自己填时就是能照着填的那几个
     bases: (initial.editions ?? []).map(baseOf),

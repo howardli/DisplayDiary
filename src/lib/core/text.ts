@@ -5,7 +5,7 @@ export const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /**
  * 按 LIKE 的模式找一段文字之前先转义：模式里 \、%、_ 各有各的意思，要按原样找它们时得先转义。
- * 搜藏品、找同一样东西、把目录里的东西并过去都用它（见 items/queries/sql.ts、catalog/adopt.ts）。
+ * 搜藏品、找同一样东西都用它（见 items/queries/sql.ts、items/queries/merge.ts）。
  */
 export const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 

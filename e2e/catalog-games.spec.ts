@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "./test";
 import { solidPng } from "./images";
-import { fact, listen, open, openDetails, openForm, runScript } from "./helpers";
+import { brought, fact, listen, open, openDetails, openForm, runScript } from "./helpers";
 
 type Rgb = [number, number, number];
 
@@ -164,6 +164,8 @@ async function catalogAliases(aliases?: string[], without?: string[]) {
 
 // 封面的地址前后要一致，刷新才会认得出“还是原来那张”，所以这个图片服务开到全部测试结束才关
 let covers: { base: string; close: () => Promise<void> } | undefined;
+// 照着目录里的版本填出来的那个数字版上挂着的那一件，最后一条用例用
+let digitalUrl = "";
 
 test.beforeAll(async () => {
   covers = await startCoverServer();
@@ -801,6 +803,7 @@ test("目录里没带形态的版本，选了形态就是照着它填一个自�
   await expect(fact(page, "测试发行商")).toBeVisible();
   await expect(page.getByText("版本资料是你自己填的")).toBeVisible();
   await expect(page.getByText("这样东西是你自己录的")).toHaveCount(0);
+  digitalUrl = page.url();
 
   // 再录一件：挑版本时分两组，目录里的在前、自己填的在后。这样东西现在有 11 个版本了
   await openForm(page, "category=game");
@@ -813,4 +816,28 @@ test("目录里没带形态的版本，选了形态就是照着它填一个自�
   await expect(cards).toHaveCount(VERSIONS + 1);
   // 用过的那一个排在自己填的这一组的最前面，也就是最后一张
   await expect(cards.last()).toContainText("已有 1 件");
+});
+
+test("照着目录里的版本填出来的版本是自己的，编辑页上资料照常能改；换成目录里没带形态的版本后，形态那一排不出来", async ({
+  page,
+}) => {
+  const path = new URL(digitalUrl).pathname;
+  await open(page, `${path}/edit`);
+  await openDetails(page);
+
+  // 平台、发行商是从目录里的版本带过来的，但它是自己填的版本：是带着值的输入框，改了能存
+  await expect(page.getByLabel("发行商")).toHaveValue("测试发行商");
+  await expect(brought(page, "publisher")).toHaveCount(0);
+  await page.getByLabel("发行商").fill("别的发行商");
+  await page.getByRole("button", { name: "保存修改" }).click();
+  await expect(page).toHaveURL(digitalUrl);
+  await expect(fact(page, "别的发行商")).toBeVisible();
+
+  // 换到目录里没带形态的那个版本上：编辑页上不能新填版本，形态那一排不出来（录入时才能选）
+  await open(page, `${path}/edit`);
+  await page.getByRole("button", { name: "换成别的版本" }).click();
+  await version(page, "PC").first().click();
+  await openDetails(page);
+  await expect(page.getByText("挂的是这个版本").locator("..")).toContainText("PC");
+  await expect(page.getByRole("radiogroup", { name: "形态" })).toHaveCount(0);
 });

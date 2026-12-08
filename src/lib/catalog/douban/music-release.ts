@@ -198,7 +198,8 @@ export function toMusicWork(music: DoubanMusic): MusicWork {
 /**
  * 一个版本自己的名字，记在版本层的“版本名”上：条目的标题和它挂着的那个作品的标题不一样时，就是条目的标题。
  * 只差写法的（简繁体、多了个空格）不算不一样，没有版本名。
- * 目录里的唱片现在一个条目一个作品，两边一样，没有版本名。留着它是为了以前并到一张专辑下的那几百个作品：名下几个条目靠它分得开。
+ * 目录里的唱片一个条目一个作品，两边一样，没有版本名（以前并到一张专辑下的，迁移 0023 每个只留了评价人数最多的那一条）。
+ * 留着它防的是万一：版本挂在一个名下不止一个目录版本的作品下时（见 store/subjects.ts 的 followsSubject），靠它和别的条目分得开。
  */
 export function editionNameOf(title: string, workTitle: string): string | undefined {
   const key = normalizeKey(title);

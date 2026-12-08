@@ -57,6 +57,8 @@ interface ItemFormProps {
  * 自带的书籍、唱片、游戏，作品和版本上没有一个必填的：必须写的只有名字，其余想填再填；
  * 价格、新旧、放在哪儿这些你手里这一份的事，写在备注里。
  * 作品和版本是从目录里或者录过的里面选中的时，同样的字段带着值出现，只能看不能改；自己录的可以填、可以改。
+ * 自带的书籍、唱片、游戏一开头只出标题（带联想），先从公共目录里找，搜到点一下选上；目录里没有的、不想从目录里选的，
+ * 点联想底下的“新建”自己填，用的还是这个模板的字段（见 form-layout.ts 的 pickFirst）。没选中也没点“新建”时不能保存。
  * 形态跟着明面上有没有别的要填走：有，它就摆在明面上；没有（自带的模板就是这样），它收进“更多信息”，默认实体。
  * 失去日期也是默认字段，但录的时候东西刚到手，谈不上失去，所以只在编辑时出现在入手日期旁边。
  * 其余的（自建模板里选填的字段、形态、选中的作品和版本带出来的资料、关联作品、盒子、标签）都收在“更多信息”里，
@@ -149,6 +151,7 @@ export function ItemForm({
 
       <SaveBar
         choosing={choosing}
+        pickFirst={layout.pickFirst}
         uploading={form.photos.some((photo) => photo.status === "uploading")}
         hasFieldErrors={Object.keys(result.fieldErrors ?? {}).length > 0}
         continueHref={continueHref}
@@ -212,6 +215,7 @@ function WorkSection({ ui, initial }: { ui: ItemFormUi; initial: FormInitial }) 
           layout={layout}
           searchLink={ui.searchLink}
           changeTitle={ui.changeTitle}
+          createNew={ui.createNew}
           pickEdition={ui.pickEdition}
           pickWork={ui.pickWork}
           swapVersion={ui.swapVersion}

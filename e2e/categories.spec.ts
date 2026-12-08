@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./test";
 import {
+  brought,
   closeFilters,
   fact,
   open,
@@ -9,12 +10,36 @@ import {
   openSharedBox,
   sharedBox,
 } from "./helpers";
+import { catalogAlbum, catalogBook, importCatalog, pickFromCatalog } from "./fixtures";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const run = Date.now().toString(36);
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
+const BOOK = `分类测试书 ${run}`;
+const AUTHOR = `分类测试作者 ${run}`;
+const ALBUM = `分类测试唱片 ${run}`;
+const ARTIST = `分类测试歌手 ${run}`;
 
 test.describe.configure({ mode: "serial" });
+
+// 书、唱片先从公共目录里找，找不到再自己填（见 src/components/item-form/form-layout.ts 的 pickFirst）：
+// 用例从目录里选的那几件，先走真实的导入脚本进公共目录
+test.beforeAll(async () => {
+  const stamp = Date.now();
+  await importCatalog("books", [catalogBook(`${stamp}1`, BOOK, AUTHOR)]);
+  await importCatalog("music", [
+    catalogAlbum(`${stamp}3`, ALBUM, ARTIST, { descriptors: ["专辑", "LP"] }),
+  ]);
+});
+
+/** 在标题框里填上名字，点联想底下的“新建《名字》”：书、唱片一开头只出标题，点了它字段才出来，自己填。 */
+async function startHandFilling(page: Page, title: string) {
+  await page.getByLabel("标题", { exact: true }).fill(title);
+  await page
+    .getByRole("listbox", { name: "已经录过的" })
+    .getByRole("option", { name: `新建《${title}》` })
+    .click();
+}
 
 /** 在录入表单里新建一个类别，建好之后它就选上了。template 是它用的模板的名字。 */
 async function createCategory(page: Page, name: string, template: string) {
@@ -27,7 +52,7 @@ async function createCategory(page: Page, name: string, template: string) {
   await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
 }
 
-test("自由添加的藏品，编辑时可以改成标品", async ({ page }) => {
+test("自由添加的藏品，编辑时可以改成标品：从目录里选一个，改挂到它上面", async ({ page }) => {
   const name = `杯子 ${run}`;
   await openForm(page);
   await page.getByLabel("名称").fill(name);
@@ -39,18 +64,28 @@ test("自由添加的藏品，编辑时可以改成标品", async ({ page }) => 
   await expect(page.getByText("其他", { exact: true })).toHaveCount(0);
 
   await open(page, `${new URL(url).pathname}/edit`);
-  // 选了标品的类别，模板里的字段（作者、出版社这些）就都出来了，都是选填的，收在“更多信息”里
   await page.getByRole("radio", { name: "书籍" }).click();
-  await expect(page.getByLabel("作者")).toBeHidden();
-  await openDetails(page);
-  await expect(page.getByLabel("出版社")).toBeVisible();
+  // 书先从目录里找：标题框换成了带联想的，没选中也没点“新建”之前基本信息、版本都不出，也还不能保存
+  await expect(page.getByLabel("标题")).toBeVisible();
+  await expect(
+    page.getByText("从上面搜到的里面选一个，它的资料跟着带出来，不用自己填"),
+  ).toBeVisible();
+  await expect(page.getByLabel("作者")).toHaveCount(0);
+  await expect(page.getByLabel("出版社")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "保存修改" })).toBeDisabled();
   // 标品有常用的标签
+  await openDetails(page);
   await expect(page.getByRole("button", { name: "添加标签 想读" })).toBeVisible();
-  await page.getByLabel("作者").fill("某人");
+
+  // 从目录里选中一本：这一件改挂到它上面，标题和资料都是目录里的，只能看
+  await pickFromCatalog(page, BOOK);
+  await expect(page.getByLabel("标题")).toHaveAttribute("readonly", "");
+  await expect(page.getByText("来自公共目录", { exact: false })).toBeVisible();
+  await expect(brought(page, "author")).toContainText(AUTHOR);
   await page.getByRole("button", { name: "保存修改" }).click();
 
   await expect(page).toHaveURL(url);
-  await expect(fact(page, "某人")).toBeVisible();
+  await expect(fact(page, AUTHOR)).toBeVisible();
   await expect(page.getByText("书籍", { exact: true }).first()).toBeVisible();
 
   // 记了作品和版本之后，只能换成字段相同的类别
@@ -64,15 +99,32 @@ test("自由添加的藏品，编辑时可以改成标品", async ({ page }) => 
   await expect(page.getByRole("radio", { name: "书籍" })).toBeEnabled();
 });
 
+test("自由添加的藏品，编辑时也能自己填成标品：标题框里点一下，联想底下有“新建”，点了书籍的字段才出来", async ({ page }) => {
+  const name = `碟片 ${run}`;
+  await openForm(page);
+  await page.getByLabel("名称").fill(name);
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  const url = page.url();
+
+  await open(page, `${new URL(url).pathname}/edit`);
+  await page.getByRole("radio", { name: "书籍" }).click();
+  // 标题框里是原来的名字。点进去才出联想
+  await startHandFilling(page, name);
+  await openDetails(page);
+  await page.getByLabel("作者").fill("某人");
+  await page.getByRole("button", { name: "保存修改" }).click();
+
+  // 还是修改这一件：地址没变，挂上了自己填的作品和版本
+  await expect(page).toHaveURL(url);
+  await expect(fact(page, "某人")).toBeVisible();
+  await expect(page.getByText("这样东西是你自己录的", { exact: false })).toBeVisible();
+});
+
 test("字段相同的类别之间可以互换，作品和版本的信息都留着", async ({ page }) => {
-  const name = `唱片 ${run}`;
   const category = `黑胶 ${run}`;
   await openForm(page, "category=music");
-  await page.getByLabel("标题").fill(name);
-  // 模板里的字段都是选填的，收在“更多信息”里
-  await openDetails(page);
-  await page.getByLabel("艺术家").fill("某人");
-  await page.getByLabel("媒体格式").selectOption("lp");
+  await pickFromCatalog(page, ALBUM);
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page).toHaveURL(ITEM_URL);
@@ -80,14 +132,15 @@ test("字段相同的类别之间可以互换，作品和版本的信息都留�
 
   await open(page, `${path}/edit`);
   await createCategory(page, category, "唱片");
-  // 填过的字段都在，“更多信息”自己摊开着；换过去之后什么都没有丢，不用重新填
-  await expect(page.getByLabel("艺术家")).toHaveValue("某人");
-  await expect(page.getByLabel("媒体格式")).toHaveValue("lp");
+  // 目录里带出来的字段都在（只能看），“更多信息”自己摊开着；换过去之后什么都没有丢，不用重新填
+  await expect(page.getByLabel("艺术家")).toHaveCount(0);
+  await expect(brought(page, "artist")).toContainText(ARTIST);
+  await expect(brought(page, "mediaFormat")).toContainText("LP");
   await page.getByRole("button", { name: "保存修改" }).click();
 
   await expect(page).toHaveURL(new RegExp(`${path}$`));
   await expect(page.getByText(category, { exact: true }).first()).toBeVisible();
-  await expect(fact(page, "某人")).toBeVisible();
+  await expect(fact(page, ARTIST)).toBeVisible();
   await expect(fact(page, "LP")).toBeVisible();
 });
 
@@ -97,7 +150,8 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
   const title = `某本杂志 ${run}`;
   await openForm(page);
   await createCategory(page, name, "书籍");
-  await page.getByLabel("标题").fill(title);
+  // 用书籍模板的自建的类别也是先从目录里找：目录里没有的，点“新建”自己填
+  await startHandFilling(page, title);
   await openDetails(page);
   await page.getByLabel("作者").fill("某编辑部");
   await page.getByRole("button", { name: "保存", exact: true }).click();

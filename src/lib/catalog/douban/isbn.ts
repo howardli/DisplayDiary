@@ -2,7 +2,8 @@
 // 取页面和下封面的规矩和导入脚本一样，写在 douban/live.ts 里；一次一个、被拦就停也在那里。
 // 数据库连接由调用方传入，fetch 和写库的函数也可以换成假的，方便测试。
 
-import { normalizeIsbn, parseSubjectPage, subjectIdFromUrl } from "./book.ts";
+import { normalizeIsbn } from "../../core/isbn.ts";
+import { parseSubjectPage, subjectIdFromUrl } from "./book.ts";
 import {
   BOOK_ORIGIN,
   fetchDoubanPage,

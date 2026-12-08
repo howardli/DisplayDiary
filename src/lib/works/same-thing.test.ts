@@ -128,7 +128,7 @@ describe("自己填的版本是不是目录里的这一个", () => {
   });
 });
 
-describe("归到已有的作品下", () => {
+describe("并到已有的作品下时用的几样", () => {
   it("基本信息以已有的为准，只把原来空着的补上", () => {
     expect(
       fillBlanks(BUILT_IN.book, { author: "刘慈欣", originalLanguage: "" }, { author: "别人", originalLanguage: "中文" }),

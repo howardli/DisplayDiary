@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { parseLayer } from "../../templates/validation.ts";
 import {
   normalizeBinding,
-  normalizeIsbn,
   parseListPage,
   publishDateOf,
   parseSubjectPage,
@@ -221,14 +220,6 @@ describe("解析条目页", () => {
 });
 
 describe("规范化", () => {
-  it("ISBN 只留下数字和末位的 X", () => {
-    expect(normalizeIsbn("978-7-0200-9669-5")).toBe("9787020096695");
-    expect(normalizeIsbn(" 7-5366-9293-5 ")).toBe("7536692935");
-    expect(normalizeIsbn("0-19-852663-6")).toBe("0198526636");
-    expect(normalizeIsbn("不详")).toBeNull();
-    expect(normalizeIsbn(null)).toBeNull();
-  });
-
   it("出版时间整理成规范的写法，可以只到年、年月或者年月日；整理不出来的只留年份", () => {
     expect(publishDateOf("2021-1")).toBe("2021-01");
     expect(publishDateOf("2008-12")).toBe("2008-12");

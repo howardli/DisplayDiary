@@ -30,17 +30,28 @@ interface TitlePickerProps {
   onImported?: (edition: EditionLookup, fresh: boolean) => void;
 }
 
+/** 标题框里的占位提示：说清这儿能打什么。只有书的模板有 ISBN，单说一句。 */
+function placeholderFor(template: TemplateDef | undefined, hasEditions: boolean): string {
+  if (!hasEditions) return "给它起个名字，也能贴豆瓣的条目链接";
+  if (!template) return "按名字、作者搜书、唱片、游戏，也能贴豆瓣链接…";
+  if (template.id === "book") return "书名、作者、ISBN，也能贴豆瓣的条目链接";
+  if (onDouban(template.id)) return "名字或艺术家，也能贴豆瓣的条目链接";
+  return "名字或开发商，比如一款游戏";
+}
+
 /**
  * 标题输入框。一边输入一边列出已经录过的版本，同一样东西占一行：
- * 只有一个版本的，点一下就选用它；有好几个版本的，进表单再选是哪一个。
+ * 只有一个版本的，点一下就选用它；有好几个版本的，进表单再挑是哪一个。
  * 有作品就有版本，没有带版本信息的作品下面是一个默认版本，所以每一行都落在这两种里。
+ * 打的可以是名字（标题、中文名、别名）、基本信息里的文字（作者、艺术家、开发商），也可以是一串 ISBN：
+ * ISBN 是精确找，对上的那一行点一下选中的就是那一版（见 src/lib/items/queries/lookup.ts 的 lookupWorks）。
  *
  * 输入的要是豆瓣的书或唱片的条目链接，列表就换成一行“从豆瓣收录”：
  * 点一下（或者回车）请服务器去把它收进公共目录，收好了就直接选它，不用再点一次。
  * 搜不到的时候有一行带你去豆瓣找（新标签页），找到后把条目页的地址贴回来就走上面这条路。
  *
- * 贴在列表最底下的那一行是“新建《关键词》”。已经有同名的了，它就变成“给《关键词》加一个自己的版本”：
- * 再新建一个就录重了，而作品用户看不见、没法收拾（见 src/lib/works/same-thing.ts）。
+ * 贴在列表最底下的那一行是“新建《关键词》”。已经有同名的了，它就变成“给《关键词》加一个自己的版本”，上面再多一行“不是它？新建”：
+ * 照样另成一个自己录的，作品用户看不见，所以存完了详情页上会一直提示它可能就是已经有的那样东西，点了才并（见 src/lib/items/queries/merge.ts）。
  */
 export function TitlePicker({
   template,
@@ -93,15 +104,7 @@ export function TitlePicker({
         ref={inputRef}
         id={id}
         value={value}
-        placeholder={
-          hasEditions
-            ? template
-              ? onDouban(template.id)
-                ? "它的名字，也能贴豆瓣的条目链接"
-                : "名字，比如一款游戏、一张专辑"
-              : "搜书、唱片、游戏，也能贴豆瓣链接…"
-            : "给它起个名字，也能贴豆瓣的条目链接"
-        }
+        placeholder={placeholderFor(template, hasEditions)}
         autoComplete="off"
         required
         readOnly={locked}

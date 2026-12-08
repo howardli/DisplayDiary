@@ -26,7 +26,6 @@
     "media:prune": "node scripts/media-prune.mts",
     "catalog:aliases": "node scripts/catalog-aliases.mts",
     "catalog:rebuild": "node scripts/catalog-rebuild.mts",
-    "catalog:adopt": "node scripts/catalog-adopt.mts",
     "screenshots": "node scripts/screenshots.mts",
     "make:icons": "node scripts/make-icons.mts"
   },

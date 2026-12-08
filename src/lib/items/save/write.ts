@@ -18,25 +18,8 @@ export async function write(saving: Saving): Promise<SaveResult> {
   const doomed: MediaFileKeys[] = [];
 
   await db.transaction(async (tx) => {
-    if (saving.handlesWork) {
-      await writeWork(tx, saving, itemId);
-    } else if (saving.workId && saving.fillIn) {
-      // 归到了自己录的已有作品下：标题不变，基本信息以原有的为准，只把空着的补上（见 findSameThing）
-      await tx.update(works).set({ attributes: saving.fillIn }).where(eq(works.id, saving.workId));
-      // 新填的关联只往上加，原来有的不动
-      if (saving.relations?.length) {
-        await tx
-          .insert(workRelations)
-          .values(
-            saving.relations.map((relation) => ({
-              fromWorkId: saving.workId!,
-              toWorkId: relation.toWorkId,
-              type: relation.type,
-            })),
-          )
-          .onConflictDoNothing();
-      }
-    }
+    // 新建作品，或者按提交的内容改自己录的那个。选的是已有的作品时这一层不动
+    if (saving.handlesWork) await writeWork(tx, saving, itemId);
 
     if (newEditionOf(saving)) {
       const [created] = await tx

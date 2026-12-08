@@ -148,7 +148,6 @@ export async function prepare(spaceId: string, payload: ItemPayload): Promise<Pr
       editionAttributes: {},
       reused: false,
       handlesWork: false,
-      fillIn: null,
       note: undefined,
       fieldErrors: {},
       itemAttributes: {},

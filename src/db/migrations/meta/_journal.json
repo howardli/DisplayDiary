@@ -162,6 +162,13 @@
       "when": 1796537276276,
       "tag": "0022_music_media_format_no_ep",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796661348872,
+      "tag": "0023_split_legacy_works",
+      "breakpoints": true
     }
   ]
 }

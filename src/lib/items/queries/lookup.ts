@@ -1,16 +1,19 @@
 import "server-only";
 // 录入时找现成的作品和版本：标题框的联想列表、“你手里的是哪一个”那一步、从别处带着编号过来时读一个。只能在服务器端使用。
-// 显示用的文字（每个版本是哪一类、它的说明）都在这里算好，浏览器组件不用再认模板。
-import { and, asc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+// 打的字按标题、中文名、别名找，基本信息里的文字（作者、艺术家、开发商这些）也找；打的是一串 ISBN 时先精确找（都见 match.ts）。
+// 显示用的文字（每个版本是哪一类、它的说明、这一行是按什么找到的）都在这里算好，浏览器组件不用再认模板。
+import { and, asc, eq, ilike, inArray, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "../../../db/index.ts";
 import { editions, items, works } from "../../../db/schema.ts";
+import { normalizeIsbn } from "../../core/isbn.ts";
 import { TemplateSet, templateOf } from "../../templates/model.ts";
 import { listTemplates } from "../../templates/queries.ts";
 import { preferenceFields, sortVersions, valuesOf, type Preference } from "../version-order.ts";
 import { QUERY_MAX } from "../filters.ts";
 import { sourceOf, type Source } from "../source.ts";
 import type { EditionLookup, WorkLookup } from "../types.ts";
+import { matchedBasic } from "../lookup-match.ts";
 import {
   aliasText,
   byTitle,
@@ -20,6 +23,7 @@ import {
   visibleToSpace,
   workCoverId,
 } from "./sql.ts";
+import { basicMatch, editionsByIsbn } from "./match.ts";
 import { escapeLike } from "../../core/text.ts";
 import { editionSummary } from "../../templates/values.ts";
 import type { TemplateDef } from "../../templates/definition.ts";
@@ -195,19 +199,22 @@ async function workRows(
  * 这些作品连同它们的版本：数一数各有几个版本、几件藏品在用；只有一个版本时把它带上，点一下就能选。
  * 有作品就有版本：建作品时一定建版本（没带版本信息的是默认版本），所以每个作品至少数出一个。
  * 顺序和给出的 workIds 一样。where 是挑作品的条件，比如这个空间能不能看到它。
+ * pinned 是按 ISBN 对上的那几样（见 lookupWorks）：作品编号对着对上的那一版，带出来放在 isbnEdition 上。
  */
 async function withEditions(
   spaceId: string,
   workIds: string[],
   templates: TemplateSet,
   where: SQL[] = [],
+  pinned: ReadonlyMap<string, string> = new Map(),
 ): Promise<WorkLookup[]> {
   if (workIds.length === 0) return [];
   const [rows, versions] = await Promise.all([
     workRows([...where, inArray(works.id, workIds)], workIds.length, templates),
     editionRows(
       spaceId,
-      [inArray(editions.workId, workIds)],
+      // 只数这个空间能选的版本：别人自己填在同一个作品下的版本不算
+      [inArray(editions.workId, workIds), editionVisibleToSpace(spaceId)],
       [asc(editions.createdAt)],
       EDITIONS_PER_WORK,
       templates,
@@ -231,14 +238,20 @@ async function withEditions(
         editionCount: list.length,
         itemCount: list.reduce((sum, version) => sum + version.itemCount, 0),
         onlyEdition: list.length === 1 ? list[0] : undefined,
+        ...(pinned.has(workId) && {
+          isbnEdition: list.find((edition) => edition.editionId === pinned.get(workId)),
+        }),
       },
     ];
   });
 }
 
 /**
- * 按标题找作品，中文名和别名里也找：录入时用来选：只有一个版本的，点一下就选中它；有多个的，进表单再选是哪一个。
- * 选关联作品时也用它。templateIds 限定在哪几个模板里找，不给就在所有作品里找。
+ * 按打进来的一段字找作品，录入时用来选：只有一个版本的，点一下就选中它；有多个的，进表单再选是哪一个。选关联作品时也用它。
+ * 找的是这几处：标题、中文名、别名，和基本信息里的文字字段（见 match.ts 的 basicMatch）。
+ * 打的字收拾出来是一个 ISBN 时（见 normalizeIsbn），先按 ISBN 精确找，对上的排在最前面，带着对上的那一版（isbnEdition）；
+ * 名字对不上、按基本信息找到的，带着是哪一项（matchedBasic，见 lookup-match.ts）。
+ * templateIds 限定在哪几个模板里找，不给就在所有模板里找。
  * 自己的藏品用得多的作品在前。其次是热门的：只在一个模板里找时按热度排；跨着几个模板找时（添加页的搜索）
  * 按它在它那个模板里排第几热门排：豆瓣的评价人数和 LaunchBox 的评分数不是一个尺度，直接比热度的话游戏永远排在后面。
  */
@@ -251,14 +264,29 @@ export async function lookupWorks(
     limit?: number;
   } = {},
 ): Promise<WorkLookup[]> {
+  const templates = new TemplateSet(await listTemplates(spaceId));
   const title = query.trim().slice(0, QUERY_MAX);
   const where: SQL[] = [visibleToSpace(spaceId)];
   if (title) {
     const pattern = `%${escapeLike(title)}%`;
-    where.push(sql`(${ilike(works.title, pattern)} or ${ilike(aliasText(), pattern)})`);
+    const inScope = (templateIds ?? templates.list.map((template) => template.id)).flatMap(
+      (id) => templates.def(id) ?? [],
+    );
+    const byName = [ilike(works.title, pattern), ilike(aliasText(), pattern)];
+    const byBasic = basicMatch(inScope, pattern);
+    where.push(sql`(${sql.join(byBasic ? [...byName, byBasic] : byName, sql` or `)})`);
   }
   if (templateIds?.length) where.push(inArray(works.templateId, [...templateIds]));
   if (excludeId) where.push(sql`${works.id} <> ${excludeId}`);
+
+  // 打的是一串 ISBN：先精确找，对上的排在最前面。同一个作品对上了不止一版的取头一个，下面按名字、基本信息找的不再重复列它们
+  const pinned = new Map<string, string>();
+  const isbn = normalizeIsbn(title);
+  const scope = { templateIds, excludeId };
+  for (const { workId, editionId } of isbn ? await editionsByIsbn(spaceId, isbn, scope) : []) {
+    if (!pinned.has(workId)) pinned.set(workId, editionId);
+  }
+  if (pinned.size > 0) where.push(notInArray(works.id, [...pinned.keys()]));
 
   // 用得多是指它的版本里被自己的藏品用得最多的那个
   const used = sql<number>`coalesce(max(${useCount}), 0)`;
@@ -276,12 +304,19 @@ export async function lookupWorks(
       sql`${works.popularity} desc nulls last`,
       byTitle(works.title),
     )
-    .limit(limit);
-  return withEditions(
+    .limit(Math.max(limit - pinned.size, 0));
+  const found = await withEditions(
     spaceId,
-    ranked.map((work) => work.workId),
-    new TemplateSet(await listTemplates(spaceId)),
+    [...pinned.keys(), ...ranked.map((work) => work.workId)],
+    templates,
+    [visibleToSpace(spaceId)],
+    pinned,
   );
+  // 名字对不上、按基本信息找到的：说一声是哪一项，不然看的人不知道它为什么在这儿
+  return found.map((work) => ({
+    ...work,
+    matchedBasic: matchedBasic(templates.def(work.templateId), work, title),
+  }));
 }
 
 /** 按编号找一个可以选用的作品，连同它有几个版本。从别处带着作品的编号过来时用，比如从添加页搜到了一个。 */

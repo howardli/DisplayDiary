@@ -13,7 +13,7 @@ export interface SaveRefusal {
   fieldErrors?: Record<string, string>;
 }
 
-// note：保存时系统替人做了什么（认了亲、用的是已有的版本），保存完了要在页面上说一声，见 save-note.ts
+// note：保存时系统替人做了什么（用的是已有的版本），保存完了要在页面上说一声，见 save-note.ts
 export type SaveResult = { ok: true; id: string; note?: SaveNote } | SaveRefusal;
 
 /** 修改时原来的藏品：它现在挂在哪个作品、哪个版本下。 */
@@ -66,11 +66,8 @@ export interface Saving {
   // 这次用的是名下已有的版本（填的和它一模一样）：版本这一层不动，封面也不动
   reused: boolean;
   // 作品这一层归这里写：新建作品，或者按提交的内容改自己录的作品。
-  // 归到了自己录的已有作品下时不是：那时标题和基本信息以原有的为准，只把空着的补上（fillIn）
+  // 选的是已有的作品（目录里的，或者自己以前录的）时不是：那一层不动
   handlesWork: boolean;
-  // 归到了自己录的已有作品下时，要补到作品上的空着的几项
-  fillIn: Attributes | null;
-  // 保存完了要在页面上说一声的
   note: SaveNote | undefined;
 
   // ---------- 藏品层（validate.ts） ----------

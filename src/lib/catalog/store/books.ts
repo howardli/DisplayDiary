@@ -2,6 +2,7 @@
 // 目录里的书不归并：同一本书的几个条目就是几个作品。
 // 只能在服务器端或脚本里使用；相对路径带着扩展名，脚本要用 node 直接加载这个文件。
 import type { Database } from "../../../db/types.ts";
+import { ISBN_SOURCE } from "../../core/isbn.ts";
 import type { DoubanBook } from "../douban/book.ts";
 import { toBookAttributes } from "../douban/book.ts";
 import { ensureCover } from "./covers.ts";
@@ -66,7 +67,7 @@ export async function importBook(
       raw: bookRaw(book),
       coverUrl: book.coverUrl,
       // 同一个 ISBN 偶尔会出现在两个条目上，比如套装和单册：先到先得
-      editionIds: book.isbn ? [{ source: "isbn", externalId: book.isbn }] : [],
+      editionIds: book.isbn ? [{ source: ISBN_SOURCE, externalId: book.isbn }] : [],
     },
     options,
   );

@@ -30,6 +30,7 @@ export const newRowClass =
 /**
  * 已经录过的作品占一行，同一样东西只占一行。只有一个版本的，点一下就选用它；
  * 有好几个版本的，进了表单再挑是哪一个（见 onPickWork）。
+ * 按 ISBN 打中的那一行，点的就是对上的那一版，不用再挑（见 WorkLookup 的 isbnEdition）。
  */
 export function WorkRow({
   work,
@@ -43,10 +44,17 @@ export function WorkRow({
   onPickEdition: (edition: EditionLookup) => void;
   onPickWork: (work: WorkLookup) => void;
 }) {
-  const edition = work.onlyEdition;
-  // 第二行的开头：标题是外文原名，靠中文名和别名认出来是哪个作品；自己录的东西不在目录里，也写明
+  const edition = work.isbnEdition ?? work.onlyEdition;
+  // 第二行的开头，依次是：按 ISBN 对上的写明；名字对不上、按基本信息里的某一项（作者、开发商这些）找到的，写明是哪一项；
+  // 标题是外文原名，靠中文名和别名认出来是哪个作品；自己录的东西不在目录里，也写明
   const names = workNames(work);
-  const lead = `${names.length > 0 ? `${names.join(" / ")} · ` : ""}${work.source === "own" ? "自己录的 · " : ""}`;
+  const lead = [
+    ...(work.isbnEdition ? ["ISBN 对上了"] : []),
+    ...(work.matchedBasic ? [work.matchedBasic] : []),
+    ...(names.length > 0 ? [names.join(" / ")] : []),
+    ...(work.source === "own" ? ["自己录的"] : []),
+  ];
+  const head = lead.length > 0 ? `${lead.join(" · ")} · ` : "";
 
   if (edition) {
     // 只有一个版本：这一行就是它，点一下直接选用
@@ -64,7 +72,7 @@ export function WorkRow({
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="font-medium">{work.title}</span>
             <span className="truncate text-xs text-muted-foreground">
-              {lead}
+              {head}
               {edition.summary || "已有版本"}
               {" · "}
               {edition.itemCount} 个藏品
@@ -93,7 +101,7 @@ export function WorkRow({
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium">{work.title}</span>
           <span className="truncate text-xs text-muted-foreground">
-            {lead}
+            {head}
             {work.editionCount} 个版本
             {work.itemCount > 0 && ` · 已有 ${work.itemCount} 件`}
           </span>

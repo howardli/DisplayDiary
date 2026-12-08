@@ -131,7 +131,7 @@ function WorkPicker({
       <Input
         id={inputId}
         value={keyword}
-        placeholder="输入名字来查找"
+        placeholder="输入名字、作者来查找"
         autoComplete="off"
         onChange={(event) => setKeyword(event.target.value)}
         onFocus={() => setFocused(true)}
@@ -161,6 +161,12 @@ function WorkPicker({
                   className="w-full rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted focus-visible:bg-muted"
                 >
                   {work.title}
+                  {/* 名字对不上、是按作者、开发商这些找到的：说一声是哪一项 */}
+                  {work.matchedBasic && (
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {work.matchedBasic}
+                    </span>
+                  )}
                   {names.length > 0 && (
                     <span className="block truncate text-xs text-muted-foreground">
                       {names.join(" / ")}
