@@ -1,5 +1,5 @@
-// 详情页那张“名称：内容”的表里有哪几行（见 ../page.tsx）：所在类别的模板各层里填了内容的字段，加上每个模板都有的默认字段。
-// 纯函数，不依赖 React。
+// 详情页那张“名称：内容”的表里有哪几行（见 item-facts.tsx）：所在类别的模板各层里填了内容的字段，加上每个模板都有的默认字段。
+// 自己的详情页和分享出去的公开页看的是同一张表。纯函数，不依赖 React。
 import type { ItemDetail } from "@/lib/items/types";
 import { isFormat, layerFields, valueLabels } from "@/lib/templates/values";
 import { RELATION_TYPES, defaultFieldLabel } from "@/lib/templates/built-in";

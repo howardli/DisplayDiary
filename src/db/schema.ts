@@ -263,8 +263,6 @@ export const items = pgTable(
     lostAt: text("lost_at"),
     // 备注：你手里这一份的价格、新旧、放在哪儿这些，都随意写在这儿，不另外分项
     notes: text("notes"),
-    // private | link | public。第一版只有 private，留字段是为了以后做分享。
-    visibility: text("visibility").notNull().default("private"),
     // 套装用的父子关系，第一版没有界面。
     parentItemId: uuid("parent_item_id").references((): AnyPgColumn => items.id),
     createdAt: createdAt(),
@@ -281,6 +279,23 @@ export const items = pgTable(
     ),
   ],
 );
+
+/**
+ * 一件藏品的分享链接。有这一行，凭链接就能看这件藏品（见 src/lib/shares/）；没有就不能。
+ * 分享着没分享着只看这里有没有这一行。关掉分享就是删掉这一行，再分享是换一个新的令牌，旧的链接不会复活；
+ * 藏品删了这一行跟着没了。
+ * 令牌直接存着，不像会话和邮件里的令牌那样只存哈希（base.ts 的 sessions、email_tokens）：主人回头还要把链接再复制一遍，
+ * 而这个令牌只让人看主人本来就打算给人看的那一件。
+ */
+export const itemShares = pgTable("item_shares", {
+  // 一件藏品最多分享出一个链接
+  itemId: uuid("item_id")
+    .primaryKey()
+    .references(() => items.id, { onDelete: "cascade" }),
+  // 链接里带着的令牌，见 src/lib/shares/links.ts
+  token: text("token").notNull().unique(),
+  createdAt: createdAt(),
+});
 
 /**
  * 标签：随意打的标记，比如“已读”“常听”，什么藏品都能打。

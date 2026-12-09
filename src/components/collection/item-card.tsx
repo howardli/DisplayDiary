@@ -7,8 +7,9 @@ import { workNames } from "@/lib/works/names";
 import type { ItemCard as ItemCardData } from "@/lib/items/types";
 import { Button } from "@/components/ui/button";
 import { CoverImage } from "@/components/shared/cover-image";
+import { SharedMark } from "@/components/shared/shared-mark";
 
-// 压在图片上的小标签：已失去和照片张数。淡淡的底色加虚化，压在图片上也看得清。
+// 压在图片上的小标签：已失去、已分享和照片张数。淡淡的底色加虚化，压在图片上也看得清。
 const tagClass =
   "rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground backdrop-blur-md";
 
@@ -66,7 +67,8 @@ export function ItemCard({
   return (
     <Link
       href={`/items/${item.id}`}
-      aria-label={item.title}
+      // 正分享着的在名字里也说一声，读屏软件和找它的人才认得出“已分享”那块记号说的是哪张卡片
+      aria-label={item.shared ? `${item.title}，已分享` : item.title}
       // 这一行的栏位形状：栏位的宽度按它算
       style={{ "--slot": slot } as CSSProperties}
       className={cn(
@@ -106,18 +108,23 @@ export function ItemCard({
           <Placeholder title={item.title} dim={lost} />
         )}
 
-        {/* 只有“已失去”留在图片上：它是整张卡片的记号，要隔着几个格子也看得见。
+        {/* 图片的左上角只留两块记号：“已失去”是整张卡片的记号，要隔着几个格子也看得见；“已分享”说明它正分享着。
             平台、装帧这些字段不放这儿，会挡住封面上的字和图，放在标题下面。 */}
-        {item.lostAt !== null && (
-          <span
-            className={cn(
-              tagClass,
-              // 反色的一块，比照片张数那个标签重
-              "absolute top-2 left-2 max-w-[70%] truncate bg-foreground text-background backdrop-blur-none",
+        {(lost || item.shared) && (
+          <div className="absolute top-2 left-2 flex max-w-[70%] flex-col items-start gap-1">
+            {item.lostAt !== null && (
+              <span
+                className={cn(
+                  tagClass,
+                  // 反色的一块，比照片张数那个标签重
+                  "max-w-full truncate bg-foreground text-background backdrop-blur-none",
+                )}
+              >
+                已失去 {item.lostAt.slice(0, 4)}
+              </span>
             )}
-          >
-            已失去 {item.lostAt.slice(0, 4)}
-          </span>
+            {item.shared && <SharedMark className={tagClass} />}
+          </div>
         )}
 
         {item.photoCount > 1 && (

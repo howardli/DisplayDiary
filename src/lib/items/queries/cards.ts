@@ -2,7 +2,16 @@ import "server-only";
 // 藏品的列表：一页卡片，按筛选条件和排序给出。首页、陈列架、盒子里的列表都用它。只能在服务器端使用。
 import { and, count, desc, eq, ilike, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "../../../db/index.ts";
-import { categories, editions, itemTags, items, media, tags, works } from "../../../db/schema.ts";
+import {
+  categories,
+  editions,
+  itemShares,
+  itemTags,
+  items,
+  media,
+  tags,
+  works,
+} from "../../../db/schema.ts";
 import { slotRatioFor } from "../../images/layout.ts";
 import { TemplateSet } from "../../templates/model.ts";
 import { listTemplates } from "../../templates/queries.ts";
@@ -57,6 +66,10 @@ const cardColumns = {
   photoCount: sql<number>`(
     select count(*)::int from ${media} where ${media.itemId} = ${items.id}
   )`.as("photo_count"),
+  // 正分享着的，卡片上标出来
+  shared: sql<boolean>`exists (
+    select 1 from ${itemShares} where ${itemShares.itemId} = ${items.id}
+  )`.as("shared"),
 };
 
 export type CardRow = {
@@ -66,6 +79,7 @@ export type CardRow = {
   // 藏品所在类别用的模板。有藏品在用的类别不能删，所以总有值
   categoryTemplateId: string | null;
   lostAt: string | null;
+  shared: boolean;
   areaId: string | null;
   editionAttributes: Record<string, unknown> | null;
   workAttributes: Record<string, unknown> | null;
@@ -87,6 +101,7 @@ export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
     aliases: row.workAliases?.slice(0, row.workChineseName ? 1 : 2) ?? [],
     category: row.category,
     lostAt: row.lostAt,
+    shared: row.shared,
     // 没有照片的藏品用版本的官方封面，版本没有再用作品的。查询里已经按这个先后取好了
     cover: row.cover ?? null,
     // 栏位的形状跟着类别用的模板走

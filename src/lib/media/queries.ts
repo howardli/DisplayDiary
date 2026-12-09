@@ -1,11 +1,24 @@
 import "server-only";
 // 图片的查询：一条记录、一个藏品的所有照片、刚上传还没关联的那几个。写入和删除在 mutations.ts。只能在服务器端使用。
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
-import { media, type Media } from "../../db/schema.ts";
+import { editions, media, type Media } from "../../db/schema.ts";
 
-export async function getMediaRow(id: string): Promise<Media | undefined> {
-  const [row] = await db.select().from(media).where(eq(media.id, id)).limit(1);
+/** 一条图片记录，连同它挂的版本属于哪个作品、归哪个空间。图片接口认分享令牌时要看（见 src/lib/shares/model.ts）。 */
+export type MediaRow = Media & {
+  editionWorkId: string | null;
+  editionOwnerId: string | null;
+};
+
+export async function getMediaRow(id: string): Promise<MediaRow | undefined> {
+  // 带上版本那两列只能连表，所以各列在这里列出来
+  const columns = getTableColumns(media);
+  const [row] = await db
+    .select({ ...columns, editionWorkId: editions.workId, editionOwnerId: editions.ownerSpaceId })
+    .from(media)
+    .leftJoin(editions, eq(media.editionId, editions.id))
+    .where(eq(media.id, id))
+    .limit(1);
   return row;
 }
 

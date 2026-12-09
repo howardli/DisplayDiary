@@ -32,15 +32,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `src/types/` | 给没有自带类型定义的包补的类型声明（现在只有 `heic-decode.d.ts`） |
 | `src/lib/` | 领域，一个目录一个模块，见下一节 |
 | `src/components/ui/` | 基础控件（shadcn 生成的那些，加上 `native-select.tsx`），不含业务，谁都能用。生成的文件只留下项目用到的部分，没人用的子组件、外观、尺寸和参数删掉了（加一样之前先数数有没有人用）；要用时 `npx shadcn add <名字>` 再生成 |
-| `src/components/shared/` | 各处共用的小件：页头、分页、骨架屏（`page-bits.tsx`），卡片的两种排法——网格、陈列架（`card-layouts.tsx`），封面（`cover-image.tsx`），像链接的按钮的样式（`link-classes.ts`），指针粗细（`use-coarse-pointer.ts`） |
+| `src/components/shared/` | 各处共用的小件：页头、分页、骨架屏（`page-bits.tsx`），卡片的两种排法——网格、陈列架（`card-layouts.tsx`），封面（`cover-image.tsx`），像链接的按钮的样式（`link-classes.ts`），指针粗细（`use-coarse-pointer.ts`），左上角的名字（`brand-link.tsx`），卡片上的“已分享”记号（`shared-mark.tsx`） |
 | `src/components/layout/` | 表头，和表头上的账号（`account-identity.tsx`：显示现在登录的邮箱，要等请求进来，所以放在 Suspense 边界里） |
 | `src/components/auth/` | 帐号的几个表单：登录、注册和找回密码（共用一个只填邮箱的表单）、按邮件里的链接设密码、账号页（改密码、退出所有设备），和它们共用的外壳、小件 |
 | `src/components/collection/` | 平铺的藏品：卡片、平铺的一页（`flat-list.tsx`）、搜索和筛选 |
 | `src/components/boxes/` | 盒子：首页的格子、盒子页、整理模式（拖动、“移到…”）、弹窗 |
 | `src/components/item-form/` | 录入表单。表单本体在根上；`fields/` 是控件，`title/` 是标题输入框（联想、贴链接收录），`work/` 是关联作品和挑版本，`category/`、`template/` 是类别和模板的管理，`photo/` 是拍照上传；`add-hub.tsx`、`saved-notice.tsx` 是添加页的入口和保存后的提示 |
-| `src/components/item-detail/` | 详情页的相册、删除按钮、保存后的提示 |
-| `src/app/` | 路由和接线：`page.tsx`、`layout.tsx`、`error.tsx`、`api/<名字>/route.ts`、`media/[id]/route.ts`。`_views/`、`_view/` 是只给页面用的服务器组件（读数据、拼页面）：下划线开头的目录不成为路由 |
-| `src/proxy.ts` | 路由之前的乐观检查（没登录 cookie 就送去登录页），和不用登录的页面名单 |
+| `src/components/item-detail/` | 一件藏品的内容（`item-body.tsx`，自己的详情页和分享出去的公开页都用它）：相册、标题下面的徽标和资料、分享按钮、删除按钮、保存后的提示；怎么摆在 `presentation.ts` 里算（纯函数） |
+| `src/app/` | 路由和接线：`page.tsx`、`layout.tsx`、`error.tsx`、`api/<名字>/route.ts`、`media/[id]/route.ts`。`_views/`、`_view/` 是只给页面用的服务器组件（读数据、拼页面）：下划线开头的目录不成为路由。`s/[令牌]/` 是分享出去的公开页，不用登录 |
+| `src/proxy.ts` | 路由之前的乐观检查（没登录 cookie 就送去登录页），和不用登录的页面名单（登录那几页，和分享出去的公开页 `s/[令牌]`） |
 | `src/instrumentation.ts` | 服务器启动时的一次性检查（现在只有发邮件的配置和站点的地址）。配置不全就在这儿报错，不让启动 |
 | `scripts/` | 命令行脚本，一个命令一个文件；`scripts/lib/` 是它们共用的小工具；`scripts/data/` 是名单和备份 |
 | `e2e/` | 端到端测试 |
@@ -70,6 +70,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `catalog/` | 公共目录：`douban/` 解析豆瓣的书和唱片，`launchbox/` 读 LaunchBox 的游戏数据库并同步，`store/` 把资料和封面写进目录；根上是中文名和别名（`aliases.ts`）、按新规则重算（`rebuild.ts`）、从存下来的原始资料里读出一项（`raw.ts`）。目录里的书和唱片一个条目一个作品、一个版本（`store/subjects.ts`），不归并；只有游戏按标题归成一个作品（`launchbox/editions.ts`） | `db`、`core`、`templates`、`works`、`images`、`storage` |
 | `items/` | 藏品：`types.ts` 是交给页面的数据，`filters.ts` 是筛选条件和网址，`payload.ts` 是提交上来的数据，`save/` 是保存的几步，`queries/` 是查询，`mutations.ts` 是删除和自己录的东西并到已有的下面，`actions.ts` 是服务器操作 | `db`、`core`、`templates`、`tags`、`categories`、`works`、`media`、`images`、`spaces`、`auth`、`add` |
 | `areas/` | 盒子（表和函数的名字里还是 area）：查询、改动、顺序（`order.ts`）、链接（`links.ts`）、名字长度（`model.ts`）、服务器操作 | `db`、`core`、`templates`、`categories`、`items`、`images`、`spaces`、`auth` |
+| `shares/` | 分享链接（一件藏品一条，表是 `item_shares`）：公开页的路径和令牌的样子（`links.ts`，浏览器也能用），带着令牌能不能取一张图（`model.ts`，纯计算），查询（`queries.ts`），改动（`mutations.ts`：开始分享、关掉），服务器操作。它只认表结构，不依赖 `items`：公开页先按令牌找到藏品，再用 `items` 的查询取资料，两边由页面拼起来 | `db`、`auth`、`spaces` |
 
 界面：`components/<功能>` 可以依赖 `components/ui`、`components/shared` 和上表里不带 server-only 的文件。功能之间不互相 import；要用的东西两个功能都要，就挪到 `components/shared/` 去。
 页面（`src/app/`）可以依赖所有的界面功能和领域。脚本只能用 `scripts/lib/` 和领域能让 node 直接加载的那部分。
@@ -104,8 +105,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **服务器操作**只放在 `src/lib/<领域>/actions.ts`。动藏品、盒子、类别、模板的，开头是 `inSpace(async (spaceId) => { … }, <登录过期时的返回值>)`；交回 `{ ok }` 的那些，做成了要整体刷新页面的，开头用 `changeInSpace((spaceId) => …, <登录过期时的返回值>)`。只关乎账号自己的（改密码、退出所有设备）开头是 `asUser(async (session) => { … }, <登录过期时的返回值>)`（在 `auth/session.ts`）。返回值是 `{ ok: true, … }` 或者 `{ ok: false, error }`；交给 `useActionState` 的那些回的是表单状态（`{ error?, … }`，见 `auth/types.ts` 和 `items/actions.ts` 的 `SaveState`）。登录过期时回给界面的那句话是 `auth/model.ts` 的 `EXPIRED`。页面和组件从 `actions.ts` import，不自己写 `"use server"` 的函数。
 - **登录状态变了要清浏览器里的缓存。** 登录、退出、按邮件里的链接设密码、退出所有设备这几个操作里调 `next/cache` 的 `refresh()`：浏览器里缓存的页面会整个作废，换一个人在同一个浏览器里登录之后看不到上一个人的页面。
 - **写数据库的代码只在三个地方**：各模块的 `mutations.ts`、保存藏品的最后一步（`items/save/write.ts`）、公共目录（`catalog/`，脚本往里导资料）。别处只读。
-- **接口**是两个文件：`src/app/api/<名字>/route.ts` 只做认参数、认登录、调领域；`src/lib/api/<名字>.ts` 是浏览器用的那个函数和返回值的类型。认登录和找空间用 `currentSpace()`，没登录时它交回 null，由接口自己回 401。按编号取东西的地方要带上空间的条件，别只认登录。
-- **页面**（`src/app/**/page.tsx`）只读数据、拼组件。读数据之前先 `const spaceId = await requestSpace();`（等真正的请求进来、认登录、找到这个人的空间），要放在 Suspense 边界里面。读数据的函数放领域里（`queries.ts`），不放组件里；一个页面自己用的服务器组件放它旁边的 `_view/`，几个页面共用的放 `src/app/(app)/_views/`。不读藏品、只要认登录的页面（账号页）直接用 `requireSession()`。
+- **接口**是两个文件：`src/app/api/<名字>/route.ts` 只做认参数、认登录、调领域；`src/lib/api/<名字>.ts` 是浏览器用的那个函数和返回值的类型。认登录和找空间用 `currentSpace()`，没登录时它交回 null，由接口自己回 401。按编号取东西的地方要带上空间的条件，别只认登录。图片接口（`src/app/media/[id]/route.ts`）还认分享令牌（网址上的 `share=`）：对得上就按 `shares/model.ts` 的规矩给，对不上再按登录状态认。
+- **页面**（`src/app/**/page.tsx`）只读数据、拼组件。读数据之前先 `const spaceId = await requestSpace();`（等真正的请求进来、认登录、找到这个人的空间），要放在 Suspense 边界里面。读数据的函数放领域里（`queries.ts`），不放组件里；一个页面自己用的服务器组件放它旁边的 `_view/`，几个页面共用的放 `src/app/(app)/_views/`。不读藏品、只要认登录的页面（账号页）直接用 `requireSession()`。唯一不用登录的页面是分享出去的公开页（`src/app/s/[token]/page.tsx`）：它靠网址上的令牌找数据，那几步读数据放在它旁边的 `_view/` 里，用 `cache` 包着，页面和它的 `generateMetadata` 共用一次查询。
+- **分享出去的公开页不缓存、不收录。** 那一页每次请求现查（不加 `use cache`），主人关掉分享马上就打不开；它带着 `robots: noindex` 和 `referrer: no-referrer`，因为这一页的网址本身就是通行证。它和别的页面一样先送外壳、内容放在 Suspense 里，所以关掉的链接状态码也是 200，和站里别的“没找到”一样要看页面里有什么。
 - **注释用中文**，写“为什么”和“在哪儿被用”，不把代码念一遍。每个文件开头一两行说它管什么；提到别的文件时写清路径。
 - **常量只有一份。** 一条规矩的数字（名字最长多少个字、最多几张照片、密码至少几位、多长时间里最多试几次）定义在领域能被浏览器加载的文件里，输入框和服务器上的检查都用它。
 - **回给界面的那几句话要认一认。** 登录、注册、找回密码这些地方，不能让人从回话、状态码或者快慢上试出哪些邮箱注册过：没注册和密码不对是同一句话，邮箱没注册时照样把密码算一遍（`auth/password.ts` 的 `DUMMY_HASH`），邮件发不出去时只记日志。

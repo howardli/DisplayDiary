@@ -21,6 +21,8 @@ interface CoverImageProps {
   alt?: string;
   // 一打开页面就在视野里的图不等，直接加载
   eager?: boolean;
+  // 分享链接里的令牌。分享出去的公开页上要带，图片地址才打得开（见 src/lib/images/url.ts 的 mediaUrl）
+  share?: string;
   className?: string;
 }
 
@@ -34,6 +36,7 @@ export function CoverImage({
   sizes,
   alt = "",
   eager = false,
+  share,
   className,
 }: CoverImageProps) {
   const dims = variantDims(image);
@@ -44,7 +47,7 @@ export function CoverImage({
   };
 
   if (fit === "responsive") {
-    const candidates = srcCandidates(image, image.id);
+    const candidates = srcCandidates(image, image.id, share);
     return (
       <img
         {...common}
@@ -64,7 +67,7 @@ export function CoverImage({
     <img
       {...common}
       alt={alt}
-      src={mediaUrl(image.id, best)}
+      src={mediaUrl(image.id, best, share)}
       width={dims[best].width}
       height={dims[best].height}
     />

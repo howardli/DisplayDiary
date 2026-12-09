@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useTheme } from "next-themes";
 import { logout } from "@/lib/auth/actions";
 import { Button } from "@/components/ui/button";
+import { BrandLink } from "@/components/shared/brand-link";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -90,12 +91,7 @@ export function AppHeader({ children }: { children?: React.ReactNode }) {
     // 不画分隔线，只用一层半透明的底色和虚化，内容从下面滑过时像隔着一层纱
     <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-1 px-4 sm:px-6 lg:px-8">
-        <Link
-          href="/"
-          className="mr-2 rounded-lg font-serif text-lg font-medium tracking-[0.25em] outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          小物盒
-        </Link>
+        <BrandLink />
 
         <div className="flex-1" />
 

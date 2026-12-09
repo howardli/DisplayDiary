@@ -50,19 +50,19 @@ export interface SrcCandidate {
 }
 
 /**
- * 这张图可以挑的几档，按宽度从小到大。
+ * 这张图可以挑的几档，按宽度从小到大。share 是分享链接里的令牌（见 url.ts 的 mediaUrl），分享出去的公开页上要带。
  * 同一个文件只列一次；宽度一样的只留中图：比缩略图清楚，又比原图小。
  * 描述符写的是文件的真实宽度，浏览器才知道每一档够不够清楚。写死成一个数的话，
- * 一张 300 像素宽的封面会被当成 1280 的：浏览器以为它够清楚，其实显示出来是放大的；
+ * 一个 300 像素宽的封面会被当成 1280 的：浏览器以为它够清楚，其实显示出来是放大的；
  * 需要更大的时候还会绕过它去取原图，哪怕原图和中图是同一个文件。
  */
-export function srcCandidates(image: StoredImage, id: string): SrcCandidate[] {
+export function srcCandidates(image: StoredImage, id: string, share?: string): SrcCandidate[] {
   const dims = variantDims(image);
   // 中图排在最后：宽度一样时它把前面的换掉。原图和中图是同一个文件时不去取原图的地址
   const sizes: ImageSize[] = image.originalIsMedium ? ["thumb", "medium"] : ["thumb", "original", "medium"];
   const byWidth = new Map<number, SrcCandidate>();
   for (const size of sizes) {
-    byWidth.set(dims[size].width, { size, url: mediaUrl(id, size), width: dims[size].width });
+    byWidth.set(dims[size].width, { size, url: mediaUrl(id, size, share), width: dims[size].width });
   }
   return [...byWidth.values()].sort((a, b) => a.width - b.width);
 }

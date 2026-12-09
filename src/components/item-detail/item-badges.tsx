@@ -1,5 +1,6 @@
-// 详情页标题下面的一行徽标（见 ../page.tsx）：已经不在手里的、形态、版本上的小标签、所在的盒（点开那个盒子）、
-// 标签（点了去看打着同一个标签的藏品）。只能在服务器端渲染，不改东西。
+// 详情页标题下面的一行徽标（见 item-body.tsx）：已经不在手里的、形态、版本上的小标签、所在的盒、标签。
+// 主人看到的盒和标签是链接：点开那个盒子，去看打着同一个标签的藏品。拿着分享链接来的人只看得到字（viewer="guest"）。
+// 只能在服务器端渲染，不改东西。
 import Link from "next/link";
 import { TagIcon } from "lucide-react";
 import { cn } from "cn";
@@ -9,6 +10,7 @@ import { buildUrl } from "@/lib/items/filters";
 import type { ItemDetail } from "@/lib/items/types";
 import { FORMAT_LABELS, type Format, type TemplateDef } from "@/lib/templates/definition";
 import { badgeLabels } from "@/lib/templates/values";
+import type { Viewer } from "./presentation";
 
 // 徽标平时只有 24 点高；触屏上高一点，点得中
 const badgeTouch = "pointer-coarse:min-h-8";
@@ -18,11 +20,16 @@ export function ItemBadges({
   detail,
   template,
   format,
+  viewer = "owner",
 }: {
   detail: ItemDetail;
   template: TemplateDef;
   format: Format | null;
+  viewer?: Viewer;
 }) {
+  // 拿着分享链接来的人进不了站内的页面：盒和标签只显示字
+  const guest = viewer === "guest";
+
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {/* 已经不在手里的，标题下面第一眼就是它 */}
@@ -44,19 +51,30 @@ export function ItemBadges({
           {badge}
         </Badge>
       ))}
-      {/* 放进了盒子的话，点一下打开那个盒子 */}
+      {/* 放进了盒子的话，主人点一下打开那个盒子 */}
       {detail.area && (
-        <Badge asChild variant="secondary" className={badgeTouch}>
-          <Link href={boxHref(detail.area.id)}>{detail.area.name}</Link>
+        <Badge asChild={!guest} variant="secondary" className={badgeTouch}>
+          {guest ? (
+            detail.area.name
+          ) : (
+            <Link href={boxHref(detail.area.id)}>{detail.area.name}</Link>
+          )}
         </Badge>
       )}
-      {/* 点一下标签，到首页看打着同一个标签的藏品 */}
+      {/* 主人点一下标签，到首页看打着同一个标签的藏品 */}
       {detail.tags.map((tag) => (
-        <Badge key={tag.id} asChild variant="secondary" className={badgeTouch}>
-          <Link href={buildUrl("/", { tag: tag.name })}>
-            <TagIcon />
-            {tag.name}
-          </Link>
+        <Badge key={tag.id} asChild={!guest} variant="secondary" className={badgeTouch}>
+          {guest ? (
+            <>
+              <TagIcon />
+              {tag.name}
+            </>
+          ) : (
+            <Link href={buildUrl("/", { tag: tag.name })}>
+              <TagIcon />
+              {tag.name}
+            </Link>
+          )}
         </Badge>
       ))}
     </div>

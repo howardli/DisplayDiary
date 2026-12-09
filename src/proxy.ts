@@ -1,14 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
+import { SHARE_PREFIX } from "@/lib/shares/links";
 
-// 不用登录就能打开的页面：登录、注册、找回密码，和按邮件里的链接设密码的那一页。
+// 不用登录就能打开的页面：登录、注册、找回密码，按邮件里的链接设密码的那一页，
+// 和分享出去的藏品（src/app/s/[token]，带着令牌，令牌对不对由那一页自己去认）。
 const PUBLIC_PATHS = new Set(["/login", "/register", "/forgot-password", "/set-password"]);
 
 // 乐观检查：没有登录 cookie 就直接跳到登录页，省得先渲染一遍再跳。
 // 真正的校验在每个页面、服务器操作和接口里各自做，这里不负责。
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (PUBLIC_PATHS.has(pathname) || request.cookies.has(SESSION_COOKIE)) {
+  if (
+    PUBLIC_PATHS.has(pathname) ||
+    pathname.startsWith(SHARE_PREFIX) ||
+    request.cookies.has(SESSION_COOKIE)
+  ) {
     return NextResponse.next();
   }
 

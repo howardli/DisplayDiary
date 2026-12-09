@@ -28,6 +28,8 @@ export interface ItemCard extends WorkNames {
   category: string;
   // 失去日期。有值的就是已经不在手里的，卡片上要一眼看出来
   lostAt: string | null;
+  // 正分享着（见 src/db/schema.ts 的 item_shares），卡片上标出来
+  shared: boolean;
   // 藏品的主图，没有照片时是版本的官方封面，版本没有再用作品的。都没有时是 null
   cover: CardCover | null;
   // 卡片上栏位的宽高比（宽 ÷ 高），按类别用的模板来定（见 src/lib/images/layout.ts 的 slotRatioFor）。

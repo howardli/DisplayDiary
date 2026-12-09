@@ -5,6 +5,7 @@ import { cn } from "cn";
 import { PEEK_CLASS, peekSizes } from "@/lib/images/layout";
 import type { ItemCard } from "@/lib/items/types";
 import { CoverImage } from "@/components/shared/cover-image";
+import { SharedMark } from "@/components/shared/shared-mark";
 
 const countLabel = (count: number) => (count === 0 ? "还是空的" : `${count} 件`);
 
@@ -71,8 +72,15 @@ function PeekingCover({ item, className }: { item: ItemCard; className?: string 
   return (
     <span
       style={{ width: `calc(var(--peek) * ${item.slot})` } as CSSProperties}
-      className={cn("block h-full min-w-0 shrink overflow-hidden rounded-md", className)}
+      className={cn("relative block h-full min-w-0 shrink overflow-hidden rounded-md", className)}
     >
+      {/* 正分享着的：左上角一个记号，和列表里的卡片一样（见 collection/item-card.tsx） */}
+      {item.shared && (
+        <SharedMark
+          compact
+          className="absolute top-1 left-1 z-10 size-5 justify-center rounded-full bg-background/85 text-muted-foreground backdrop-blur-md"
+        />
+      )}
       {item.cover ? (
         <CoverImage
           image={item.cover}

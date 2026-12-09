@@ -6,16 +6,17 @@ import { frameSizes } from "@/lib/images/layout";
 import { CoverImage, type CoverRef } from "@/components/shared/cover-image";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-/** 详情页要显示的一张图：藏品的一张照片，或者没有照片时用的封面。 */
+/** 详情页要显示的一张图：藏品的一张照片，或者没有照片时用的封面（见 presentation.ts 的 galleryImages）。 */
 export type GalleryPhoto = CoverRef;
 
 interface PhotoGalleryProps {
+  // 相册里从第一张起的图
   photos: GalleryPhoto[];
-  // 没有照片时用的版本封面
-  fallback?: GalleryPhoto | null;
   title: string;
   // 画框的形状（宽高比，宽 ÷ 高），按类别来定，和列表里这个类别的栏位一个形状（见 layout.ts 的 slotRatioFor）
   slot: number;
+  // 分享链接里的令牌。分享出去的公开页上要带，图片才取得到（见 src/lib/images/url.ts 的 mediaUrl）
+  share?: string;
 }
 
 // 触屏上放大到 48 点，手指才点得中
@@ -33,8 +34,7 @@ const frameClass =
 /**
  * 详情页的照片：一张大图，下面一排缩略图。点开大图可以一张张翻着看。
  */
-export function PhotoGallery({ photos, fallback, title, slot }: PhotoGalleryProps) {
-  const shown = photos.length > 0 ? photos : fallback ? [fallback] : [];
+export function PhotoGallery({ photos: shown, title, slot, share }: PhotoGalleryProps) {
   const [index, setIndex] = useState(0);
   const [open, setOpen] = useState(false);
 
@@ -79,6 +79,7 @@ export function PhotoGallery({ photos, fallback, title, slot }: PhotoGalleryProp
           fit="responsive"
           sizes={frameSizes(slot)}
           eager
+          share={share}
           alt={title}
           className="absolute inset-0 size-full object-contain p-3 sm:p-4"
         />
@@ -103,6 +104,7 @@ export function PhotoGallery({ photos, fallback, title, slot }: PhotoGalleryProp
                   image={photo}
                   fit="responsive"
                   sizes="64px"
+                  share={share}
                   className="size-full object-contain"
                 />
               </button>
@@ -125,6 +127,7 @@ export function PhotoGallery({ photos, fallback, title, slot }: PhotoGalleryProp
           <CoverImage
             image={current}
             fit="full"
+            share={share}
             alt={`${title} 第 ${index + 1} 张`}
             className="mx-auto h-[88dvh] w-full object-contain"
           />

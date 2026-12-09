@@ -37,7 +37,7 @@ const STRAY = /^(lib|components)$/;
 const LIB = (name: string) => `lib/${name}`;
 const EVERY_LIB = [
   "core", "storage", "images", "templates", "tags", "categories", "works", "media", "auth", "spaces",
-  "add", "api", "catalog", "items", "areas",
+  "add", "api", "catalog", "items", "areas", "shares",
 ].map(LIB);
 
 /**
@@ -77,14 +77,16 @@ const ALLOWED: Record<string, readonly string[]> = {
     "db", "lib/core", "lib/templates", "lib/categories", "lib/items", "lib/images", "lib/spaces",
     "lib/auth",
   ],
+  // 分享链接：凭链接看一件藏品。令牌用 auth 的 newToken 生成，服务器操作靠 spaces 认登录；只认表结构，不依赖 items
+  "lib/shares": ["db", "lib/auth", "lib/spaces"],
   // 界面：领域里不带 server-only 的那部分都能用，基础控件（ui）和各处共用的小件（shared）谁都能用；
   // 功能之间不互相 import，要用的东西往 shared 挪（见 AGENTS.md）。components/<功能> 自己的那一行是额外加的
   components: ["components/ui", "components/shared", ...EVERY_LIB],
   "components/ui": ["lib/core"],
   // 路由：页面、接口都从这儿接线，各个界面功能都由它来拼
   app: ["components/*", "db", ...EVERY_LIB],
-  // 登录状态的 cookie 名字
-  proxy: ["lib/auth"],
+  // 路由之前的乐观检查：登录状态的 cookie 名字，分享出去的公开页所在的路径（不用登录）
+  proxy: ["lib/auth", "lib/shares"],
   // 服务器启动时检查配置：发邮件的配置、站点的地址
   instrumentation: ["lib/mail", "lib/auth"],
   // 脚本：只拿领域里 node 能直接加载的那部分

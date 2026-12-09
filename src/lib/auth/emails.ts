@@ -1,5 +1,6 @@
 // 发给用户的几封邮件的标题和正文：注册之后设密码的链接、重设密码的链接、“你已经注册过了”、密码被改过。
-// 链接要写站点的完整地址，所以 APP_URL 得配对（见 README）。
+// 链接要写站点的完整地址，所以 APP_URL 得配对（见 README）。拼地址的 appUrl 分享页的预览卡片也用
+// （src/app/s/[token]/page.tsx）。
 import type { MailMessage } from "../mail/mail.ts";
 import { TOKEN_TTL_MINUTES, type TokenPurpose } from "./model.ts";
 
@@ -9,7 +10,7 @@ const NAME = "小物盒";
  * 站点上一个页面的完整地址。开发时不配 APP_URL 就是本机的 3000 端口，生产环境必须配。
  * 末尾多写的斜杠去掉，免得拼出两个。
  */
-function appUrl(pathname: string): string {
+export function appUrl(pathname: string): string {
   const base =
     process.env.APP_URL ?? (process.env.NODE_ENV === "production" ? "" : "http://localhost:3000");
   if (!base) {
