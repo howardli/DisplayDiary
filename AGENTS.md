@@ -119,7 +119,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | 一个接口 | `src/app/api/<名字>/route.ts` 和 `src/lib/api/<名字>.ts` | 接口先认登录（`currentSpace()`），按编号取东西时带上空间的条件 |
 | 一个页面 | `src/app/<路径>/page.tsx` | 界面放 `src/components/<功能>/`，数据从领域的 `queries.ts` 来 |
 | 一个界面功能 | 新建 `src/components/<功能>/` | 只 import `ui/`、`shared/` 和领域里不带 server-only 的文件 |
-| 一张表、一列 | 藏品这边的表在 `src/db/schema.ts`，用户、空间这些底下的表和各表共用的列在 `src/db/base.ts`，然后 `npm run db:generate` | 迁移文件和代码一起提交；不动已有的迁移 |
+| 一张表、一列 | 藏品这边的表在 `src/db/schema.ts`，用户、空间这些底下的表和各表共用的列在 `src/db/base.ts`，然后 `npm run db:generate` | 迁移文件和代码一起提交；不动已有的迁移；生成完自己在开发库上跑 `npm run db:migrate`，不要留给用的人（见下面“开发库”） |
 | 一个命令 | `scripts/<名字>.mts`，共用的部分放 `scripts/lib/` | 在 `package.json` 的 `scripts` 里登记，README 的“常用命令”里写一行 |
 
 ### 改完怎么验证
@@ -132,6 +132,8 @@ npm run test:e2e     # 动了页面或交互之后：在真实的浏览器里走
 
 端到端测试用的是独立的测试库（`displaydiary_test`）和假的豆瓣服务器，每次运行前会清空测试库，再建一个测试用的账号（`e2e/seed-test-account.ts`）。spec 从 `./test` 拿 `test` 和 `expect`：它带着一个自动的夹具，每个用例开头登录、结尾退出。登录是按来源地址限流的，所以每个页面都报一个不一样的 `X-Real-IP`（`helpers.ts` 的 `login` 会设），要试限流的用例自己定死一个。测试服务器不真的发信，邮件写成文件，用例用 `e2e/mail.ts` 从里面读出链接。测试在跑的时候不要改 `src/`：开发服务器会热更新，跑一半的用例会读到改了一半的代码。
 架构检查没过时，输出里每一行都写了是哪个文件、违反了哪条、该改成什么。
+
+开发库（`.env` 里 `DATABASE_URL` 指的那个库）也归改表结构的人：`npm run db:generate` 之后接着跑 `npm run db:migrate`，算这次改动的一部分，不要留给用的人，也不用先问。项目还没发布，库里除了公共目录（导进来花了很多时间，别弄丢）没有要保留的数据：旧数据和新的表结构对不上，直接按新的清理，不写保数据的过渡。发布之后这一条要重新定。
 
 ### 几个人（或者几个 Agent）同时改
 
