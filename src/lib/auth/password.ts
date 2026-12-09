@@ -1,7 +1,10 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 
-// 调高这些参数会更慢更安全。改了以后旧哈希仍然能校验，因为参数写在哈希里。
-const DEFAULT_PARAMS = { N: 16384, r: 8, p: 1 };
+// 密码的哈希和校验（scrypt）。服务器和脚本用，端到端测试也拿它给测试账号生成哈希；浏览器里的代码不用它。
+
+// 强度按 OWASP 给的下限来：N=2^17，算一次大约要 128MB 内存、零点几秒。
+// 调高这些参数会更慢更安全。改了以后旧的哈希仍然能校验，因为参数写在哈希里。
+const DEFAULT_PARAMS = { N: 131072, r: 8, p: 1 };
 const KEY_LENGTH = 64;
 
 type ScryptParams = { N: number; r: number; p: number };
@@ -15,14 +18,21 @@ const FORMAT = "scrypt";
 
 function derive(password: string, salt: Buffer, params: ScryptParams) {
   return new Promise<Buffer>((resolve, reject) => {
-    scrypt(password, salt, KEY_LENGTH, params, (error, derived) => {
-      if (error) reject(error);
-      else resolve(derived);
-    });
+    scrypt(
+      password,
+      salt,
+      KEY_LENGTH,
+      // Node 默认只肯给 32MB 内存，不够用，要把上限一起调上去
+      { ...params, maxmem: 256 * params.N * params.r * params.p },
+      (error, derived) => {
+        if (error) reject(error);
+        else resolve(derived);
+      },
+    );
   });
 }
 
-/** 生成可以放进环境变量 APP_PASSWORD_HASH 的密码哈希。 */
+/** 生成一个密码的哈希。 */
 export async function hashPassword(
   password: string,
   params: ScryptParams = DEFAULT_PARAMS,
@@ -38,6 +48,14 @@ export async function hashPassword(
     hash.toString("hex"),
   ].join(":");
 }
+
+/**
+ * 邮箱没注册、或者还没设密码时，拿来照样算一遍的哈希：和真的花一样的时间，
+ * 从快慢上看不出一个邮箱有没有注册（见 actions.ts 的 login）。
+ * 它的参数要和 DEFAULT_PARAMS 一样才花一样的时间，password.test.ts 守着这一点。
+ */
+export const DUMMY_HASH =
+  "scrypt:131072:8:1:ba0a9416d3f27fba32b8cbd45d18226e:188ca58079a45f5797d440bd78896ce41b06da843a51540685f28201354c69adfe3146c597e58fe3b40d7364d9ab44b0a3772d7a297bcda890360255f643a3f3";
 
 /** 校验密码。哈希缺失或格式不对时一律返回 false。 */
 export async function verifyPassword(

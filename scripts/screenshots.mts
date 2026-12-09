@@ -1,14 +1,14 @@
 // 把几个主要页面截图保存下来，用来看展示效果。
 //
-// 用法：npm run screenshots -- http://localhost:3000 "登录密码" [输出目录]
+// 用法：npm run screenshots -- http://localhost:3000 "登录邮箱" "登录密码" [输出目录]
 // 默认保存到项目下的 screenshots/ 目录（不进仓库）。
-// 想看到盒子里有东西，先用 npm run seed:demo -- <地址> "<密码>" 放一批示例藏品。
+// 想看到盒子里有东西，先用 npm run seed:demo -- <地址> "<邮箱>" "<密码>" 放一批示例藏品。
 import { mkdirSync } from "node:fs";
 import { chromium, type Locator, type Page } from "@playwright/test";
 
-const [base, password, outDir = "screenshots"] = process.argv.slice(2);
-if (!base || !password) {
-  console.error('用法：npm run screenshots -- http://localhost:3000 "登录密码" [输出目录]');
+const [base, email, password, outDir = "screenshots"] = process.argv.slice(2);
+if (!base || !email || !password) {
+  console.error('用法：npm run screenshots -- http://localhost:3000 "登录邮箱" "登录密码" [输出目录]');
   process.exit(2);
 }
 mkdirSync(outDir, { recursive: true });
@@ -20,7 +20,8 @@ const settle = (page: Page) =>
 async function login(page: Page): Promise<void> {
   await page.goto(`${base}/login`);
   await settle(page);
-  await page.getByLabel("密码").fill(password);
+  await page.getByLabel("邮箱", { exact: true }).fill(email);
+  await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录" }).click();
   // 等表头的“小物盒”出现（登录后回到了应用里）。不用“退出登录”判断：手机上它收在“⋯”菜单里，不在明面上
   await page.getByRole("banner").getByRole("link", { name: "小物盒" }).waitFor();

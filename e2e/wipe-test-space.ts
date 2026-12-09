@@ -1,11 +1,12 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import postgres from "postgres";
-import { E2E_DATA_DIR, E2E_DATABASE_URL } from "../playwright.config";
+import { E2E_DATA_DIR, E2E_DATABASE_URL, E2E_EMAIL, E2E_MAIL_DIR } from "../playwright.config";
 
 /**
  * 把测试库清空：藏品、盒子、自己建的类别和模板、自己录的作品和版本，
- * 还有在自带的模板上加的字段，以及它们的图片文件。
+ * 还有在自带的模板上加的字段，以及它们的图片文件；另外有用例里注册的账号、限流的计数和发出去的邮件。
+ * 测试用的那个账号留着（global-setup 建的，见 seed-test-account.ts）。
  *
  * 每次运行之前清一次（global-setup.ts）。有的测试文件要从“一件藏品、一个盒子都没有”开始
  * （boxes.spec.ts 里开头那几条），中途也清一次：清完之后后面的人什么都得重新建，
@@ -35,7 +36,18 @@ export async function wipeTestSpace(): Promise<void> {
     await sql`delete from tags`;
     // 传上来了却没保存的图片
     await sql`delete from media where space_id is not null`;
+    // 用例里注册的账号都删掉，它们的会话、邮件里的令牌、成员关系跟着级联删除；
+    // 只留 global-setup 建好的那一个（见 seed-test-account.ts）
+    await sql`delete from users where email <> ${E2E_EMAIL}`;
+    // 空间也全删：它跟着人走，下次有人进来会重新建自己的那一个（见 src/lib/spaces/mutations.ts）。
+    // 空间自己的东西上面已经删干净了，这里去掉的只是空壳
+    await sql`delete from spaces`;
+    // 限流的计数也清掉，别让上一次的“试得太频繁”留到这一次
+    await sql`delete from throttles`;
     await sql`commit`;
+
+    // 上一次发出的邮件也清掉，用例要读的是这一次发出的
+    await rm(E2E_MAIL_DIR, { recursive: true, force: true });
 
     const root = path.resolve(E2E_DATA_DIR);
     const results = await Promise.allSettled(

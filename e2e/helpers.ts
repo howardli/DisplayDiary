@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { promisify } from "node:util";
 import { expect, type Page } from "@playwright/test";
-import { E2E_DATABASE_URL, E2E_DATA_DIR, E2E_PASSWORD } from "../playwright.config";
+import { E2E_DATABASE_URL, E2E_DATA_DIR, E2E_EMAIL, E2E_PASSWORD } from "../playwright.config";
 
 /** 应用里每个页面都有的退出按钮，用它判断当前是不是已经登录。 */
 export async function expectSignedIn(page: Page) {
@@ -14,13 +14,26 @@ export async function expectSignedOut(page: Page) {
   await expect(page.getByRole("button", { name: "登录" })).toBeVisible();
 }
 
-/** 登录，并确认回到了应用里。已经登录的话什么都不用做。 */
-export async function login(page: Page) {
+/**
+ * 每个页面报一个不一样的来源地址。登录是按来源限流的（src/lib/auth/throttle.ts），
+ * 一百多个用例都从 127.0.0.1 来，会被它自己拦住。要试“同一个来源试太多次”的用例自己定死一个地址。
+ */
+export const randomIp = () =>
+  `10.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 253)}`;
+
+/** 让这个页面报一个固定的来源地址。“同一个来源试太多次”的用例用；平时用 login，它随机挑一个。 */
+export const reportIp = (page: Page, ip: string) =>
+  page.setExtraHTTPHeaders({ "x-real-ip": ip });
+
+/** 登录，并确认回到了应用里。已经登录的话什么都不用做。默认用测试的那个账号。 */
+export async function login(page: Page, email = E2E_EMAIL, password = E2E_PASSWORD) {
+  await reportIp(page, randomIp());
   await open(page, "/login");
   // 已经登录时登录页会直接跳走，不会出现密码框
-  const password = page.getByLabel("密码");
-  if (await password.isVisible()) {
-    await password.fill(E2E_PASSWORD);
+  const passwordBox = page.getByLabel("密码");
+  if (await passwordBox.isVisible()) {
+    await page.getByLabel("邮箱").fill(email);
+    await passwordBox.fill(password);
     await page.getByRole("button", { name: "登录" }).click();
   }
   await expectSignedIn(page);

@@ -1,5 +1,4 @@
-import { getSession } from "@/lib/auth/session";
-import { ensureDefaultSpaceId } from "@/lib/spaces/mutations";
+import { currentSpace } from "@/lib/spaces/guard";
 import { findTemplate, listTemplates } from "@/lib/templates/queries";
 import { lookupWorks, lookupWorkEditions } from "@/lib/items/queries/lookup";
 import type { LookupResponse } from "@/lib/api/lookup";
@@ -12,12 +11,13 @@ import type { LookupResponse } from "@/lib/api/lookup";
  * 显示用的文字（每个版本是哪一类、它的说明）都在这里算好，浏览器组件不用再认模板。
  */
 export async function GET(request: Request) {
-  if (!(await getSession())) {
+  const space = await currentSpace();
+  if (!space) {
     return Response.json({ error: "请先登录" } satisfies LookupResponse, { status: 401 });
   }
 
   const params = new URL(request.url).searchParams;
-  const spaceId = await ensureDefaultSpaceId();
+  const spaceId = space.spaceId;
 
   // 一个作品的全部版本，已经按这个人的习惯排好了序
   if (params.get("kind") === "editions") {

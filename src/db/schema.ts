@@ -13,60 +13,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-
-// 所有表共用的列，写成函数是为了每次调用都生成一个新的列定义。
-const id = () => uuid("id").defaultRandom().primaryKey();
-const createdAt = () =>
-  timestamp("created_at", { mode: "date", withTimezone: true })
-    .notNull()
-    .defaultNow();
-const updatedAt = () =>
-  timestamp("updated_at", { mode: "date", withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date());
-// 模板相关的字段取值都放在这个 jsonb 里，字段清单见 src/lib/templates/definition.ts。
-const attributes = () =>
-  jsonb("attributes")
-    .$type<Record<string, unknown>>()
-    .notNull()
-    .default({});
-
-/**
- * 空间是数据的归属单位。第一版只有一个默认空间。
- */
-export const spaces = pgTable("spaces", {
-  id: id(),
-  // personal 固定留给默认空间，以后每个空间一个唯一的短名。
-  slug: text("slug").notNull().unique(),
-  name: text("name").notNull(),
-  createdAt: createdAt(),
-});
-
-/**
- * 用户和成员关系。第一版还没有界面，先把表留出来。
- */
-export const users = pgTable("users", {
-  id: id(),
-  name: text("name").notNull(),
-  createdAt: createdAt(),
-});
-
-export const spaceMembers = pgTable(
-  "space_members",
-  {
-    spaceId: uuid("space_id")
-      .notNull()
-      .references(() => spaces.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    // owner | editor | viewer
-    role: text("role").notNull().default("viewer"),
-    createdAt: createdAt(),
-  },
-  (t) => [primaryKey({ columns: [t.spaceId, t.userId] })],
-);
+// 藏品这边的表。各表共用的列，还有用户、空间、成员这些底下的表在同目录的 base.ts 里
+import { attributes, createdAt, id, spaces, updatedAt } from "./base.ts";
 
 /**
  * 模板：一套字段，分作品、版本、藏品三层，决定按它来记的东西要填什么。

@@ -1,7 +1,8 @@
 "use server";
 
 // 模板的服务器操作：新建或者修改、删除。录入表单里管理模板的那一块调用。只能在服务器端使用。
-import { changeInSpace, EXPIRED } from "../spaces/guard.ts";
+import { EXPIRED } from "../auth/model.ts";
+import { changeInSpace } from "../spaces/guard.ts";
 import { deleteTemplate, saveTemplate, type TemplateResult } from "./mutations.ts";
 
 const expired = (): TemplateResult => ({ ok: false, error: EXPIRED });

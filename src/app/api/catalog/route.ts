@@ -1,9 +1,8 @@
-import { getSession } from "@/lib/auth/session";
 import { db } from "@/db/index";
 import { parseDoubanLink } from "@/lib/catalog/douban/link";
 import { doubanPausedReason, noteBlocked, oneAtATime } from "@/lib/catalog/douban/live";
 import { findImportedByLink, importByLink } from "@/lib/catalog/douban/subject";
-import { ensureDefaultSpaceId } from "@/lib/spaces/mutations";
+import { currentSpace } from "@/lib/spaces/guard";
 import { getEditionForForm } from "@/lib/items/queries/lookup";
 import type { CatalogImport } from "@/lib/api/catalog";
 
@@ -19,7 +18,8 @@ const PAUSED_MESSAGE = {
  * 一次一个，被拦了就停下，两个小时之内不再去。
  */
 export async function POST(request: Request) {
-  if (!(await getSession())) {
+  const space = await currentSpace();
+  if (!space) {
     return Response.json({ error: "请先登录" }, { status: 401 });
   }
 
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     );
   }
   const link = parsed.link;
-  const spaceId = await ensureDefaultSpaceId();
+  const spaceId = space.spaceId;
 
   // 目录里有了就不去问豆瓣，也不受“刚被拦过、歇一会儿”的限制
   const already = await findImportedByLink(db, link);

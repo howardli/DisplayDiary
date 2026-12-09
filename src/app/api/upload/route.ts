@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { getSession } from "@/lib/auth/session";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/images/config";
 import {
   processImage,
@@ -8,13 +7,14 @@ import {
 } from "@/lib/images/pipeline";
 import { insertMedia } from "@/lib/media/mutations";
 import { mediaUrl } from "@/lib/images/url";
-import { ensureDefaultSpaceId } from "@/lib/spaces/mutations";
+import { currentSpace } from "@/lib/spaces/guard";
 import { getStorage } from "@/lib/storage/index";
 import type { UploadedPhoto } from "@/lib/api/upload";
 
 /** 上传一张图片，返回它的编号和缩略图地址。保存藏品时再把编号带上。 */
 export async function POST(request: Request) {
-  if (!(await getSession())) {
+  const space = await currentSpace();
+  if (!space) {
     return Response.json({ error: "请先登录" }, { status: 401 });
   }
 
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
 
   await insertMedia({
     id,
-    spaceId: await ensureDefaultSpaceId(),
+    spaceId: space.spaceId,
     width: image.width,
     height: image.height,
     originalKey: keys.original,

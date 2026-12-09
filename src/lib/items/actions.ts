@@ -3,8 +3,9 @@
 // 藏品的服务器操作：保存、删除、把自己录的东西并到已有的下面。录入表单和详情页上的按钮调用。只能在服务器端使用。
 import { redirect } from "next/navigation";
 import { withSaved } from "../add/flow.ts";
+import { EXPIRED } from "../auth/model.ts";
 import { isSitePath, safeNextPath } from "../auth/safe-redirect.ts";
-import { EXPIRED, inSpace } from "../spaces/guard.ts";
+import { inSpace } from "../spaces/guard.ts";
 import { itemPayloadSchema } from "./payload.ts";
 import { saveItem } from "./save/index.ts";
 import { deleteItem, mergeOwnThing } from "./mutations.ts";

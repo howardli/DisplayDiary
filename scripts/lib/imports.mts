@@ -14,7 +14,9 @@ function unitOf(file: string): string {
   const parts = file.split("/");
   const [top, a, b] = parts;
   if (top === "scripts") return a === "lib" ? "scripts/lib" : "scripts";
+  // 这两个在 src/ 的根上，各自算一个
   if (a === "proxy.ts") return "proxy";
+  if (a === "instrumentation.ts") return "instrumentation";
   if (a === "app" || a === "db" || a === "types") return a;
   if (a === "lib") return parts.length > 3 ? `lib/${b}` : "lib";
   // components/ui 是基础控件，components/<目录> 各是一个界面功能

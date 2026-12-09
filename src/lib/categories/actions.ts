@@ -1,7 +1,8 @@
 "use server";
 
 // 类别的服务器操作：新建、改名、隐藏、挪位置、删除。录入表单里管理类别的那一块调用。只能在服务器端使用。
-import { changeInSpace, EXPIRED, inSpace, refreshAll } from "../spaces/guard.ts";
+import { EXPIRED } from "../auth/model.ts";
+import { changeInSpace, inSpace, refreshAll } from "../spaces/guard.ts";
 import {
   createCategory,
   deleteCategory,

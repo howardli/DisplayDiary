@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import * as base from "../../src/db/base.ts";
 import * as schema from "../../src/db/schema.ts";
 
 /** 等一会儿（毫秒）。导入脚本把请求隔开、被拦之后歇一会儿都用它。 */
@@ -34,7 +35,7 @@ export function openClients(max: number) {
  */
 export function openDb() {
   const client = openClients(3);
-  return { db: drizzle(client, { schema }), close: () => client.end() };
+  return { db: drizzle(client, { schema: { ...base, ...schema } }), close: () => client.end() };
 }
 
 // 这把咨询锁的编号，随便定的，只要不和这个库上别的咨询锁撞上就行

@@ -54,11 +54,14 @@ const ALLOWED: Record<string, readonly string[]> = {
   "lib/images": ["lib/core"],
   "lib/tags": ["db"],
   "lib/works": ["lib/core", "lib/templates"],
-  "lib/templates": ["lib/core", "db", "lib/tags", "lib/spaces"],
-  "lib/categories": ["db", "lib/core", "lib/templates", "lib/spaces"],
+  "lib/templates": ["lib/core", "db", "lib/tags", "lib/spaces", "lib/auth"],
+  "lib/categories": ["db", "lib/core", "lib/templates", "lib/spaces", "lib/auth"],
   "lib/media": ["db", "lib/images", "lib/storage"],
-  "lib/auth": ["db"],
-  // 认登录状态、找默认空间：各处的服务器操作（actions.ts）都靠它
+  // 帐号和登录：注册、找回密码要发邮件
+  "lib/auth": ["db", "lib/mail"],
+  // 发邮件：一个接口，两种实现（SMTP、写成本地文件），谁也不依赖
+  "lib/mail": [],
+  // 认登录状态、找这个人的空间：各处的服务器操作（actions.ts）都靠它
   "lib/spaces": ["db", "lib/auth"],
   "lib/add": [],
   "lib/api": ["lib/templates", "lib/works", "lib/items"],
@@ -72,6 +75,7 @@ const ALLOWED: Record<string, readonly string[]> = {
   // 盒子里放的是藏品
   "lib/areas": [
     "db", "lib/core", "lib/templates", "lib/categories", "lib/items", "lib/images", "lib/spaces",
+    "lib/auth",
   ],
   // 界面：领域里不带 server-only 的那部分都能用，基础控件（ui）和各处共用的小件（shared）谁都能用；
   // 功能之间不互相 import，要用的东西往 shared 挪（见 AGENTS.md）。components/<功能> 自己的那一行是额外加的
@@ -81,6 +85,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   app: ["components/*", "db", ...EVERY_LIB],
   // 登录状态的 cookie 名字
   proxy: ["lib/auth"],
+  // 服务器启动时检查配置：发邮件的配置、站点的地址
+  instrumentation: ["lib/mail", "lib/auth"],
   // 脚本：只拿领域里 node 能直接加载的那部分
   scripts: [
     "scripts/lib", "db", "lib/core", "lib/storage", "lib/images", "lib/templates", "lib/works",
@@ -91,7 +97,7 @@ const ALLOWED: Record<string, readonly string[]> = {
 
 /** 浏览器里的代码不许导入的包：Node 自带的，或者带着原生代码、只能在服务器上跑的。 */
 const SERVER_PACKAGES =
-  /^(node:|fs$|path$|crypto$|os$|util$|http$|https$|zlib$|stream$|readline$|child_process$|sharp$|heic-decode$|cheerio$|postgres$|drizzle-orm|iron-session$|server-only$)/;
+  /^(node:|fs$|path$|crypto$|os$|util$|http$|https$|zlib$|stream$|readline$|child_process$|sharp$|heic-decode$|cheerio$|postgres$|drizzle-orm|iron-session$|nodemailer$|server-only$)/;
 
 /** 文件最多多少行，按目录。测试、迁移和生成的基础控件不查。 */
 const FILE_MAX: Record<string, number> = {

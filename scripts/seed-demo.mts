@@ -1,14 +1,14 @@
 // 往一个正在运行的应用里放一批示例藏品，用来看展示效果。
 // 走的是真实的录入界面，所以图片会经过正常的上传和处理。
 //
-// 用法：npm run seed:demo -- http://localhost:3000 "登录密码"
+// 用法：npm run seed:demo -- http://localhost:3000 "登录邮箱" "登录密码"
 //
 // 图片是代码生成的渐变色块，长宽比各不相同，用来看排版够用了。
 // 录入只能在盒子里进行，所以先按类别建四个盒子（唱片、游戏、书、杂物），再把示例藏品录进各自的盒子。
 // 书、唱片、游戏先在公共目录里找（和录入表单一样，先从目录里找，找不到再自己填）：
 // 找得到就从目录里选，资料和封面都是目录里的，所以先照 README 把目录导进来（catalog:games、catalog:books、catalog:music）；
 // 找不到的那几件点联想底下的“新建”自己填，填的是下面每件的 work、edition 里写的那些。
-// 注意：它会往你指定的那个应用的数据里加十几条示例藏品，想清楚了再跑。
+// 注意：它会往你指定的那个账号的数据里加十几条示例藏品，想清楚了再跑。
 import { chromium, type Page } from "@playwright/test";
 import { gradientPng } from "./lib/demo-images.mts";
 import { BUILT_IN, type BuiltInTemplateId } from "../src/lib/templates/built-in.ts";
@@ -22,9 +22,9 @@ import {
 import { layerFields } from "../src/lib/templates/values.ts";
 
 const args = process.argv.slice(2);
-const [base, password] = args;
-if (!base || !password) {
-  console.error('用法：npm run seed:demo -- http://localhost:3000 "登录密码"');
+const [base, email, password] = args;
+if (!base || !email || !password) {
+  console.error('用法：npm run seed:demo -- http://localhost:3000 "登录邮箱" "登录密码"');
   process.exit(2);
 }
 
@@ -419,6 +419,7 @@ try {
   page.setDefaultTimeout(30_000);
 
   await page.goto(`${base}/login`);
+  await page.getByLabel("邮箱", { exact: true }).fill(email);
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByRole("button", { name: "退出登录" }).waitFor();

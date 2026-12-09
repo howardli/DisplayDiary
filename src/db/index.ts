@@ -3,6 +3,7 @@ import "server-only";
 // 命令行脚本不走这儿，自己按 .env 开连接（见 scripts/lib/cli.mts），所以它们能直接用 node 加载。
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import * as base from "./base.ts";
 import * as schema from "./schema.ts";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -20,4 +21,4 @@ if (process.env.NODE_ENV !== "production") {
   globalForDb.pgClient = client;
 }
 
-export const db = drizzle(client, { schema });
+export const db = drizzle(client, { schema: { ...base, ...schema } });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashPassword, verifyPassword } from "./password.ts";
+import { DUMMY_HASH, hashPassword, verifyPassword } from "./password.ts";
 
 describe("登录密码的哈希和校验", () => {
   // 只是测试用的数据，和任何真实的密码无关
@@ -45,10 +45,23 @@ describe("登录密码的哈希和校验", () => {
     }
   });
 
-  it("哈希里不含 $，放进 .env 不会被当成变量展开", async () => {
+  it("哈希的形式是 scrypt:参数:盐:哈希，不含 $，挪到哪儿都不会被当成变量展开", async () => {
     const hash = await hashPassword("密码");
     expect(hash).not.toContain("$");
-    expect(hash).toMatch(/^scrypt:16384:8:1:[0-9a-f]{32}:[0-9a-f]{128}$/);
+    expect(hash).toMatch(/^scrypt:131072:8:1:[0-9a-f]{32}:[0-9a-f]{128}$/);
+  });
+
+  it("拿来充数的那个假哈希（DUMMY_HASH）参数和默认的一样，校验它才和真用户花一样的时间", async () => {
+    expect(DUMMY_HASH.startsWith("scrypt:131072:8:1:")).toBe(true);
+    // 它是一个没人知道的密码的真哈希：谁的密码都通不过
+    expect(await verifyPassword("密码", DUMMY_HASH)).toBe(false);
+    expect(await verifyPassword("", DUMMY_HASH)).toBe(false);
+  });
+
+  it("换了参数的旧哈希照样能校验", async () => {
+    const old = await hashPassword("密码", { N: 16384, r: 8, p: 1 });
+    expect(await verifyPassword("密码", old)).toBe(true);
+    expect(await verifyPassword("别的", old)).toBe(false);
   });
 
   it("中文和表情符号的密码也能正确校验", async () => {

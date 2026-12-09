@@ -1,7 +1,8 @@
 "use server";
 
 // 盒子的服务器操作：新建、改名、删除、挪位置、改排序、放进藏品。首页和盒子页面上的操作调用。只能在服务器端使用。
-import { changeInSpace, EXPIRED, inSpace, refreshAll } from "../spaces/guard.ts";
+import { EXPIRED } from "../auth/model.ts";
+import { changeInSpace, inSpace, refreshAll } from "../spaces/guard.ts";
 import { isAreaSort } from "./order.ts";
 import {
   createArea,

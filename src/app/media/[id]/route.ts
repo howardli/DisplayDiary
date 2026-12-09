@@ -1,6 +1,6 @@
-import { getSession } from "@/lib/auth/session";
 import { IMAGE_SIZES, type ImageSize } from "@/lib/images/config";
 import { getMediaRow } from "@/lib/media/queries";
+import { currentSpace } from "@/lib/spaces/guard";
 import { getStorage } from "@/lib/storage/index";
 
 // 内容不会再变，所以浏览器可以一直缓存；private 表示只有本人的浏览器能缓存。
@@ -11,20 +11,23 @@ function parseSize(value: string | null): ImageSize {
 }
 
 /**
- * 输出一张图片。每次都校验登录，所以图片地址复制给别人也打不开。
+ * 输出一张图片。每次都校验登录，还看这张图归不归这个人：只有他自己空间里的照片，和公共目录里的封面
+ * （不归任何空间）才给。所以图片地址复制给别人也打不开。
  * 用法：/media/图片编号?size=thumb|medium|original，不带 size 取中图。
  */
 export async function GET(
   request: Request,
   context: RouteContext<"/media/[id]">,
 ) {
-  if (!(await getSession())) {
-    return new Response(null, { status: 401 });
-  }
+  const space = await currentSpace();
+  if (!space) return new Response(null, { status: 401 });
 
   const { id } = await context.params;
   const row = await getMediaRow(id);
-  if (!row) return new Response(null, { status: 404 });
+  // 别人的图片和不存在的一样回答，免得从状态码上试出某张图在不在
+  if (!row || (row.spaceId !== null && row.spaceId !== space.spaceId)) {
+    return new Response(null, { status: 404 });
+  }
 
   const size = parseSize(new URL(request.url).searchParams.get("size"));
   const key =

@@ -28,17 +28,20 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 | 目录 | 放什么 |
 | --- | --- |
-| `src/db/` | 表结构 `schema.ts`；连接 `index.ts`（只能在服务器上用，脚本自己连，见 `scripts/lib/cli.mts`）；`Database`、`Tx` 两个类型 `types.ts`；迁移 `migrations/` |
+| `src/db/` | 表结构分两份：`schema.ts` 是藏品这边的表，`base.ts` 是各表共用的列，加上最底下的几张表（用户、空间、成员、会话、邮件里的令牌、限流的计数）。连接 `index.ts`（只能在服务器上用，脚本自己连，见 `scripts/lib/cli.mts`）；`Database`、`Tx` 两个类型 `types.ts`；迁移 `migrations/` |
 | `src/types/` | 给没有自带类型定义的包补的类型声明（现在只有 `heic-decode.d.ts`） |
 | `src/lib/` | 领域，一个目录一个模块，见下一节 |
 | `src/components/ui/` | 基础控件（shadcn 生成的那些，加上 `native-select.tsx`），不含业务，谁都能用。生成的文件只留下项目用到的部分，没人用的子组件、外观、尺寸和参数删掉了（加一样之前先数数有没有人用）；要用时 `npx shadcn add <名字>` 再生成 |
 | `src/components/shared/` | 各处共用的小件：页头、分页、骨架屏（`page-bits.tsx`），卡片的两种排法——网格、陈列架（`card-layouts.tsx`），封面（`cover-image.tsx`），像链接的按钮的样式（`link-classes.ts`），指针粗细（`use-coarse-pointer.ts`） |
-| `src/components/layout/` | 表头 |
+| `src/components/layout/` | 表头，和表头上的账号（`account-identity.tsx`：显示现在登录的邮箱，要等请求进来，所以放在 Suspense 边界里） |
+| `src/components/auth/` | 帐号的几个表单：登录、注册和找回密码（共用一个只填邮箱的表单）、按邮件里的链接设密码、账号页（改密码、退出所有设备），和它们共用的外壳、小件 |
 | `src/components/collection/` | 平铺的藏品：卡片、平铺的一页（`flat-list.tsx`）、搜索和筛选 |
 | `src/components/boxes/` | 盒子：首页的格子、盒子页、整理模式（拖动、“移到…”）、弹窗 |
 | `src/components/item-form/` | 录入表单。表单本体在根上；`fields/` 是控件，`title/` 是标题输入框（联想、贴链接收录），`work/` 是关联作品和挑版本，`category/`、`template/` 是类别和模板的管理，`photo/` 是拍照上传；`add-hub.tsx`、`saved-notice.tsx` 是添加页的入口和保存后的提示 |
 | `src/components/item-detail/` | 详情页的相册、删除按钮、保存后的提示 |
 | `src/app/` | 路由和接线：`page.tsx`、`layout.tsx`、`error.tsx`、`api/<名字>/route.ts`、`media/[id]/route.ts`。`_views/`、`_view/` 是只给页面用的服务器组件（读数据、拼页面）：下划线开头的目录不成为路由 |
+| `src/proxy.ts` | 路由之前的乐观检查（没登录 cookie 就送去登录页），和不用登录的页面名单 |
+| `src/instrumentation.ts` | 服务器启动时的一次性检查（现在只有发邮件的配置和站点的地址）。配置不全就在这儿报错，不让启动 |
 | `scripts/` | 命令行脚本，一个命令一个文件；`scripts/lib/` 是它们共用的小工具；`scripts/data/` 是名单和备份 |
 | `e2e/` | 端到端测试 |
 
@@ -56,16 +59,17 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `images/` | 图片的配置、转码（照片三档、目录封面两档）、地址、版面（栏位、排一行） | `core` |
 | `tags/` | 标签：清理、联想、查询（`queries.ts`）、改动（`mutations.ts`）；`types.ts` 是浏览器也用的类型 | `db` |
 | `works/` | 作品：中文名和别名、“是不是同一样东西”的判断、标题的各种写法 | `core`、`templates` |
-| `templates/` | 模板：字段的数据结构（`definition.ts`）、自带的三个（`built-in.ts`）、候选项（`options.ts`）、自己加的字段怎么合成和校验（`fields.ts`、`validation.ts`、`schema.ts`）、按模板读值的写法（`values.ts`）、查询、改动、服务器操作 | `core`、`db`、`tags`、`spaces` |
-| `categories/` | 类别（录入时选的分类，一个类别用一个模板）：`model.ts` 是常量和纯函数，另有查询、改动和服务器操作 | `db`、`core`、`templates`、`spaces` |
+| `templates/` | 模板：字段的数据结构（`definition.ts`）、自带的三个（`built-in.ts`）、候选项（`options.ts`）、自己加的字段怎么合成和校验（`fields.ts`、`validation.ts`、`schema.ts`）、按模板读值的写法（`values.ts`）、查询、改动、服务器操作 | `core`、`db`、`tags`、`spaces`、`auth` |
+| `categories/` | 类别（录入时选的分类，一个类别用一个模板）：`model.ts` 是常量和纯函数，另有查询、改动和服务器操作 | `db`、`core`、`templates`、`spaces`、`auth` |
 | `media/` | 图片的数据库记录：查询（`queries.ts`），插入、挂到藏品或版本上、删除时连文件一起删（`mutations.ts`）；`types.ts` 是浏览器也用的类型 | `db`、`images`、`storage` |
-| `auth/` | 登录：cookie、密码、会话、安全跳转、服务器操作（登录、退出） | `db` |
-| `spaces/` | 登录后的默认空间（第一次用到时建出来，`mutations.ts`）；`guard.ts` 里是页面和服务器操作开头的那两件事：认登录、找默认空间 | `db`、`auth` |
+| `mail/` | 发邮件：接口 `mail.ts`，走 SMTP 的实现（`smtp.ts`）和写成本地文件的实现（`file.ts`），`index.ts` 按环境变量挑一个 | — |
+| `auth/` | 帐号和登录：邮箱、密码、令牌的规矩（`model.ts`），密码的哈希（`password.ts`），限流的规矩（`throttle.ts`，纯计算）和记数的几步（`limits.ts`），会话（`session.ts`），发出去的几封邮件（`emails.ts`），查询、改动、服务器操作（注册、登录、退出、找回密码、按邮件里的链接设密码、改密码、退出所有设备）。`types.ts`、`model.ts`、`cookie.ts`、`safe-redirect.ts` 浏览器也能用 | `db`、`mail` |
+| `spaces/` | 每个人自己的空间（第一次用到时建出来，`mutations.ts`）；`guard.ts` 里是页面、服务器操作和接口开头的那两件事：认登录、找这个人的空间 | `db`、`auth` |
 | `add/` | 添加页的几个入口之间传递的东西（记在网址上的照片、关键词、入口），和跟着它们的两条上限（标题的字数 `TITLE_MAX`、照片的张数 `MAX_PHOTOS`） | — |
 | `api/` | 给浏览器用的接口函数和返回值的类型，一个接口一个文件，对应 `src/app/api/<名字>/route.ts` | `templates`、`works`、`items` |
 | `catalog/` | 公共目录：`douban/` 解析豆瓣的书和唱片，`launchbox/` 读 LaunchBox 的游戏数据库并同步，`store/` 把资料和封面写进目录；根上是中文名和别名（`aliases.ts`）、按新规则重算（`rebuild.ts`）、从存下来的原始资料里读出一项（`raw.ts`）。目录里的书和唱片一个条目一个作品、一个版本（`store/subjects.ts`），不归并；只有游戏按标题归成一个作品（`launchbox/editions.ts`） | `db`、`core`、`templates`、`works`、`images`、`storage` |
 | `items/` | 藏品：`types.ts` 是交给页面的数据，`filters.ts` 是筛选条件和网址，`payload.ts` 是提交上来的数据，`save/` 是保存的几步，`queries/` 是查询，`mutations.ts` 是删除和自己录的东西并到已有的下面，`actions.ts` 是服务器操作 | `db`、`core`、`templates`、`tags`、`categories`、`works`、`media`、`images`、`spaces`、`auth`、`add` |
-| `areas/` | 盒子（表和函数的名字里还是 area）：查询、改动、顺序（`order.ts`）、链接（`links.ts`）、名字长度（`model.ts`）、服务器操作 | `db`、`core`、`templates`、`categories`、`items`、`images`、`spaces` |
+| `areas/` | 盒子（表和函数的名字里还是 area）：查询、改动、顺序（`order.ts`）、链接（`links.ts`）、名字长度（`model.ts`）、服务器操作 | `db`、`core`、`templates`、`categories`、`items`、`images`、`spaces`、`auth` |
 
 界面：`components/<功能>` 可以依赖 `components/ui`、`components/shared` 和上表里不带 server-only 的文件。功能之间不互相 import；要用的东西两个功能都要，就挪到 `components/shared/` 去。
 页面（`src/app/`）可以依赖所有的界面功能和领域。脚本只能用 `scripts/lib/` 和领域能让 node 直接加载的那部分。
@@ -80,11 +84,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `types.ts` | 这个模块交给别处用的类型：接口的返回值、页面和组件之间传的数据。只有类型 | 能 |
 | `model.ts`、`definition.ts`、`options.ts`、`built-in.ts`、`fields.ts` | 数据结构和规矩：常量、纯函数 | 能 |
 | `validation.ts`、`schema.ts`、`payload.ts` | 提交上来的数据怎么校验、怎么变成要存的样子 | 能 |
-| `values.ts`、`order.ts`、`links.ts`、`normalize.ts`、`filters.ts` | 读值、排序、网址这类纯计算 | 能 |
+| `values.ts`、`order.ts`、`links.ts`、`normalize.ts`、`filters.ts`、`throttle.ts` | 读值、排序、网址、限流的规矩这类纯计算 | 能 |
 | `queries.ts`（或者一个 `queries/` 目录） | 查数据库，只读 | 不能 |
 | `mutations.ts` | 写数据库；校验也在里面，和 `queries.ts` 相对着放 | 不能 |
-| `actions.ts` | 服务器操作（第一行 `"use server"`），页面和组件唯一能调的写入口。除了登录、退出，每个函数开头都是 `inSpace(...)` 或者 `changeInSpace(...)` | 浏览器 import 它，函数只在服务器上执行 |
-| `guard.ts` | `requestSpace`（页面读数据之前调）、`inSpace`（服务器操作的开头）和 `changeInSpace`（改了盒子、类别、模板这类会出现在好几个页面上的东西，做成了就整体刷新）：认登录、找默认空间；登录过期时交回调用方给的代替值 | 不能 |
+| `actions.ts` | 服务器操作（第一行 `"use server"`），页面和组件唯一能调的写入口。动藏品、盒子、类别、模板这些的，函数开头都是 `inSpace(...)` 或者 `changeInSpace(...)`；只关乎账号自己的（改密码、退出所有设备）开头是 `asUser(...)`；注册、登录、退出、找回密码、按邮件里的链接设密码本来不用登录，没有这一层 | 浏览器 import 它，函数只在服务器上执行 |
+| `guard.ts` | `requestSpace`（页面读数据之前调）、`inSpace`（服务器操作的开头）、`changeInSpace`（改了盒子、类别、模板这类会出现在好几个页面上的东西，做成了就整体刷新）和 `currentSpace`（接口里认登录、找空间）：认登录、找这个人的空间；登录过期时交回调用方给的代替值 | 不能 |
 | `index.ts` | 一件分成几步的事的入口，只写这几步的先后（比如 `items/save/index.ts`：准备 → 合成 → 校验 → 写） | 看它引的东西 |
 | `*.test.ts` | 单元测试，挨着被测的文件放；只测不查数据库的纯函数 | — |
 
@@ -94,26 +98,28 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - **指令在第一行。** `"use client"`、`"use server"`、`import "server-only"` 都写在文件的最前面，说明注释跟在后面。
 - **导入的写法分两种。**
-  - `src/app/`、`src/components/`、`src/proxy.ts`：跨目录用 `@/` 别名，不带扩展名（`@/lib/items/types`）；同一个目录里用 `./名字`。
+  - `src/app/`、`src/components/`、`src/proxy.ts`、`src/instrumentation.ts`：跨目录用 `@/` 别名，不带扩展名（`@/lib/items/types`）；同一个目录里用 `./名字`。
   - `src/lib/`、`src/db/`、`scripts/`：一律用相对路径，带着扩展名（`../templates/values.ts`）。这些文件要能让 node 直接加载（脚本就是这么用的），别名和省掉的扩展名它都不认。
   - 只当类型用的导入要写上 `type`（`import { type TemplateDef, hasEditionFields }`）。类型检查开着 `verbatimModuleSyntax`，漏写了会报错；node 加载时类型当成了值，也会出错。`src/lib` 里不带 server-only 的文件，架构检查会真的用 node 加载一遍。
-- **服务器操作**只放在 `src/lib/<领域>/actions.ts`。开头是 `inSpace(async (spaceId) => { … }, <登录过期时的返回值>)`；交回 `{ ok }` 的那些，做成了要整体刷新页面的，开头用 `changeInSpace((spaceId) => …, <登录过期时的返回值>)`。返回值是 `{ ok: true, … }` 或者 `{ ok: false, error }`，交给 `useActionState` 的两个（`saveItemAction`、`login`）回的是表单状态 `{ error?, fieldErrors? }`。页面和组件从那里 import，不自己写 `"use server"` 的函数。
+- **服务器操作**只放在 `src/lib/<领域>/actions.ts`。动藏品、盒子、类别、模板的，开头是 `inSpace(async (spaceId) => { … }, <登录过期时的返回值>)`；交回 `{ ok }` 的那些，做成了要整体刷新页面的，开头用 `changeInSpace((spaceId) => …, <登录过期时的返回值>)`。只关乎账号自己的（改密码、退出所有设备）开头是 `asUser(async (session) => { … }, <登录过期时的返回值>)`（在 `auth/session.ts`）。返回值是 `{ ok: true, … }` 或者 `{ ok: false, error }`；交给 `useActionState` 的那些回的是表单状态（`{ error?, … }`，见 `auth/types.ts` 和 `items/actions.ts` 的 `SaveState`）。登录过期时回给界面的那句话是 `auth/model.ts` 的 `EXPIRED`。页面和组件从 `actions.ts` import，不自己写 `"use server"` 的函数。
+- **登录状态变了要清浏览器里的缓存。** 登录、退出、按邮件里的链接设密码、退出所有设备这几个操作里调 `next/cache` 的 `refresh()`：浏览器里缓存的页面会整个作废，换一个人在同一个浏览器里登录之后看不到上一个人的页面。
 - **写数据库的代码只在三个地方**：各模块的 `mutations.ts`、保存藏品的最后一步（`items/save/write.ts`）、公共目录（`catalog/`，脚本往里导资料）。别处只读。
-- **接口**是两个文件：`src/app/api/<名字>/route.ts` 只做认参数、认登录、调领域；`src/lib/api/<名字>.ts` 是浏览器用的那个函数和返回值的类型。
-- **页面**（`src/app/**/page.tsx`）只读数据、拼组件。读数据之前先 `const spaceId = await requestSpace();`（等真正的请求进来、认登录、找到默认空间），要放在 Suspense 边界里面。读数据的函数放领域里（`queries.ts`），不放组件里；一个页面自己用的服务器组件放它旁边的 `_view/`，几个页面共用的放 `src/app/(app)/_views/`。
+- **接口**是两个文件：`src/app/api/<名字>/route.ts` 只做认参数、认登录、调领域；`src/lib/api/<名字>.ts` 是浏览器用的那个函数和返回值的类型。认登录和找空间用 `currentSpace()`，没登录时它交回 null，由接口自己回 401。按编号取东西的地方要带上空间的条件，别只认登录。
+- **页面**（`src/app/**/page.tsx`）只读数据、拼组件。读数据之前先 `const spaceId = await requestSpace();`（等真正的请求进来、认登录、找到这个人的空间），要放在 Suspense 边界里面。读数据的函数放领域里（`queries.ts`），不放组件里；一个页面自己用的服务器组件放它旁边的 `_view/`，几个页面共用的放 `src/app/(app)/_views/`。不读藏品、只要认登录的页面（账号页）直接用 `requireSession()`。
 - **注释用中文**，写“为什么”和“在哪儿被用”，不把代码念一遍。每个文件开头一两行说它管什么；提到别的文件时写清路径。
-- **常量只有一份。** 一条规矩的数字（名字最长多少个字、最多几张照片）定义在领域能被浏览器加载的文件里，输入框和服务器上的检查都用它。
+- **常量只有一份。** 一条规矩的数字（名字最长多少个字、最多几张照片、密码至少几位、多长时间里最多试几次）定义在领域能被浏览器加载的文件里，输入框和服务器上的检查都用它。
+- **回给界面的那几句话要认一认。** 登录、注册、找回密码这些地方，不能让人从回话、状态码或者快慢上试出哪些邮箱注册过：没注册和密码不对是同一句话，邮箱没注册时照样把密码算一遍（`auth/password.ts` 的 `DUMMY_HASH`），邮件发不出去时只记日志。
 
 ### 加一样东西时放在哪儿
 
 | 要加的 | 放在 | 别忘了 |
 | --- | --- | --- |
 | 一个领域概念 | 新建 `src/lib/<名字>/`，只放它自己的事 | 在 `scripts/check-architecture.mts` 的依赖表里登记它能依赖谁，更新上面两张表 |
-| 一个服务器操作 | `src/lib/<领域>/actions.ts` | 开头 `inSpace` 或 `changeInSpace`；写数据库的函数放 `mutations.ts`，查询放 `queries.ts` |
-| 一个接口 | `src/app/api/<名字>/route.ts` 和 `src/lib/api/<名字>.ts` | 接口先认登录 |
+| 一个服务器操作 | `src/lib/<领域>/actions.ts` | 动藏品、盒子的开头 `inSpace` 或 `changeInSpace`，只关乎账号的开头 `asUser`；写数据库的函数放 `mutations.ts`，查询放 `queries.ts` |
+| 一个接口 | `src/app/api/<名字>/route.ts` 和 `src/lib/api/<名字>.ts` | 接口先认登录（`currentSpace()`），按编号取东西时带上空间的条件 |
 | 一个页面 | `src/app/<路径>/page.tsx` | 界面放 `src/components/<功能>/`，数据从领域的 `queries.ts` 来 |
 | 一个界面功能 | 新建 `src/components/<功能>/` | 只 import `ui/`、`shared/` 和领域里不带 server-only 的文件 |
-| 一张表、一列 | `src/db/schema.ts`，然后 `npm run db:generate` | 迁移文件和代码一起提交；不动已有的迁移 |
+| 一张表、一列 | 藏品这边的表在 `src/db/schema.ts`，用户、空间这些底下的表和各表共用的列在 `src/db/base.ts`，然后 `npm run db:generate` | 迁移文件和代码一起提交；不动已有的迁移 |
 | 一个命令 | `scripts/<名字>.mts`，共用的部分放 `scripts/lib/` | 在 `package.json` 的 `scripts` 里登记，README 的“常用命令”里写一行 |
 
 ### 改完怎么验证
@@ -124,9 +130,9 @@ npm run build        # 交付之前
 npm run test:e2e     # 动了页面或交互之后：在真实的浏览器里走一遍，十分钟左右
 ```
 
-端到端测试用的是独立的测试库（`displaydiary_test`）和假的豆瓣服务器，每次运行前会清空测试库。spec 从 `./test` 拿 `test` 和 `expect`：它带着一个自动的夹具，每个用例开头登录、结尾退出。测试在跑的时候不要改 `src/`：开发服务器会热更新，跑一半的用例会读到改了一半的代码。
+端到端测试用的是独立的测试库（`displaydiary_test`）和假的豆瓣服务器，每次运行前会清空测试库，再建一个测试用的账号（`e2e/seed-test-account.ts`）。spec 从 `./test` 拿 `test` 和 `expect`：它带着一个自动的夹具，每个用例开头登录、结尾退出。登录是按来源地址限流的，所以每个页面都报一个不一样的 `X-Real-IP`（`helpers.ts` 的 `login` 会设），要试限流的用例自己定死一个。测试服务器不真的发信，邮件写成文件，用例用 `e2e/mail.ts` 从里面读出链接。测试在跑的时候不要改 `src/`：开发服务器会热更新，跑一半的用例会读到改了一半的代码。
 架构检查没过时，输出里每一行都写了是哪个文件、违反了哪条、该改成什么。
 
 ### 几个人（或者几个 Agent）同时改
 
-按目录分：一个 `src/lib/<模块>/` 或者一个 `src/components/<功能>/` 归一个人，它们之间只通过领域里不带 server-only 的文件打交道，所以互不挡路。两样东西同时只能有一个人在改，改之前先说一声：表结构（`src/db/schema.ts` 和迁移）、检查脚本里的依赖表（`ALLOWED`）。端到端测试共用一个测试库和两个固定的端口（3100、3199），同时只能跑一个，跑的时候谁都不要改 `src/`。
+按目录分：一个 `src/lib/<模块>/` 或者一个 `src/components/<功能>/` 归一个人，它们之间只通过领域里不带 server-only 的文件打交道，所以互不挡路。两样东西同时只能有一个人在改，改之前先说一声：表结构（`src/db/schema.ts`、`src/db/base.ts` 和迁移）、检查脚本里的依赖表（`ALLOWED`）。端到端测试共用一个测试库和两个固定的端口（3100、3199），同时只能跑一个，跑的时候谁都不要改 `src/`。
