@@ -1,7 +1,7 @@
 import "server-only";
 // 藏品的改动：删除一件藏品，连带没人再用的版本、作品；把自己录的一样东西并到已经有的那样东西下。
 // 保存是一个分成几步的流程，写库在 save/write.ts。只能在服务器端使用。
-import { and, count, eq, isNull, or, sql } from "drizzle-orm";
+import { and, count, eq, or, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import type { Tx } from "../../db/types.ts";
 import { editions, items, media, works, workRelations, type Work } from "../../db/schema.ts";
@@ -13,6 +13,7 @@ import { listTemplates } from "../templates/queries.ts";
 import type { TemplateDef } from "../templates/definition.ts";
 import { fillBlanks, sameRelease } from "../works/same-thing.ts";
 import { findMergeCandidates } from "./queries/merge.ts";
+import { editionVisibleToSpace, visibleToSpace } from "./queries/sql.ts";
 
 /**
  * 删除藏品。它的版本没有别的藏品在用、作品也没有别的版本时，一并删掉（见 dropOrphanEdition）。
@@ -126,7 +127,7 @@ export async function mergeOwnThing(
       .where(
         and(
           eq(works.id, targetWorkId),
-          or(isNull(works.ownerSpaceId), eq(works.ownerSpaceId, spaceId)),
+          visibleToSpace(spaceId),
         ),
       )
       .limit(1);
@@ -156,7 +157,7 @@ async function moveWork(
     .where(
       and(
         eq(editions.workId, targetId),
-        or(isNull(editions.ownerSpaceId), eq(editions.ownerSpaceId, spaceId)),
+        editionVisibleToSpace(spaceId),
       ),
     );
   const mine = await tx
@@ -181,17 +182,7 @@ async function moveWork(
       .where(eq(items.editionId, edition.id));
     await tx.update(items).set({ editionId: matches[0].id }).where(eq(items.editionId, edition.id));
     moved += using?.total ?? 0;
-    doomed.push(
-      ...(await tx
-        .select({
-          id: media.id,
-          originalKey: media.originalKey,
-          mediumKey: media.mediumKey,
-          thumbKey: media.thumbKey,
-        })
-        .from(media)
-        .where(eq(media.editionId, edition.id))),
-    );
+    doomed.push(...(await tx.select().from(media).where(eq(media.editionId, edition.id))));
     await tx.delete(editions).where(eq(editions.id, edition.id));
   }
 

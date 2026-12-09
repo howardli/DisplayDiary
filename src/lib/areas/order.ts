@@ -1,4 +1,4 @@
-import { SORT_LABELS, type SortKey } from "../items/types.ts";
+import { SORT_KEYS, SORT_LABELS, type SortKey } from "../items/types.ts";
 
 /**
  * 盒子里的藏品按什么排。manual 是手动拖出来的顺序（默认）；
@@ -6,7 +6,7 @@ import { SORT_LABELS, type SortKey } from "../items/types.ts";
  */
 export type AreaSort = "manual" | SortKey;
 
-export const AREA_SORTS = ["manual", "recent", "acquired", "title"] as const satisfies readonly AreaSort[];
+export const AREA_SORTS = ["manual", ...SORT_KEYS] as const satisfies readonly AreaSort[];
 
 export const AREA_SORT_LABELS: Record<AreaSort, string> = {
   manual: "手动排列",

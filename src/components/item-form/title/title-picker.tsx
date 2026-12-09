@@ -15,9 +15,6 @@ interface TitlePickerProps {
   // 在哪个模板的作品里找。不给就在所有模板里找，每行后面标明是哪一类
   template?: TemplateDef;
   value: string;
-  error?: string;
-  // true 时标题只读：它来自不能改的作品，比如公共目录里的
-  locked?: boolean;
   // 一打开就聚焦到输入框，但只在电脑上：手机上一聚焦就弹键盘，会挡住下面的东西
   autoFocusOnDesktop?: boolean;
   onChange: (title: string) => void;
@@ -56,8 +53,6 @@ function placeholderFor(template: TemplateDef | undefined, hasEditions: boolean)
 export function TitlePicker({
   template,
   value,
-  error,
-  locked = false,
   autoFocusOnDesktop = false,
   onChange,
   onPickEdition,
@@ -73,7 +68,7 @@ export function TitlePicker({
   const link = parseDoubanLink(value);
   const isLink = link.ok || link.reason === "unsupported";
   const hasEditions = template?.hasEdition !== false;
-  const lookupEnabled = !locked && keyword !== "" && hasEditions && !isLink;
+  const lookupEnabled = keyword !== "" && hasEditions && !isLink;
   // 一边输入一边找已经录过的作品。只在一个模板里找时带上它：共用这个模板的类别，搜到的是同一批作品
   const { works, loading } = useWorkLookup(keyword, {
     template: template?.id,
@@ -107,8 +102,6 @@ export function TitlePicker({
         placeholder={placeholderFor(template, hasEditions)}
         autoComplete="off"
         required
-        readOnly={locked}
-        aria-invalid={Boolean(error)}
         onChange={(event) => onChange(event.target.value)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -119,7 +112,6 @@ export function TitlePicker({
           pressEnter();
         }}
       />
-      {error && <p className="text-xs text-destructive">{error}</p>}
 
       {showList && (
         <SuggestionList

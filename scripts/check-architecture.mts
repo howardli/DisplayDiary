@@ -74,10 +74,8 @@ const ALLOWED: Record<string, readonly string[]> = {
     "db", "lib/core", "lib/templates", "lib/categories", "lib/items", "lib/images", "lib/spaces",
   ],
   // 界面：领域里不带 server-only 的那部分都能用，基础控件（ui）和各处共用的小件（shared）谁都能用；
-  // 功能之间不互相 import，要用的东西往下挪（见 AGENTS.md）。components/<功能> 自己的那一行是额外加的
+  // 功能之间不互相 import，要用的东西往 shared 挪（见 AGENTS.md）。components/<功能> 自己的那一行是额外加的
   components: ["components/ui", "components/shared", ...EVERY_LIB],
-  // 盒子里搜索、筛选出来的是平铺的卡片，搜索那一行也是同一套
-  "components/boxes": ["components/collection"],
   "components/ui": ["lib/core"],
   // 路由：页面、接口都从这儿接线，各个界面功能都由它来拼
   app: ["components/*", "db", ...EVERY_LIB],

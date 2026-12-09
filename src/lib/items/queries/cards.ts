@@ -24,13 +24,15 @@ const categoryTemplateId = sql<string | null>`(
   where ${qualified(categories, "id")} = ${qualified(items, "category")}
 )`.as("category_template_id");
 
-// 卡片需要的数据。盒子的查询也要用，所以导出。
-export const cardColumns = {
+// 卡片需要的数据。
+const cardColumns = {
   id: items.id,
   title: items.title,
   category: items.category,
   categoryTemplateId,
   lostAt: items.lostAt,
+  // 放在哪个盒子里。盒子的查询（areas/queries.ts）靠它分清是哪个盒子的
+  areaId: items.areaId,
   editionAttributes: editions.attributes,
   // 副标题记在作品层的模板（版本层没有字段的那些）要用到
   workAttributes: works.attributes,
@@ -64,6 +66,7 @@ export type CardRow = {
   // 藏品所在类别用的模板。有藏品在用的类别不能删，所以总有值
   categoryTemplateId: string | null;
   lostAt: string | null;
+  areaId: string | null;
   editionAttributes: Record<string, unknown> | null;
   workAttributes: Record<string, unknown> | null;
   workChineseName: string | null;
@@ -94,8 +97,8 @@ export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
   };
 }
 
-// 卡片要带上版本和作品的信息，所以连上这两张表。盒子的查询也要用，所以导出。
-const cardQuery = () =>
+// 卡片要带上版本和作品的信息，所以连上这两张表。盒子的查询（areas/queries.ts）也用它。
+export const cardQuery = () =>
   db
     .select(cardColumns)
     .from(items)

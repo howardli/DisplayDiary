@@ -1,10 +1,11 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ROW_CLASS, SLOT, planRow } from "@/lib/images/layout";
+import { planRow, SLOT } from "@/lib/images/layout";
 import { buildUrl, type SearchParams } from "@/lib/items/filters";
+import { TileGrid } from "./card-layouts";
 
 export function Pagination({
   basePath,
@@ -55,8 +56,34 @@ export const messageShellClass =
   "mx-auto flex w-full max-w-lg flex-col items-start gap-3 px-4 py-16";
 
 /** 页面标题的字：各页的 h1 都用它，外面再按各处的需要添（截断、只在手机上藏起来这些）。 */
-export const pageTitleClass =
+const pageTitleClass =
   "font-serif text-2xl leading-tight font-medium tracking-wide sm:text-[1.75rem]";
+
+/**
+ * 搜索和筛选那一行，标题在左边。首页、陈列架、盒子里搜索时都用（搜索那一行见 collection/filter-bar.tsx）。
+ * 电脑上标题看得见；手机上只留给读屏软件，顶上的“小物盒”已经说明了在哪儿，这一行只放搜东西的。
+ * children 排在最后，比如首页的“整理”。
+ */
+export function CollectionTop({
+  title,
+  toolbar,
+  children,
+}: {
+  title: string;
+  toolbar: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-4 sm:gap-6">
+      <h1 className={cn(pageTitleClass, "max-sm:sr-only shrink-0")}>{title}</h1>
+      {toolbar}
+      {children}
+    </div>
+  );
+}
+
+// 首页盒子的格子：手机上两列，电脑上三到四列。加载时的占位（下面的 BoxesSkeleton）和真的格子（boxes/home-box-grid.tsx）都用它
+export const boxesGridClass = "grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4";
 
 /** 搜索和筛选那一行的占位：一个搜索框、一个筛选按钮，电脑上前面还有标题。 */
 function ToolbarSkeleton() {
@@ -71,30 +98,25 @@ function ToolbarSkeleton() {
 
 /** 列表（陈列架、搜索结果、盒子里的东西）还在读取时显示的占位格子。版式：搜索和筛选一行，然后是卡片。 */
 export function ListSkeleton() {
-  // 按六个最常见的 3:4 栏位来占位：和真的一样按这一行的宽度定高度，内容到了高度不会差太远
+  // 按六个最常见的 3:4 栏位来占位：排法和真的一样（TileGrid），内容到了高度不会差太远
   const plan = planRow(Array.from({ length: 6 }, () => ({ slot: SLOT.default })));
   return (
     <div className={pageShellClass} aria-busy="true">
       <ToolbarSkeleton />
-      <div className="@container">
-        <ul
-          className={cn("cover-row flex flex-wrap gap-x-(--gap) gap-y-7", ROW_CLASS)}
-          style={{ "--n": plan.n, "--units": plan.units } as CSSProperties}
-        >
-          {Array.from({ length: 6 }, (_, index) => (
-            // 和真卡片一样宽
-            <li
-              key={index}
-              style={{ "--slot": plan.ratio } as CSSProperties}
-              className="flex w-[calc(var(--h)*var(--slot))] flex-col gap-2.5"
-            >
-              <Skeleton className="h-(--h) w-full rounded-2xl" />
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
-            </li>
-          ))}
-        </ul>
-      </div>
+      <TileGrid plan={plan}>
+        {Array.from({ length: 6 }, (_, index) => (
+          // 和真卡片一样宽
+          <li
+            key={index}
+            style={{ "--slot": plan.ratio } as CSSProperties}
+            className="flex w-[calc(var(--h)*var(--slot))] flex-col gap-2.5"
+          >
+            <Skeleton className="h-(--h) w-full rounded-2xl" />
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-1/2" />
+          </li>
+        ))}
+      </TileGrid>
     </div>
   );
 }
@@ -104,7 +126,7 @@ export function BoxesSkeleton() {
   return (
     <div className={pageShellClass} aria-busy="true">
       <ToolbarSkeleton />
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+      <div className={boxesGridClass}>
         {Array.from({ length: 4 }, (_, index) => (
           <Skeleton key={index} className="h-34 rounded-3xl sm:h-43" />
         ))}

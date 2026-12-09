@@ -4,5 +4,3 @@ import type { ImageSize } from "./config.ts";
 export function mediaUrl(id: string, size: ImageSize): string {
   return `/media/${id}?size=${size}`;
 }
-
-export const IMAGE_SIZES = ["thumb", "medium", "original"] as const satisfies readonly ImageSize[];

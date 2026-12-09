@@ -3,7 +3,6 @@
 // 录入和编辑藏品共用的表单。只管把各部分拼起来：
 // 状态和操作在 use-item-form.ts，操作之后表单怎么变在 form-transitions.ts，表单上出什么在 form-layout.ts；
 // 各部分在 work-block.tsx、identity-block.tsx、surface-fields.tsx、photo-section.tsx、details-section.tsx、form-footer.tsx。
-import type { ReactNode } from "react";
 import { categoryChangeError, type CategoryInfo } from "@/lib/categories/model";
 import type { TemplateInfo } from "@/lib/templates/model";
 import type { FormEntry } from "@/lib/add/flow";
@@ -141,7 +140,20 @@ export function ItemForm({
           // 带出来的形态收在这里时也是一格只能看的值，一起算进去
           filled={filledDetails(form, layout.inDetails) + (formatLocked && formatInDetails ? 1 : 0)}
         >
-          <MoreDetails ui={ui} areas={areas} usedTags={usedTags} sharedEditionCount={sharedEditionCount} formatField={formatField} />
+          {/* 里面是基本信息、版本、藏品、盒子和标签 */}
+          <DetailsBody
+            form={form}
+            template={template}
+            layout={layout}
+            sharedEditionCount={sharedEditionCount}
+            areas={areas}
+            usedTags={usedTags}
+            errorFor={ui.errorFor}
+            formatField={formatField}
+            set={ui.set}
+            setLayer={ui.setLayer}
+            chooseBase={ui.chooseBase}
+          />
         </DetailsSection>
       )}
 
@@ -222,38 +234,6 @@ function WorkSection({ ui, initial }: { ui: ItemFormUi; initial: FormInitial }) 
         />
       )}
     </Section>
-  );
-}
-
-/** “更多信息”里面的内容：基本信息、版本、藏品、盒子和标签。 */
-function MoreDetails({
-  ui,
-  areas,
-  usedTags,
-  sharedEditionCount,
-  formatField,
-}: {
-  ui: ItemFormUi;
-  areas: { id: string; name: string }[];
-  usedTags: string[];
-  sharedEditionCount: number;
-  formatField: ReactNode;
-}) {
-  const { form, template, layout } = ui;
-  return (
-    <DetailsBody
-      form={form}
-      template={template}
-      layout={layout}
-      sharedEditionCount={sharedEditionCount}
-      areas={areas}
-      usedTags={usedTags}
-      errorFor={ui.errorFor}
-      formatField={formatField}
-      set={ui.set}
-      setLayer={ui.setLayer}
-      chooseBase={ui.chooseBase}
-    />
   );
 }
 

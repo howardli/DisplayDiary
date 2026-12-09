@@ -1,5 +1,6 @@
 // 生成应用图标：浏览器标签页上的、添加到主屏幕时用的。
 // 改了下面的图形之后重新运行：npm run make:icons
+import { writeFile } from "node:fs/promises";
 import sharp from "sharp";
 
 // padded：四周留一圈空白；corners：背景圆角的半径
@@ -61,7 +62,7 @@ for (const target of targets) {
   console.log(`已生成 public/icons/${target.file}`);
 }
 
-await (await import("node:fs/promises")).writeFile(
+await writeFile(
   "public/favicon.ico",
   ico(await png(48, { corners: "0" }), 48),
 );

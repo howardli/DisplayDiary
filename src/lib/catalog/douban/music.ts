@@ -6,7 +6,7 @@
 import * as cheerio from "cheerio";
 import { normalizeDate } from "../../core/partial-date.ts";
 import { squash, toNumber } from "../../core/text.ts";
-import { subjectIdFromUrl, toLargeCover } from "./book.ts";
+import { infoLines, subjectIdFromUrl, toLargeCover } from "./book.ts";
 import { openBrackets, sortGenre, splitLine } from "./music-genre.ts";
 
 /** 豆瓣音乐 Top 250、标签页或条目页上的一张唱片。 */
@@ -185,14 +185,8 @@ export function isClassic(music: DoubanMusic): boolean {
  * 和书的条目页一样一项占一行，但好几位表演者各占一行、标签重复出现，这时合在一起。
  */
 function subjectInfo(html: string): Map<string, string> {
-  const lines = cheerio
-    .load(html.replace(/<br\s*\/?>/gi, "\uE000"))("body")
-    .text()
-    .split("\uE000")
-    .map(squash)
-    .filter(Boolean);
   const info = new Map<string, string>();
-  for (const line of lines) {
+  for (const line of infoLines(html)) {
     // 标签里可能有括号，比如“ISRC(中国)”
     const match = /^([^\s:：]{1,12})\s*[:：]\s*(.*)$/.exec(line);
     if (!match) continue;

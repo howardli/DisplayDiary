@@ -5,7 +5,6 @@
 import type { ReactNode } from "react";
 import type { DraggableAttributes, DraggableSyntheticListeners } from "@dnd-kit/core";
 import { CheckIcon, GripVerticalIcon, SlidersHorizontalIcon } from "lucide-react";
-import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 
 // 整理时顶上那一栏吸在表头下面：铺满整个宽度，格子从它下面滑过时隔着半透明的底色和虚化。
@@ -14,16 +13,8 @@ const stickyBarClass =
   "sticky top-16 z-20 -mx-4 -mt-4 border-b border-border/70 bg-background/85 px-4 pt-4 pb-2 backdrop-blur-md sm:-mx-6 sm:-mt-8 sm:px-6 sm:pt-8 lg:-mx-8 lg:px-8";
 
 /** 整理时顶上那一栏：整理中吸在表头下面（见 stickyBarClass），平时就是普通的一行。 */
-export function ArrangeBar({
-  active,
-  className,
-  children,
-}: {
-  active: boolean;
-  className?: string;
-  children: ReactNode;
-}) {
-  return <div className={cn(className, active && stickyBarClass)}>{children}</div>;
+export function ArrangeBar({ active, children }: { active: boolean; children: ReactNode }) {
+  return <div className={active ? stickyBarClass : undefined}>{children}</div>;
 }
 
 /**

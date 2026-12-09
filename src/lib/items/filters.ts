@@ -2,10 +2,11 @@
 import type { CategoryInfo } from "../categories/model.ts";
 import type { TemplateSet } from "../templates/model.ts";
 import { cleanTagName } from "../tags/normalize.ts";
-import type {
-  AttributeFilter,
-  ItemFilters,
-  SortKey,
+import {
+  SORT_KEYS,
+  type AttributeFilter,
+  type ItemFilters,
+  type SortKey,
 } from "./types.ts";
 import { findField, isFormat } from "../templates/values.ts";
 import type { Format } from "../templates/definition.ts";
@@ -15,7 +16,6 @@ export type SearchParams = Record<string, string | string[] | undefined>;
 // 拼网址时页码是数字，所以允许的值比 SearchParams 多一种
 export type UrlParams = Record<string, string | string[] | number | undefined | null>;
 
-const SORT_KEYS: readonly SortKey[] = ["recent", "acquired", "title"];
 const FILTER_LAYERS = ["work", "edition", "item"] as const;
 
 /** 搜索的关键词最多这么长。网址上的先截短，联想时发给服务器的也一样（见 queries/lookup.ts 的 lookupWorks）。 */

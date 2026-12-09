@@ -14,8 +14,6 @@ function unitOf(file: string): string {
   const parts = file.split("/");
   const [top, a, b] = parts;
   if (top === "scripts") return a === "lib" ? "scripts/lib" : "scripts";
-  if (top === "e2e") return "e2e";
-  if (top !== "src") return top;
   if (a === "proxy.ts") return "proxy";
   if (a === "app" || a === "db" || a === "types") return a;
   if (a === "lib") return parts.length > 3 ? `lib/${b}` : "lib";
@@ -24,8 +22,8 @@ function unitOf(file: string): string {
   return `src/${a}`;
 }
 
-/** 测试文件：挨着代码放的单元测试，和端到端测试。 */
-export const isTest = (file: string) => /\.test\.tsx?$/.test(file) || file.startsWith("e2e/");
+/** 测试文件：挨着代码放的单元测试。 */
+export const isTest = (file: string) => /\.test\.tsx?$/.test(file);
 
 /** 一个导入的写法。 */
 interface Spec {

@@ -8,20 +8,12 @@ import {
   BOOK_ORIGIN,
   fetchDoubanPage,
   importBookWithCover,
+  type LiveImport,
   type LiveOptions,
 } from "./live.ts";
-import type { ImportOutcome } from "../store/types.ts";
 
 // 和 scripts/lib/cli.mts 里 openDb 给回来的连接是同一个类型，这里只用到传进去这一步
 type Db = Parameters<typeof importBookWithCover>[0];
-
-export type IsbnLookup =
-  // 找到了，已经写进公共目录。coverMissing 表示书进去了，只是封面没下到
-  | { status: "found"; outcome: ImportOutcome; coverMissing: boolean }
-  // 豆瓣没有收录这个 ISBN
-  | { status: "not_found" }
-  // 被豆瓣拦了，message 是一句说明
-  | { status: "blocked"; message: string };
 
 /** 豆瓣按 ISBN 找书的地址，会跳到这本书的条目页。 */
 export const isbnUrl = (isbn: string) => `${BOOK_ORIGIN}/isbn/${isbn}/`;
@@ -34,7 +26,7 @@ export async function lookupBookByIsbn(
   db: Db,
   isbn: string,
   options: LiveOptions = {},
-): Promise<IsbnLookup> {
+): Promise<LiveImport> {
   const page = await fetchDoubanPage(isbnUrl(isbn), options);
   if (page.status !== "ok") return page;
 

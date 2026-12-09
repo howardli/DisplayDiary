@@ -21,7 +21,7 @@ import {
 } from "../../works/same-thing.ts";
 import { sourceOf } from "../source.ts";
 import type { MergeCandidate } from "../types.ts";
-import { aliasText, editionVisibleToSpace } from "./sql.ts";
+import { aliasText, editionVisibleToSpace, visibleToSpace } from "./sql.ts";
 
 /** 认亲要用的几项：作品的名字和基本信息，加上归不归这个空间。 */
 export type TwinWork = Pick<
@@ -90,7 +90,7 @@ export async function findMergeCandidates(spaceId: string, own: TwinWork): Promi
     .from(works)
     .where(
       and(
-        or(isNull(works.ownerSpaceId), eq(works.ownerSpaceId, spaceId)),
+        visibleToSpace(spaceId),
         eq(works.templateId, own.templateId),
         ne(works.id, own.id),
         or(titled(own.title), ilike(aliasText(), `%${escapeLike(own.title)}%`)),
@@ -110,11 +110,11 @@ export async function findMergeCandidates(spaceId: string, own: TwinWork): Promi
   }
   if (found.size === 0) return [];
 
-  // ISBN 一样的在前，其余保持着按热门排的先后
-  const ordered = [
-    ...[...withIsbn].filter((id) => found.has(id)),
-    ...[...found.keys()].filter((id) => !withIsbn.has(id)),
-  ].slice(0, MAX_CANDIDATES);
+  // ISBN 一样的在前，其余保持着按热门排的先后（按 ISBN 找到的一样也在 found 里，上面刚放进去）
+  const ordered = [...withIsbn, ...[...found.keys()].filter((id) => !withIsbn.has(id))].slice(
+    0,
+    MAX_CANDIDATES,
+  );
 
   // ---------- 每一样说一句：基本信息、版本的说明、这个空间里有几件藏品已经在用 ----------
   const [versions, uses] = await Promise.all([

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CATALOG_USER_AGENT } from "../user-agent.ts";
 import { BOOK_ORIGIN, MUSIC_ORIGIN } from "./live.ts";
 import { parseDoubanLink } from "./link.ts";
-import { importByLink, type LinkImport, type LinkImportOptions } from "./subject.ts";
+import { importByLink, type LinkImportOptions } from "./subject.ts";
+import type { LiveImport } from "./live.ts";
 import { CoverRefusedError } from "../store/covers.ts";
 import type { ImportOutcome } from "../store/types.ts";
 
@@ -114,7 +115,7 @@ const link = (text: string) => {
 };
 
 /** 找到了时的那条版本。没找到就是测试写错了。 */
-const outcomeOf = (result: LinkImport) => {
+const outcomeOf = (result: LiveImport) => {
   if (result.status !== "found") throw new Error("应该找到了");
   return result.outcome;
 };

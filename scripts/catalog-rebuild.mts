@@ -12,7 +12,7 @@
 //   npm run catalog:rebuild                       只看会改什么，什么都不动
 //   npm run catalog:rebuild -- --apply            写进库里（要么全写进去，要么一条都不写）
 // 可以重复运行：套过一遍以后再跑，什么都不会变。
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { editions, externalIds, works } from "../src/db/schema.ts";
 import {
   bookWork,
@@ -27,6 +27,7 @@ import {
   type WorkState,
 } from "../src/lib/catalog/rebuild.ts";
 import { openDb } from "./lib/cli.mts";
+import { inCatalog } from "../src/lib/catalog/store/lookup.ts";
 import type { Db } from "./lib/import-works.mts";
 import { retitleItems } from "../src/lib/catalog/store/shared.ts";
 import { textOf } from "../src/lib/catalog/raw.ts";
@@ -86,13 +87,7 @@ async function loadSubjects(db: Db): Promise<SubjectRow[]> {
     .from(externalIds)
     .innerJoin(editions, eq(externalIds.editionId, editions.id))
     .innerJoin(works, eq(editions.workId, works.id))
-    .where(
-      and(
-        inArray(externalIds.source, ["douban", "douban-music"]),
-        isNull(works.ownerSpaceId),
-        isNull(editions.ownerSpaceId),
-      ),
-    );
+    .where(inCatalog("douban", "douban-music"));
   return rows.map((row) => ({
     editionId: row.editionId,
     rowId: row.rowId,

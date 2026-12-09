@@ -16,6 +16,10 @@ export type CategoryResult =
 
 const fail = (error: string): CategoryResult => ({ ok: false, error });
 
+// 23505 是 Postgres 的“违反唯一约束”
+const uniqueViolated = (error: unknown) =>
+  typeof error === "object" && error !== null && "code" in error && error.code === "23505";
+
 // 名字不能和这个空间能用的任何一个类别重名，内置的也算，不分大小写。
 async function nameTaken(spaceId: string, name: string, exceptId?: string): Promise<boolean> {
   const [row] = await db
@@ -65,9 +69,11 @@ export async function createCategory(
       name,
       sortOrder: (last?.order ?? -1) + 1,
     });
-  } catch {
-    // 两个请求同时建了同名的，数据库拦下了后到的这个
-    return fail("已经有一个叫这个名字的类别了");
+  } catch (error) {
+    // 两个请求同时建了同名的，数据库拦下了后到的这个。别的错误照实说，别赖到重名上
+    if (uniqueViolated(error)) return fail("已经有一个叫这个名字的类别了");
+    console.error("类别没有保存成功", error);
+    return fail("没有保存成功，请稍后再试");
   }
   return { ok: true, category: { id, name, templateId, hidden: false } };
 }

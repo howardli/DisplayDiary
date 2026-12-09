@@ -3,13 +3,14 @@ import "server-only";
 // 表、列和函数的名字里还是 area（以前叫“展示区”），界面上一律叫盒子。改动在 mutations.ts。
 import { and, asc, count, desc, eq, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
 import { db } from "../../db/index.ts";
-import { areas, editions, items, works, type Area } from "../../db/schema.ts";
+import { areas, items, type Area } from "../../db/schema.ts";
 import { TemplateSet } from "../templates/model.ts";
 import { listTemplates } from "../templates/queries.ts";
-import type { ItemCard, SortKey } from "../items/types.ts";
+import { SORT_KEYS, type ItemCard, type SortKey } from "../items/types.ts";
 import { BOX_ID } from "./links.ts";
 import { isAreaSort, type AreaSort } from "./order.ts";
-import { cardColumns, sortItems, toCard, type CardRow } from "../items/queries/cards.ts";
+import { cardQuery, sortItems, toCard, type CardRow } from "../items/queries/cards.ts";
+import { firstParam } from "../items/filters.ts";
 
 export type AreaOption = Pick<Area, "id" | "name" | "sort">;
 
@@ -26,7 +27,7 @@ export async function listAreas(spaceId: string): Promise<AreaOption[]> {
 const BOX_PREVIEW_COUNT = 3;
 
 /** 首页上的一张盒子卡片要的：名字、件数，和露出来的那几件。 */
-export interface BoxSummary {
+interface BoxSummary {
   id: string;
   name: string;
   sort: AreaSort;
@@ -49,16 +50,6 @@ export interface BoxView {
   items: ItemCard[];
 }
 
-type PlacedRow = CardRow & { areaId: string | null };
-
-// 卡片要带上版本和作品的信息，所以查询都要连上这两张表
-const cardQuery = () =>
-  db
-    .select({ ...cardColumns, areaId: items.areaId })
-    .from(items)
-    .leftJoin(editions, eq(items.editionId, editions.id))
-    .leftJoin(works, eq(editions.workId, works.id));
-
 // 库里记的排序方式认不出来时（比如以后改了取值），当手动排列
 const sortOf = (area: AreaOption): AreaSort => (isAreaSort(area.sort) ? area.sort : "manual");
 
@@ -74,7 +65,7 @@ async function previewsIn(
   spaceId: string,
   ids: string[],
   order: SQL[],
-): Promise<PlacedRow[]> {
+): Promise<CardRow[]> {
   if (ids.length === 0) return [];
   const ranked = db
     .select({
@@ -108,7 +99,7 @@ export async function listBoxesOverview(
 
   // 同一种排序的盒子一次查出来
   const manualIds = areaRows.flatMap((area) => (sortOf(area) === "manual" ? [area.id] : []));
-  const bySort = (["recent", "acquired", "title"] as const).map((key) => ({
+  const bySort = SORT_KEYS.map((key) => ({
     key,
     ids: areaRows.flatMap((area) => (sortOf(area) === key ? [area.id] : [])),
   }));
@@ -205,7 +196,7 @@ export async function requireEntryBox(
   spaceId: string,
   value: string | string[] | undefined,
 ): Promise<AreaOption | null> {
-  const id = Array.isArray(value) ? value[0] : value;
+  const id = firstParam(value);
   if (!id || !BOX_ID.test(id)) return null;
   return (await listAreas(spaceId)).find((area) => area.id === id) ?? null;
 }

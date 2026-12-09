@@ -42,6 +42,15 @@ export type FetchedPage =
   // 被豆瓣拦了，message 是一句说明
   | { status: "blocked"; message: string };
 
+/**
+ * 现场收录一样东西的结果：已经在公共目录里了（outcome.created 是这次才导进来的；coverMissing 表示只是封面没下到）、
+ * 豆瓣上没有、被拦了（message 是一句说明）。贴链接收录（subject.ts）和按 ISBN 找（isbn.ts）都是它。
+ */
+export type LiveImport =
+  | { status: "found"; outcome: ImportOutcome; coverMissing: boolean }
+  | { status: "not_found" }
+  | { status: "blocked"; message: string };
+
 /** 打开一个豆瓣页面，跟着跳转。页面不存在就是没找到；被拦了就带上原因，不去猜它。 */
 export async function fetchDoubanPage(
   url: string,

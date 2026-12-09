@@ -12,7 +12,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy } from "@dnd-kit/sortable";
 import { planRow } from "@/lib/images/layout";
-import { ShelfGrid, TileGrid } from "@/components/collection/card-layouts";
+import { ShelfGrid, TileGrid } from "@/components/shared/card-layouts";
 import { DraggedTile } from "./arrange-bits";
 import type { MoveOption } from "./box-moves";
 import { MoveableCard, SortableCard } from "./sortable-card";

@@ -28,19 +28,9 @@ export interface OwnField {
   format?: Format;
 }
 
-/** 表单交上来的一个字段。还没存过的没有键 */
-export interface OwnFieldInput {
-  key?: string;
-  layer: Layer;
-  label: string;
-  kind: FieldKind;
-  required: boolean;
-  options: string[];
-  format?: Format;
-}
-
-/** 校验通过、但还没补上键的字段。 */
+/** 校验通过、但还没补上键的字段。表单交上来的（OwnFieldInput）也是这个形状：还没存过的没有键 */
 export type OwnFieldDraft = Omit<OwnField, "key"> & { key?: string };
+export type OwnFieldInput = OwnFieldDraft;
 
 export const FIELD_KIND_LABELS: Record<FieldKind, string> = {
   text: "文本",

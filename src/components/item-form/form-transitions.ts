@@ -4,16 +4,24 @@ import type { EditionLookup, WorkLookup } from "@/lib/items/types";
 import { FORMAT_KEY, type Format, type TemplateDef } from "@/lib/templates/definition";
 import { isFormat } from "@/lib/templates/values";
 import type { FormValues } from "@/components/item-form/fields/field-input";
-import { baseOf, emptyState, storedCover, toFormValues, type EditionBase, type FormState } from "./form-state";
+import {
+  baseOf,
+  carriedOf,
+  emptyState,
+  storedCover,
+  toFormValues,
+  type EditionBase,
+  type FormState,
+} from "./form-state";
 import type { PhotoDraft } from "@/components/item-form/photo/photo-draft";
 
 /**
- * 选一个现成的版本时表单里先拿着它的封面。目录里的版本带着封面时只能看，先拿出来显示；
- * 自己填的数字版原来就有封面时能换。版本自己没有封面时是 null
+ * 选一个现成的版本时表单里先拿着它的封面（见 form-state.ts 的 carriedOf），没换的话保存时原样带回去。
+ * 版本自己没有封面时是 null
  */
 const coverOf = (edition: EditionLookup): PhotoDraft | null => {
-  const mediaId = edition.source === "catalog" ? edition.coverMediaId : edition.ownCoverMediaId;
-  return mediaId ? storedCover(mediaId) : null;
+  const { editionCoverMediaId } = carriedOf(edition);
+  return editionCoverMediaId ? storedCover(editionCoverMediaId) : null;
 };
 
 /**
@@ -68,8 +76,6 @@ export function editionPicked(edition: EditionLookup): Partial<FormState> {
     edition: toFormValues(edition.editionAttributes),
     photos: [],
     coverKey: null,
-    // 版本的封面：目录里的版本带着封面时只能看，先拿出来显示；
-    // 自己填的数字版原来就有封面时能换，没换的话保存时原样带回去（见 form-state.ts 的 buildPayload）
     editionCover: coverOf(edition),
     editionSource: edition.source,
     workSource: edition.workSource,
@@ -83,10 +89,7 @@ export function editionPicked(edition: EditionLookup): Partial<FormState> {
     workChineseName: edition.workChineseName,
     workAliases: edition.workAliases,
     coverMediaId: edition.coverMediaId,
-    existingUse:
-      edition.itemCount > 0
-        ? { count: edition.itemCount, itemId: edition.latestItemId }
-        : null,
+    existingUse: carriedOf(edition).existingUse ?? null,
   };
 }
 

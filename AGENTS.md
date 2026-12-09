@@ -31,10 +31,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `src/db/` | 表结构 `schema.ts`；连接 `index.ts`（只能在服务器上用，脚本自己连，见 `scripts/lib/cli.mts`）；`Database`、`Tx` 两个类型 `types.ts`；迁移 `migrations/` |
 | `src/types/` | 给没有自带类型定义的包补的类型声明（现在只有 `heic-decode.d.ts`） |
 | `src/lib/` | 领域，一个目录一个模块，见下一节 |
-| `src/components/ui/` | 基础控件（shadcn 生成的那些，加上 `native-select.tsx`），不含业务，谁都能用。生成的文件只留下项目用到的部分，没人用的子组件删掉了；要用时 `npx shadcn add <名字>` 再生成 |
-| `src/components/shared/` | 各处共用的小件：页头、分页、骨架屏（`page-bits.tsx`），封面（`cover-image.tsx`），像链接的按钮的样式（`link-classes.ts`），指针粗细（`use-coarse-pointer.ts`） |
+| `src/components/ui/` | 基础控件（shadcn 生成的那些，加上 `native-select.tsx`），不含业务，谁都能用。生成的文件只留下项目用到的部分，没人用的子组件、外观、尺寸和参数删掉了（加一样之前先数数有没有人用）；要用时 `npx shadcn add <名字>` 再生成 |
+| `src/components/shared/` | 各处共用的小件：页头、分页、骨架屏（`page-bits.tsx`），卡片的两种排法——网格、陈列架（`card-layouts.tsx`），封面（`cover-image.tsx`），像链接的按钮的样式（`link-classes.ts`），指针粗细（`use-coarse-pointer.ts`） |
 | `src/components/layout/` | 表头 |
-| `src/components/collection/` | 平铺的藏品：卡片、网格、陈列架、排一行的版面、搜索和筛选 |
+| `src/components/collection/` | 平铺的藏品：卡片、平铺的一页（`flat-list.tsx`）、搜索和筛选 |
 | `src/components/boxes/` | 盒子：首页的格子、盒子页、整理模式（拖动、“移到…”）、弹窗 |
 | `src/components/item-form/` | 录入表单。表单本体在根上；`fields/` 是控件，`title/` 是标题输入框（联想、贴链接收录），`work/` 是关联作品和挑版本，`category/`、`template/` 是类别和模板的管理，`photo/` 是拍照上传；`add-hub.tsx`、`saved-notice.tsx` 是添加页的入口和保存后的提示 |
 | `src/components/item-detail/` | 详情页的相册、删除按钮、保存后的提示 |
@@ -67,7 +67,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `items/` | 藏品：`types.ts` 是交给页面的数据，`filters.ts` 是筛选条件和网址，`payload.ts` 是提交上来的数据，`save/` 是保存的几步，`queries/` 是查询，`mutations.ts` 是删除和自己录的东西并到已有的下面，`actions.ts` 是服务器操作 | `db`、`core`、`templates`、`tags`、`categories`、`works`、`media`、`images`、`spaces`、`auth`、`add` |
 | `areas/` | 盒子（表和函数的名字里还是 area）：查询、改动、顺序（`order.ts`）、链接（`links.ts`）、名字长度（`model.ts`）、服务器操作 | `db`、`core`、`templates`、`categories`、`items`、`images`、`spaces` |
 
-界面：`components/<功能>` 可以依赖 `components/ui`、`components/shared` 和上表里不带 server-only 的文件。功能之间不互相 import，只有一个例外写在检查脚本的依赖表里（`boxes` 用 `collection` 的平铺列表）。要用的东西两个功能都要，就挪到 `components/shared/` 去。
+界面：`components/<功能>` 可以依赖 `components/ui`、`components/shared` 和上表里不带 server-only 的文件。功能之间不互相 import；要用的东西两个功能都要，就挪到 `components/shared/` 去。
 页面（`src/app/`）可以依赖所有的界面功能和领域。脚本只能用 `scripts/lib/` 和领域能让 node 直接加载的那部分。
 实际的依赖是什么样，`npm run check:arch -- --graph` 打得出来。
 
@@ -83,8 +83,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `values.ts`、`order.ts`、`links.ts`、`normalize.ts`、`filters.ts` | 读值、排序、网址这类纯计算 | 能 |
 | `queries.ts`（或者一个 `queries/` 目录） | 查数据库，只读 | 不能 |
 | `mutations.ts` | 写数据库；校验也在里面，和 `queries.ts` 相对着放 | 不能 |
-| `actions.ts` | 服务器操作（第一行 `"use server"`），页面和组件唯一能调的写入口。除了登录、退出，每个函数开头都是 `inSpace(...)` | 浏览器 import 它，函数只在服务器上执行 |
-| `guard.ts` | `requestSpace`（页面读数据之前调）和 `inSpace`（服务器操作的开头）：认登录、找默认空间；登录过期时 `inSpace` 交回调用方给的代替值 | 不能 |
+| `actions.ts` | 服务器操作（第一行 `"use server"`），页面和组件唯一能调的写入口。除了登录、退出，每个函数开头都是 `inSpace(...)` 或者 `changeInSpace(...)` | 浏览器 import 它，函数只在服务器上执行 |
+| `guard.ts` | `requestSpace`（页面读数据之前调）、`inSpace`（服务器操作的开头）和 `changeInSpace`（改了盒子、类别、模板这类会出现在好几个页面上的东西，做成了就整体刷新）：认登录、找默认空间；登录过期时交回调用方给的代替值 | 不能 |
 | `index.ts` | 一件分成几步的事的入口，只写这几步的先后（比如 `items/save/index.ts`：准备 → 合成 → 校验 → 写） | 看它引的东西 |
 | `*.test.ts` | 单元测试，挨着被测的文件放；只测不查数据库的纯函数 | — |
 
@@ -97,7 +97,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   - `src/app/`、`src/components/`、`src/proxy.ts`：跨目录用 `@/` 别名，不带扩展名（`@/lib/items/types`）；同一个目录里用 `./名字`。
   - `src/lib/`、`src/db/`、`scripts/`：一律用相对路径，带着扩展名（`../templates/values.ts`）。这些文件要能让 node 直接加载（脚本就是这么用的），别名和省掉的扩展名它都不认。
   - 只当类型用的导入要写上 `type`（`import { type TemplateDef, hasEditionFields }`）。类型检查开着 `verbatimModuleSyntax`，漏写了会报错；node 加载时类型当成了值，也会出错。`src/lib` 里不带 server-only 的文件，架构检查会真的用 node 加载一遍。
-- **服务器操作**只放在 `src/lib/<领域>/actions.ts`。开头是 `inSpace(async (spaceId) => { … }, <登录过期时的返回值>)`；返回值是 `{ ok: true, … }` 或者 `{ ok: false, error }`，交给 `useActionState` 的两个（`saveItemAction`、`login`）回的是表单状态 `{ error?, fieldErrors? }`。页面和组件从那里 import，不自己写 `"use server"` 的函数。
+- **服务器操作**只放在 `src/lib/<领域>/actions.ts`。开头是 `inSpace(async (spaceId) => { … }, <登录过期时的返回值>)`；交回 `{ ok }` 的那些，做成了要整体刷新页面的，开头用 `changeInSpace((spaceId) => …, <登录过期时的返回值>)`。返回值是 `{ ok: true, … }` 或者 `{ ok: false, error }`，交给 `useActionState` 的两个（`saveItemAction`、`login`）回的是表单状态 `{ error?, fieldErrors? }`。页面和组件从那里 import，不自己写 `"use server"` 的函数。
 - **写数据库的代码只在三个地方**：各模块的 `mutations.ts`、保存藏品的最后一步（`items/save/write.ts`）、公共目录（`catalog/`，脚本往里导资料）。别处只读。
 - **接口**是两个文件：`src/app/api/<名字>/route.ts` 只做认参数、认登录、调领域；`src/lib/api/<名字>.ts` 是浏览器用的那个函数和返回值的类型。
 - **页面**（`src/app/**/page.tsx`）只读数据、拼组件。读数据之前先 `const spaceId = await requestSpace();`（等真正的请求进来、认登录、找到默认空间），要放在 Suspense 边界里面。读数据的函数放领域里（`queries.ts`），不放组件里；一个页面自己用的服务器组件放它旁边的 `_view/`，几个页面共用的放 `src/app/(app)/_views/`。
@@ -109,7 +109,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | 要加的 | 放在 | 别忘了 |
 | --- | --- | --- |
 | 一个领域概念 | 新建 `src/lib/<名字>/`，只放它自己的事 | 在 `scripts/check-architecture.mts` 的依赖表里登记它能依赖谁，更新上面两张表 |
-| 一个服务器操作 | `src/lib/<领域>/actions.ts` | 开头 `inSpace`；写数据库的函数放 `mutations.ts`，查询放 `queries.ts` |
+| 一个服务器操作 | `src/lib/<领域>/actions.ts` | 开头 `inSpace` 或 `changeInSpace`；写数据库的函数放 `mutations.ts`，查询放 `queries.ts` |
 | 一个接口 | `src/app/api/<名字>/route.ts` 和 `src/lib/api/<名字>.ts` | 接口先认登录 |
 | 一个页面 | `src/app/<路径>/page.tsx` | 界面放 `src/components/<功能>/`，数据从领域的 `queries.ts` 来 |
 | 一个界面功能 | 新建 `src/components/<功能>/` | 只 import `ui/`、`shared/` 和领域里不带 server-only 的文件 |

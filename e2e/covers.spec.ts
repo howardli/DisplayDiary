@@ -1,7 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { expect, test, type Page } from "./test";
 import { solidPng } from "./images";
 import {
@@ -10,7 +7,6 @@ import {
   open,
   openForm,
   openSharedBox,
-  runScript,
   waitForUploads,
 } from "./helpers";
 import { catalogAlbum, catalogBook, importCatalog, pickFromCatalog } from "./fixtures";
@@ -333,19 +329,6 @@ async function startCoverServer() {
   return listen(server);
 }
 
-/** 走真实的导入脚本，连的是测试数据库，不碰开发数据。 */
-async function importFromJson(rows: unknown[]) {
-  // 必须异步等它：封面所在的图片服务跑在这个进程里，同步等待的话它就没法应答了。
-  const dir = await mkdtemp(path.join(tmpdir(), "display-diary-covers-"));
-  try {
-    const file = path.join(dir, "games.json");
-    await writeFile(file, JSON.stringify(rows));
-    await runScript("scripts/catalog-games.mts", ["--file", file]);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
-
 // 封面的地址前后要一致，所以这个图片服务开到全部测试结束才关
 let covers: { base: string; close: () => Promise<void> } | undefined;
 // 每件藏品的详情页地址，键是下面的 save… 函数记下的名字
@@ -360,7 +343,8 @@ test.beforeAll(async () => {
     catalogBook(`${stamp}${index}`, `${BOOK} ${n}`, "某人"),
   ));
   await importCatalog("music", [catalogAlbum(`${stamp}${9}`, MUSIC, "某人")]);
-  await importFromJson(
+  await importCatalog(
+    "games",
     Object.entries(SHAPES).map(([platform, { width, height }], index) => ({
       databaseId: `${stamp}${index}`,
       name: GAME,

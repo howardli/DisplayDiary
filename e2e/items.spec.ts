@@ -568,6 +568,16 @@ test("搜索和筛选", async ({ page }) => {
   await expect(page.getByRole("button", { name: "去掉「游戏」" })).toBeVisible();
   await page.getByRole("button", { name: "去掉「游戏」" }).click();
   await expect(page).toHaveURL(/\/$/);
+
+  // 在筛选面板里换视图，条件要跟着走。地址是早就拼好的，不能再往上面套一层参数
+  await open(page, "/?category=game");
+  await openFilters(page);
+  await page.getByRole("dialog", { name: "筛选" }).getByRole("link", { name: "陈列架" }).click();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === "/shelf" && url.searchParams.get("category") === "game",
+  );
+  await expect(page.getByRole("heading", { level: 1, name: "陈列架" })).toBeVisible();
+  await expect(page.getByRole("link", { name: GAME })).toHaveCount(3);
 });
 
 test("陈列架用同样的卡片排在搁板上", async ({ page }) => {

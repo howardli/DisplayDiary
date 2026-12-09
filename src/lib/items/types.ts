@@ -40,7 +40,9 @@ export interface ItemCard extends WorkNames {
   subtitle: string;
 }
 
-export type SortKey = "recent" | "acquired" | "title";
+/** 搜索结果能按什么排。网址上的参数认它，盒子里的排序也用它（见 areas/order.ts）。 */
+export const SORT_KEYS = ["recent", "acquired", "title"] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
 
 export const SORT_LABELS: Record<SortKey, string> = {
   recent: "最近录入",
@@ -118,8 +120,11 @@ export interface EditionLookup {
   workSource: Source;
 }
 
-/** 录入时能选的一个作品，连同它版本的情况。只有一个版本时把它带上，点一下就能选。 */
-export interface WorkLookup extends WorkNames {
+/**
+ * 一个作品本身，不带它版本的情况。录入时联想用：单独列作品（queries/lookup.ts 的 workRows），
+ * 或者带着版本一起（WorkLookup）。
+ */
+export interface WorkCore extends WorkNames {
   workId: string;
   title: string;
   // 作品按哪个模板记的
@@ -132,6 +137,10 @@ export interface WorkLookup extends WorkNames {
   coverMediaId: string | null;
   // 东西的来源：目录的只能引用，不能改；自己录的能改
   source: Source;
+}
+
+/** 录入时能选的一个作品，连同它版本的情况。只有一个版本时把它带上，点一下就能选。 */
+export interface WorkLookup extends WorkCore {
   // 这个空间里可以选的版本有几个
   editionCount: number;
   // 这个空间里有几件藏品用的是它的版本
@@ -147,7 +156,7 @@ export interface WorkLookup extends WorkNames {
 
 // ---------- 详情页 ----------
 
-export interface WorkRelationView {
+interface WorkRelationView {
   type: string;
   workId: string;
   title: string;

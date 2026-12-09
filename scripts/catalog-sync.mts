@@ -54,6 +54,7 @@ import {
 import { importedState } from "../src/lib/catalog/store/state.ts";
 import {
   archiveFingerprint,
+  entryIdOf,
   needDownload,
   readRemoteArchive,
   type RemoteArchive,
@@ -262,7 +263,7 @@ async function run(locked: boolean): Promise<void> {
   console.log(`一共 ${all.length} 个条目。`);
   const known = await importedState(db, SOURCE);
   // 以前导过的条目。它们即使现在不在范围内了也跟着更新，不删
-  const imported = new Set(known.editionIds.map((id) => id.slice(0, id.indexOf(":"))));
+  const imported = new Set(known.editionIds.map(entryIdOf));
   if (categories.size === 0) {
     console.log("这份文件里没有 Platforms.xml，全量只按平台名认 Windows 和 Mac。");
   }

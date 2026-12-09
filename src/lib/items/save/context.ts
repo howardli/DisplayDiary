@@ -1,4 +1,5 @@
-// 保存藏品时各步骤共用的东西：一路定下来的数据（Saving）和回给表单的失败结果。这里只有类型。
+// 保存藏品时各步骤共用的东西：一路定下来的数据（Saving）、回给表单的失败结果，和按 Saving 判断的两件小事。
+// 这里只有类型和不查数据库的纯函数。
 import type { CategoryInfo } from "../../categories/model.ts";
 import type { Attributes } from "../../templates/validation.ts";
 import type { ItemPayload } from "../payload.ts";

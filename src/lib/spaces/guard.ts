@@ -32,3 +32,18 @@ export async function inSpace<T>(run: (spaceId: string) => Promise<T>, expired: 
  * 改了它们就整体刷新，不用挨个记哪些页面要刷。
  */
 export const refreshAll = () => revalidatePath("/", "layout");
+
+/**
+ * 改东西的服务器操作多用它：在默认空间里做一件事，做成了（result.ok）就整体刷新一遍（见 refreshAll）。
+ * 没登录时和 inSpace 一样什么都不做，按 expired 回话。
+ */
+export async function changeInSpace<T extends { ok: boolean }>(
+  run: (spaceId: string) => Promise<T>,
+  expired: T,
+): Promise<T> {
+  return inSpace(async (spaceId) => {
+    const result = await run(spaceId);
+    if (result.ok) refreshAll();
+    return result;
+  }, expired);
+}

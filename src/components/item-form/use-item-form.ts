@@ -81,7 +81,7 @@ export interface ItemFormUi extends FormActions {
 }
 
 /** 表单上几种会牵动多处内容的操作，怎么变见 form-transitions.ts。 */
-export interface FormActions {
+interface FormActions {
   /** 换类别。null 是自由添加。 */
   changeCategory: (target: CategoryInfo | null) => void;
   // 在“形态”里选了一个。选中的目录版本没带形态时，选了就是照着它填一个自己的版本

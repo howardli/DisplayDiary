@@ -9,8 +9,7 @@ import {
   renameAreaAction,
 } from "@/lib/areas/actions";
 import { insertAt } from "@/lib/areas/order";
-import { cn } from "cn";
-import { pageTitleClass } from "@/components/shared/page-bits";
+import { CollectionTop } from "@/components/shared/page-bits";
 import type { BoxTileData, HomeBox } from "./box-tile";
 import { ArrangeBar, ArrangeButton } from "./arrange-bits";
 import { BoxGrid, SortableBoxGrid } from "./home-box-grid";
@@ -103,22 +102,22 @@ export function BoxesHome({ title, boxes, unassigned, categories, toolbar, flat 
 
   return (
     <>
-      <ArrangeBar active={active} className="flex items-center gap-4 sm:gap-6">
-        <h1 className={cn(pageTitleClass, "max-sm:sr-only shrink-0")}>{title}</h1>
-        {toolbar}
-        {flat === undefined && (
-          <div className="ml-auto flex shrink-0 items-center">
-            {/* 整理的时候即使把盒子全删光了，也要留着这个按钮，不然退不出整理状态 */}
-            {(active || boxes.length > 0) && (
-              <ArrangeButton
-                active={active}
-                saving={saving}
-                onStart={startArranging}
-                onStop={stopArranging}
-              />
-            )}
-          </div>
-        )}
+      <ArrangeBar active={active}>
+        <CollectionTop title={title} toolbar={toolbar}>
+          {flat === undefined && (
+            <div className="ml-auto flex shrink-0 items-center">
+              {/* 整理的时候即使把盒子全删光了，也要留着这个按钮，不然退不出整理状态 */}
+              {(active || boxes.length > 0) && (
+                <ArrangeButton
+                  active={active}
+                  saving={saving}
+                  onStart={startArranging}
+                  onStop={stopArranging}
+                />
+              )}
+            </div>
+          )}
+        </CollectionTop>
       </ArrangeBar>
 
       {active && (
@@ -199,44 +198,34 @@ function HomeBoxDialogs({
   setOrder: (update: (previous: string[]) => string[]) => void;
   runAction: (work: () => Promise<unknown>) => Promise<void>;
 }) {
+  // 关掉弹窗就是不开它了
+  const close = () => setDialog(null);
   return (
     <>
     <NewBoxDialog
       open={dialog?.kind === "new"}
-      onOpenChange={(open) => {
-        if (!open) setDialog(null);
-      }}
+      onOpenChange={close}
       categories={categories}
       unassignedCount={unassigned.count}
-      onCreate={async (name, categoryId) => {
-        const result = await createAreaAction(name, categoryId);
-        return result.ok ? { ok: true } : { ok: false, error: result.error };
-      }}
+      onCreate={createAreaAction}
     />
 
     {dialog?.kind === "rename" && (
       <RenameBoxDialog
-        onOpenChange={(open) => {
-          if (!open) setDialog(null);
-        }}
+        onOpenChange={close}
         currentName={dialog.box.name}
         onRename={async (name) => {
-          const id = dialog.box.id;
-          const result = await renameAreaAction(id, name);
-          if (result.ok) {
-            // 服务器上的数据回来之前先在本地把名字改了
-            setNames((previous) => ({ ...previous, [id]: name }));
-          }
-          return result.ok ? { ok: true } : { ok: false, error: result.error };
+          const result = await renameAreaAction(dialog.box.id, name);
+          // 服务器上的数据回来之前先在本地把名字改了
+          if (result.ok) setNames((previous) => ({ ...previous, [dialog.box.id]: name }));
+          return result;
         }}
       />
     )}
 
     {dialog?.kind === "delete" && (
       <DeleteBoxDialog
-        onOpenChange={(open) => {
-          if (!open) setDialog(null);
-        }}
+        onOpenChange={close}
         name={dialog.box.name}
         itemCount={dialog.box.count}
         // 里面还有东西时要先选一个挪过去的盒子

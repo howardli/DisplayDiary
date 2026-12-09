@@ -33,7 +33,7 @@ export interface ImportedWork {
 }
 
 /** 目录里一个版本现在存着的资料。 */
-export interface ImportedEdition {
+interface ImportedEdition {
   id: string;
   attributes: Record<string, unknown>;
   raw: Record<string, unknown>;

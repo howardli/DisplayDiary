@@ -39,7 +39,7 @@ export function entryFields(template: TemplateDef, layer: Layer, format?: Format
  * - underWork：在已有作品下新增版本
  * - edit：修改已有的藏品
  */
-export type FormMode = "new" | "existing" | "pickVersion" | "underWork" | "edit";
+type FormMode = "new" | "existing" | "pickVersion" | "underWork" | "edit";
 
 /** 表单顶上的一句提示，比如贴的豆瓣链接刚刚收录进了目录。 */
 export interface FormNotice {
@@ -54,7 +54,7 @@ export interface RelationDraft {
 }
 
 /** 每个模板都有的默认字段里，除去名称的那几个（见 src/lib/templates/built-in.ts 的 DEFAULT_FIELDS）。 */
-export interface CommonValues {
+interface CommonValues {
   // 两个日期都是规范的写法（见 src/lib/core/partial-date.ts），空着是空串
   acquiredAt: string;
   lostAt: string;
@@ -250,6 +250,20 @@ export const baseOf = ({
   source,
   attributes: editionAttributes,
 });
+
+/**
+ * 选中一个版本时跟着来的两样：它自带的封面（目录里的版本用目录的封面，自己填的数字版用它原来那张），
+ * 和它已经有几件藏品在用。带着它进表单（form-initial.ts）和在表单里选中它（form-transitions.ts）用的是这一套。
+ */
+export function carriedOf(
+  edition: EditionLookup,
+): Pick<FormInitial, "editionCoverMediaId" | "existingUse"> {
+  return {
+    editionCoverMediaId:
+      edition.source === "catalog" ? (edition.coverMediaId ?? undefined) : (edition.ownCoverMediaId ?? undefined),
+    existingUse: edition.itemCount > 0 ? { count: edition.itemCount, itemId: edition.latestItemId } : undefined,
+  };
+}
 
 /** 从页面给的初始数据生成表单状态。template 是这个类别用的模板。 */
 export function toFormState(initial: FormInitial, template?: TemplateDef): FormState {

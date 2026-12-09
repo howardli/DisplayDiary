@@ -50,11 +50,17 @@ import {
   pauseBetweenCovers,
   reportBlocked,
 } from "./lib/douban-page.mts";
-import { importWorks, tallyLine, type Tally } from "./lib/import-works.mts";
-import { BLOCKED_WAIT_MS } from "./lib/launchbox.mts";
+import {
+  BLOCKED_WAIT_MS,
+  importWorks,
+  MAX_REFUSED_IN_A_ROW,
+  tallyLine,
+  type Tally,
+} from "./lib/import-works.mts";
 import { CoverRefusedError, ensureCover } from "../src/lib/catalog/store/covers.ts";
 import { importMusic } from "../src/lib/catalog/store/music.ts";
 import type { ImportOptions } from "../src/lib/catalog/store/types.ts";
+import { inCatalog } from "../src/lib/catalog/store/lookup.ts";
 import { musicFromRaw } from "../src/lib/catalog/douban/music-release.ts";
 
 const USAGE =
@@ -66,8 +72,6 @@ const TOP_PAGES = 10;
 const TAG_PAGE_SIZE = 20;
 // 被拦了之后最多歇几回（一回两个小时），超了就停，下次运行再接着
 const MAX_WAITS = 3;
-// 图片服务器连着拒绝这么多张封面，就当它开始限制这台机器了
-const MAX_REFUSED_IN_A_ROW = 3;
 // 网络一时不好时，一张条目页最多再试这几回，每回之前先等这么久
 const RETRY_DELAYS_MS = [30_000, 60_000, 120_000];
 // 连着这么多张的条目页都取不到，多半是豆瓣在限制这台机器了
@@ -195,7 +199,7 @@ async function loadKnown(): Promise<Map<string, Known>> {
     .innerJoin(editions, eq(externalIds.editionId, editions.id))
     .innerJoin(works, eq(editions.workId, works.id))
     .leftJoin(media, and(eq(media.editionId, editions.id), isNull(media.spaceId)))
-    .where(and(eq(externalIds.source, "douban-music"), isNull(works.ownerSpaceId)));
+    .where(inCatalog("douban-music"));
   return new Map(rows.map((row) => [row.subjectId, row]));
 }
 
@@ -385,7 +389,7 @@ try {
         },
       ];
     });
-    const fromFile = await importWorks(db, music, (entry) => entry, importMusic, options, limit);
+    const fromFile = await importWorks(db, music, importMusic, options, limit);
     console.log(`\n${tallyLine(fromFile, "张", skipCover)}，用时 ${seconds()} 秒。`);
   } else if (subjectsOnly) {
     // 热度高的在前：先做完常被选到的那些

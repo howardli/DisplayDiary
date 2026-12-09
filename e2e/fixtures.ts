@@ -11,18 +11,28 @@ import { escapeRegExp, runScript } from "./helpers";
 
 /**
  * 走真实的导入脚本往公共目录里导一批。script 是 books、music、games 之一，rows 是脚本 --file 读的 JSON 里的一行一个
- * （见下面的 catalogBook、catalogAlbum、catalogGame），flags 是别的参数。交回它打印的话。
+ * （见下面的 catalogBook、catalogAlbum、catalogGame），flags 是别的参数，names 是 games 按名单导时用的名单（一行一个）。
+ * 交回它打印的话。
  */
 export async function importCatalog(
   script: "books" | "music" | "games",
   rows: unknown[],
   flags: string[] = [],
+  names?: string[],
 ): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), `display-diary-catalog-${script}-`));
   try {
     const file = path.join(dir, `${script}.json`);
     await writeFile(file, JSON.stringify(rows));
-    return await runScript(`scripts/catalog-${script}.mts`, ["--file", file, ...flags]);
+    // games 按名单导时，名单是另一个文件，一个名字一行
+    const list = names && path.join(dir, "names.txt");
+    if (names && list) await writeFile(list, names.join("\n"));
+    return await runScript(`scripts/catalog-${script}.mts`, [
+      "--file",
+      file,
+      ...flags,
+      ...(list ? ["--names", list] : []),
+    ]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

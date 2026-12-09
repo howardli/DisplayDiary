@@ -4,6 +4,7 @@ import { cn } from "cn"
 import { Slot } from "radix-ui"
 
 // 标签是安静的小字，不用来抢眼：细线的一圈，或者一层很淡的底色。
+// shadcn 生成的 badge 里只留下项目用到的三种外观（destructive、ghost、link 没有人用，删掉了）；要用时 npx shadcn add badge 再生成。
 const badgeVariants = cva(
   "group/badge inline-flex h-6 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2.5 py-0.5 text-xs whitespace-nowrap transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
   {
@@ -11,11 +12,7 @@ const badgeVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
         secondary: "bg-foreground/[0.07] text-foreground [a]:hover:bg-foreground/[0.12]",
-        destructive:
-          "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
         outline: "border-border text-muted-foreground [a]:hover:bg-muted [a]:hover:text-foreground",
-        ghost: "text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted/50",
-        link: "text-primary underline-offset-4 hover:underline",
       },
     },
     defaultVariants: {
@@ -43,4 +40,4 @@ function Badge({
   )
 }
 
-export { Badge, badgeVariants }
+export { Badge }

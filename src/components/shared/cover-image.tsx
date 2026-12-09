@@ -11,7 +11,7 @@ export interface CoverRef extends StoredImage {
  * - responsive：带上 srcset，让浏览器按显示的位置从几档里挑。列表里的卡片、详情页的图用。
  * - full：取最好的那一档（有原图取原图）。放大查看用。
  */
-export type CoverFit = "responsive" | "full";
+type CoverFit = "responsive" | "full";
 
 interface CoverImageProps {
   image: CoverRef;

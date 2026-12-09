@@ -68,6 +68,7 @@ import {
 } from "./lib/launchbox.mts";
 import { titleKey } from "../src/lib/works/title-keys.ts";
 import { importedState } from "../src/lib/catalog/store/state.ts";
+import { entryIdOf } from "../src/lib/catalog/launchbox/sync-state.ts";
 import { popularFirst } from "../src/lib/catalog/launchbox/editions.ts";
 
 const USAGE =
@@ -143,7 +144,7 @@ async function importGames(): Promise<void> {
 
   // 目录里已经有的。全量和刷新靠它认出导过的条目，比对也用它
   const known = await importedState(db, SOURCE);
-  const imported = new Set(known.editionIds.map((id) => id.slice(0, id.indexOf(":"))));
+  const imported = new Set(known.editionIds.map(entryIdOf));
 
   // 名单上要的作品。同一个作品在各个平台上的条目名字一样，所以按名字挑就把所有平台都带上了
   const names = namesPath ? await readNames(namesPath) : null;

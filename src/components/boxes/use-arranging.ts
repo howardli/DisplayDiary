@@ -60,8 +60,9 @@ export function useArranging<T extends { id: string }>(
   const [arranging, setArranging] = useState(false);
   // 整理过程中本地的顺序。null 表示直接用服务器给的数据
   const [draft, setDraft] = useState<string[] | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+  // 正在拖着：和“有拖着的那一项”是同一件事
+  const dragging = activeId !== null;
   const [overlayWidth, setOverlayWidth] = useState<number | undefined>(undefined);
   // 还没做完的服务器操作数。不为 0 时说明本地的顺序还没全部存到服务器上。
   const [pending, setPending] = useState(0);
@@ -124,7 +125,6 @@ export function useArranging<T extends { id: string }>(
   );
 
   const finishDrag = () => {
-    setDragging(false);
     setActiveId(null);
     setOverlayWidth(undefined);
   };
@@ -132,7 +132,6 @@ export function useArranging<T extends { id: string }>(
   const handleDragStart = ({ active }: DragStartEvent) => {
     setActiveId(String(active.id));
     setOverlayWidth(active.rect.current.initial?.width);
-    setDragging(true);
   };
 
   const resetOrder = () => setDraft(server.map((item) => item.id));

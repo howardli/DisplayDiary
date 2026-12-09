@@ -10,6 +10,9 @@ export const SIZE_LIMITS = {
 
 export type ImageSize = keyof typeof SIZE_LIMITS;
 
+/** 有哪几档尺寸，从小到大。从上面那份清单里来，加一档时不用再记着改这里。 */
+export const IMAGE_SIZES = Object.keys(SIZE_LIMITS) as ImageSize[];
+
 const MAX_UPLOAD_MB = 25;
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 /** 图太大时那句话里的“25MB”：表单里先拦一次，到了服务器再拦一次，两处说的是同一个数。 */

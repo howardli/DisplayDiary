@@ -10,7 +10,7 @@ import { checkFields, type OwnFieldDraft } from "@/lib/templates/fields";
 import type { TemplateInfo } from "@/lib/templates/model";
 
 /** 表单里的一行。uid 只给界面认行用：挪动、删掉别的行之后，输入框里的内容不会串行 */
-export type Row = OwnFieldDraft & { uid: string };
+type Row = OwnFieldDraft & { uid: string };
 
 const newField = (layer: Layer): Row => ({
   uid: crypto.randomUUID(),

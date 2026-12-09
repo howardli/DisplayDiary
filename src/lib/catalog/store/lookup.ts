@@ -1,8 +1,8 @@
-// 在公共目录里按外部编号找东西：这个编号指向哪个版本、一个版本现在的封面。
+// 在公共目录里按外部编号找东西：这个编号指向哪个版本、一个版本现在的封面，哪些行算公共目录里的条目。
 // 还有比两份资料是不是一模一样的 sameData：导入时靠它做“没变就不动”。
 // 数据库连接由调用方传入，脚本和服务器接口都能用。只能在服务器端或脚本里使用；相对路径带着扩展名，脚本要用 node 直接加载这个文件。
-import { and, eq } from "drizzle-orm";
-import { editions, externalIds, media } from "../../../db/schema.ts";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { editions, externalIds, media, works } from "../../../db/schema.ts";
 import type { Database } from "../../../db/types.ts";
 
 /** 这个外部编号指向的版本。 */
@@ -19,6 +19,13 @@ export async function findEdition(
     .limit(1);
   return row ?? null;
 }
+
+/**
+ * 公共目录里的条目：这些来源的外部编号，连着的作品和版本都还归公共目录（别人自己填在它们下面的不算）。
+ * 查询要像 findEdition 那样从 externalIds 连上 editions 和 works 才能用。导入脚本找“目录里已经有的”时用。
+ */
+export const inCatalog = (...sources: string[]) =>
+  and(inArray(externalIds.source, sources), isNull(works.ownerSpaceId), isNull(editions.ownerSpaceId));
 
 /** 一个版本现在的封面连同它的来源地址，没有时是 null。 */
 export async function findCover(

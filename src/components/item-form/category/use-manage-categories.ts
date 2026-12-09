@@ -9,7 +9,7 @@ import type { CategoryInfo } from "@/lib/categories/model";
 export type Outcome = { ok: true } | { ok: false; error: string };
 
 /** 正在改名的那个类别。 */
-export interface Renaming {
+interface Renaming {
   id: string;
   name: string;
 }
@@ -34,8 +34,7 @@ export function useManageCategories(
   onCategoriesChange: (next: CategoryInfo[]) => void,
 ): CategoryActions {
   const [error, setError] = useState<string | null>(null);
-  // 正在改名的那个类别
-  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [renaming, setRenaming] = useState<Renaming | null>(null);
   // 点过一次删除的，要再确认一次：类别的编号，或者模板的编号
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);

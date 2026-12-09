@@ -14,6 +14,7 @@ import {
   fetchDoubanPage,
   importBookWithCover,
   importMusicWithCover,
+  type LiveImport,
   type LiveOptions,
 } from "./live.ts";
 import { findCoverId, findEdition } from "../store/lookup.ts";
@@ -23,21 +24,19 @@ import type { ImportOutcome } from "../store/types.ts";
 // 和 scripts/lib/cli.mts 里 openDb 给回来的连接是同一个类型，这里只用到传进去这一步
 type Db = Parameters<typeof importBook>[0];
 
-export type LinkImport =
-  // 公共目录里有它了。outcome.created 是这次才导进来的；coverMissing 表示只是封面没下到
-  | { status: "found"; outcome: ImportOutcome; coverMissing: boolean }
-  // 豆瓣上没有这个条目，或者它已经不在了
-  | { status: "not_found" }
-  // 被豆瓣拦了，message 是一句说明
-  | { status: "blocked"; message: string };
-
 export type LinkImportOptions = LiveOptions & {
   // 目录里有没有这个条目。平时查数据库，测试里换成假的
   findImportedImpl?: typeof findImportedByLink;
 };
 
 // 下封面那两个函数回答的“找到了”，加上 status 就是这里的
-const found = ({ outcome, coverMissing }: { outcome: ImportOutcome; coverMissing: boolean }): LinkImport => ({
+const found = ({
+  outcome,
+  coverMissing,
+}: {
+  outcome: ImportOutcome;
+  coverMissing: boolean;
+}): LiveImport => ({
   status: "found",
   outcome,
   coverMissing,
@@ -67,7 +66,7 @@ export async function importByLink(
   db: Db,
   link: DoubanLink,
   { findImportedImpl = findImportedByLink, ...options }: LinkImportOptions = {},
-): Promise<LinkImport> {
+): Promise<LiveImport> {
   const existing = await findImportedImpl(db, link);
   if (existing) return found({ outcome: existing, coverMissing: false });
 

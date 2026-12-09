@@ -8,8 +8,7 @@ import { requestSpace } from "@/lib/spaces/guard";
 import { BoxesHome } from "@/components/boxes/boxes-home";
 import { FilterBar } from "@/components/collection/filter-bar";
 import { FlatList } from "@/components/collection/flat-list";
-import { CollectionTop } from "@/components/collection/collection-top";
-import { pageShellClass } from "@/components/shared/page-bits";
+import { CollectionTop, pageShellClass } from "@/components/shared/page-bits";
 
 /**
  * 首页和陈列架。

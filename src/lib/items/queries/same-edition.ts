@@ -2,13 +2,14 @@ import "server-only";
 // 一样东西名下那个资料一模一样的版本：在已有的作品下自己填版本时，保存先按它找一遍，有一模一样的就用那个，不再建一个重复的。
 // 只能在服务器端使用。比法本身（两份版本资料是不是一样）在不连数据库的 src/lib/works/same-thing.ts 里。
 // 这样东西本身是不是和已有的是同一样东西，保存时不认：由人在藏品的详情页上确认（见 src/lib/items/queries/merge.ts）。
-import { and, asc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "../../../db/index.ts";
 import { editions } from "../../../db/schema.ts";
 import type { Attributes } from "../../templates/validation.ts";
 import { sameAttributes } from "../../works/same-thing.ts";
 import { isFormat } from "../../templates/values.ts";
 import type { Format } from "../../templates/definition.ts";
+import { editionVisibleToSpace } from "./sql.ts";
 
 /** 一样东西名下那个资料一模一样的版本。 */
 export interface SameEditionFound {
@@ -34,12 +35,7 @@ export async function findSameEdition(
       ownerId: editions.ownerSpaceId,
     })
     .from(editions)
-    .where(
-      and(
-        eq(editions.workId, workId),
-        or(eq(editions.ownerSpaceId, spaceId), isNull(editions.ownerSpaceId)),
-      ),
-    )
+    .where(and(eq(editions.workId, workId), editionVisibleToSpace(spaceId)))
     .orderBy(asc(editions.createdAt), asc(editions.id));
   const same = versions.find((version) => sameAttributes(version.attributes, edition));
   if (!same) return null;

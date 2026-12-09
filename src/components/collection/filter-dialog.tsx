@@ -7,7 +7,7 @@ import Link from "next/link";
 import { LayoutGridIcon, Rows3Icon, SlidersHorizontalIcon } from "lucide-react";
 import { cn } from "cn";
 import type { CategoryInfo } from "@/lib/categories/model";
-import { buildUrl, isFiltered, type SearchParams } from "@/lib/items/filters";
+import { isFiltered, type SearchParams } from "@/lib/items/filters";
 import { SORT_LABELS, type ItemFilters } from "@/lib/items/types";
 import type { UsedTag } from "@/lib/tags/types";
 import { FORMAT_LABELS, type Format } from "@/lib/templates/definition";
@@ -61,6 +61,7 @@ interface PanelProps {
   // 网址上现在的全部参数
   params: SearchParams;
   view: "grid" | "shelf";
+  // 切到另一个视图去的地址，已经带着网址上的全部条件（见 filter-model.ts 的 viewHrefsOf），不用再拼
   viewHrefs: { grid: string; shelf: string };
   // 选了类别、而它的模板不区分形态时，形态那一项不出
   showFormat: boolean;
@@ -184,7 +185,7 @@ function FilterPanel({
           ).map(({ id, href, label, icon: Icon }) => (
             <Link
               key={id}
-              href={buildUrl(href, params)}
+              href={href}
               aria-label={label}
               aria-current={view === id ? "page" : undefined}
               className={segmentClass(view === id)}

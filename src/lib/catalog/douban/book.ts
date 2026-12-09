@@ -9,7 +9,10 @@ import { BUILT_IN } from "../../templates/built-in.ts";
 import { FORMAT_KEY } from "../../templates/definition.ts";
 import { squash, toNumber } from "../../core/text.ts";
 
-/** 榜单页上的一条，只有编号、书名和封面。豆列（书单）上的还带着评分和评价人数。 */
+/**
+ * 榜单页上的一条，只有编号、书名和封面。豆列（书单）上的条目也当它用：那是 book-lists.ts 的 DoubanListItem，
+ * 还带着评分和评价人数，所以这两项留着可选项，按门槛筛的时候读（见 passesThreshold）。
+ */
 export interface DoubanListing {
   subjectId: string;
   title: string;
@@ -74,6 +77,20 @@ export function parseListPage(html: string): DoubanListing[] {
 }
 
 /**
+ * 条目页 #info 里的一行行。一项可能占好几行（三位作者各占一行），写法又有“作者: 张三”和“出版社: 某社”两种，
+ * 标签有的在里面带着冒号：所以先把换行换成记号再取文字，一项里的多个作者不会被源码里的换行拆开。
+ * 唱片的条目页也是这个结构（见 music.ts 的 subjectInfo）。
+ */
+export function infoLines(html: string): string[] {
+  return cheerio
+    .load(html.replace(/<br\s*\/?>/gi, "\uE000"))("body")
+    .text()
+    .split("\uE000")
+    .map(squash)
+    .filter(Boolean);
+}
+
+/**
  * 条目页。编号由调用方给，页面上不一定能可靠地读出来。
  * 这不是一本书的条目页（比如被拦住了）时返回 null。
  */
@@ -82,15 +99,7 @@ export function parseSubjectPage(html: string, subjectId: string): DoubanBook | 
   const main = squash($('h1 span[property="v:itemreviewed"]').text());
   if (!main) return null;
   const subtitle = squash($("h1 span.sub").text());
-
-  // #info 里一行一项，写法有两种：“作者: 张三”和“出版社: 某社”，标签有的在里面带着冒号。
-  // 先把换行换成记号再取文字，这样一项里的多个作者不会被源码里的换行拆开。
-  const lines = cheerio
-    .load(($("#info").html() ?? "").replace(/<br\s*\/?>/gi, "\uE000"))("body")
-    .text()
-    .split("\uE000")
-    .map(squash)
-    .filter(Boolean);
+  const lines = infoLines($("#info").html() ?? "");
 
   const info: Record<string, string> = {};
   let label: string | null = null;

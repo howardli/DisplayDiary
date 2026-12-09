@@ -11,8 +11,8 @@ import { TemplateSet, templateOf } from "../../templates/model.ts";
 import { listTemplates } from "../../templates/queries.ts";
 import { preferenceFields, sortVersions, valuesOf, type Preference } from "../version-order.ts";
 import { QUERY_MAX } from "../filters.ts";
-import { sourceOf, type Source } from "../source.ts";
-import type { EditionLookup, WorkLookup } from "../types.ts";
+import { sourceOf } from "../source.ts";
+import type { EditionLookup, WorkCore, WorkLookup } from "../types.ts";
 import { matchedBasic } from "../lookup-match.ts";
 import {
   aliasText,
@@ -41,12 +41,8 @@ const siblingEditions = alias(editions, "siblings");
 // 一个作品最多读这么多个版本。实际用不到这么多，只是不让一次查询没有尽头
 const EDITIONS_PER_WORK = 200;
 
-// 版本的封面，版本没有时是作品的图
+// 作品的图，给一个作品显示图时用
 const workImage = () => workCoverId(qualified(editions, "work_id"), qualified(works, "owner_space_id"));
-const lookupCover = sql<string | null>`coalesce(
-  ${coverId(qualified(editions, "id"))},
-  ${workImage()}
-)`.as("lookup_cover_media_id");
 
 // 录入表单和联想列表共用的查询：一个版本连同它的作品、封面和被引用的情况。
 // 每个版本的说明（比如“PS5 · 标准版”）要按它的模板算，所以要把这个空间的模板给进来。
@@ -74,7 +70,7 @@ async function editionRows(
         order by ${items.createdAt} desc
         limit 1
       )`,
-      coverMediaId: lookupCover,
+      // 作品的图，给一个作品显示图时用
       workCoverMediaId: workImage().as("work_cover_media_id"),
       // 版本自己的封面。只能配合查询构造器用，直接拼进 sql 会只剩别名
       ownCoverMediaId: coverId(qualified(editions, "id")).as("own_cover_media_id"),
@@ -114,7 +110,8 @@ async function editionRows(
       summary: template ? editionSummary(templateOf(template)!, attributes) : "",
       itemCount: row.itemCount,
       latestItemId: row.latestItemId,
-      coverMediaId: row.coverMediaId,
+      // 版本的封面，版本没有时是作品的图（见 types.ts 的 EditionLookup）
+      coverMediaId: row.ownCoverMediaId ?? row.workCoverMediaId,
       siblings: row.siblings,
       workCoverMediaId: row.workCoverMediaId,
       ownCoverMediaId: row.ownCoverMediaId,
@@ -140,25 +137,6 @@ export async function getEditionForForm(
   return row ?? null;
 }
 
-// 作品本身，不带版本的情况
-interface WorkBase {
-  workId: string;
-  title: string;
-  // 作品的中文名和别名，显示在标题下面。没有中文名的是 null，没有别名的是空数组
-  chineseName: string | null;
-  aliases: string[];
-  // 作品按哪个模板记的
-  templateId: string;
-  // 模板的名字。跨着所有模板找的时候，联想列表里用它标明是哪一类
-  templateName: string;
-  // 作品自己填的信息，比如艺术家、作者
-  attributes: Record<string, unknown>;
-  // 作品的图：它最早的那个有封面的版本上的封面（见 coverEdition），没有时是 null
-  coverMediaId: string | null;
-  // 东西的来源：目录的只能引用，不能改；自己录的能改
-  source: Source;
-}
-
 // 作品连同它的图。这条查询只查作品一张表，所以子查询里的表名、列名都要写全
 const workCover = workCoverId(qualified(works, "id"), qualified(works, "owner_space_id"));
 
@@ -167,7 +145,7 @@ async function workRows(
   where: SQL[],
   limit: number,
   templates: TemplateSet,
-): Promise<WorkBase[]> {
+): Promise<WorkCore[]> {
   const rows = await db
     .select({
       workId: works.id,
@@ -205,7 +183,7 @@ async function withEditions(
   spaceId: string,
   workIds: string[],
   templates: TemplateSet,
-  where: SQL[] = [],
+  where: SQL[],
   pinned: ReadonlyMap<string, string> = new Map(),
 ): Promise<WorkLookup[]> {
   if (workIds.length === 0) return [];

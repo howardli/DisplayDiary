@@ -6,13 +6,11 @@ import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { DndContext, DragOverlay, closestCenter } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy } from "@dnd-kit/sortable";
 import { boxHref } from "@/lib/areas/links";
+import { boxesGridClass } from "@/components/shared/page-bits";
 import { DraggedTile } from "./arrange-bits";
 import { BoxTile, NewBoxTile, type BoxTileData, type HomeBox } from "./box-tile";
 import { SortableBoxTile } from "./sortable-box-tile";
 import type { Sensors } from "./use-arranging";
-
-// 盒子的格子：手机上两列，电脑上三到四列
-const gridClass = "grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4";
 
 interface GridProps {
   shown: HomeBox[];
@@ -24,7 +22,7 @@ interface GridProps {
 /** 平时的格子。 */
 export function BoxGrid({ shown, unassigned, onNew }: GridProps) {
   return (
-    <ul className={gridClass}>
+    <ul className={boxesGridClass}>
       {shown.map((box) => (
         <li key={box.id} className="flex flex-col">
           <BoxTile data={box} href={boxHref(box.id)} />
@@ -73,7 +71,7 @@ export function SortableBoxGrid({
       onDragCancel={onDragCancel}
     >
       <SortableContext items={shown.map((box) => box.id)} strategy={rectSortingStrategy}>
-        <ul className={gridClass}>
+        <ul className={boxesGridClass}>
           {shown.map((box, index) => (
             <SortableBoxTile
               key={box.id}

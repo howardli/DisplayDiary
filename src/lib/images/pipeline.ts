@@ -1,7 +1,7 @@
 import sharp, { type Sharp } from "sharp";
 import decodeHeic from "heic-decode";
 // 这个文件会被目录导入的脚本用 node 直接加载，所以相对路径要带上扩展名。
-import { SIZE_LIMITS, type ImageSize } from "./config.ts";
+import { IMAGE_SIZES, SIZE_LIMITS, type ImageSize } from "./config.ts";
 
 // 超过 2 亿像素的图拒绝处理，免得把内存吃光。
 const MAX_INPUT_PIXELS = 200_000_000;
@@ -14,7 +14,7 @@ const ORIGINAL_FORMATS = { jpeg: JPEG, png: PNG, webp: WEBP } as const;
 
 type OriginalFormat = keyof typeof ORIGINAL_FORMATS;
 
-export interface ImageVariant {
+interface ImageVariant {
   data: Buffer;
   mime: string;
   ext: string;
@@ -154,7 +154,7 @@ export function storageKeys(
   image: ProcessedImage,
 ): Record<ImageSize, string> {
   const keys = {} as Record<ImageSize, string>;
-  for (const size of Object.keys(SIZE_LIMITS) as ImageSize[]) {
+  for (const size of IMAGE_SIZES) {
     keys[size] = `${id}/${size}.${image.variants[size].ext}`;
   }
   if (image.originalIsMedium) keys.original = keys.medium;
@@ -167,7 +167,7 @@ export function imageFiles(
   image: ProcessedImage,
 ): [key: string, data: Buffer][] {
   const files = new Map<string, Buffer>();
-  for (const size of Object.keys(SIZE_LIMITS) as ImageSize[]) {
+  for (const size of IMAGE_SIZES) {
     files.set(keys[size], image.variants[size].data);
   }
   return [...files];

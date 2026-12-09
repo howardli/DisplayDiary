@@ -6,16 +6,11 @@
 //     已导入的都在库里，过几个小时再运行会从停下的地方继续；
 //   - 请求里如实写明是哪个程序，不冒充浏览器。豆瓣因此拒绝的话就停下，不绕。
 //
-// 怎么算被拦写在 src/lib/catalog/douban/block.ts，录入时按 ISBN 现场查书也用它。
+// 怎么请求、怎么算被拦，和录入时现场查是同一套（src/lib/catalog/douban/live.ts 的 fetchDoubanPage、block.ts）。
 
 import { randomInt } from "node:crypto";
-import {
-  BlockedError,
-  NotFoundError,
-  blockedMessage,
-  looksBlocked,
-} from "../../src/lib/catalog/douban/block.ts";
-import { CATALOG_USER_AGENT } from "../../src/lib/catalog/user-agent.ts";
+import { BlockedError, NotFoundError } from "../../src/lib/catalog/douban/block.ts";
+import { fetchDoubanPage } from "../../src/lib/catalog/douban/live.ts";
 import { sleep } from "./cli.mts";
 
 /**
@@ -38,23 +33,12 @@ export async function fetchPage(
   url: string,
   pace: readonly [number, number] = PAGE_PACE,
 ): Promise<string> {
-  await sleep(randomInt(pace[0], pace[1] + 1));
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": CATALOG_USER_AGENT,
-      "Accept-Language": "zh-CN,zh;q=0.9",
-    },
-    signal: AbortSignal.timeout(30_000),
+  const page = await fetchDoubanPage(url, {
+    pauseMs: () => sleep(randomInt(pace[0], pace[1] + 1)),
   });
-  if (response.status === 404) {
-    throw new NotFoundError(`${url} 已经不存在了（404）`);
-  }
-  const html = await response.text();
-  const landed = response.url || url;
-  if (looksBlocked(response.status, landed, html)) {
-    throw new BlockedError(blockedMessage(response.status, landed));
-  }
-  return html;
+  if (page.status === "not_found") throw new NotFoundError(`${url} 已经不存在了（404）`);
+  if (page.status === "blocked") throw new BlockedError(page.message);
+  return page.html;
 }
 
 /**

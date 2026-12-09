@@ -1,7 +1,7 @@
 // 把服务器读出来的数据整理成录入表单的初始内容：编辑一件已有的藏品，或者从添加页带着搜到的版本、作品进表单。
 // 页面（服务器组件）调用，结果交给 ItemForm。
 import { sourceOf } from "@/lib/items/source";
-import { pendingPhotos, type FormInitial } from "./form-state";
+import { carriedOf, pendingPhotos, type FormInitial } from "./form-state";
 import type { EditionLookup, ItemDetail, WorkLookup } from "@/lib/items/types";
 import { RELATION_TYPE_IDS, type RelationType } from "@/lib/templates/built-in";
 
@@ -74,17 +74,10 @@ export function initialFromEdition(
     coverMediaId: edition.coverMediaId,
     versionCount: edition.siblings,
     workCoverMediaId: edition.workCoverMediaId,
-    // 封面：目录里的版本带着封面时只能看；自己填的数字版原来就有封面时能换，没换的话保存时原样带回去
-    editionCoverMediaId:
-      edition.source === "catalog"
-        ? (edition.coverMediaId ?? undefined)
-        : (edition.ownCoverMediaId ?? undefined),
     workSource: edition.workSource,
     editionSource: edition.source,
-    existingUse:
-      edition.itemCount > 0
-        ? { count: edition.itemCount, itemId: edition.latestItemId }
-        : undefined,
+    // 封面：目录里的版本带着封面时只能看；自己填的数字版原来就有封面时能换，没换的话保存时原样带回去
+    ...carriedOf(edition),
     common: {},
   };
 }

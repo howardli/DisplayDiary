@@ -5,6 +5,7 @@ import path from "node:path";
 import { expect, test, type Page } from "./test";
 import { solidPng } from "./images";
 import { brought, fact, listen, open, openDetails, openForm, runScript } from "./helpers";
+import { importCatalog } from "./fixtures";
 
 type Rgb = [number, number, number];
 
@@ -116,27 +117,6 @@ async function startCoverServer() {
 }
 
 /**
- * 走真实的导入脚本（catalog:games），连的是测试数据库，不碰开发数据。交回它打印的话。
- * names 是按名单导时用的名单，一行一个。
- */
-async function importFromJson(rows: unknown[], flags: string[] = [], names?: string[]) {
-  const dir = await mkdtemp(path.join(tmpdir(), "display-diary-catalog-games-"));
-  try {
-    const file = path.join(dir, "games.json");
-    await writeFile(file, JSON.stringify(rows));
-    const nameFlags: string[] = [];
-    if (names) {
-      const list = path.join(dir, "names.txt");
-      await writeFile(list, names.join("\n"));
-      nameFlags.push("--names", list);
-    }
-    return await runScript("scripts/catalog-games.mts", ["--file", file, ...flags, ...nameFlags]);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
-
-/**
  * 核对中文名的命令（catalog:aliases），连的也是测试数据库。
  * aliases 是核对的结果，每行“英文名 = 中文名, 别名……”；without 是核对过、确认没有的，一行一个名字。
  * 都不给就是列出还没核对过的，什么都不改。
@@ -169,7 +149,7 @@ let digitalUrl = "";
 
 test.beforeAll(async () => {
   covers = await startCoverServer();
-  await importFromJson(games(covers.base));
+  await importCatalog("games", games(covers.base));
 });
 
 test.afterAll(async () => {
@@ -308,7 +288,8 @@ test("换了新的数据后刷新：变了资料或封面的更新，没变的�
   if (!covers) throw new Error("封面的图片服务没有开起来");
   const [switchVersion, ...rest] = games(covers.base);
   if (!switchVersion) throw new Error("测试数据里没有 Switch 的条目");
-  const output = await importFromJson(
+  const output = await importCatalog(
+    "games",
     [
       {
         ...switchVersion,
@@ -364,7 +345,8 @@ test("预演：先报比对的结果，库里一点不动；只变了评分的�
   const [switchVersion, ...rest] = games(covers.base);
   if (!switchVersion) throw new Error("测试数据里没有 Switch 的条目");
   const newcomer = `预演时新出现的游戏 ${stamp.toString(36)}`;
-  const output = await importFromJson(
+  const output = await importCatalog(
+    "games",
     [
       {
         ...switchVersion,
@@ -418,7 +400,8 @@ test("按名单导：一个作品在所有平台上的条目都要，没封面�
   const listed = `名单上的游戏 ${tag}`;
   const bare = `名单上没封面的游戏 ${tag}`;
   const unlisted = `名单外的游戏 ${tag}`;
-  const output = await importFromJson(
+  const output = await importCatalog(
+    "games",
     [
       {
         databaseId: `${stamp}81`,
@@ -502,7 +485,7 @@ test("中文名是目录自己的资料：新进来的作品列在待核对的�
   ];
 
   // 导入不碰中文名：新进来的作品先列在“还没核对过”里，一行一个
-  await importFromJson(rows);
+  await importCatalog("games", rows);
   const listed = await catalogAliases();
   expect(listed).toMatch(/目录里的游戏作品 \d+ 个：\d+ 个有中文名或别名，\d+ 个确认过没有，\d+ 个还没核对过。/);
   expect(listed).toMatch(new RegExp(`^${title}$`, "m"));
@@ -547,7 +530,7 @@ test("中文名是目录自己的资料：新进来的作品列在待核对的�
   }
 
   // 再刷新一遍：中文名不归来源管，同步不碰它，原样不动
-  const refreshed = await importFromJson(rows, ["--refresh"]);
+  const refreshed = await importCatalog("games", rows, ["--refresh"]);
   expect(refreshed).toMatch(/新导入 0 个版本，更新 0 个版本/);
   await openForm(page, "category=game");
   await page.getByLabel("标题").fill(short.toLowerCase());
@@ -582,7 +565,7 @@ test("只有英文缩写、没有中文名的游戏：缩写记成别名，界�
   // 这个游戏在联想里占的那一行（底下“新建”那一行也带着游戏名，所以要求名字后面跟着空格）
   const row = () => listbox(page).getByRole("option", { name: new RegExp(`^${title} `) });
 
-  await importFromJson(rows);
+  await importCatalog("games", rows);
 
   // 清单里等号后面一个带汉字的都没有：它没有中文名，写的都是别名
   const written = await catalogAliases([`${title} = ${short}, BX`]);
@@ -619,7 +602,7 @@ test("封面的图弄不到：版本照样留在目录里，界面上显示无�
     // 地址里带 missing 的，图片服务故意不给
     covers: [{ region: "Japan", url: `${covers.base}/missing-jp.png` }],
   };
-  const output = await importFromJson([game], ["--platform", "Nintendo Switch"]);
+  const output = await importCatalog("games", [game], ["--platform", "Nintendo Switch"]);
   expect(output).toContain(`已导入（封面没有下到，界面上先显示无图）：《${title} · Switch》`);
   expect(output).toMatch(/新导入 1 个版本，更新 0 个版本，其中 1 个版本没有封面，0 个版本出错/);
 
@@ -646,7 +629,7 @@ test("封面的图弄不到：版本照样留在目录里，界面上显示无�
   await expect(card.locator("img")).toHaveCount(0);
 
   // 再导一遍：图还是下不到，版本没有删
-  const again = await importFromJson([game], ["--refresh"]);
+  const again = await importCatalog("games", [game], ["--refresh"]);
   expect(again).toContain(`封面还是没下到，界面上先显示无图：《${title} · Switch》`);
   expect(again).toMatch(/新导入 0 个版本，更新 0 个版本，1 个版本没有变化/);
   await openForm(page, "category=game");
@@ -655,7 +638,8 @@ test("封面的图弄不到：版本照样留在目录里，界面上显示无�
 
   // 下到了一张认不出的图也一样：不算出错，版本照样导进来、留着
   const undecodable = `图认不出的游戏 ${tag}`;
-  const broken = await importFromJson(
+  const broken = await importCatalog(
+    "games",
     [
       {
         databaseId: `${stamp}62`,
@@ -673,7 +657,8 @@ test("封面的图弄不到：版本照样留在目录里，界面上显示无�
 
   // 排头那个版本的图下不到、别的版本有图时，给这个作品显示的图取有图的那个版本（作品自己不存封面）
   const partly = `封面下到一半的游戏 ${tag}`;
-  await importFromJson(
+  await importCatalog(
+    "games",
     [
       {
         databaseId: `${stamp}71`,
@@ -724,7 +709,7 @@ test("来源改了条目的名字：版本和中文名挪到该在的作品下�
   const work = (name: string) => listbox(page).getByRole("option", { name: new RegExp(`^${name} `) });
 
   // 三个平台上的版本先都在同一个作品下，PS5 上录了一件
-  await importFromJson([pc, handheld, playstation], [
+  await importCatalog("games", [pc, handheld, playstation], [
     "--platform",
     "Windows,Nintendo Switch,Sony Playstation 5",
   ]);
@@ -740,7 +725,7 @@ test("来源改了条目的名字：版本和中文名挪到该在的作品下�
 
   // 来源把 PS5 上的那一版拆出去，单成一个游戏：版本挪到新名字的作品下。
   // 原来的作品名下少了它，作品资料在排头的版本上改；挪过去的那个版本自己记的名字也变了
-  const split = await importFromJson([pc, handheld, { ...playstation, name: remake }], ["--refresh"]);
+  const split = await importCatalog("games", [pc, handheld, { ...playstation, name: remake }], ["--refresh"]);
   expect(split.match(/挪到了另一个作品下：《[^》]* · PS5》/g)).toHaveLength(1);
   expect(split).toMatch(/更新 2 个版本，1 个版本没有变化/);
   await openForm(page, "category=game");
@@ -761,7 +746,7 @@ test("来源改了条目的名字：版本和中文名挪到该在的作品下�
   expect(await catalogAliases()).not.toMatch(new RegExp(`^${remake}$`, "m"));
 
   // 又改了回去：两组并成一组，版本挪回来，新名字那个作品腾空了，删掉
-  const merged = await importFromJson([pc, handheld, playstation], ["--refresh"]);
+  const merged = await importCatalog("games", [pc, handheld, playstation], ["--refresh"]);
   expect(merged.match(/挪到了另一个作品下：《[^》]* · PS5》/g)).toHaveLength(1);
   expect(merged).toContain("删掉 1 个一个版本都不剩的作品。");
   await openForm(page, "category=game");

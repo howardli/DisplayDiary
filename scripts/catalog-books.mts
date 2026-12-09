@@ -15,7 +15,7 @@
 // 可以重复运行：导过的条目会跳过，缺的封面会补上；指定 --subject、--refresh 重读过的，资料按条目页上现在的换。
 // 访问豆瓣的规矩（放慢速度、被拦就停、如实标明身份）写在 scripts/lib/douban-page.mts 里。
 import { readFile } from "node:fs/promises";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { editions, externalIds, works } from "../src/db/schema.ts";
 import {
   parseListPage,
@@ -34,10 +34,11 @@ import {
 import { BlockedError, NotFoundError } from "../src/lib/catalog/douban/block.ts";
 import { openDb, option } from "./lib/cli.mts";
 import { fetchPage, pauseBetweenCovers, reportBlocked } from "./lib/douban-page.mts";
-import { findCoverId, findEdition } from "../src/lib/catalog/store/lookup.ts";
+import { findCoverId, findEdition, inCatalog } from "../src/lib/catalog/store/lookup.ts";
 import { importBook } from "../src/lib/catalog/store/books.ts";
 import { CoverRefusedError } from "../src/lib/catalog/store/covers.ts";
 import type { ImportOptions } from "../src/lib/catalog/store/types.ts";
+import { coverServerLimited, MAX_REFUSED_IN_A_ROW } from "./lib/import-works.mts";
 
 const USAGE =
   "用法：npm run catalog:books [-- --tag 小说,历史 --pages 5 | --doulist <编号> [--min-rating 9 --min-votes 5000] | --subject <编号> | --file <json> | --refresh | --limit <条数> | --no-covers]";
@@ -120,7 +121,7 @@ async function collectListings(): Promise<DoubanListing[]> {
       .from(externalIds)
       .innerJoin(editions, eq(externalIds.editionId, editions.id))
       .innerJoin(works, eq(editions.workId, works.id))
-      .where(and(eq(externalIds.source, "douban"), isNull(works.ownerSpaceId), isNull(editions.ownerSpaceId)));
+      .where(inCatalog("douban"));
     return imported
       .sort(
         (a, b) => (b.popularity ?? 0) - (a.popularity ?? 0) || a.subjectId.localeCompare(b.subjectId),
@@ -211,8 +212,6 @@ async function run(book: DoubanBook): Promise<boolean> {
   }
 }
 
-// 图片服务器连着拒绝这么多张封面，就当它开始限制这台机器了，停下来
-const MAX_REFUSED_IN_A_ROW = 3;
 let refusedInARow = 0;
 
 /** 导入一条。封面被图片服务器拒绝时记一笔；连着几张都被拒，就是它开始限制了，停下来。 */
@@ -224,11 +223,7 @@ async function importOne(book: DoubanBook): Promise<boolean> {
   } catch (error) {
     if (!(error instanceof CoverRefusedError)) throw error;
     tally.noCover++;
-    if (++refusedInARow >= MAX_REFUSED_IN_A_ROW) {
-      throw new BlockedError(
-        `图片服务器连着拒绝了 ${MAX_REFUSED_IN_A_ROW} 张封面（最后一张：${error.message}），看起来是被限制访问了。`,
-      );
-    }
+    if (++refusedInARow >= MAX_REFUSED_IN_A_ROW) throw coverServerLimited(error.message);
     console.warn(`封面没有下到：《${book.title}》`);
     return false;
   }

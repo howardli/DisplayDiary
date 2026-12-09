@@ -1,7 +1,7 @@
 "use server";
 
 // 盒子的服务器操作：新建、改名、删除、挪位置、改排序、放进藏品。首页和盒子页面上的操作调用。只能在服务器端使用。
-import { inSpace, refreshAll, EXPIRED } from "../spaces/guard.ts";
+import { changeInSpace, EXPIRED, inSpace, refreshAll } from "../spaces/guard.ts";
 import { isAreaSort } from "./order.ts";
 import {
   createArea,
@@ -21,19 +21,11 @@ export async function createAreaAction(
   name: string,
   fillWithCategory?: string,
 ): Promise<AreaResult> {
-  return inSpace(async (spaceId) => {
-    const result = await createArea(spaceId, name, { fillWithCategory });
-    if (result.ok) refreshAll();
-    return result;
-  }, expired());
+  return changeInSpace((spaceId) => createArea(spaceId, name, { fillWithCategory }), expired());
 }
 
 export async function renameAreaAction(areaId: string, name: string): Promise<AreaResult> {
-  return inSpace(async (spaceId) => {
-    const result = await renameArea(spaceId, areaId, name);
-    if (result.ok) refreshAll();
-    return result;
-  }, expired());
+  return changeInSpace((spaceId) => renameArea(spaceId, areaId, name), expired());
 }
 
 /**
@@ -56,15 +48,10 @@ export async function moveAreaAction(areaId: string, index: number): Promise<voi
 
 /** 改一个盒子里的藏品按什么排。认不来的值当手动排列。 */
 export async function setAreaSortAction(areaId: string, sort: unknown): Promise<AreaResult> {
-  return inSpace(async (spaceId) => {
-    const result = await setAreaSort(
-      spaceId,
-      areaId,
-      isAreaSort(sort) ? sort : "manual",
-    );
-    if (result.ok) refreshAll();
-    return result;
-  }, expired());
+  return changeInSpace(
+    (spaceId) => setAreaSort(spaceId, areaId, isAreaSort(sort) ? sort : "manual"),
+    expired(),
+  );
 }
 
 /** 把一件藏品放进某个盒子的第几位。每件藏品都要在一个盒子里，所以总要带着盒子。 */

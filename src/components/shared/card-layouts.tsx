@@ -4,7 +4,8 @@ import { ROW_CLASS, SHELF_ROW_CLASS, type RowPlan } from "@/lib/images/layout";
 
 /**
  * 卡片的两种排法，只管排，不管里面放什么。
- * 陈列架、搜索结果和各个盒子里都用它们，所以所有地方看起来是一致的。
+ * 陈列架、搜索结果（collection/flat-list.tsx）和各个盒子（boxes/box-content.tsx）都用它们，列表加载时的占位
+ * （page-bits.tsx 的 ListSkeleton）也是，所以所有地方看起来是一致的。
  *
  * 两种都是一行行一样大的栏位，图片在栏位里按比例尽量填满。
  * 栏位的形状按这一行的卡片来定（见 layout.ts 的 planRow），每张卡片拿着同一个形状各画各的栏位。

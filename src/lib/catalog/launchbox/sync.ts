@@ -149,7 +149,7 @@ function coverWanted(
   return url !== null && known.coverUrls.get(ownerId ?? "") !== url;
 }
 
-export interface Change {
+interface Change {
   edition: CatalogEditionInput;
   // 变了的是哪几处，比如“作品：raw.overview”“版本：attributes.releaseDate”
   fields: string[];

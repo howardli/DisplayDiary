@@ -7,7 +7,15 @@ import { importEdition } from "../../src/lib/catalog/store/editions.ts";
 import type { ImportOutcome, ImportOptions } from "../../src/lib/catalog/store/types.ts";
 
 // 图片服务器连着拒绝这么多张封面，就当它开始限制这台机器了，停下来
-const MAX_REFUSED_IN_A_ROW = 3;
+export const MAX_REFUSED_IN_A_ROW = 3;
+// 被图片服务器拦了、又接着下时，歇这么久
+export const BLOCKED_WAIT_MS = 2 * 60 * 60 * 1000;
+
+/** 连着被拒了这么多张封面时抛的错：停下来，别一张接一张地再去要。last 是最后被拒的那张封面的地址。 */
+export const coverServerLimited = (last: string): BlockedError =>
+  new BlockedError(
+    `图片服务器连着拒绝了 ${MAX_REFUSED_IN_A_ROW} 张封面（最后一张：${last}），看起来是被限制访问了。`,
+  );
 
 // 和 scripts/lib/cli.mts 里 openDb 给回来的连接是同一个类型，这里只用到传进去这一步
 export type Db = Parameters<typeof importEdition>[0];
@@ -38,10 +46,9 @@ interface ImportBehavior<I> {
  * 导过的条目只更新资料，封面有了就不动。
  * importOne 负责把一条写进目录，比如 importMusic、importEdition。
  */
-export async function importWorks<T, I extends { coverUrl: string | null }>(
+export async function importWorks<I extends { coverUrl: string | null }>(
   db: Db,
-  entries: T[],
-  toInput: (entry: T) => I,
+  entries: I[],
   importOne: (db: Db, input: I, options: ImportOptions) => Promise<ImportOutcome>,
   options: ImportOptions,
   limit = 0,
@@ -53,9 +60,8 @@ export async function importWorks<T, I extends { coverUrl: string | null }>(
     behavior.labelOf ?? ((input: I) => String((input as { title?: unknown }).title ?? ""));
   const tally: Tally = { created: 0, updated: 0, unchanged: 0, noCover: 0, failed: 0 };
   let refusedInARow = 0;
-  for (const [index, entry] of entries.entries()) {
+  for (const [index, input] of entries.entries()) {
     const label = `[${index + 1}/${entries.length}]`;
-    const input = toInput(entry);
     const name = labelOf(input);
     try {
       const outcome = await importOne(db, input, options);
@@ -108,11 +114,7 @@ export async function importWorks<T, I extends { coverUrl: string | null }>(
       // 就是它开始限制这台机器了：停下来，别一张接一张地再去要
       if (error instanceof CoverRefusedError) {
         tally.noCover++;
-        if (++refusedInARow >= MAX_REFUSED_IN_A_ROW) {
-          throw new BlockedError(
-            `图片服务器连着拒绝了 ${MAX_REFUSED_IN_A_ROW} 张封面（最后一张：${error.message}），看起来是被限制访问了。`,
-          );
-        }
+        if (++refusedInARow >= MAX_REFUSED_IN_A_ROW) throw coverServerLimited(error.message);
         behavior.onCoverless?.(input);
         console.warn(`${label} 封面没有下到，先留在目录里、界面上显示无图：《${name}》`);
         continue;

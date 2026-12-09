@@ -27,7 +27,7 @@ import {
 import { findZipEntry, readZipEntry, type ZipEntry } from "../../src/lib/catalog/zip.ts";
 import { BlockedError } from "../../src/lib/catalog/douban/block.ts";
 import { sleep } from "./cli.mts";
-import { importWorks, type Db, type Tally } from "./import-works.mts";
+import { BLOCKED_WAIT_MS, importWorks, type Db, type Tally } from "./import-works.mts";
 import { titleKey } from "../../src/lib/works/title-keys.ts";
 import { importEdition, type CatalogEditionInput } from "../../src/lib/catalog/store/editions.ts";
 import {
@@ -49,9 +49,6 @@ const METADATA_XML = "Metadata.xml";
 const PLATFORMS_XML = "Platforms.xml";
 // 没下到封面的条目记在这里，和压缩包放在一起。也是只在读默认的数据库文件时用，各份数据的编号不通用
 export const DEFAULT_UNCOVERED = "launchbox/uncovered.json";
-
-// 被图片服务器拦了、又接着下时，歇这么久
-export const BLOCKED_WAIT_MS = 2 * 60 * 60 * 1000;
 
 // ---------- 读文件 ----------
 
@@ -344,7 +341,6 @@ export async function applySync(run: SyncRun): Promise<SyncPlan> {
         await importWorks(
           db,
           current.todo,
-          (edition) => edition,
           importEdition,
           options,
           limit ? left : 0,
