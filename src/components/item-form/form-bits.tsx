@@ -1,45 +1,37 @@
 "use client";
 
-// 录入表单里排版用的小件：一组的小标题、带标签的输入项、两列的格子、只能看的字段、说明挂着哪个版本的栏，
+// 录入表单里排版用的小件：带标签的输入项、标签在左控件在右的一行、两列的格子、只能看的字段，
 // 以及一层里的字段怎么成组画出来。
-// 表单里几处共用的样式（虚线框、像链接的按钮、选中的那一块）也定义在这儿。
+// 表单里几处共用的样式（几个里挑一个的小按钮、弹出来的列表）也定义在这儿。
 import { useId } from "react";
 import { cn } from "cn";
 import { Label } from "@/components/ui/label";
-import { editionSummary, fieldValueLabel } from "@/lib/templates/values";
-import type { FieldDef, Layer, TemplateDef } from "@/lib/templates/definition";
+import { fieldValueLabel } from "@/lib/templates/values";
+import type { FieldDef, Layer } from "@/lib/templates/definition";
 import { FieldInput, type FieldValue, type FormValues } from "@/components/item-form/fields/field-input";
 import type { FormNotice } from "./form-state";
 
-/** 虚线的框：点开选图、把图拖进来的地方（见 photo/photo-uploader.tsx 的 PickArea），照片没展开时也是它。 */
-export const dropzoneClass =
-  "flex cursor-pointer flex-col items-center gap-1.5 rounded-3xl border border-dashed border-border px-4 py-9 text-center text-sm text-muted-foreground outline-none transition-[border-color,background-color] hover:border-foreground/25 hover:bg-foreground/[0.03] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
-
 /**
- * 几个里挑一个的那种小按钮（选类别、筛版本）：圆角的一块，选中的反色。
+ * 几个里挑一个的那种小按钮（选类别、筛版本）：排在一条淡色的胶囊里（chipTrackClass），选中的那一块亮起来。
  * 外面用 cn 把 chipClass 和 chipOnClass / chipOffClass 合起来。
  */
 export const chipClass =
-  "h-9 rounded-full border px-4 text-sm transition-[background-color,border-color,color] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-10";
-export const chipOnClass = "border-primary bg-primary text-primary-foreground";
-export const chipOffClass = "border-input text-muted-foreground hover:border-foreground/25 hover:text-foreground";
+  "h-8 rounded-full px-3.5 text-sm whitespace-nowrap transition-[background-color,color,box-shadow] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:min-h-10";
+export const chipOnClass = "bg-background text-foreground shadow-sm";
+export const chipOffClass = "text-muted-foreground hover:text-foreground";
+
+/** 装着上面那种小按钮的那条胶囊。 */
+export const chipTrackClass =
+  "inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1";
 
 /** 联想列表、标签这些跟着输入框弹出来的那一块的外壳。各自再添滚动（max-h、overflow）。 */
 export const popupListClass =
   "absolute top-full z-20 mt-2 rounded-2xl bg-popover p-1.5 text-sm shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-border";
 
-/** 照片下面的虚线框，点了才展开上传。 */
-export function AddPhotosPrompt({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className={cn(dropzoneClass, "w-full")}>
-      {children}
-    </button>
-  );
-}
-
 /**
- * 选中的作品或版本带出来的字段：标签和能填的字段一样，下面是一段带底色的文字，改不了。
- * 自己录的和从目录里选中的用的是同一套字段，只是一个是输入框，一个是这里。
+ * 选中作品或版本时带出来的一个字段：小字的标签，下面是它的值。
+ * 自己录的和从目录里选中的用的是同一套字段，只是一个画成输入框（FieldInput），一个是这里。
+ * 要放在一个 dl 里面（见 LockedFields）。
  */
 export function LockedField({
   field,
@@ -54,64 +46,39 @@ export function LockedField({
     <div
       data-slot="locked-field"
       data-field={field.key}
-      className={cn("flex min-w-0 flex-col gap-2", className)}
+      className={cn("flex min-w-0 flex-col gap-0.5", className)}
     >
-      <Label data-required={field.required ? "true" : undefined}>{field.label}</Label>
-      <p className="min-h-10 rounded-xl bg-foreground/[0.04] px-3.5 py-2.5 leading-relaxed">
-        {fieldValueLabel(field, value)}
-      </p>
+      <dt className="text-xs text-muted-foreground">{field.label}</dt>
+      <dd className="min-w-0 break-words text-sm leading-relaxed">{fieldValueLabel(field, value)}</dd>
     </div>
   );
 }
 
-/** 表单的一组。左边是小标题，后面拖一条细线，不用方框也分得清。 */
-export function Section({
-  title,
-  extra,
-  children,
-}: {
-  title: string;
-  extra?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="flex flex-col gap-5">
-      <div className="flex items-center gap-4">
-        <h2 className="shrink-0 text-[13px] font-medium tracking-[0.2em]">{title}</h2>
-        <span aria-hidden="true" className="h-px flex-1 bg-border" />
-        {extra}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** 一条说明现在挂着哪个版本的栏：一句话，后面是版本的关键信息（灰字），右边一个按钮。 */
-export function EditionBar({
+/**
+ * 标签在左、控件在右的一行：电脑上是两列，手机上标签排在控件上面。
+ * 你手里这一份的几样（照片、备注）和“更多信息”的入口都这样排，比一组组带着小标题的块安静。
+ */
+export function Row({
   label,
-  template,
-  edition,
-  children,
+  error,
+  render,
 }: {
-  // 说明现在挂着的是哪一个版本的一句话，比如“挂的是这个版本”
   label: string;
-  template: TemplateDef;
-  edition: FormValues;
-  // 右边的操作，比如“换成别的版本”
-  children: React.ReactNode;
+  error?: string;
+  // 接收控件的 id，把它交给里面的 input 或者 textarea
+  render: (id: string) => React.ReactNode;
 }) {
-  const summary = editionSummary(template, edition);
+  const id = useId();
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-foreground/[0.04] py-3 pr-3 pl-5 text-sm">
-      <span className="min-w-0 flex-1">
+    // 标签对齐到控件的第一行：控件多半是 44 点高，字排在正中
+    <div className="grid gap-2 sm:grid-cols-[4.5em_1fr] sm:gap-5">
+      <Label htmlFor={id} className="text-muted-foreground sm:h-11 sm:items-center">
         {label}
-        {summary && (
-          <>
-            ：<span className="text-muted-foreground">{summary}</span>
-          </>
-        )}
-      </span>
-      {children}
+      </Label>
+      <div className="flex min-w-0 flex-col gap-2">
+        {render(id)}
+        {error && <p className="text-xs text-destructive">{error}</p>}
+      </div>
     </div>
   );
 }
@@ -132,8 +99,10 @@ export function Field({
 }) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
+    <div className="flex min-w-0 flex-col gap-2">
+      <Label htmlFor={id} className="text-muted-foreground">
+        {label}
+      </Label>
       {render(id)}
       {error ? (
         <p className="text-xs text-destructive">{error}</p>
@@ -145,11 +114,24 @@ export function Field({
 }
 
 /** 一组字段，宽的时候排两列。 */
-export function FieldGrid({ children }: { children: React.ReactNode }) {
-  return <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">{children}</div>;
+export function FieldGrid({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <div className={cn("grid gap-x-6 gap-y-5 sm:grid-cols-2", className)}>{children}</div>;
 }
 
-/** 选中作品或版本时带出来的字段：标签和能填的一样，带着值，只能看。 */
+/** “更多信息”里一组的名字：字距拉开的一行小字（label-caps），下面是这一组的字段。 */
+export function Group({ title, extra, children }: { title: string; extra?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="label-caps">{title}</h3>
+        {extra}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** 选中作品或版本时带出来的几个字段。要放在一个 dl 里面，由外面决定怎么排（见 details-section.tsx 的 CatalogData）。 */
 export function LockedFields({ fields, values }: { fields: FieldDef[]; values: FormValues }) {
   return fields.map((field) => <LockedField key={field.key} field={field} value={values[field.key]} />);
 }

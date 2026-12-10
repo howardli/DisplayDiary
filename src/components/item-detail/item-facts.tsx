@@ -1,7 +1,6 @@
 // 详情页右边的那几块（见 item-body.tsx）：一张“名称：内容”的表，下面是资料是谁写的、关联的作品、共用同一个版本的那几件。
 // 主人看到的关联作品和“看一看”是进站内的链接；拿着分享链接来的人只看得到字（viewer="guest"）。
 // 只能在服务器端渲染，不改东西。
-import { Fragment } from "react";
 import Link from "next/link";
 import { cn } from "cn";
 import { buildUrl } from "@/lib/items/filters";
@@ -15,12 +14,13 @@ import type { Viewer } from "./presentation";
 function Facts({ rows }: { rows: [string, string][] }) {
   if (rows.length === 0) return null;
   return (
-    <dl className="grid grid-cols-[5.5em_1fr] gap-x-5 gap-y-1.5 text-sm leading-relaxed">
+    // 一行一条，行与行之间一道很淡的细线：资料多的时候也一行行看得清
+    <dl className="divide-y divide-border/70 text-sm leading-relaxed">
       {rows.map(([label, value], index) => (
-        <Fragment key={index}>
-          <dt className="whitespace-nowrap text-muted-foreground">{label}</dt>
+        <div key={index} className="grid grid-cols-[5.5em_1fr] gap-x-5 py-2 first:pt-0 last:pb-0">
+          <dt className="text-muted-foreground">{label}</dt>
           <dd className="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
-        </Fragment>
+        </div>
       ))}
     </dl>
   );

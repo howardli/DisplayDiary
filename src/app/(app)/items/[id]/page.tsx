@@ -59,7 +59,8 @@ async function ItemContent({
       backHref={box ?? "/"}
       actions={
         <>
-          <Button variant="ghost" asChild>
+          {/* 编辑是这一页最主要的动作，用细线的那一种，比分享、删除显眼一点 */}
+          <Button variant="outline" asChild>
             <Link href={`/items/${item.id}/edit`}>
               <PencilIcon />
               编辑

@@ -9,6 +9,7 @@ import {
   nameBox,
   open,
   openAdd,
+  openDetails,
   openForm,
   openSharedBox,
   runScript,
@@ -103,8 +104,14 @@ test("跨着所有类别搜，选一个目录里的专辑，信息都是现成�
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
   await expect(card.getByText("来自公共目录", { exact: false })).toBeVisible();
   await expect(card.getByRole("link", { name: "不是它？重新搜" })).toBeVisible();
-  // 作品的信息是目录里带出来的：同一套字段，带着值，只能看。这个版本什么都没记，所以版本那一组不出。
-  // 带出来了艺术家，所以“更多信息”自己就摊开着
+  // 作品的信息是目录里带出来的：同一套字段，带着值，只能看，收在“更多信息”最底下的“目录里的资料”里。
+  // 一开始是收着的：选了目录里的东西，页面上只留一张作品卡，不把一长串只读的字段摊在人面前。
+  // 这个版本什么都没记，所以版本那一组里只有形态
+  const details = main.locator("details");
+  await expect(details).not.toHaveAttribute("open");
+  await expect(details).toContainText("艺术家");
+  await expect(details).toContainText("形态、盒子、标签");
+  await openDetails(page);
   await expect(brought(page, "artist")).toContainText(ARTIST);
   await expect(brought(page, "artist").locator("input, select, button, textarea")).toHaveCount(0);
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
@@ -115,9 +122,8 @@ test("跨着所有类别搜，选一个目录里的专辑，信息都是现成�
   await expect(shape.getByRole("radio", { name: "数字" })).not.toBeChecked();
   await expect(shape.getByRole("radio", { name: "实体" })).toBeEnabled();
 
-  // 目录里有封面了，自己的照片先收着
-  await expect(main.getByText("已经有封面了，要加自己的照片吗？")).toBeVisible();
-  await main.getByRole("button", { name: /已经有封面了/ }).click();
+  // 目录里有封面了，自己手里这一份的照片照样能加：照片那一条一直摆在那儿，不用先问一句
+  await expect(main.getByRole("group", { name: "照片" })).toBeVisible();
   await page.locator("main input[type=file]").filter({ visible: true }).setInputFiles(photo(0));
   await expect(page.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
 
@@ -147,7 +153,7 @@ test("搜到录过的版本时提醒一声，照样能再录一份", async ({ pa
   await expect(option(page, /1 个藏品/)).toContainText("游戏");
   await option(page, /1 个藏品/).click();
   const main = visibleMain(page);
-  await expect(main.getByText(/你已经录过 1 份这个版本/)).toBeVisible();
+  await expect(main.getByText(/已经收过 1 份/)).toBeVisible();
   await expect(main.getByRole("link", { name: "看一看" })).toHaveAttribute(
     "href",
     new URL(first).pathname,
@@ -190,7 +196,7 @@ test("拍照入口：先拍下来再起名，保存之后能接着拍下一个",
     "src",
     /^\/media\//,
   );
-  await expect(page.getByRole("heading", { level: 2, name: "照片" }).first()).toBeVisible();
+  await expect(page.getByRole("group", { name: "照片" }).filter({ visible: true })).toBeVisible();
   await nameBox(page).fill(first);
 
   await page.getByRole("button", { name: "保存并再拍一个", exact: true }).click();
@@ -235,8 +241,9 @@ test("填到一半想去目录里找，拍好的照片和名字都跟着走", as
   const main = visibleMain(page);
   await expect(main.getByText(ALBUM, { exact: true })).toBeVisible();
   await expect(main.locator("ul li img")).toHaveCount(1);
-  // 作品卡带着封面，照片已经拍过了，所以照片还是摊开在最上面
-  await expect(main.getByText("已经有封面了，要加自己的照片吗？")).toHaveCount(0);
+  // 作品卡带着封面，照片已经拍过了，所以照片还是摊开在最上面，不用先问一句要不要加
+  await expect(main.getByText(/要加自己的照片吗/)).toHaveCount(0);
+  await expect(main.locator("form > div").first()).toContainText("照片");
 });
 
 test("手动填写从一张空表单开始", async ({ page }) => {

@@ -29,7 +29,7 @@ const arrowClass =
  * 电脑上高度固定（520 像素，屏高不够时取七成），在图片这一栏里居中。
  */
 const frameClass =
-  "relative mx-auto block w-[min(100cqw,calc(62dvh*var(--slot)))] max-w-full aspect-(--slot) overflow-hidden rounded-3xl bg-foreground/[0.035] lg:aspect-auto lg:h-[min(520px,70dvh)] lg:w-[calc(min(520px,70dvh)*var(--slot))]";
+  "relative mx-auto block w-[min(100cqw,calc(62dvh*var(--slot)))] max-w-full aspect-(--slot) overflow-hidden rounded-3xl bg-card shadow-[0_30px_70px_-42px_rgba(0,0,0,0.75)] ring-1 ring-border/80 lg:aspect-auto lg:h-[min(520px,70dvh)] lg:w-[calc(min(520px,70dvh)*var(--slot))]";
 
 /**
  * 详情页的照片：一张大图，下面一排缩略图。点开大图可以一张张翻着看。

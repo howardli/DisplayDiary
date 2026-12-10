@@ -168,6 +168,7 @@ export async function openAdd(page: Page, query = "") {
 
 /**
  * 选中作品或版本后带出来的字段：同一套字段，带着值，只能看。按字段的名字找（isbn、platform、author 这些）。
+ * 它们收在“更多信息”最底下的“目录里的资料”里（一开始是收着的）：要先用 openDetails 点开。
  */
 export const brought = (page: Page, key: string) =>
   page.locator(`[data-slot=locked-field][data-field=${key}]`);
@@ -179,9 +180,30 @@ export const brought = (page: Page, key: string) =>
 export const workCard = (page: Page) =>
   page.locator('[data-slot="work-card"]').filter({ visible: true });
 
-/** 详情页里某一条信息的“内容”部分。 */
+/**
+ * 作品卡上版本的那一行（见 src/components/item-form/work-block.tsx 的 VersionLine）：写着现在用的是哪个版本，
+ * 后面跟着换一个的办法。新录时选用的现成版本（existing）和编辑时这一件挂着的版本（editing）画的是同一个地方，
+ * 按 data-kind 分。在选中的作品下面新填一个版本时（new），这一行只是一句说明。
+ */
+const versionLine = (page: Page, kind: "existing" | "editing" | "new") =>
+  page.locator(`[data-slot=version-line][data-kind=${kind}]`).filter({ visible: true });
+
+/** 新录一件、选用了目录里的或者自己填过的现成版本：作品卡上写着它是哪个版本的那一行。 */
+export const existingVersion = (page: Page) => versionLine(page, "existing");
+
+/** 编辑一件挂着版本的藏品：作品卡上写着它挂的是哪个版本的那一行。 */
+export const editingVersion = (page: Page) => versionLine(page, "editing");
+
+/**
+ * 详情页里某一条信息的“内容”部分。
+ * 只看看得见的：编辑页的“目录里的资料”也是一张这样的表，从编辑页存完回到详情页时它还隐藏着留在文档里，
+ * 同一个值会出现两次。
+ */
 export const fact = (page: Page, value: string) =>
-  page.locator("dl dd").filter({ hasText: new RegExp(`^${value}$`) });
+  page
+    .locator("dl dd")
+    .filter({ visible: true })
+    .filter({ hasText: new RegExp(`^${value}$`) });
 
 /** 页内跳转之后，上一个页面还会隐藏着留在文档里，所以只看看得见的那个。 */
 export const visibleMain = (page: Page) => page.locator("main").filter({ visible: true });
@@ -198,8 +220,8 @@ export async function waitForUploads(page: Page) {
 }
 
 /**
- * 录入表单里选填的东西都收在“更多信息”里。要填它们之前先点开；
- * 已经开着就不动（编辑一件填过的藏品时，表单会自己摊开）。
+ * 录入表单里选填的东西都收在“更多信息”里：两个日期、盒子、标签、模板里选填的字段、目录里带出来的资料。
+ * 要填它们之前先点开；已经开着就不动（编辑一件填过的藏品时，表单会自己摊开）。
  */
 export async function openDetails(page: Page) {
   const entry = page.getByText("更多信息", { exact: true }).filter({ visible: true });

@@ -1,15 +1,19 @@
 "use client";
 
-// “更多信息”：选填的都收在这里。入口上用一行小字说说里面有什么，免得要点开才知道；里面填过的、写错的，收着的时候也写在入口上。
+// “更多信息”：选填的都收在这里——两个日期、盒子、标签、模板里选填的字段、关联、照着哪一个填、形态，
+// 最后是从目录里带出来的资料（只能看的那几个，排成一张小字的小表）。
+// 入口上用一行小字说说里面有什么，免得要点开才知道；里面填过的、写错的，收着的时候也写在入口上。
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "cn";
-import { TagInput } from "@/components/item-form/fields/tag-input";
-import type { Layer, TemplateDef } from "@/lib/templates/definition";
+import { defaultFieldLabel } from "@/lib/templates/built-in";
+import { FORMAT_FIELD, type Layer, type TemplateDef } from "@/lib/templates/definition";
 import type { FieldValue } from "@/components/item-form/fields/field-input";
 import type { ReactNode } from "react";
 import { editionSummary } from "@/lib/templates/values";
 import { suggestionsFor } from "@/lib/tags/suggestions";
-import { Field, FieldGrid, FieldInputs, LockedFields, Section } from "./form-bits";
+import { DateField } from "@/components/item-form/fields/date-field";
+import { Field, FieldGrid, FieldInputs, Group, LockedField, LockedFields } from "./form-bits";
+import { TagInput } from "@/components/item-form/fields/tag-input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RelationEditor } from "@/components/item-form/work/editors";
 import type { FormLayout } from "./form-layout";
@@ -19,7 +23,7 @@ import type { EditionBase, FormState } from "./form-state";
 const baseLabel = (template: TemplateDef, base: EditionBase) =>
   `${editionSummary(template, base.attributes) || "版本"}${base.source === "own" ? "（你填的）" : ""}`;
 
-/** 外壳：可以折叠的一块。开没开由外面记着，里面有几处会摊开一次（见 item-form.tsx）。 */
+/** 外壳：可以折叠的一块。开没开由外面记着，里面有几种情况会摊开一次（见 item-form.tsx）。 */
 export function DetailsSection({
   open,
   onToggle,
@@ -42,12 +46,12 @@ export function DetailsSection({
     <details
       open={open}
       onToggle={(event) => onToggle(event.currentTarget.open)}
-      className="group rounded-2xl border border-border px-4 py-3"
+      className="group border-t border-border pt-1"
     >
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+      <summary className="-mx-2 flex cursor-pointer list-none items-center gap-2.5 rounded-xl px-2 py-2.5 text-sm outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
         <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-90" />
         <span className="shrink-0 font-medium">更多信息</span>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
           {labels.join("、")}
         </span>
         {/* 里面填过的、写错的，收着的时候都写在入口上 */}
@@ -65,16 +69,15 @@ export function DetailsSection({
         </span>
       </summary>
 
-      <div className="mt-4 flex flex-col gap-8 border-t border-border pt-6">
-        {children}
-      </div>
+      <div className="motion-safe:rise-in mt-2 flex flex-col gap-6 pb-1">{children}</div>
     </details>
   );
 }
 
 /**
- * “更多信息”的内容：基本信息（连同关联作品）、版本（连同形态和“照着哪一个填”）、藏品自己加的字段、盒子和标签。
- * 几样输入整包交过去（BodyProps），几个小节各取各的。
+ * “更多信息”的内容：日期和盒子、标签、基本信息（连同关联作品）、版本（连同形态和“照着哪一个填”）、
+ * 藏品自己加的字段，最后是目录里带出来的资料。
+ * 几样输入整包交过去（BodyProps），几个小节各取各的。日期和盒子在前：它们是每个模板都有的。
  */
 interface BodyProps {
   form: FormState;
@@ -88,19 +91,80 @@ interface BodyProps {
   formatField: ReactNode;
   set: (patch: Partial<FormState>) => void;
   setLayer: (layer: Layer, key: string, value: FieldValue) => void;
+  setCommon: (key: keyof FormState["common"], value: string) => void;
   chooseBase: (baseId: string) => void;
 }
 
 export function DetailsBody(props: BodyProps) {
   const { form, layout, errorFor, set, setLayer } = props;
-  const { showWork, workLocked, inDetails, optional, editsRelations } = layout;
+  const { showWork, workLocked, optional, editsRelations } = layout;
+  // 基本信息那一组：有能填的选填字段，或者有关联的编辑器时才出
+  const basics = (showWork && !workLocked && optional.work.length > 0) || editsRelations;
+
   return (
     <>
-      {showWork && (inDetails.work.length > 0 || !workLocked) && (
-        <Section title="基本信息">
-          {inDetails.work.length > 0 && (
+      <FieldGrid>
+        <Field
+          label={defaultFieldLabel("acquiredAt")}
+          render={(id) => (
+            <DateField
+              id={id}
+              value={form.common.acquiredAt}
+              onChange={(value) => props.setCommon("acquiredAt", value)}
+            />
+          )}
+        />
+        {/* 失去日期只在编辑时出：录的时候东西刚到手，谈不上失去 */}
+        {layout.editing && (
+          <Field
+            label={defaultFieldLabel("lostAt")}
+            hint="不再拥有它的那一天：卖了、送人了、丢了都算"
+            render={(id) => (
+              <DateField
+                id={id}
+                value={form.common.lostAt}
+                onChange={(value) => props.setCommon("lostAt", value)}
+              />
+            )}
+          />
+        )}
+        <Field
+          label="盒子"
+          error={errorFor("areaId")}
+          // 只有以前没装盒的旧藏品才会碰上“一个盒子都没有”
+          hint={props.areas.length === 0 ? "还没有盒子。先回首页新建一个，再来选。" : undefined}
+          render={(id) => (
+            <NativeSelect
+              id={id}
+              value={form.areaId}
+              onChange={(event) => set({ areaId: event.target.value })}
+            >
+              {/* 新录的藏品总是带着一个盒子进来；这项只给以前没装盒的旧藏品留着 */}
+              <option value="" disabled>
+                选一个盒子
+              </option>
+              {props.areas.map((area) => (
+                <option key={area.id} value={area.id}>
+                  {area.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        />
+      </FieldGrid>
+
+      <TagInput
+        value={form.tags}
+        onChange={(tags) => set({ tags })}
+        used={props.usedTags}
+        suggestions={suggestionsFor(props.template.suggestedTags, props.usedTags)}
+        error={errorFor("tags")}
+      />
+
+      {basics && (
+        <Group title="基本信息">
+          {showWork && !workLocked && (
             <FieldGrid>
-              <LockedFields fields={layout.locked.work} values={form.work} />
               <FieldInputs
                 layer="work"
                 fields={optional.work}
@@ -119,14 +183,14 @@ export function DetailsBody(props: BodyProps) {
               excludeWorkId={layout.editing ? form.workId : undefined}
             />
           )}
-        </Section>
+        </Group>
       )}
 
       <EditionSection {...props} />
 
       {/* 藏品层只有自己加的字段：自带的模板和自由添加在藏品层都没有字段 */}
       {optional.item.length > 0 && (
-        <Section title="藏品">
+        <Group title="藏品">
           <FieldGrid>
             <FieldInputs
               layer="item"
@@ -136,105 +200,84 @@ export function DetailsBody(props: BodyProps) {
               setLayer={setLayer}
             />
           </FieldGrid>
-        </Section>
+        </Group>
       )}
 
-      <BoxAndTags {...props} />
+      <CatalogData {...props} />
     </>
   );
 }
 
-/** 版本这一组：收在这里的形态（见 formatInDetails）、带出来的和自建模板里选填的字段；自己填版本时先选照着哪一个填。 */
+/** 版本这一组：收在这里的形态（见 formatInDetails）、选填的字段；自己填版本时先选照着哪一个填。 */
 function EditionSection(props: BodyProps) {
   const { form, template, layout, sharedEditionCount, errorFor, formatField, setLayer, chooseBase } = props;
-  const { formatInDetails, inDetails, optional, withBases } = layout;
+  const { formatInDetails, formatLocked, optional, withBases } = layout;
+  // 形态只能看时它排在下面的目录资料里，这一组里就只剩选填的字段和“照着哪一个填”
+  if (!(withBases || optional.edition.length > 0 || (formatInDetails && !formatLocked))) return null;
   return (
-    <>
-      {(formatInDetails || inDetails.edition.length > 0 || withBases) && (
-        <Section
-          title="版本"
-          extra={
-            layout.editing && sharedEditionCount > 1 ? (
-              <span className="text-xs text-muted-foreground">
-                有 {sharedEditionCount} 个藏品共用这个版本，改了会一起变
-              </span>
-            ) : undefined
-          }
-        >
-          {/* 自己填版本时可以照着已有的版本填：选一个最接近的，它的资料预填进来（见 chooseBase） */}
-          {withBases && (
-            <Field
-              label="照着哪一个填"
-              hint="它的资料先填进来，改哪儿留哪儿。一处都没改的话就用它，不再新建一个"
-              render={(id) => (
-                <NativeSelect
-                  id={id}
-                  value={form.baseId ?? ""}
-                  onChange={(event) => chooseBase(event.target.value)}
-                >
-                  <option value="">不照着，自己填</option>
-                  {form.bases.map((base) => (
-                    <option key={base.editionId} value={base.editionId}>
-                      {baseLabel(template, base)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              )}
-            />
+    <Group
+      title="版本"
+      extra={
+        layout.editing && sharedEditionCount > 1 ? (
+          <span className="text-xs text-muted-foreground">
+            有 {sharedEditionCount} 个藏品共用这个版本，改了会一起变
+          </span>
+        ) : undefined
+      }
+    >
+      {/* 自己填版本时可以照着已有的版本填：选一个最接近的，它的资料预填进来（见 chooseBase） */}
+      {withBases && (
+        <Field
+          label="照着哪一个填"
+          hint="它的资料先填进来，改哪儿留哪儿。一处都没改的话就用它，不再新建一个"
+          render={(id) => (
+            <NativeSelect
+              id={id}
+              value={form.baseId ?? ""}
+              onChange={(event) => chooseBase(event.target.value)}
+            >
+              <option value="">不照着，自己填</option>
+              {form.bases.map((base) => (
+                <option key={base.editionId} value={base.editionId}>
+                  {baseLabel(template, base)}
+                </option>
+              ))}
+            </NativeSelect>
           )}
-          <FieldGrid>
-            {formatInDetails && formatField}
-            <LockedFields fields={layout.locked.edition} values={form.edition} />
-            <FieldInputs
-              layer="edition"
-              fields={optional.edition}
-              values={form.edition}
-              errorFor={errorFor}
-              setLayer={setLayer}
-            />
-          </FieldGrid>
-        </Section>
+        />
       )}
-    </>
+      {/* 选中的目录版本带着形态时，形态只能看，和别的目录资料排在一块儿（见下面的 CatalogData） */}
+      {(formatInDetails || optional.edition.length > 0) && (
+        <FieldGrid>
+          {formatInDetails && !layout.formatLocked && formatField}
+          <FieldInputs
+            layer="edition"
+            fields={optional.edition}
+            values={form.edition}
+            errorFor={errorFor}
+            setLayer={setLayer}
+          />
+        </FieldGrid>
+      )}
+    </Group>
   );
 }
 
-/** 盒子和标签这一组。 */
-function BoxAndTags({ form, template, areas, usedTags, errorFor, set }: BodyProps) {
+/**
+ * 从目录里选中的作品和版本带着值的字段：资料是目录维护的，这里只能看。
+ * 列成一张小字的两列小表，放在最后，不占地方；要的时候查得到，不要的时候看不见。
+ */
+function CatalogData({ form, layout }: BodyProps) {
+  const { locked, formatLocked, formatInDetails, format } = layout;
+  // 带出来的形态也可能是在这里出的那唯一一项（见 layoutOf 的 formatInDetails）
+  if (locked.work.length === 0 && locked.edition.length === 0 && !(formatLocked && formatInDetails)) return null;
   return (
-    <FieldGrid>
-      <Field
-        label="盒子"
-        error={errorFor("areaId")}
-        // 只有以前没装盒的旧藏品才会碰上“一个盒子都没有”
-        hint={areas.length === 0 ? "还没有盒子。先回首页新建一个，再来选。" : undefined}
-        render={(id) => (
-          <NativeSelect
-            id={id}
-            value={form.areaId}
-            onChange={(event) => set({ areaId: event.target.value })}
-          >
-            {/* 新录的藏品总是带着一个盒子进来；这项只给以前没装盒的旧藏品留着 */}
-            <option value="" disabled>
-              选一个盒子
-            </option>
-            {areas.map((area) => (
-              <option key={area.id} value={area.id}>
-                {area.name}
-              </option>
-            ))}
-          </NativeSelect>
-        )}
-      />
-      <div className="sm:col-span-2">
-        <TagInput
-          value={form.tags}
-          onChange={(tags) => set({ tags })}
-          used={usedTags}
-          suggestions={suggestionsFor(template.suggestedTags, usedTags)}
-          error={errorFor("tags")}
-        />
-      </div>
-    </FieldGrid>
+    <Group title="目录里的资料">
+      <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+        {formatLocked && formatInDetails && <LockedField field={FORMAT_FIELD} value={format} />}
+        <LockedFields fields={locked.work} values={form.work} />
+        <LockedFields fields={locked.edition} values={form.edition} />
+      </dl>
+    </Group>
   );
 }

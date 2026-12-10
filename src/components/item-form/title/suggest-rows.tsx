@@ -23,9 +23,9 @@ function Thumb({ mediaId }: { mediaId: string | null }) {
 
 export const rowClass =
   "flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted";
-// 贴在列表最底下那一行（新建，或者给已有的加一个自己的版本）
+// 贴在列表最底下那一行（新建，或者给已有的加一个自己的版本）。和结果隔开的那道线在包着它们的那一层上（见 suggest-list.tsx 的 NewRow）
 export const newRowClass =
-  "flex w-full items-center gap-2 rounded-md border-t border-border px-2 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted";
+  "flex w-full items-center gap-2 rounded-md px-2 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted";
 
 /**
  * 已经录过的作品占一行，同一样东西只占一行。只有一个版本的，点一下就选用它；

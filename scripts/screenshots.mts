@@ -91,7 +91,7 @@ const boxLinks = (page: Page): Locator =>
   page.getByRole("main").getByRole("link", { name: /，(\d+ 件|还是空的)$/ });
 
 // 盒子页面的地址是 /boxes/编号，表单的网址上要的是编号
-const boxIdOf = (boxPath: string) => boxPath.split("/").pop();
+const boxIdOf = (boxPath: string) => boxPath.split("/").pop() ?? "";
 
 // 盒子里第一张带图的卡片的地址
 const firstImageCardPath = async (page: Page): Promise<string | null> => {
@@ -115,6 +115,40 @@ async function openFirstBoxWithImages(page: Page): Promise<string | null> {
     await open(page, "/");
   }
   return null;
+}
+
+/**
+ * 录入表单里选中了一样东西以后的样子：这是录一件东西最常走的路，从添加页搜到、点一下，剩下的资料都是现成的。
+ * 用 title 在添加页的搜索框里搜（它跨着所有类别找），点联想里搜到的那一行，就带着它进了表单；
+ * 它有好几个版本时挑排在最前的那一个。
+ * 搜不到（只有自己录的、没挂作品的东西）时什么都不做，交回 false。
+ */
+async function pickInForm(page: Page, boxId: string, title: string): Promise<boolean> {
+  await open(page, `/add?box=${boxId}`);
+  // 等浏览器接管完再打字：接管之前打进去了，表单不知道，联想不会出来
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("textbox", { name: "搜索" }).fill(title);
+  const row = page
+    .getByRole("option")
+    .filter({ hasNotText: /新建|加一个自己的版本|豆瓣/ })
+    .first();
+  if (!(await row.waitFor({ state: "visible", timeout: 8000 }).then(() => true, () => false))) {
+    return false;
+  }
+  await row.click();
+  await page.waitForURL(/\/items\/new\?/);
+  await settle(page);
+  await waitForContent(page);
+  // 有好几个版本的要挑。挑版本的那一片是进了表单才出来的，等它出来再认；只有一个版本的没有这一片
+  await page
+    .locator('[role="group"][aria-label="版本"], [data-slot="version-line"]')
+    .first()
+    .waitFor({ state: "visible", timeout: 15000 });
+  const chooser = page.getByRole("group", { name: "版本" });
+  if (await chooser.isVisible()) await chooser.getByRole("button").first().click();
+  // 作品卡和下面几样是淡进来的，等动画播完再截
+  await settleAnimations(page);
+  return true;
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -142,6 +176,8 @@ try {
   await shoot(page, "desktop-shelf-dark");
 
   const boxPath = await openFirstBoxWithImages(page);
+  // 盒子里第一张带图的卡片的详情页：等会儿在表单里搜它的标题
+  let firstDetailPath: string | null = null;
   if (boxPath) {
     // 点开一个盒子：里面东西的列表
     await shoot(page, "desktop-box-dark");
@@ -165,6 +201,7 @@ try {
     if (!detailPath) throw new Error(`盒子 ${boxPath} 里找不到带图的藏品`);
     await open(page, detailPath);
     await shoot(page, "desktop-detail-dark");
+    firstDetailPath = detailPath;
   } else {
     console.log("没有里面带图的盒子，跳过盒子页和详情页");
   }
@@ -177,6 +214,17 @@ try {
 
     await open(page, `/items/new?box=${boxIdOf(boxPath)}`);
     await shoot(page, "desktop-form-dark");
+
+    // 从目录里搜到、选中了一样东西之后的表单：一张作品卡，下面是照片和备注
+    if (firstDetailPath) {
+      await open(page, firstDetailPath);
+      const title = (await page.locator("main h1").filter({ visible: true }).first().innerText()).trim();
+      if (await pickInForm(page, boxIdOf(boxPath), title)) {
+        await shoot(page, "desktop-form-picked-dark");
+      } else {
+        console.log(`联想里找不到“${title}”，跳过选中以后的表单`);
+      }
+    }
   } else {
     console.log("没有盒子，跳过表单");
   }
@@ -266,6 +314,12 @@ try {
 
     await open(phone, `/items/new?box=${boxIdOf(boxPath)}`);
     await shoot(phone, "mobile-form");
+
+    if (firstDetailPath) {
+      await open(phone, firstDetailPath);
+      const title = (await phone.locator("main h1").filter({ visible: true }).first().innerText()).trim();
+      if (await pickInForm(phone, boxIdOf(boxPath), title)) await shoot(phone, "mobile-form-picked");
+    }
   } else {
     console.log("没有盒子，跳过表单（手机）");
   }

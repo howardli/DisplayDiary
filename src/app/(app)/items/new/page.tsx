@@ -130,7 +130,7 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
   return (
     <>
       <main className="px-4 py-8 sm:px-6">
-        <div className="mx-auto mb-9 w-full max-w-3xl">
+        <div className="mx-auto mb-9 w-full max-w-2xl">
           <PageHeading title="录入藏品" backHref={addHref(box.id)} />
         </div>
         <ItemForm

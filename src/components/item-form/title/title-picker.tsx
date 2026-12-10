@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { SearchIcon } from "lucide-react";
 import { onDouban, parseDoubanLink } from "@/lib/catalog/douban/link";
 import { titleMatches } from "@/lib/works/same-thing";
 import { Input } from "@/components/ui/input";
@@ -17,6 +18,8 @@ interface TitlePickerProps {
   value: string;
   // 一打开就聚焦到输入框，但只在电脑上：手机上一聚焦就弹键盘，会挡住下面的东西
   autoFocusOnDesktop?: boolean;
+  // 画成这一页的主角：更大的一颗胶囊，前面一个放大镜。添加页上用它；录入表单里它只是许多项里的一项，不用
+  hero?: boolean;
   onChange: (title: string) => void;
   onPickEdition: (edition: EditionLookup) => void;
   onPickWork: (work: WorkLookup) => void;
@@ -27,13 +30,13 @@ interface TitlePickerProps {
   onImported?: (edition: EditionLookup, fresh: boolean) => void;
 }
 
-/** 标题框里的占位提示：说清这儿能打什么。只有书的模板有 ISBN，单说一句。 */
+/** 标题框里的占位提示：说清这儿能打什么，手机上一行放得下。只有书的模板有 ISBN，单说一句。 */
 function placeholderFor(template: TemplateDef | undefined, hasEditions: boolean): string {
-  if (!hasEditions) return "给它起个名字，也能贴豆瓣的条目链接";
-  if (!template) return "按名字、作者搜书、唱片、游戏，也能贴豆瓣链接…";
-  if (template.id === "book") return "书名、作者、ISBN，也能贴豆瓣的条目链接";
-  if (onDouban(template.id)) return "名字或艺术家，也能贴豆瓣的条目链接";
-  return "名字或开发商，比如一款游戏";
+  if (!hasEditions) return "给它起个名字";
+  if (!template) return "名字、作者、ISBN，或者贴一条豆瓣链接";
+  if (template.id === "book") return "书名、作者、ISBN，或贴豆瓣链接";
+  if (onDouban(template.id)) return "名字或艺术家，或贴豆瓣链接";
+  return "名字或开发商";
 }
 
 /**
@@ -54,6 +57,7 @@ export function TitlePicker({
   template,
   value,
   autoFocusOnDesktop = false,
+  hero = false,
   onChange,
   onPickEdition,
   onPickWork,
@@ -90,11 +94,19 @@ export function TitlePicker({
   const nothingFound = !loading && works.length === 0;
   // 结果里有没有同名的（只差写法的算同名）。结果还没回来时当作没有：那一行先是“新建”，结果回来后再变
   const sameName = works.find((work) => titleMatches(work.templateId, keyword, work.title));
+  // 这一项是非填不可的，可它是表单上唯一的一项，不用标出来：没填的时候保存按钮按不下去，或者会指出来
+  const title = hasEditions ? (template ? "标题" : "搜索") : "名称";
+  const inputClass = hero
+    ? "h-14 rounded-full pr-5 pl-12 text-base placeholder:text-muted-foreground/70 sm:h-16 sm:text-lg"
+    : "h-12 rounded-2xl px-4 text-base placeholder:text-muted-foreground/70 sm:h-14 sm:px-5 sm:text-lg";
   return (
     <div className="relative flex flex-col gap-2">
-      <Label htmlFor={id} data-required="true">
-        {hasEditions ? (template ? "标题" : "搜索") : "名称"}
+      <Label htmlFor={id} className={hero ? "sr-only" : "text-muted-foreground"}>
+        {title}
       </Label>
+      {hero && (
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-5 size-5 -translate-y-1/2 text-muted-foreground/80" />
+      )}
       <Input
         ref={inputRef}
         id={id}
@@ -102,6 +114,7 @@ export function TitlePicker({
         placeholder={placeholderFor(template, hasEditions)}
         autoComplete="off"
         required
+        className={inputClass}
         onChange={(event) => onChange(event.target.value)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}

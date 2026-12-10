@@ -57,6 +57,7 @@ export function ItemBody({
       <div className="flex min-w-0 flex-1 flex-col gap-5 sm:gap-7">
         {/* 类别像一张小标签，放在标题上面。自由添加的没有类别，就不放 */}
         <PageHeading
+          size="large"
           title={item.title}
           backHref={backHref}
           kicker={detail.category && !isFreeCategory(detail.category) ? detail.category.name : undefined}

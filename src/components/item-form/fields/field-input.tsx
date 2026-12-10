@@ -109,6 +109,8 @@ export function FieldInput({ field, value, error, onChange }: FieldProps) {
       <Label
         htmlFor={field.kind === "multiselect" ? undefined : id}
         data-required={field.required ? "true" : undefined}
+        // 选填的字段，标签用淡一些的字：一眼看得出哪些是非填不可的
+        className={field.required ? undefined : "text-muted-foreground"}
       >
         {field.label}
       </Label>

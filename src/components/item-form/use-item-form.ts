@@ -1,6 +1,6 @@
 "use client";
 
-// 录入表单的状态和操作：表单内容、类别和模板的清单、“更多信息”开没开、照片展没展开、提交的结果，
+// 录入表单的状态和操作：表单内容、类别和模板的清单、“更多信息”开没开、提交的结果，
 // 以及换类别、选版本、换到别的版本上这些会牵动多处内容的操作（怎么变见 form-transitions.ts）。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActionState } from "react";
@@ -17,7 +17,7 @@ import { TemplateSet, type TemplateInfo } from "@/lib/templates/model";
 import { FREE_TEMPLATE } from "@/lib/templates/built-in";
 import type { Format, Layer, TemplateDef } from "@/lib/templates/definition";
 import type { FieldValue } from "@/components/item-form/fields/field-input";
-import { filledDetails, layoutOf, outsideErrorKeys, type FormLayout } from "./form-layout";
+import { filledDates, filledDetails, layoutOf, outsideErrorKeys, type FormLayout } from "./form-layout";
 import {
   afterCategoryChange,
   anotherPicked,
@@ -58,6 +58,8 @@ export interface ItemFormUi extends FormActions {
   errorFor: (key: string) => string | undefined;
   // “更多信息”里面有没有写得不对的地方
   errorInside: boolean;
+  // “更多信息”里已经填了几项。收着的时候写在这个入口上，让人知道里面已经有东西
+  filled: number;
   // 去别的页面重新搜的地址，照片和名字跟着走
   searchLink: string;
   list: CategoryInfo[];
@@ -67,8 +69,6 @@ export interface ItemFormUi extends FormActions {
   detailsOpen: boolean;
   setDetailsOpen: (open: boolean) => void;
   openDetails: () => void;
-  showPhotos: boolean;
-  setShowPhotos: (show: boolean) => void;
   set: (patch: Partial<FormState>) => void;
   setLayer: (layer: Layer, key: string, value: FieldValue) => void;
   setCommon: (key: keyof FormState["common"], value: string) => void;
@@ -230,10 +230,9 @@ export function useItemForm(
   // 选中的类别用的模板，连同它实际用的字段。没有选，或者类别已经不在了，就按自由添加处理
   const template = templateSet.def(selected?.templateId) ?? FREE_TEMPLATE;
   const layout = layoutOf(form, template, selected);
-  // “更多信息”收着还是摊开。一开始里面就有内容的（填过的、带出来的），先摊开让人看见
-  const [detailsOpen, setDetailsOpen] = useState(() => filledDetails(form, layout.inDetails) > 0);
-  // 作品卡下面收着的照片，点了才展开
-  const [showPhotos, setShowPhotos] = useState(false);
+  // “更多信息”收着还是摊开。编辑一件自己填过选填项的，先摊开让人看见填过的那些；
+  // 从目录里带出来的资料不算，所以刚从目录里选中一样东西时它是收着的，页面上只有作品卡、照片、备注和保存
+  const [detailsOpen, setDetailsOpen] = useState(() => filledDetails(form, layout.optional) > 0);
   const [result, formAction, pending] = useActionState<SaveState, FormData>(action, {});
   // 提交过、而且服务器没有把校验结果送回来，说明保存成功了。页面藏起来时把表单清干净
   const submitted = useRef(false);
@@ -247,7 +246,6 @@ export function useItemForm(
       setForm(toFormState(initial, initialTemplate));
       setList(categories);
       setTemplateList(templates);
-      setShowPhotos(false);
       // 新的一张是空的，“更多信息”也收回去
       setDetailsOpen(false);
     };
@@ -255,7 +253,7 @@ export function useItemForm(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 摊开“更多信息”。给下面几种“第一次出现时摊开一次”的情况用（见 useWhenFirstTrue）
+  // 摊开“更多信息”。给“第一次出现时摊开一次”的情况用（见 useWhenFirstTrue）：里面出了错，或者开始自己填版本、要选照着哪一个填
   const openDetails = useCallback(() => setDetailsOpen(true), []);
 
   // “更多信息”里面有没有错的：收在里面的字段被服务器指了出来。形态收在里面时，它的错也算里面
@@ -300,6 +298,7 @@ export function useItemForm(
     formAction,
     errorFor: (key: string) => result.fieldErrors?.[key],
     errorInside,
+    filled: filledDetails(form, layout.optional) + filledDates(form),
     searchLink,
     list,
     setList,
@@ -308,8 +307,6 @@ export function useItemForm(
     detailsOpen,
     setDetailsOpen,
     openDetails,
-    showPhotos,
-    setShowPhotos,
     set,
     setLayer,
     setCommon,

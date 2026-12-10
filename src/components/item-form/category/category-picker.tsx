@@ -4,8 +4,8 @@ import { PlusIcon } from "lucide-react";
 import { cn } from "cn";
 import { isFreeCategory, type CategoryInfo } from "@/lib/categories/model";
 import type { TemplateInfo } from "@/lib/templates/model";
-import { chipClass, chipOffClass, chipOnClass } from "@/components/item-form/form-bits";
-import { goldLinkClass, mutedLinkClass } from "@/components/shared/link-classes";
+import { chipClass, chipOffClass, chipOnClass, chipTrackClass } from "@/components/item-form/form-bits";
+import { mutedLinkClass } from "@/components/shared/link-classes";
 import { ManageDialog, NewCategoryDialog } from "./category-dialogs";
 import { TemplateDialog } from "@/components/item-form/template/template-dialog";
 import { useCategoryDialogs } from "./use-category-dialogs";
@@ -24,6 +24,8 @@ interface CategoryPickerProps {
   onChange: (category: CategoryInfo | null) => void;
   // 编辑时有的类别不能换：返回一句说明，能换时返回 null。不传表示都能换
   blocked?: (category: CategoryInfo) => string | null;
+  // 类别下面一行小字，说清现在这条路怎么走。不给就不出：编辑一件挂着作品和版本的，类别那几格是灰的，没什么好交代的
+  hint?: string;
 }
 
 /**
@@ -38,6 +40,7 @@ export function CategoryPicker({
   value,
   onChange,
   blocked,
+  hint,
 }: CategoryPickerProps) {
   const {
     dialog,
@@ -50,80 +53,71 @@ export function CategoryPicker({
     savedTemplate,
   } = useCategoryDialogs({ templates, onTemplatesChange });
 
-  const selected = categories.find((item) => item.id === value);
-  const template = templates.find((item) => item.id === selected?.templateId);
-  // 藏起来的不显示，正在用的那个除外
+  // 藏起来的不显示，正在用的那个除外。自由添加排在最后，也是一格：点它就是“不为难，起个名字就行”
   const visible = categories.filter(
     (item) => !isFreeCategory(item) && (!item.hidden || item.id === value),
   );
+  // 自由添加那一格。编辑一件记着作品和版本的时也不能换到它（见 blocked），和别的格一样灰着
+  const free = categories.find(isFreeCategory);
+  const freeReason = value !== null && free ? (blocked?.(free) ?? null) : null;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div role="radiogroup" aria-label="类别" className="flex flex-wrap gap-2">
-        {visible.map((item) => {
-          const reason = blocked?.(item);
-          return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="radiogroup" aria-label="类别" className={chipTrackClass}>
+          {visible.map((item) => {
+            const reason = blocked?.(item);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={item.id === value}
+                disabled={Boolean(reason)}
+                // 不能换时，鼠标停上去能看到原因
+                title={reason ?? undefined}
+                onClick={() => onChange(item)}
+                className={cn(chipClass, item.id === value ? chipOnClass : chipOffClass)}
+              >
+                {item.name}
+              </button>
+            );
+          })}
+          {free && (
             <button
-              key={item.id}
               type="button"
               role="radio"
-              aria-checked={item.id === value}
-              disabled={Boolean(reason)}
-              // 不能换时，鼠标停上去能看到原因
-              title={reason ?? undefined}
-              onClick={() => onChange(item)}
-              className={cn(
-                chipClass,
-                item.id === value
-                  ? cn(chipOnClass, "disabled:opacity-100")
-                  : cn(
-                      chipOffClass,
-                      "disabled:opacity-50 disabled:hover:border-input disabled:hover:text-muted-foreground",
-                    ),
-              )}
+              aria-checked={value === null}
+              disabled={Boolean(freeReason)}
+              title={freeReason ?? undefined}
+              onClick={() => onChange(null)}
+              className={cn(chipClass, value === null ? chipOnClass : chipOffClass)}
             >
-              {item.name}
+              {free.name}
             </button>
-          );
-        })}
+          )}
+        </div>
         <button
           type="button"
           onClick={() => setDialog("new")}
-          className="inline-flex h-9 items-center gap-1 rounded-full border border-dashed border-border px-4 text-sm text-muted-foreground outline-none transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-10"
+          className="inline-flex h-9 items-center gap-1 rounded-full border border-dashed border-border px-3.5 text-[13px] text-muted-foreground outline-none transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-10"
         >
           <PlusIcon className="size-4" />
           新建类别
         </button>
       </div>
 
-      {value === null ? (
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          没有合适的类别也没关系，直接起个名字，其余随意。
-        </p>
-      ) : (
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          {template?.builtIn
-            ? "目录里有的，打名字的时候就能选上，资料都是现成的；没有也没关系，写个名字就能存。"
-            : "下面先填它是什么，录过的可以直接选。"}
-          <button
-            type="button"
-            onClick={() => onChange(null)}
-            className={cn(goldLinkClass, "ml-1")}
-          >
-            改为自由添加
-          </button>
-        </p>
-      )}
-
-      <div>
+      {/* 不常点的入口。新建时前面带一句小字，说清现在这条路怎么走；窄屏上放不下时它自己换到下一行，不把那句话拆断 */}
+      <p className="flex flex-wrap items-center gap-x-2 text-[13px] leading-relaxed text-muted-foreground">
+        {hint}
         <button
           type="button"
           onClick={() => setDialog("manage")}
-          className={cn(mutedLinkClass, "text-xs")}
+          className={cn(mutedLinkClass, "whitespace-nowrap")}
         >
           管理类别和模板
         </button>
-      </div>
+      </p>
 
       {dialog === "new" && (
         <NewCategoryDialog

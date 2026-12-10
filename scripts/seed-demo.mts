@@ -295,13 +295,19 @@ async function pickFromCatalog(page: Page, item: DemoItem): Promise<boolean> {
   if (!found) return false;
   await row.click();
 
+  // 有好几个版本的要挑。挑版本的那一片是点了之后才出来的，等它出来再认；
+  // 只有一个版本的没有这一片，作品卡底下直接是版本那一行（见 src/components/item-form/work-block.tsx 的 VersionLine）
   const chooser = page.getByRole("group", { name: "版本" });
+  await page
+    .locator('[role="group"][aria-label="版本"], [data-slot="version-line"]')
+    .first()
+    .waitFor();
   if (await chooser.isVisible()) {
-    const wanted = item.version
-      ? chooser.getByRole("button", { name: item.version, exact: true })
-      : null;
-    const tile = wanted && (await wanted.count()) > 0 ? wanted : chooser.getByRole("button").first();
-    await tile.click();
+    // 卡片也是现查的：不写 version、或者写的那个不在时，挑排在最前的一张
+    const tile = item.version
+      ? chooser.getByRole("button", { name: item.version, exact: true }).or(chooser.getByRole("button").first())
+      : chooser.getByRole("button").first();
+    await tile.first().click();
   }
   return true;
 }

@@ -9,11 +9,13 @@ import postgres from "postgres";
 import {
   bookPage,
   brought,
+  existingVersion,
   fact,
   imageServer,
   listen,
   nameBox,
   openAdd,
+  openDetails,
   openForm,
   runScript,
   searchBox,
@@ -314,7 +316,8 @@ test("添加页贴唱片的链接：收进目录，艺术家在作品层", async
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
   // 条目页上的介质、发行时间、出版者、条形码都记在这个版本上带出来了：同一套字段，带着值，只能看。
   // CD 是实体的，形态也是带出来的，不用自己选，也就没有可填的媒体格式
-  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
+  await expect(existingVersion(page)).toBeVisible();
+  await openDetails(page);
   await expect(brought(page, "mediaFormat")).toContainText("CD");
   await expect(brought(page, "releaseDate")).toContainText("2003-07-31");
   await expect(brought(page, "label")).toContainText("贴链接唱片公司");

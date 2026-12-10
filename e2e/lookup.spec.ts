@@ -60,6 +60,7 @@ test("按作者找：打作者的名字，他写的书都列出来，行上写�
   // 点一行，选中的就是那本书，作者跟着带出来
   await row(page, FIRST).click();
   await expect(workCard(page)).toContainText(FIRST);
+  await openDetails(page);
   await expect(brought(page, "author")).toContainText(AUTHOR);
 
   // 打的是书名：名字对得上，不用说按什么找到的
@@ -90,6 +91,7 @@ test("按 ISBN 找：连着写、带连字符都认；对上的排在最前面�
 
   await rows(page).first().click();
   await expect(workCard(page)).toContainText(FIRST);
+  await openDetails(page);
   await expect(brought(page, "isbn")).toContainText(ISBN);
 });
 

@@ -3,7 +3,7 @@
 import { isFreeCategory, type CategoryInfo } from "@/lib/categories/model";
 import type { FieldDef, Format, Layer, TemplateDef } from "@/lib/templates/definition";
 import { hasEditionFields } from "@/lib/templates/definition";
-import { isBuiltInTemplate } from "@/lib/templates/built-in";
+import { isBuiltInTemplate, defaultFieldLabel } from "@/lib/templates/built-in";
 import { isFormat } from "@/lib/templates/values";
 import { entryFields, hasValue, type FormState } from "./form-state";
 
@@ -157,15 +157,35 @@ export function layoutOf(
   };
 }
 
-/** “更多信息”里已经填了几项。折叠着的时候写在这个入口上，让人知道里面已经有东西。 */
+/**
+ * “更多信息”里人自己填了几项：选填的字段里填了的、关联、标签。
+ * fields 给 layout.optional，不给 inDetails：从目录里带出来的不算，那是目录的资料，不是人填的，
+ * 所以选了目录里的东西时它不会自己摊开（见 use-item-form.ts）。盒子也不算：新录的藏品总是带着进来的那个盒子。
+ */
 export function filledDetails(form: FormState, fields: FieldsByLayer): number {
   let count = form.relations.length;
   for (const layer of LAYERS) {
     for (const field of fields[layer]) if (hasValue(form[layer][field.key])) count += 1;
   }
-  // 盒子不算：新录的藏品总是带着进来的那个盒子，它是默认值，不是人填过的东西
   if (form.tags.length > 0) count += 1;
   return count;
+}
+
+/** 收在“更多信息”里的日期填了几个。入口上写“已填几项”时算上它；要不要一开始就摊开不看它。 */
+export function filledDates(form: FormState): number {
+  return Number(form.common.acquiredAt !== "") + Number(form.common.lostAt !== "");
+}
+
+/**
+ * “更多信息”收着的时候，入口上那一行小字：里面能填的都有什么。头上是收在里面的日期，后面是 detailLabels 排好的那些。
+ * fields 给 layout.optional，不给 inDetails：从目录里带出来的只能看、不用填，写在入口上像是又要人填一遍。
+ */
+export function detailSummary(fields: FieldsByLayer, editing: boolean, withRelations: boolean, withFormat: boolean): string[] {
+  return [
+    defaultFieldLabel("acquiredAt"),
+    ...(editing ? [defaultFieldLabel("lostAt")] : []),
+    ...detailLabels(fields, withRelations, withFormat),
+  ];
 }
 
 /**
@@ -188,7 +208,11 @@ export function detailLabels(
   ];
 }
 
-/** 错误不在“更多信息”里的那些字段的键：明面上的必填字段，和摆在明面上的形态。其余的错都算里面的。 */
+/**
+ * 错误不在“更多信息”里的那些字段的键：摆在明面上的必填字段，和摆在明面上的形态。
+ * 备注和照片也在明面上，可它们写错了服务器是用一句话回的（见 SaveState 的 error），不在这里。
+ * 其余的错都算里面的：收着的时候里面出了错，表单会把它摊开（见 use-item-form.ts 的 errorInside）。
+ */
 export function outsideErrorKeys(layout: FormLayout): Set<string> {
   return new Set([
     ...(layout.formatOnSurface ? ["edition.format"] : []),

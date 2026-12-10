@@ -70,62 +70,66 @@ function NewRow({
   collapse: () => void;
 }) {
   // 跨类别找的时候，新建要换个地方填；在表单里把字段展开自己填（见 form-transitions.ts 的 newStarted），没有这一步时只要把列表收起来
+  // 点了就把列表收起来：名字已经填进去了，接下来的事在表单上
   const createNew = () => {
     if (onCreateNew) onCreateNew(keyword);
-    else collapse();
+    collapse();
   };
   return (
-    <>
-      {sameName && (
-        // 名字一样、其实是另一样东西的（同名的书、别的机器上的游戏）也从这儿新建，不被“加一个自己的版本”那一行挡住。
-        // 这一行不是可以选的项，所以不给 option 的角色
-        <li>
-          <button
-            type="button"
-            onMouseDown={(event) => {
-              event.preventDefault();
-              createNew();
-            }}
-            className={cn(newRowClass, "text-xs text-muted-foreground")}
-          >
-            <PlusIcon className="size-4 shrink-0" />
-            不是它？新建《{keyword}》
-          </button>
-        </li>
-      )}
-      {/* 贴在列表底下：结果再多，不用滚动也能新建 */}
-      <li role="option" aria-selected={false} className="sticky bottom-0 bg-popover">
-        {sameName ? (
-          // 进了表单当是在它下面新增版本：基本信息用已有的，只填版本自己的
-          <button
-            type="button"
-            onMouseDown={(event) => {
-              event.preventDefault();
-              onPickWork(sameName);
-            }}
-            className={newRowClass}
-          >
-            <PlusIcon className="size-4 shrink-0" />
-            给《{keyword}》加一个自己的版本
-          </button>
-        ) : (
-          <button
-            type="button"
-            onMouseDown={(event) => {
-              event.preventDefault();
-              createNew();
-            }}
-            className={newRowClass}
-          >
-            <PlusIcon className="size-4 shrink-0" />
-            新建《{keyword}》
-            {nothingFound && (
-              <span className="text-xs text-muted-foreground">还没有录过</span>
-            )}
-          </button>
+    // 两行一起贴在列表的底边上：结果再多，不用滚动也能新建。包在同一层里贴住，上面那行（“不是它？新建”）
+    // 不会被下面那行盖住；被盖住的是结果的最后几行，往上滚就看得见。外层两层只是排版，读屏软件只听得到里面的项
+    <li role="none" className="sticky bottom-0 border-t border-border bg-popover">
+      <ul role="none">
+        {sameName && (
+          // 名字一样、其实是另一样东西的（同名的书、别的机器上的游戏）也从这儿新建，不被“加一个自己的版本”那一行挡住。
+          // 这一行不是可以选的项，所以不给 option 的角色
+          <li>
+            <button
+              type="button"
+              onMouseDown={(event) => {
+                event.preventDefault();
+                createNew();
+              }}
+              className={cn(newRowClass, "text-xs text-muted-foreground")}
+            >
+              <PlusIcon className="size-4 shrink-0" />
+              不是它？新建《{keyword}》
+            </button>
+          </li>
         )}
-      </li>
-    </>
+        <li role="option" aria-selected={false}>
+          {sameName ? (
+            // 进了表单当是在它下面新增版本：基本信息用已有的，只填版本自己的
+            <button
+              type="button"
+              onMouseDown={(event) => {
+                event.preventDefault();
+                onPickWork(sameName);
+              }}
+              className={newRowClass}
+            >
+              <PlusIcon className="size-4 shrink-0" />
+              给《{keyword}》加一个自己的版本
+            </button>
+          ) : (
+            <button
+              type="button"
+              onMouseDown={(event) => {
+                event.preventDefault();
+                createNew();
+              }}
+              className={newRowClass}
+            >
+              <PlusIcon className="size-4 shrink-0" />
+              新建《{keyword}》
+              {nothingFound && (
+                <span className="text-xs text-muted-foreground">还没有录过</span>
+              )}
+            </button>
+          )}
+        </li>
+      </ul>
+    </li>
   );
 }
 
@@ -170,11 +174,12 @@ export function SuggestionList({
   collapse: () => void;
 }) {
   return (
-    // 列表里的按钮用 onMouseDown 响应，这样在输入框失焦之前就已经处理完了
+    // 列表里的按钮用 onMouseDown 响应，这样在输入框失焦之前就已经处理完了。
+    // 底下不留 padding：最后一行（新建）贴着列表底边，下面不会露出别的行
     <ul
       role="listbox"
       aria-label="已经录过的"
-      className={cn(popupListClass, "w-full max-h-80 overflow-y-auto")}
+      className={cn(popupListClass, "w-full max-h-80 overflow-y-auto pb-0")}
     >
       {link.ok && (
         <LinkImportRow link={link.link} state={linkState} onStart={onStartImport} />

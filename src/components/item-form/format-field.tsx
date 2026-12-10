@@ -23,49 +23,51 @@ export function FormatField({
   chooseFormat: (next: Format) => void;
 }) {
   const { format, choosing, formatLocked, formatOnSurface } = layout;
+  // 收在“更多信息”里时占满一行：一排开关放在半栏里显得挤
+  const span = cn(!formatOnSurface && "sm:col-span-2");
+  if (!template.hasFormat || choosing) return null;
+
+  if (formatLocked) {
     return (
-      !template.hasFormat || choosing ? null : formatLocked ? (
-        <LockedField
-          field={FORMAT_FIELD}
-          value={format}
-          className={cn(!formatOnSurface && "sm:col-span-2")}
-        />
-      ) : (
-        <div className={cn("flex min-w-0 flex-col gap-2", !formatOnSurface && "sm:col-span-2")}>
-          <Label>形态</Label>
-          <div
-            role="radiogroup"
-            aria-label="形态"
-            className="inline-flex h-9 w-fit items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1 pointer-coarse:h-11"
+      <dl className="contents">
+        <LockedField field={FORMAT_FIELD} value={format} className={span} />
+      </dl>
+    );
+  }
+
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-2", span)}>
+      <Label>形态</Label>
+      <div
+        role="radiogroup"
+        aria-label="形态"
+        className="inline-flex h-10 w-fit items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1 pointer-coarse:h-11"
+      >
+        {(["physical", "digital"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={format === value}
+            onClick={() => chooseFormat(value)}
+            className={cn(
+              "h-8 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none pointer-coarse:h-9",
+              format === value
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
           >
-            {(["physical", "digital"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={format === value}
-                onClick={() => chooseFormat(value)}
-                className={cn(
-                  "h-7 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none pointer-coarse:h-9",
-                  format === value
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {FORMAT_LABELS[value]}
-              </button>
-            ))}
-          </div>
-          {/* 目录里的版本没带形态：不选也能存，选了就是照着它填一个自己的版本 */}
-          {form.mode === "existing" && form.editionSource === "catalog" && !format && (
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              这个版本没记是实体还是数字，不选也能存。选了的话，就是照着它填一个你自己的版本，只改形态。
-            </p>
-          )}
-          {error && (
-            <p className="text-xs text-destructive">{error}</p>
-          )}
-        </div>
-    )
+            {FORMAT_LABELS[value]}
+          </button>
+        ))}
+      </div>
+      {/* 目录里的版本没带形态：不选也能存，选了就是照着它填一个自己的版本 */}
+      {form.mode === "existing" && form.editionSource === "catalog" && !format && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          这个版本没记是实体还是数字，不选也能存。
+        </p>
+      )}
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
   );
 }

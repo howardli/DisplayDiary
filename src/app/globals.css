@@ -156,10 +156,15 @@
     }
 }
 
-/* 必填项的标签后面画一个红色的星号。用样式画而不是写成文字，标签的文字才是干净的。 */
+/*
+ * 必填项的标签后面画一个星号，用样式画而不是写成文字，标签的文字才是干净的。
+ * 用金色，不用红色：红色像是出了错，而“必填”只是在提醒。
+ * 只有一处会用到：自建的模板里标了必填的字段。名字、标题这几项不算，它们是表单唯一非填不可的，不用标
+ * （见 form-bits.tsx 的 FieldInput）。
+ */
 [data-slot="label"][data-required="true"]::after {
   content: " *";
-  color: var(--destructive);
+  color: var(--gold);
 }
 
 /*
@@ -171,6 +176,25 @@
   font-weight: 500;
   letter-spacing: 0.2em;
   color: var(--muted-foreground);
+}
+
+/*
+ * 进场：从下面轻轻浮上来。表单里选中的作品卡、展开的那一块、选进来的照片都用它。
+ * 用的时候前面加 motion-safe:，系统里关了动画的人看到的直接是画好的样子。
+ */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@utility rise-in {
+  animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 /*

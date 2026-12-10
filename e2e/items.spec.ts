@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "./test";
 import {
   brought,
+  editingVersion,
   escapeRegExp,
+  existingVersion,
   expectSignedIn,
   fact,
   open,
@@ -12,6 +14,7 @@ import {
   pickDate,
   sharedBox,
   waitForUploads,
+  workCard,
 } from "./helpers";
 import { catalogGame, importCatalog } from "./fixtures";
 import { photo } from "./images";
@@ -60,9 +63,9 @@ test.beforeAll(async () => {
 const badge = (page: Page, text: string) =>
   page.locator("[data-slot=badge]").filter({ hasText: new RegExp(`^${text}$`) });
 
-// 详情页的备注里有这句（备注可以有好几行）
+// 详情页的备注里有这句（备注可以有好几行）。只看看得见的那个：编辑页存完之后还隐藏着留在文档里
 const note = (page: Page, text: string) =>
-  page.locator("dl dd").filter({ hasText: text });
+  page.locator("dl dd").filter({ visible: true }).filter({ hasText: text });
 
 // 录入表单里的备注。你手里这一份的事（价格、新旧、放在哪儿）都写在这儿
 const notes = (page: Page) => page.getByLabel("备注", { exact: true });
@@ -84,6 +87,10 @@ const version = (page: Page, text: string) =>
   chooser(page).getByRole("button", { name: text, exact: true });
 
 const save = (page: Page) => page.getByRole("button", { name: "保存", exact: true });
+
+// 表单上能打字、能选的东西（藏起来的和选照片的输入框不算），用来数明面上一共让人面对几项
+const typing = (page: Page) =>
+  page.locator("main input:not([type=hidden]):not([type=file]), main textarea, main select").filter({ visible: true });
 
 /** 照着电脑上的版本填一个数字版：录一件挂在它下面，上传的图是版本的封面。 */
 async function saveDigitalCopy(page: Page) {
@@ -108,11 +115,14 @@ test("游戏先从目录里找：选中之后必填的都填好了，模板里�
   await page.getByRole("radio", { name: "游戏" }).click();
   await expect(page.getByRole("radio", { name: "游戏" })).toHaveAttribute("aria-checked", "true");
 
-  // 一开头只出标题，先从目录里找，两条路都交代清楚。没选中也没点“新建”时基本信息、版本、形态都不出，也还不能保存
+  // 一开头只出标题，先从目录里找，一句话交代清楚两条路。没选中也没点“新建”时基本信息、版本、形态都不出，也还不能保存
   await expect(page.getByLabel("标题")).toBeVisible();
   await expect(
-    page.getByText("从上面搜到的里面选一个，它的资料跟着带出来，不用自己填；目录里没有的，点最底下的“新建”自己填。"),
+    page.getByText("搜到就点一下，资料跟着带出来；目录里没有的，点“新建”自己填。"),
   ).toBeVisible();
+  // 这时页面上能打字的只有标题框和备注（照片和“更多信息”都是想填再填）：没有一整屏等着填的字段
+  await expect(typing(page)).toHaveCount(2);
+  await expect(typing(page).and(page.getByLabel("标题"))).toHaveCount(1);
   await expect(save(page)).toBeDisabled();
   await expect(page.getByText("先选一个，或者点“新建”自己填")).toBeVisible();
   // 价格、新旧、放在位置这些从前各占一项的字段没有了，写在备注里
@@ -136,9 +146,17 @@ test("游戏先从目录里找：选中之后必填的都填好了，模板里�
   await expect(chooser(page).getByRole("button", { name: "没有我这一版，自己填" })).toBeVisible();
   await version(page, "Switch").click();
 
-  // 开发商、平台、发行日期和形态都是目录里的，不用自己填：同一套字段，带着值，只能看。
-  // 明面上只有入手日期、照片、备注：必须写的只有标题，其余想填再填
-  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
+  // 开发商、平台、发行日期和形态都是目录里的，不用自己填：同一套字段，带着值，只能看，收在“更多信息”里。
+  // 选中了之后明面上只有一张作品卡、照片和备注：必填的只有标题（已经在卡片上），其余想填再填
+  await expect(existingVersion(page)).toContainText("Switch");
+  await expect(page.getByRole("textbox", { name: "开发商" })).toHaveCount(0);
+  const details = page.locator("main details").filter({ visible: true });
+  await expect(details).not.toHaveAttribute("open");
+  await expect(details).toContainText("入手日期、形态、盒子、标签");
+  await expect(details.getByText("选填", { exact: true })).toBeVisible();
+  // 标题收进了作品卡、不出输入框了：明面上能打字的只有备注一个
+  await expect(typing(page)).toHaveCount(1);
+  await expect(typing(page).and(page.getByLabel("备注", { exact: true }))).toHaveCount(1);
   await openDetails(page);
   await expect(brought(page, "developer")).toContainText(DEVELOPER);
   await expect(brought(page, "platform")).toContainText("Switch");
@@ -194,7 +212,7 @@ test("同一个游戏再录一个数字版：电脑上的版本没替人选形�
   await page.getByLabel("标题").fill(GAME);
   await gameRow(page).click();
   await version(page, "PC").click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PC");
+  await expect(existingVersion(page)).toContainText("PC");
 
   // 电脑上的版本没带形态：那一排两个都不选也能存。选了就是照着它填一个自己的版本，只改形态：
   // 资料都带过来了，它是自己填的版本，照常能改；它也就是能照着填的那一个
@@ -204,7 +222,8 @@ test("同一个游戏再录一个数字版：电脑上的版本没替人选形�
   await expect(shape.getByRole("radio", { name: "数字" })).toBeEnabled();
   await shape.getByRole("radio", { name: "数字" }).click();
   await expect(shape.getByRole("radio", { name: "数字" })).toBeChecked();
-  await expect(page.getByText("用的是已经录过的版本")).toHaveCount(0);
+  // 版本那一行换了一句：现在是《它》下的新版本
+  await expect(existingVersion(page)).toHaveCount(0);
   await expect(page.getByText(`这是《${GAME}》下的新版本，和它别的版本不必一样。`)).toBeVisible();
   await expect(page.getByLabel("照着哪一个填")).toBeVisible();
   // 平台、发行商是从它那儿带过来的，是带着值的输入框
@@ -258,13 +277,13 @@ test("录入时可以选用录过的版本；挑版本的地方有“没有我�
   await expect(chooser(page).getByText("PC", { exact: true })).toHaveCount(2);
   await version(page, "Switch").click();
 
-  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
+  await expect(existingVersion(page)).toContainText("Switch");
   // 目录里的版本只能看
   await openDetails(page);
   await expect(brought(page, "platform")).toContainText("Switch");
   await expect(page.getByLabel("平台")).toHaveCount(0);
-  // 它有好几个版本：想换就回到挑版本的那一步
-  await expect(page.getByRole("button", { name: "换一个版本" })).toBeVisible();
+  // 它有好几个版本：想换就回到挑版本的那一步，入口就在卡片上版本的那一行里
+  await expect(existingVersion(page).getByRole("button", { name: "换一个版本" })).toBeVisible();
 
   await pickDate(page, "入手日期", "2026-11-20");
   await save(page).click();
@@ -281,7 +300,8 @@ test("日期是从面板上一层一层选的：可以只选到年或者年月",
   await openForm(page);
   await page.getByLabel("名称").fill(title);
 
-  // 入手日期就在名字下面，是一个按钮，不能打字；什么都不选也能存
+  // 入手日期收在“更多信息”里，是一个按钮，不能打字；什么都不选也能存
+  await openDetails(page);
   const acquired = page.getByLabel("入手日期", { exact: true });
   await expect(acquired).toHaveText("选择日期");
   await acquired.click();
@@ -325,8 +345,14 @@ test("日期是从面板上一层一层选的：可以只选到年或者年月",
   // 详情页上照选的显示：入手日期只有年
   await expect(fact(page, "2017")).toBeVisible();
 
-  // 编辑的时候失去日期才出现，在入手日期旁边。只选到年月
+  // 编辑的时候失去日期才出现，在入手日期旁边。只选到年月。
+  // “更多信息”还是收着的，入口上写着填过的入手日期和只在编辑时才有的失去日期，右边标着已经填了几项
   await page.getByRole("link", { name: "编辑" }).click();
+  const editDetails = page.locator("main details").filter({ visible: true });
+  await expect(editDetails).not.toHaveAttribute("open");
+  await expect(editDetails).toContainText("入手日期、失去日期、盒子、标签");
+  await expect(editDetails.getByText("已填 1 项", { exact: true })).toBeVisible();
+  await openDetails(page);
   await expect(page.getByLabel("失去日期", { exact: true })).toHaveText("选择日期");
   await pickDate(page, "失去日期", "2025-03");
   await page.getByRole("button", { name: "保存修改" }).click();
@@ -404,7 +430,7 @@ test("目录里有的也能自己填：挑版本的地方有“没有我这一�
   await openForm(page, "category=game");
   await page.getByLabel("标题").fill(OTHER);
   await list(page).getByRole("option", { name: new RegExp(`^${escapeRegExp(OTHER)}\\s`) }).click();
-  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
+  await expect(existingVersion(page)).toBeVisible();
   await page.getByRole("button", { name: "没有我这一版，自己填" }).click();
   await expect(page.getByText(`这是《${OTHER}》下的新版本，和它别的版本不必一样。`)).toBeVisible();
 
@@ -463,10 +489,9 @@ test("不是标品的东西自由添加：起个名字，随手写几句备注�
   const name = `木勺 ${run}`;
   await openForm(page);
 
-  // 没有选类别，只要起个名字；入手日期也可以不写。失去日期录入的时候不出
+  // 没有选类别，只要起个名字；明面上只有名称、照片和备注，入手日期收在“更多信息”里，不写也行。失去日期录入的时候不出
   await expect(page.getByLabel("名称")).toBeVisible();
-  await expect(page.getByLabel("入手日期", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("失去日期", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("入手日期", { exact: true })).toBeHidden();
   await expect(page.getByRole("radio", { name: "书籍" })).toHaveAttribute("aria-checked", "false");
   await page.getByLabel("名称").fill(name);
   // 备注就在明面上。从前的价格、存放位置、自己补充的信息都没有了，想记什么写什么
@@ -480,9 +505,11 @@ test("不是标品的东西自由添加：起个名字，随手写几句备注�
   // 其余的（盒子、标签）收在“更多信息”里，一开始是收着的，入口上写着里面有什么
   const details = page.locator("main").filter({ visible: true }).locator("details");
   await expect(details).not.toHaveAttribute("open");
-  await expect(details).toContainText("盒子、标签");
+  await expect(details).toContainText("入手日期、盒子、标签");
   await expect(details).toContainText("选填");
   await openDetails(page);
+  await expect(page.getByLabel("入手日期", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("失去日期", { exact: true })).toHaveCount(0);
   // 自由添加在藏品层没有自带的字段
   await expect(page.getByLabel("条码", { exact: true })).toHaveCount(0);
 
@@ -596,9 +623,11 @@ test("编辑藏品：引用了目录里的版本，那些资料只能看，自�
   await open(page, physicalUrl);
   await page.getByRole("link", { name: "编辑" }).click();
 
-  // 标题、基本信息、版本都来自目录，这里只能看
-  await expect(page.getByLabel("标题")).toHaveAttribute("readonly", "");
-  await expect(page.getByText("来自公共目录", { exact: false })).toBeVisible();
+  // 标题、基本信息、版本都来自目录，这里只能看：标题就是作品卡上的一行字，不是输入框
+  await expect(page.locator("form").filter({ visible: true }).getByLabel("标题")).toHaveCount(0);
+  await expect(workCard(page).getByText(GAME, { exact: true })).toBeVisible();
+  await expect(workCard(page).getByText("来自公共目录", { exact: false })).toBeVisible();
+  await expect(editingVersion(page)).toContainText("Switch");
   await openDetails(page);
   await expect(brought(page, "developer")).toContainText(DEVELOPER);
   await expect(brought(page, "platform")).toContainText("Switch");
@@ -670,7 +699,7 @@ test("编辑时能换成别的版本：藏品改挂在它下面，换走的自�
 
   // 这一件挂在数字版上（PC）。挑版本时目录里的在前，自己填的在后
   await open(page, `${new URL(itemUrl).pathname}/edit`);
-  const row = () => page.getByText("挂的是这个版本").locator("..");
+  const row = () => editingVersion(page);
   await expect(row()).toContainText("PC");
 
   // 换到同一样东西下的别的版本：这里只列现成的，不出“自己填”；挑好之前不能保存

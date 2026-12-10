@@ -6,6 +6,7 @@ import { solidPng } from "./images";
 import {
   brought,
   closeFilters,
+  existingVersion,
   fact,
   imageServer,
   open,
@@ -15,6 +16,7 @@ import {
   openSharedBox,
   runScript,
   sharedBox,
+  workCard,
 } from "./helpers";
 
 // 每次运行用一个不一样的书名，这样反复跑也不会和上次的数据混在一起。
@@ -141,9 +143,13 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   await expect(catalogBookOption(page, "甲出版社")).toContainText("精装 · 甲出版社 · 2001");
   // 点一下就选用了这一个，不用再挑版本
   await paperback.click();
-  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
-  // 作者和出版社都是目录里带出来的：和能填的字段是同一套，带着值，只能看。
-  // 带出来了东西，所以“更多信息”自己就摊开着；作品是目录里的，关联不到别的作品上，所以没有“关联”
+  await expect(existingVersion(page)).toBeVisible();
+  // 作者和出版社都是目录里带出来的：和能填的字段是同一套，带着值，只能看，收在“更多信息”里。
+  // 选中之后它不会自己摊开：页面上只有作品卡、照片、备注。作品是目录里的，关联不到别的作品上，所以没有“关联”
+  const details = page.locator("main details").filter({ visible: true });
+  await expect(details).not.toHaveAttribute("open");
+  await expect(details).not.toContainText("关联");
+  await openDetails(page);
   await expect(brought(page, "author")).toContainText(AUTHOR);
   await expect(brought(page, "publisher")).toContainText("乙出版社");
   for (const key of ["author", "publisher", "format"]) {
@@ -151,7 +157,7 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   }
   await expect(page.getByLabel("作者")).toHaveCount(0);
   await expect(page.getByLabel("出版社")).toHaveCount(0);
-  await expect(page.getByText("更多信息", { exact: true }).locator("..")).not.toContainText("关联");
+  await expect(details).not.toContainText("关联");
   // 目录里的版本带着形态（实体），已经定了：它也是带出来的，不是能点的那一排
   await expect(brought(page, "format")).toContainText("实体");
   await expect(shape(page)).toHaveCount(0);
@@ -176,23 +182,26 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
 test("公共目录里的条目只能引用，改不了", async ({ page }) => {
   await open(page, `${new URL(itemUrl).pathname}/edit`);
 
-  // 标题和作品、版本的信息都来自目录，这里只能看
-  await expect(page.getByLabel("标题")).toHaveAttribute("readonly", "");
+  // 标题和作品、版本的信息都来自目录，这里只能看：标题是作品卡上的一行字，页面上没有能改它的地方
+  await expect(page.locator("form").filter({ visible: true }).getByLabel("标题")).toHaveCount(0);
+  await expect(workCard(page).getByText(BOOK, { exact: true })).toBeVisible();
   await expect(page.getByLabel("作者")).toHaveCount(0);
   await expect(page.getByLabel("出版社")).toHaveCount(0);
-  await expect(page.getByText("来自公共目录", { exact: false })).toBeVisible();
-
-  // 绕过界面上的只读，直接改标题再提交，服务器也不认
-  const renamed = `${BOOK} 改名`;
-  await page.getByLabel("标题").evaluate((element, value) => {
-    const input = element as HTMLInputElement;
-    input.readOnly = false;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  }, renamed);
+  await expect(workCard(page).getByText("来自公共目录", { exact: false })).toBeVisible();
 
   // 备注照常能改
   await page.getByLabel("备注", { exact: true }).fill("书房 B 架");
+
+  // 绕过界面，直接把表单要交上去的那一份数据里的标题改掉再提交，服务器也不认
+  const renamed = `${BOOK} 改名`;
+  const payload = page.locator('form input[name="payload"]').filter({ visible: false });
+  await payload.evaluate((element, value) => {
+    const input = element as HTMLInputElement;
+    const data = JSON.parse(input.value) as Record<string, unknown>;
+    data.title = value;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, JSON.stringify(data));
+  }, renamed);
+  await expect(payload).toHaveValue(new RegExp(renamed));
   await page.getByRole("button", { name: "保存修改" }).click();
 
   await expect(page).toHaveURL(itemUrl);
@@ -234,9 +243,10 @@ test("录入唱片时能选到目录里的专辑：选上就行，封面用的�
   await expect(option.locator("img")).toHaveAttribute("src", /^\/media\//);
   await option.click();
 
-  // 目录里的专辑只有一个版本，点一下就选中了它。艺术家是目录里带出来的：同一套字段，带着值，只能看；
-  // 这个版本什么都没记，所以媒体格式不出。带出来了艺术家，“更多信息”自己就摊开着
-  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
+  // 目录里的专辑只有一个版本，点一下就选中了它。艺术家是目录里带出来的：同一套字段，带着值，只能看，
+  // 收在“更多信息”里；这个版本什么都没记，所以媒体格式不出
+  await expect(existingVersion(page)).toBeVisible();
+  await openDetails(page);
   await expect(brought(page, "artist")).toContainText(ALBUM_ARTIST);
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
   await expect(page.getByLabel("媒体格式")).toHaveCount(0);
@@ -248,8 +258,9 @@ test("录入唱片时能选到目录里的专辑：选上就行，封面用的�
   await expect(shapePicker.getByRole("radio", { name: "数字" })).not.toBeChecked();
   await shapePicker.getByRole("radio", { name: "实体" }).click();
   await expect(shapePicker.getByRole("radio", { name: "实体" })).toBeChecked();
-  await expect(page.getByText("用的是已经录过的版本")).toHaveCount(0);
+  await expect(existingVersion(page)).toHaveCount(0);
   await expect(page.getByText("下的新版本")).toBeVisible();
+  // 自己填的版本，字段都能填了
   await page.getByLabel("媒体格式").selectOption("cd");
   await notes(page).fill("书房 C 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -281,8 +292,9 @@ test("同一张专辑的几个条目各是一行：录入时直接点手里那�
 
   // 点一下就选用了这一个
   await lp.click();
-  await expect(page.getByText("用的是已经录过的版本")).toBeVisible();
+  await expect(existingVersion(page)).toBeVisible();
   // 艺术家在作品上，是条目上写的；介质、发行日期、厂牌是这个版本自己的
+  await openDetails(page);
   await expect(brought(page, "artist")).toContainText(RELEASES_ARTIST);
   await expect(brought(page, "mediaFormat")).toContainText("LP");
   await expect(brought(page, "releaseDate")).toContainText("2011-05-03");
@@ -298,13 +310,16 @@ test("同一张专辑的几个条目各是一行：录入时直接点手里那�
   await expect(fact(page, "乙唱片")).toBeVisible();
 });
 
-test("引用了目录里的作品时标题只读，带出来的作品信息只能看，自己的版本照常能改", async ({ page }) => {
+test("引用了目录里的作品时标题改不了，带出来的作品信息只能看，自己的版本照常能改", async ({ page }) => {
   await open(page, `${new URL(albumUrl).pathname}/edit`);
 
-  await expect(page.getByLabel("标题")).toHaveAttribute("readonly", "");
+  // 标题是作品卡上的一行字，页面上没有能改它的地方
+  await expect(page.locator("form").filter({ visible: true }).getByLabel("标题")).toHaveCount(0);
+  await expect(workCard(page).getByText(ALBUM, { exact: true })).toBeVisible();
+  await openDetails(page);
   await expect(brought(page, "artist")).toContainText(ALBUM_ARTIST);
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
-  await expect(page.getByText("来自公共目录", { exact: false })).toBeVisible();
+  await expect(workCard(page).getByText("来自公共目录", { exact: false })).toBeVisible();
 
   // 版本是自己在作品下填的，照常能改；备注也是
   await page.getByLabel("媒体格式").selectOption("lp");

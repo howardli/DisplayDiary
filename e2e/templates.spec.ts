@@ -2,6 +2,7 @@ import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "./test";
 import {
   closeFilters,
+  existingVersion,
   fact,
   open,
   openDetails,
@@ -155,7 +156,7 @@ test("自建的模板三层都能加字段；版本层空着时录入不出“�
   await page.getByRole("radio", { name }).click();
   await page.getByLabel("标题").fill(work);
   await page.getByRole("option").filter({ hasText: "个藏品" }).first().click();
-  await expect(page.getByText("用的是已经录过的版本")).toHaveCount(0);
+  await expect(existingVersion(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "没有我这一版，自己填" })).toHaveCount(0);
   await openDetails(page);
   await expect(detailsBox(page).getByRole("heading", { name: "版本", exact: true })).toHaveCount(0);

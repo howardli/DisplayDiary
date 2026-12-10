@@ -9,6 +9,7 @@ import {
   openForm,
   openSharedBox,
   sharedBox,
+  workCard,
 } from "./helpers";
 import { catalogAlbum, catalogBook, importCatalog, pickFromCatalog } from "./fixtures";
 
@@ -60,16 +61,14 @@ test("自由添加的藏品，编辑时可以改成标品：从目录里选一�
 
   await expect(page).toHaveURL(ITEM_URL);
   const url = page.url();
-  // 自由添加的没有类别标签
-  await expect(page.getByText("其他", { exact: true })).toHaveCount(0);
+  // 自由添加的没有类别标签（只看看得见的：表单上自由添加那一格就叫“其他”，那页还隐藏着留在文档里）
+  await expect(page.getByText("其他", { exact: true }).filter({ visible: true })).toHaveCount(0);
 
   await open(page, `${new URL(url).pathname}/edit`);
   await page.getByRole("radio", { name: "书籍" }).click();
   // 书先从目录里找：标题框换成了带联想的，没选中也没点“新建”之前基本信息、版本都不出，也还不能保存
   await expect(page.getByLabel("标题")).toBeVisible();
-  await expect(
-    page.getByText("从上面搜到的里面选一个，它的资料跟着带出来，不用自己填"),
-  ).toBeVisible();
+  await expect(page.getByText("搜到就点一下，资料跟着带出来")).toBeVisible();
   await expect(page.getByLabel("作者")).toHaveCount(0);
   await expect(page.getByLabel("出版社")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "保存修改" })).toBeDisabled();
@@ -79,8 +78,11 @@ test("自由添加的藏品，编辑时可以改成标品：从目录里选一�
 
   // 从目录里选中一本：这一件改挂到它上面，标题和资料都是目录里的，只能看
   await pickFromCatalog(page, BOOK);
-  await expect(page.getByLabel("标题")).toHaveAttribute("readonly", "");
-  await expect(page.getByText("来自公共目录", { exact: false })).toBeVisible();
+  // 标题是作品卡上的一行字，页面上没有能改它的地方
+  await expect(page.locator("form").filter({ visible: true }).getByLabel("标题")).toHaveCount(0);
+  await expect(workCard(page).getByText(BOOK, { exact: true })).toBeVisible();
+  await expect(workCard(page).getByText("来自公共目录", { exact: false })).toBeVisible();
+  await openDetails(page);
   await expect(brought(page, "author")).toContainText(AUTHOR);
   await page.getByRole("button", { name: "保存修改" }).click();
 
@@ -132,8 +134,9 @@ test("字段相同的类别之间可以互换，作品和版本的信息都留�
 
   await open(page, `${path}/edit`);
   await createCategory(page, category, "唱片");
-  // 目录里带出来的字段都在（只能看），“更多信息”自己摊开着；换过去之后什么都没有丢，不用重新填
+  // 目录里带出来的字段都在（只能看），收在“更多信息”里；换过去之后什么都没有丢，不用重新填
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
+  await openDetails(page);
   await expect(brought(page, "artist")).toContainText(ARTIST);
   await expect(brought(page, "mediaFormat")).toContainText("LP");
   await page.getByRole("button", { name: "保存修改" }).click();

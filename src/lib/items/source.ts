@@ -11,12 +11,7 @@ export type Source = "catalog" | "own";
 export const sourceOf = (ownerSpaceId: string | null | undefined): Source =>
   ownerSpaceId == null ? "catalog" : "own";
 
-/** 界面上的叫法。作品在界面上叫“东西”。 */
-export const THING_LABELS: Record<Source, string> = {
-  catalog: "目录里的东西",
-  own: "自己录的东西",
-};
-
+/** 挑版本的地方，两组版本的小标题（见 work/version-picker.tsx）。 */
 export const EDITION_LABELS: Record<Source, string> = {
   catalog: "目录里的版本",
   own: "你填的版本",

@@ -109,7 +109,7 @@ test("目录收录了一本书，自己先录的那本不跟着动；详情页�
   // 在表单里贴的链接，收好了原地就选上目录里的那个版本，不跳页：东西和版本都是目录里的
   const card = workCard(page);
   await expect(card.getByText(CATALOG_TITLE, { exact: true })).toBeVisible();
-  await expect(card.getByText("目录里的东西", { exact: false })).toBeVisible();
+  await expect(card.getByText("来自公共目录", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
 
@@ -145,8 +145,9 @@ test("目录收录了一本书，自己先录的那本不跟着动；详情页�
   await expect(options.filter({ hasText: "2 个藏品" })).toHaveCount(1);
   await expect(options.filter({ hasText: "自己录的" })).toHaveCount(0);
 
-  // 东西是目录里的了：编辑页上标题只能看
+  // 东西是目录里的了：编辑页上标题是作品卡上的一行字，没有能改它的地方
   await open(page, `${path}/edit`);
-  await expect(page.getByLabel("标题")).toHaveAttribute("readonly", "");
+  await expect(visibleMain(page).getByLabel("标题")).toHaveCount(0);
+  await expect(workCard(page).getByText(CATALOG_TITLE, { exact: true })).toBeVisible();
   await expect(visibleMain(page).getByText("来自公共目录", { exact: false })).toBeVisible();
 });

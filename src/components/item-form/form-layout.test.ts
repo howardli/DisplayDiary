@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FREE_CATEGORY_ID, type CategoryInfo } from "@/lib/categories/model";
 import { BUILT_IN, FREE_TEMPLATE } from "@/lib/templates/built-in";
 import type { FieldDef, TemplateDef } from "@/lib/templates/definition";
-import { detailLabels, filledDetails, layoutOf, outsideErrorKeys } from "./form-layout";
+import { detailLabels, detailSummary, filledDates, filledDetails, layoutOf, outsideErrorKeys } from "./form-layout";
 import { formatChosen, newStarted } from "./form-transitions";
 import { emptyState, type FormState } from "./form-state";
 
@@ -295,12 +295,62 @@ describe("“更多信息”的入口", () => {
       relations: [{ type: "remake_of", toWorkId: "work-9", toWorkTitle: "旧作" }],
       tags: ["新手"],
     };
-    expect(filledDetails(form, layoutOf(form, own, ownCategory).inDetails)).toBe(3);
+    expect(filledDetails(form, layoutOf(form, own, ownCategory).optional)).toBe(3);
+  });
+
+  it("从目录里带出来的不算填过：选了目录里的东西，“更多信息”不会自己摊开", () => {
+    const picked: FormState = {
+      ...emptyState("game", game),
+      mode: "existing",
+      workSource: "catalog",
+      editionSource: "catalog",
+      work: { developer: "任天堂" },
+      edition: { format: "physical", platform: ["switch"] },
+    };
+    const layout = layoutOf(picked, game, gameCategory);
+    expect([...keys(layout.locked.work), ...keys(layout.locked.edition)]).toEqual(["developer", "platform"]);
+    expect(filledDetails(picked, layout.optional)).toBe(0);
+  });
+
+  it("收在里面的日期填了几个：入口上写“已填几项”时算上它", () => {
+    const base = emptyState("own-1", own);
+    expect(filledDates(base)).toBe(0);
+    expect(filledDates({ ...base, common: { ...base.common, notes: "随手记的" } })).toBe(0);
+    expect(filledDates({ ...base, common: { ...base.common, acquiredAt: "2024-02-29" } })).toBe(1);
+    expect(filledDates({ ...base, common: { ...base.common, acquiredAt: "2024", lostAt: "2025-03" } })).toBe(2);
   });
 
   it("入口上的小字按顺序说出里面都有什么", () => {
     const fields = { work: [text("developer")], edition: [text("platform")], item: [text("note")] };
     expect(detailLabels(fields, true, true)).toEqual(["developer", "关联", "形态", "platform", "note", "盒子", "标签"]);
     expect(detailLabels(fields, false, false)).toEqual(["developer", "platform", "note", "盒子", "标签"]);
+  });
+
+  it("入口上完整的一行：头上是收在里面的入手日期，编辑时还有失去日期，后面才是各层的字段", () => {
+    const fields = { work: [text("developer")], edition: [text("platform")], item: [] };
+    expect(detailSummary(fields, false, true, true)).toEqual([
+      "入手日期",
+      "developer",
+      "关联",
+      "形态",
+      "platform",
+      "盒子",
+      "标签",
+    ]);
+    expect(detailSummary(fields, true, false, false)).toEqual([
+      "入手日期",
+      "失去日期",
+      "developer",
+      "platform",
+      "盒子",
+      "标签",
+    ]);
+    // 自由添加：模板里一个字段都没有，里面只有日期、盒子和标签
+    const free = layoutOf(emptyState(FREE_CATEGORY_ID, FREE_TEMPLATE), FREE_TEMPLATE, freeCategory);
+    expect(detailSummary(free.inDetails, free.editing, free.editsRelations, free.formatInDetails)).toEqual([
+      "入手日期",
+      "盒子",
+      "标签",
+    ]);
   });
 });

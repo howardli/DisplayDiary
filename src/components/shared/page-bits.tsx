@@ -59,6 +59,10 @@ export const messageShellClass =
 const pageTitleClass =
   "font-serif text-2xl leading-tight font-medium tracking-wide sm:text-[1.75rem]";
 
+/** 一件藏品自己的那一页，标题是主角，再大一号。 */
+const pageTitleLargeClass =
+  "font-serif text-[1.75rem] leading-tight font-medium tracking-wide sm:text-4xl";
+
 /**
  * 搜索和筛选那一行，标题在左边。首页、陈列架、盒子里搜索时都用（搜索那一行见 collection/filter-bar.tsx）。
  * 电脑上标题看得见；手机上只留给读屏软件，顶上的“小物盒”已经说明了在哪儿，这一行只放搜东西的。
@@ -135,17 +139,21 @@ export function BoxesSkeleton() {
   );
 }
 
-/** 表单页的内容还在读取时显示的占位块。 */
+/**
+ * 表单页的内容还在读取时显示的占位块：标题，一张卡片那么大的一块（作品卡或者大输入框），下面两矮一长条
+ * （照片、备注、“更多信息”），和真的表单一个版式，内容到了不会跳。
+ */
 export function FormSkeleton() {
   return (
     <div
-      className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6"
+      className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 py-8 sm:px-6"
       aria-busy="true"
     >
       <Skeleton className="h-8 w-40 rounded-lg" />
-      <Skeleton className="h-36 w-full rounded-xl" />
-      <Skeleton className="h-24 w-full rounded-xl" />
-      <Skeleton className="h-64 w-full rounded-xl" />
+      <Skeleton className="h-44 w-full rounded-3xl" />
+      <Skeleton className="h-20 w-40 rounded-2xl" />
+      <Skeleton className="h-20 w-full rounded-2xl" />
+      <Skeleton className="h-10 w-full rounded-2xl" />
     </div>
   );
 }
@@ -156,12 +164,15 @@ export function PageHeading({
   backHref,
   kicker,
   subtitle,
+  size = "default",
   children,
 }: {
   title: string;
   backHref?: string;
   kicker?: React.ReactNode;
   subtitle?: React.ReactNode;
+  // large：这一页就是在看这一样东西（藏品的详情页），标题写大一号
+  size?: "default" | "large";
   children?: React.ReactNode;
 }) {
   return (
@@ -182,7 +193,9 @@ export function PageHeading({
         )}
         <div className="min-w-0">
           {kicker && <p className="label-caps mb-2">{kicker}</p>}
-          <h1 className={cn(pageTitleClass, "truncate")}>{title}</h1>
+          <h1 className={cn(size === "large" ? pageTitleLargeClass : pageTitleClass, "truncate")}>
+            {title}
+          </h1>
           {subtitle && <p className="mt-1 truncate text-sm text-muted-foreground">{subtitle}</p>}
         </div>
       </div>

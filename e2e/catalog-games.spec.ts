@@ -4,7 +4,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "./test";
 import { solidPng } from "./images";
-import { brought, fact, listen, open, openDetails, openForm, runScript } from "./helpers";
+import {
+  brought,
+  editingVersion,
+  existingVersion,
+  fact,
+  listen,
+  open,
+  openDetails,
+  openForm,
+  runScript,
+} from "./helpers";
 import { importCatalog } from "./fixtures";
 
 type Rgb = [number, number, number];
@@ -205,7 +215,7 @@ test("选中哪个版本，平台和封面就都是那个版本的", async ({ pa
   const save = async (text: string) => {
     await openChooser(page);
     await version(page, text).click();
-    await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText(text);
+    await expect(existingVersion(page)).toContainText(text);
     await page.getByRole("button", { name: "保存", exact: true }).click();
     await expect(page).toHaveURL(ITEM_URL);
     await expect(page.getByRole("heading", { level: 1, name: GAME, exact: true })).toBeVisible();
@@ -231,7 +241,7 @@ test("选中哪个版本，平台和封面就都是那个版本的", async ({ pa
 test("电脑上的版本没有替人选形态；发行商是每个版本自己的，记在版本上", async ({ page }) => {
   await openChooser(page);
   await version(page, "PC").click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PC");
+  await expect(existingVersion(page)).toContainText("PC");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
 
@@ -247,13 +257,13 @@ test("电脑上的版本没有替人选形态；发行商是每个版本自己�
 test("选好了还能换一个版本；用过的版本排在卡片最前面", async ({ page }) => {
   await openChooser(page);
   await version(page, "Switch").click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("Switch");
+  await expect(existingVersion(page)).toContainText("Switch");
 
   // 选错了可以换：回到卡片，换一个
   await page.getByRole("button", { name: "换一个版本" }).click();
   await expect(versionCards(page)).toHaveCount(VERSIONS);
   await version(page, "PS5").click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PS5");
+  await expect(existingVersion(page)).toContainText("PS5");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
 
@@ -441,7 +451,7 @@ test("按名单导：一个作品在所有平台上的条目都要，没封面�
   await expect(row).toContainText("Switch");
   await expect(row).not.toContainText("PS4");
   await row.click();
-  const picked = page.getByText("用的是已经录过的版本").locator("..");
+  const picked = existingVersion(page);
   await expect(picked).toContainText("Switch");
   await expect(picked).not.toContainText("PS4");
 
@@ -514,7 +524,7 @@ test("中文名是目录自己的资料：新进来的作品列在待核对的�
   // 表单里作品卡的标题下面也写着
   await row().click();
   await version(page, "Switch").click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("Switch");
+  await expect(existingVersion(page)).toContainText("Switch");
   await expect(page.getByText(`${zh} / ${short}`, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
@@ -616,7 +626,7 @@ test("封面的图弄不到：版本照样留在目录里，界面上显示无�
 
   // 照样能选它、存下来
   await suggestion().click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("Switch");
+  await expect(existingVersion(page)).toContainText("Switch");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
@@ -737,7 +747,7 @@ test("来源改了条目的名字：版本和中文名挪到该在的作品下�
   await expect(work(remake)).toContainText("1 个藏品");
   // 藏品指着的是版本，跟着走：在新名字的作品里选中的就是录过的那一个
   await work(remake).click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PS5");
+  await expect(existingVersion(page)).toContainText("PS5");
   // 中文名跟着版本挪到了新名字的作品下：输中文名两个都找得到，新名字的那个不算没核对过的
   await openForm(page, "category=game");
   await titleInput.fill(zh);
@@ -762,13 +772,13 @@ test("来源改了条目的名字：版本和中文名挪到该在的作品下�
   // 录过的那一件还在 PS5 这个版本上
   await work(title).click();
   await version(page, "PS5").click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PS5");
+  await expect(existingVersion(page)).toContainText("PS5");
 });
 
 test("目录里没带形态的版本，选了形态就是照着它填一个自己的版本：资料都带过来，只改形态", async ({ page }) => {
   await openChooser(page);
   await version(page, "PC").click();
-  await expect(page.getByText("用的是已经录过的版本").locator("..")).toContainText("PC");
+  await expect(existingVersion(page)).toContainText("PC");
 
   // 电脑上的版本没带形态，形态那一排能选
   await openDetails(page);
@@ -823,6 +833,6 @@ test("照着目录里的版本填出来的版本是自己的，编辑页上资�
   await page.getByRole("button", { name: "换成别的版本" }).click();
   await version(page, "PC").first().click();
   await openDetails(page);
-  await expect(page.getByText("挂的是这个版本").locator("..")).toContainText("PC");
+  await expect(editingVersion(page)).toContainText("PC");
   await expect(page.getByRole("radiogroup", { name: "形态" })).toHaveCount(0);
 });

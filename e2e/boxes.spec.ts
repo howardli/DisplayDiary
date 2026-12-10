@@ -125,8 +125,11 @@ async function addItem(
   await page.getByRole("radio", { name: category }).click();
   // 从目录里选：点联想里它那一行，资料都是目录里的
   await pickFromCatalog(page, title);
-  // 入手日期是从面板上选的
-  if (acquired) await pickDate(page, "入手日期", acquired);
+  // 入手日期收在“更多信息”里，是从面板上选的
+  if (acquired) {
+    await openDetails(page);
+    await pickDate(page, "入手日期", acquired);
+  }
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
 }
