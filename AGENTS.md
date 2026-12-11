@@ -69,7 +69,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `api/` | 给浏览器用的接口函数和返回值的类型，一个接口一个文件，对应 `src/app/api/<名字>/route.ts` | `templates`、`works`、`items` |
 | `catalog/` | 公共目录：`douban/` 解析豆瓣的书和唱片，`launchbox/` 读 LaunchBox 的游戏数据库并同步，`store/` 把资料和封面写进目录；根上是中文名和别名（`aliases.ts`）、按新规则重算（`rebuild.ts`）、从存下来的原始资料里读出一项（`raw.ts`）。目录里的书和唱片一个条目一个作品、一个版本（`store/subjects.ts`），不归并；只有游戏按标题归成一个作品（`launchbox/editions.ts`） | `db`、`core`、`templates`、`works`、`images`、`storage` |
 | `items/` | 藏品：`types.ts` 是交给页面的数据，`filters.ts` 是筛选条件和网址，`payload.ts` 是提交上来的数据，`save/` 是保存的几步，`queries/` 是查询，`mutations.ts` 是删除和自己录的东西并到已有的下面，`actions.ts` 是服务器操作 | `db`、`core`、`templates`、`tags`、`categories`、`works`、`media`、`images`、`spaces`、`auth`、`add` |
-| `areas/` | 盒子（表和函数的名字里还是 area）：查询、改动、顺序（`order.ts`：盒子里藏品按什么排、首页的盒子按什么排；后者记在 `spaces` 表的 `box_sort` 一列上，读写也归这个模块。顺序只有一条规矩：看到的顺序就是顺序，自动排的时候挪了、改回手动排列了，都按看到的顺序写进位置，见 `mutations.ts`）、链接（`links.ts`）、名字长度（`model.ts`）、服务器操作 | `db`、`core`、`templates`、`categories`、`items`、`images`、`spaces`、`auth` |
+| `areas/` | 盒子（表和函数的名字里还是 area）：查询、改动、顺序（`order.ts`：盒子里藏品按什么排、首页的盒子按什么排；后者记在 `spaces` 表的 `box_sort` 一列上，读写也归这个模块。顺序只有一条规矩：看到的顺序就是顺序，自动排的时候挪了，就按看到的顺序写进位置、改成手动排列；只换排序不动位置，见 `mutations.ts`）、链接（`links.ts`）、名字长度（`model.ts`）、服务器操作 | `db`、`core`、`templates`、`categories`、`items`、`images`、`spaces`、`auth` |
 | `shares/` | 分享链接（一件藏品一条，表是 `item_shares`）：公开页的路径和令牌的样子（`links.ts`，浏览器也能用），带着令牌能不能取一张图（`model.ts`，纯计算），查询（`queries.ts`），改动（`mutations.ts`：开始分享、关掉），服务器操作。它只认表结构，不依赖 `items`：公开页先按令牌找到藏品，再用 `items` 的查询取资料，两边由页面拼起来 | `db`、`auth`、`spaces` |
 
 界面：`components/<功能>` 可以依赖 `components/ui`、`components/shared` 和上表里不带 server-only 的文件。功能之间不互相 import；要用的东西两个功能都要，就挪到 `components/shared/` 去。

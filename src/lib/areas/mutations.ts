@@ -3,9 +3,10 @@ import "server-only";
 // 表、列和函数的名字里还是 area（以前叫“展示区”），界面上叫盒子。读取在 queries.ts。
 //
 // 顺序只有一条规矩：看到的顺序就是顺序。盒子（或者盒里的藏品）按名称、时间自动排的时候，照样能挪；
-// 挪了之后，看到的顺序加上这一下就成了它自己的顺序，排序改成手动排列。从自动排的改回手动排列时也一样：
-// 眼前的顺序原样留下，不跳回以前拖出来的那个。所以自动排的时候位置不跟着变，只在改回手动的那一刻写进去
-// （见下面带 freeze 字样的两个函数）。
+// 挪了之后，看到的顺序加上这一下就成了它自己的顺序，排序改成手动排列。所以自动排的时候位置不跟着变，
+// 只在挪动的那一刻才按看到的顺序写进去（见下面带 freeze 字样的两个函数）。
+// 只换排序不动位置：手动排列给人看的是自己排出来的那个顺序，换了排序清单就得跟着变；
+// 要是改回手动排列时把眼前的顺序定下来，手动排列就和刚才那种排序一模一样，再切回来清单不动，像是失效了。
 import { and, asc, desc, eq, isNull, max, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { spaces } from "../../db/base.ts";
@@ -83,44 +84,32 @@ export async function createArea(
 }
 
 /**
- * 把一个盒子里的藏品改成按某种方式排。
- * 从自动排的改回手动排列时，先把眼前看到的先后定成盒子的顺序：列表原样不动，不跳回以前拖出来的那个。
+ * 把一个盒子里的藏品改成按某种方式排。只换排法，不动藏品的位置：
+ * 改回手动排列时，看到的又是自己排出来的那个顺序。
  */
 export async function setAreaSort(
   spaceId: string,
   areaId: string,
   sort: AreaSort,
 ): Promise<AreaResult> {
-  return db.transaction(async (tx): Promise<AreaResult> => {
-    const own = and(eq(areas.id, areaId), eq(areas.spaceId, spaceId));
-    const [box] = await tx.select({ sort: areas.sort }).from(areas).where(own).limit(1);
-    if (!box) return fail("这个盒子不存在了，请刷新页面");
-
-    const seen = sortOf(box);
-    await tx.update(areas).set({ sort }).where(own);
-    if (sort === "manual" && seen !== "manual") await freezeItemOrder(tx, spaceId, areaId, seen);
-    return { ok: true, id: areaId };
-  });
+  const [updated] = await db
+    .update(areas)
+    .set({ sort })
+    .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
+    .returning({ id: areas.id });
+  return updated ? { ok: true, id: areaId } : fail("这个盒子不存在了，请刷新页面");
 }
 
 /**
- * 改首页的盒子按什么排。从自动排的改回手动排列时，先把眼前看到的先后定成盒子自己的顺序，
- * 清单原样不动，不跳回以前排出来的那个。
+ * 改首页的盒子按什么排。只换排法，不动盒子自己的顺序号：改回手动排列时，看到的又是自己排出来的那个顺序。
  */
 export async function setBoxSort(spaceId: string, sort: BoxSort): Promise<AreaResult> {
-  return db.transaction(async (tx): Promise<AreaResult> => {
-    // 先读后改：改完再读，读到的就是新的了
-    const seen = await boxSortOf(tx, spaceId);
-    const [updated] = await tx
-      .update(spaces)
-      .set({ boxSort: sort })
-      .where(eq(spaces.id, spaceId))
-      .returning({ id: spaces.id });
-    if (!updated) return fail("这个空间不存在了，请刷新页面");
-
-    if (sort === "manual" && seen !== "manual") await freezeBoxOrder(tx, spaceId, seen);
-    return { ok: true, id: spaceId };
-  });
+  const [updated] = await db
+    .update(spaces)
+    .set({ boxSort: sort })
+    .where(eq(spaces.id, spaceId))
+    .returning({ id: spaces.id });
+  return updated ? { ok: true, id: spaceId } : fail("这个空间不存在了，请刷新页面");
 }
 
 export async function renameArea(
@@ -285,7 +274,7 @@ async function writeBoxOrder(tx: Executor, order: string[]) {
 
 /**
  * 把首页的盒子按 sort 排时看到的先后，写进它们自己的顺序号（areas.sortOrder）。
- * 写完之后手动排列的清单和刚才看到的一模一样，所以从自动排的改回手动排列不会跳。
+ * 写完之后手动排列的清单就是刚才看到的那一个，再往上挪这一下（见 moveArea）。
  */
 async function freezeBoxOrder(tx: Executor, spaceId: string, sort: BoxSort) {
   const rows = await tx

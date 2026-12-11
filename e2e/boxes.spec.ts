@@ -86,7 +86,7 @@ const isBefore = async (page: Page, first: string, second: string) => {
 };
 
 // 在“排序”下拉框里选一种，等服务器存完再回来。存是服务器操作（一次 POST）；
-// 选了之后页面上不一定有东西变（比如从自动排的改回手动排列，眼前的顺序不动），不等它存完就刷新，读到的可能还是旧的
+// 清单跟着变的时候可以等它变，不跟着变的时候（两种排法排出来正好一样）只能等这一次 POST：不等它存完就刷新，读到的可能还是旧的
 const chooseSort = (select: Locator, value: string) =>
   Promise.all([
     select.page().waitForResponse((response) => response.request().method() === "POST"),
@@ -544,13 +544,13 @@ test("每个盒子可以按最近录入、最近入手或者名称来排；排�
   await openBox(page, SORTED_BOX);
   expect(await order()).toEqual([T[2], T[4], T[1], T[3]]);
 
-  // 从自动排的改回手动排列也一样：眼前的顺序原样留下，不跳回以前拖出来的那个
+  // 来回切换排序只换排法、不动位置：改回手动排列，看到的又是自己排的那个顺序，也就是刚才用了本盒最前之后的那个
   await chooseSort(sort, "title");
   await expect.poll(order).toEqual([T[3], T[1], T[2], T[4]]);
   await chooseSort(sort, "manual");
+  await expect.poll(order).toEqual([T[2], T[4], T[1], T[3]]);
   await openBox(page, SORTED_BOX);
-  await expect(sort).toHaveValue("manual");
-  expect(await order()).toEqual([T[3], T[1], T[2], T[4]]);
+  expect(await order()).toEqual([T[2], T[4], T[1], T[3]]);
 });
 
 test("以前没装盒的旧藏品：首页留着“未装盒”那一格，里面不能录入，只能挪进盒子，挪完那一格就没了", async ({ page }) => {
@@ -820,13 +820,13 @@ test("首页的盒子可以按最近新建或者名称来排；排好了也能�
   await expect(sort).toHaveValue("manual");
   await page.getByRole("button", { name: "完成整理" }).click();
 
-  // 从自动排的改回手动排列也一样：眼前的顺序原样留下，不跳回以前排的
-  await sort.selectOption("title");
+  // 来回切换排序只换排法、不动位置：改回手动排列，看到的又是自己排的那个顺序，也就是刚才上移之后的那个
+  await chooseSort(sort, "title");
   await expect.poll(() => tileOrder(page)).toEqual(byName);
   await chooseSort(sort, "manual");
+  await expect.poll(() => tileOrder(page)).toEqual([BOX_RENAMED, B[2], B[1], B[4], B[3]]);
   await open(page, "/");
-  await expect(sort).toHaveValue("manual");
-  expect(await tileOrder(page)).toEqual(byName);
+  expect(await tileOrder(page)).toEqual([BOX_RENAMED, B[2], B[1], B[4], B[3]]);
 
   // 手机上顶上那一行只放得下搜索、筛选和“整理”：“排序”进到整理之后才出来，在提示那一行的开头
   const { phone, mobile } = await openOnPhone(page);
