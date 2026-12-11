@@ -20,7 +20,7 @@ export interface MoveOption {
 }
 
 /**
- * “移到…”里的选项：手动排列的盒子才有“最前、最后”可言，再加上别的每一个盒子。
+ * “移到…”里的选项：有自己顺序的盒子（sortable，手动排的、自动排的都算）才有“本盒最前、最后”，再加上别的每一个盒子。
  * others 是别的盒子。
  */
 export function moveOptionsOf(
@@ -40,7 +40,7 @@ export function moveOptionsOf(
 
 /**
  * 选了“移到…”里的一项：说出去哪儿。
- * 哪儿都不去时是 null：选的还是本盒；“最前、最后”只出现在手动排列的盒子里，那一定是个真的盒子，
+ * 哪儿都不去时是 null：选的还是本盒；“最前、最后”只出现在有自己顺序的盒子里，那一定是个真的盒子，
  * 在“未装盒”（boxId 为 null）里碰到它也是哪儿都不去。
  */
 export function targetOf(choice: string, boxId: string | null): Target | null {

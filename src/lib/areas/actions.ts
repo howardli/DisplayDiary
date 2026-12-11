@@ -1,9 +1,9 @@
 "use server";
 
-// 盒子的服务器操作：新建、改名、删除、挪位置、改排序、放进藏品。首页和盒子页面上的操作调用。只能在服务器端使用。
+// 盒子的服务器操作：新建、改名、删除、挪位置、改排序（盒子里藏品的，和首页盒子的）、放进藏品。首页和盒子页面上的操作调用。只能在服务器端使用。
 import { EXPIRED } from "../auth/model.ts";
 import { changeInSpace, inSpace, refreshAll } from "../spaces/guard.ts";
-import { isAreaSort } from "./order.ts";
+import { isAreaSort, isBoxSort } from "./order.ts";
 import {
   createArea,
   deleteArea,
@@ -11,6 +11,7 @@ import {
   placeItem,
   renameArea,
   setAreaSort,
+  setBoxSort,
   type AreaResult,
   type Placement,
 } from "./mutations.ts";
@@ -51,6 +52,14 @@ export async function moveAreaAction(areaId: string, index: number): Promise<voi
 export async function setAreaSortAction(areaId: string, sort: unknown): Promise<AreaResult> {
   return changeInSpace(
     (spaceId) => setAreaSort(spaceId, areaId, isAreaSort(sort) ? sort : "manual"),
+    expired(),
+  );
+}
+
+/** 改首页的盒子按什么排（见 src/lib/areas/order.ts 的 BOX_SORTS）。认不来的值当手动排列。 */
+export async function setBoxSortAction(sort: unknown): Promise<AreaResult> {
+  return changeInSpace(
+    (spaceId) => setBoxSort(spaceId, isBoxSort(sort) ? sort : "manual"),
     expired(),
   );
 }

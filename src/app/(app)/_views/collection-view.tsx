@@ -72,6 +72,7 @@ export async function CollectionView({
       <BoxesHome
         title={page ? "我的藏品" : "我的盒子"}
         boxes={overview?.boxes ?? []}
+        boxSort={overview?.boxSort}
         unassigned={overview?.unassigned ?? { count: 0, preview: [] }}
         categories={categories.map((category) => ({ id: category.id, label: category.name }))}
         // 一件藏品都没有、也没在搜索筛选时，没什么可搜的，搜索和筛选就不放

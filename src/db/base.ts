@@ -41,6 +41,10 @@ export const spaces = pgTable("spaces", {
   // 每个空间一个唯一的短名。自己的空间固定是 u-加用户编号：同一个人同时来两次，也只建得出一个
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
+  // 首页的盒子按什么排：manual 是手动排出来的顺序（默认），其余见 src/lib/areas/order.ts。
+  // 记在空间上：一个空间只有一个首页，盒子的清单就这一份。
+  // 自动排的也能挪，挪了之后看到的顺序就成了盒子自己的顺序，这一列跟着改成 manual（见 src/lib/areas/mutations.ts）
+  boxSort: text("box_sort").notNull().default("manual"),
   createdAt: createdAt(),
 });
 

@@ -1,7 +1,8 @@
 "use client";
 
 // 首页的格子（见 boxes-home.tsx）：盒子按顺序排开，“未装盒”的那一格夹在里面，最后固定一格“新建盒子”。
-// 整理时每个盒子能拖着排先后（见 sortable-box-tile.tsx），拖起来的那个跟着手指走。
+// 平时只是列出来。整理时（arrange）盒子下面带着管理的按钮，能拖着排先后（见 sortable-box-tile.tsx），
+// 拖起来的那个跟着手指走；盒子是按名称、最近新建自动排的也一样能拖（拖了就以拖完的顺序为准，见 use-box-order.ts）。
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { DndContext, DragOverlay, closestCenter } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy } from "@dnd-kit/sortable";
@@ -19,38 +20,8 @@ interface GridProps {
   onNew: () => void;
 }
 
-/** 平时的格子。 */
-export function BoxGrid({ shown, unassigned, onNew }: GridProps) {
-  return (
-    <ul className={boxesGridClass}>
-      {shown.map((box) => (
-        <li key={box.id} className="flex flex-col">
-          <BoxTile data={box} href={boxHref(box.id)} />
-        </li>
-      ))}
-      <UnassignedTile unassigned={unassigned} />
-      <li className="flex flex-col">
-        <NewBoxTile onClick={onNew} />
-      </li>
-    </ul>
-  );
-}
-
-/** 整理时的格子：和平时排得一样，但盒子能拖着排先后，拖起来的那个跟着手指走。 */
-export function SortableBoxGrid({
-  shown,
-  unassigned,
-  onNew,
-  sensors,
-  activeBox,
-  overlayWidth,
-  onDragStart,
-  onDragEnd,
-  onDragCancel,
-  onShift,
-  onRename,
-  onDelete,
-}: GridProps & {
+/** 整理时要的那几样：盒子下面的按钮，和拖着排先后用的。 */
+interface ArrangeProps {
   sensors: Sensors;
   // 正拖着的那个盒子
   activeBox: HomeBox | undefined;
@@ -61,38 +32,60 @@ export function SortableBoxGrid({
   onShift: (boxId: string, direction: -1 | 1) => void;
   onRename: (box: HomeBox) => void;
   onDelete: (box: HomeBox) => void;
-}) {
+}
+
+/**
+ * 首页的格子。平时（arrange 为 null）只是列出来；整理时盒子下面带着手柄、上移、下移、重命名、删除，
+ * 按住手柄能拖着排先后，拖起来的那个跟着手指走。
+ */
+export function HomeGrid({
+  shown,
+  unassigned,
+  onNew,
+  arrange,
+}: GridProps & { arrange: ArrangeProps | null }) {
+  const grid = (
+    <ul className={boxesGridClass}>
+      {shown.map((box, index) =>
+        arrange ? (
+          <SortableBoxTile
+            key={box.id}
+            box={box}
+            isFirst={index === 0}
+            isLast={index === shown.length - 1}
+            onShift={(direction) => arrange.onShift(box.id, direction)}
+            onRename={() => arrange.onRename(box)}
+            onDelete={() => arrange.onDelete(box)}
+          />
+        ) : (
+          <li key={box.id} className="flex flex-col">
+            <BoxTile data={box} href={boxHref(box.id)} />
+          </li>
+        ),
+      )}
+      <UnassignedTile unassigned={unassigned} />
+      <li className="flex flex-col">
+        <NewBoxTile onClick={onNew} />
+      </li>
+    </ul>
+  );
+  if (!arrange) return grid;
+
   return (
     <DndContext
-      sensors={sensors}
+      sensors={arrange.sensors}
       collisionDetection={closestCenter}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      onDragCancel={onDragCancel}
+      onDragStart={arrange.onDragStart}
+      onDragEnd={arrange.onDragEnd}
+      onDragCancel={arrange.onDragCancel}
     >
       <SortableContext items={shown.map((box) => box.id)} strategy={rectSortingStrategy}>
-        <ul className={boxesGridClass}>
-          {shown.map((box, index) => (
-            <SortableBoxTile
-              key={box.id}
-              box={box}
-              isFirst={index === 0}
-              isLast={index === shown.length - 1}
-              onShift={(direction) => onShift(box.id, direction)}
-              onRename={() => onRename(box)}
-              onDelete={() => onDelete(box)}
-            />
-          ))}
-          <UnassignedTile unassigned={unassigned} />
-          <li className="flex flex-col">
-            <NewBoxTile onClick={onNew} />
-          </li>
-        </ul>
+        {grid}
       </SortableContext>
       <DragOverlay dropAnimation={{ duration: 160 }}>
-        {activeBox && (
-          <DraggedTile width={overlayWidth}>
-            <BoxTile data={activeBox} href={boxHref(activeBox.id)} />
+        {arrange.activeBox && (
+          <DraggedTile width={arrange.overlayWidth}>
+            <BoxTile data={arrange.activeBox} href={boxHref(arrange.activeBox.id)} />
           </DraggedTile>
         )}
       </DragOverlay>

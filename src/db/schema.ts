@@ -219,7 +219,8 @@ export const areas = pgTable(
     name: text("name").notNull(),
     // 盒子在首页上从上到下、从左到右的顺序
     sortOrder: integer("sort_order").notNull().default(0),
-    // 盒里的藏品按什么排：manual 是手动拖出来的顺序，其余和搜索结果的排序一样，见 src/lib/areas/order.ts
+    // 盒里的藏品按什么排：manual 是手动拖出来的顺序，其余和搜索结果的排序一样，见 src/lib/areas/order.ts。
+    // 自动排的也能挪：挪了之后看到的顺序就成了它自己的顺序，这一列跟着改成 manual（见 src/lib/areas/mutations.ts）
     sort: text("sort").notNull().default("manual"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

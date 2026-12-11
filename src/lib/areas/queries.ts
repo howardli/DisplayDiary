@@ -3,24 +3,56 @@ import "server-only";
 // 表、列和函数的名字里还是 area（以前叫“展示区”），界面上一律叫盒子。改动在 mutations.ts。
 import { and, asc, count, desc, eq, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
 import { db } from "../../db/index.ts";
+import { spaces } from "../../db/base.ts";
 import { areas, items, type Area } from "../../db/schema.ts";
 import { TemplateSet } from "../templates/model.ts";
 import { listTemplates } from "../templates/queries.ts";
 import { SORT_KEYS, type ItemCard, type SortKey } from "../items/types.ts";
 import { BOX_ID } from "./links.ts";
-import { isAreaSort, type AreaSort } from "./order.ts";
+import { isAreaSort, isBoxSort, type AreaSort, type BoxSort } from "./order.ts";
 import { cardQuery, sortItems, toCard, type CardRow } from "../items/queries/cards.ts";
+import { byTitle } from "../items/queries/sql.ts";
 import { firstParam } from "../items/filters.ts";
 
 export type AreaOption = Pick<Area, "id" | "name" | "sort">;
 
-/** 盒子的清单，按在首页上的先后顺序。 */
-export async function listAreas(spaceId: string): Promise<AreaOption[]> {
-  return db
+/**
+ * 这个空间定的首页盒子按什么排（记在 spaces.box_sort，见 src/lib/areas/order.ts）。
+ * 库里记的值认不出来时（比如以后改了取值）当手动排列。
+ */
+export async function boxSortOf(
+  executor: Pick<typeof db, "select">,
+  spaceId: string,
+): Promise<BoxSort> {
+  const [row] = await executor
+    .select({ boxSort: spaces.boxSort })
+    .from(spaces)
+    .where(eq(spaces.id, spaceId))
+    .limit(1);
+  return row && isBoxSort(row.boxSort) ? row.boxSort : "manual";
+}
+
+/**
+ * 盒子的先后：手动排列的按排出来的先后；自动排的按最近新建，或者名称（和藏品用的是同一条拼音规则）。
+ * 每一种最后都再按顺序号、名字排一遍：排成一样的时候先后也是固定的。看到的是哪一个顺序，
+ * 挪动时记下来的就是那一个（见 mutations.ts 的 freezeBoxOrder）。
+ */
+export const boxOrderOf = (sort: BoxSort): SQL[] => {
+  if (sort === "title") return [byTitle(areas.name), asc(areas.sortOrder), asc(areas.name)];
+  if (sort === "recent") return [desc(areas.createdAt), asc(areas.sortOrder), asc(areas.name)];
+  return [asc(areas.sortOrder), asc(areas.name)];
+};
+
+const areasIn = (spaceId: string, sort: BoxSort) =>
+  db
     .select({ id: areas.id, name: areas.name, sort: areas.sort })
     .from(areas)
     .where(eq(areas.spaceId, spaceId))
-    .orderBy(asc(areas.sortOrder), asc(areas.name));
+    .orderBy(...boxOrderOf(sort));
+
+/** 盒子的清单，按首页上的先后：这个空间定了按什么排就按那个排（见 src/lib/areas/order.ts 的 BOX_SORTS）。 */
+export async function listAreas(spaceId: string): Promise<AreaOption[]> {
+  return areasIn(spaceId, await boxSortOf(db, spaceId));
 }
 
 // 首页的盒子卡片上，每个盒子露出排在最前面的几件
@@ -36,6 +68,8 @@ interface BoxSummary {
 }
 
 export interface BoxesOverview {
+  // 首页的盒子按什么排（见 src/lib/areas/order.ts 的 BOX_SORTS）。首页上的“排序”下拉框照它显示
+  boxSort: BoxSort;
   boxes: BoxSummary[];
   // 还没放进任何盒子的藏品：几件，和露出来的那几件
   unassigned: { count: number; preview: ItemCard[] };
@@ -51,11 +85,20 @@ export interface BoxView {
 }
 
 // 库里记的排序方式认不出来时（比如以后改了取值），当手动排列
-const sortOf = (area: AreaOption): AreaSort => (isAreaSort(area.sort) ? area.sort : "manual");
+export const sortOf = (area: Pick<Area, "sort">): AreaSort =>
+  isAreaSort(area.sort) ? area.sort : "manual";
 
-/** 盒子里的卡片按什么排：手动排列的按拖出来的位置，其余的和搜索结果用同一套排序。 */
-const orderOf = (sort: AreaSort): SQL[] =>
-  sort === "manual" ? [asc(items.position), desc(items.createdAt)] : sortItems(sort);
+/**
+ * 盒子里的卡片按什么排：手动排列的按拖出来的位置，其余的和搜索结果用同一套排序。
+ * 每一种最后都再按位置、录入先后、编号排一遍：自动排的会排成一样的（同名的、同一刻录入的）也有个固定的先后。
+ * 看到的是哪一个顺序，挪动时记下来的就是那一个（见 mutations.ts 的 freezeItemOrder）。
+ */
+export const orderOf = (sort: AreaSort): SQL[] => [
+  ...(sort === "manual" ? [] : sortItems(sort)),
+  asc(items.position),
+  desc(items.createdAt),
+  asc(items.id),
+];
 
 /**
  * 这几个盒子里各自排在最前面的几件。
@@ -93,9 +136,13 @@ export async function listBoxesOverview(
   spaceId: string,
   sort: SortKey,
 ): Promise<BoxesOverview> {
-  const areaRows = await listAreas(spaceId);
-  // 卡片上的角标和副标题要按模板算
-  const templates = new TemplateSet(await listTemplates(spaceId));
+  // 盒子按什么排记在空间上，先读出来才知道清单怎么排。卡片上的角标和副标题要按模板算
+  const boxSort = await boxSortOf(db, spaceId);
+  const [areaRows, templateRows] = await Promise.all([
+    areasIn(spaceId, boxSort),
+    listTemplates(spaceId),
+  ]);
+  const templates = new TemplateSet(templateRows);
 
   // 同一种排序的盒子一次查出来
   const manualIds = areaRows.flatMap((area) => (sortOf(area) === "manual" ? [area.id] : []));
@@ -141,6 +188,7 @@ export async function listBoxesOverview(
   };
 
   return {
+    boxSort,
     boxes,
     unassigned,
     total: boxes.reduce((sum, box) => sum + box.count, 0) + unassigned.count,

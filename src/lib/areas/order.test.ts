@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { AREA_SORT_LABELS, AREA_SORTS, insertAt, isAreaSort } from "./order.ts";
+import {
+  AREA_SORT_LABELS,
+  AREA_SORTS,
+  BOX_SORT_LABELS,
+  BOX_SORTS,
+  insertAt,
+  isAreaSort,
+  isBoxSort,
+} from "./order.ts";
 
 describe("盒子里的卡片按什么排", () => {
   it("只有这几种，别的值不认", () => {
@@ -19,6 +27,25 @@ describe("盒子里的卡片按什么排", () => {
       acquired: "最近入手",
       title: "名称",
     });
+  });
+});
+
+describe("首页的盒子按什么排", () => {
+  it("只有这几种，别的值不认", () => {
+    expect(BOX_SORTS).toEqual(["manual", "recent", "title"]);
+    for (const sort of BOX_SORTS) expect(isBoxSort(sort), sort).toBe(true);
+    // 盒子没有“入手”这回事，盒子里藏品的那几种不能照搬
+    expect(isBoxSort("acquired")).toBe(false);
+    expect(isBoxSort("")).toBe(false);
+    expect(isBoxSort(undefined)).toBe(false);
+    expect(isBoxSort(null)).toBe(false);
+  });
+
+  it("每一种都有一个给人看的名字，“手动排列”和“名称”叫得和盒子里的一样", () => {
+    expect(Object.keys(BOX_SORT_LABELS).sort()).toEqual([...BOX_SORTS].sort());
+    expect(BOX_SORT_LABELS).toEqual({ manual: "手动排列", recent: "最近新建", title: "名称" });
+    expect(BOX_SORT_LABELS.manual).toBe(AREA_SORT_LABELS.manual);
+    expect(BOX_SORT_LABELS.title).toBe(AREA_SORT_LABELS.title);
   });
 });
 

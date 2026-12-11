@@ -1,30 +1,27 @@
 "use client";
 
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import type { DragEndEvent } from "@dnd-kit/core";
-import {
-  createAreaAction,
-  deleteAreaAction,
-  moveAreaAction,
-  renameAreaAction,
-} from "@/lib/areas/actions";
-import { insertAt } from "@/lib/areas/order";
+import { createAreaAction, deleteAreaAction, renameAreaAction } from "@/lib/areas/actions";
+import { BOX_SORT_LABELS, BOX_SORTS, type BoxSort } from "@/lib/areas/order";
 import { CollectionTop } from "@/components/shared/page-bits";
+import { NativeSelect } from "@/components/ui/native-select";
 import type { BoxTileData, HomeBox } from "./box-tile";
 import { ArrangeBar, ArrangeButton } from "./arrange-bits";
-import { BoxGrid, SortableBoxGrid } from "./home-box-grid";
+import { HomeGrid } from "./home-box-grid";
 import { DeleteBoxDialog, NewBoxDialog, RenameBoxDialog } from "./box-dialogs";
-import { useArranging } from "./use-arranging";
+import { useBoxOrder } from "./use-box-order";
 
 interface BoxesHomeProps {
   title: string;
   boxes: HomeBox[];
+  // 首页的盒子按什么排（见 src/lib/areas/order.ts 的 BOX_SORTS）。没给就是手动排列
+  boxSort?: BoxSort;
   // 还没放进任何盒子的藏品。没有就不占一格
   unassigned: { count: number; preview: BoxTileData["preview"] };
   categories: { id: string; label: string }[];
   // 顶上那一行里的搜索和筛选。一件藏品都没有时是 null
   toolbar: ReactNode;
-  // 搜索或者筛选时的平铺列表。有它就不显示盒子，也没有整理。
+  // 搜索或者筛选时的平铺列表。有它就不显示盒子，也没有排序和整理。
   // 它和盒子放在同一个壳里，搜索那一行在两种情况下是同一个，换了条件开着的那一块才不会重新画一遍
   flat?: ReactNode;
 }
@@ -37,62 +34,57 @@ type DialogState =
 
 /**
  * 首页：一个个盒子排成格子，点开一个就是它里面的东西。最后固定一格“新建盒子”。
- * 平时只是把盒子列出来；点“整理”之后可以拖着排盒子的先后，也可以上移、下移、重命名、删除。
+ * 平时只是把盒子列出来，按“排序”选的方式排：手动排列（默认）、最近新建或者名称。
+ * 点“整理”之后可以重命名、删除，也能按住手柄拖着排盒子的先后，或者上移、下移；盒子是自动排的也一样能拖，
+ * 拖了之后看到的顺序加上这一下就成了新的顺序，排序改成手动排列（见 use-box-order.ts）。
  * 盒子里面藏品的顺序不在这儿管，进到那个盒子里整理。
  */
-export function BoxesHome({ title, boxes, unassigned, categories, toolbar, flat }: BoxesHomeProps) {
+export function BoxesHome({
+  title,
+  boxes,
+  boxSort = "manual",
+  unassigned,
+  categories,
+  toolbar,
+  flat,
+}: BoxesHomeProps) {
   // 刚改过的名字先记在这儿，服务器把新名字送回来之前先这么显示
   const [names, setNames] = useState<Record<string, string>>({});
   const [dialog, setDialog] = useState<DialogState>(null);
 
   const {
     shown: ordered,
-    order,
     activeId,
     overlayWidth,
     saving,
     arranging,
     sensors,
-    latest,
+    sort,
     startArranging,
     stopArranging: stop,
     setOrder,
-    resetOrder,
-    finishDrag,
+    changeSort,
     handleDragStart,
-    dispatch,
+    handleDragEnd,
+    handleDragCancel,
+    shift,
     runAction,
-  } = useArranging(boxes, () => setNames({}));
+  } = useBoxOrder(boxes, boxSort, () => setNames({}));
   const shown = ordered.map((box) => ({ ...box, name: names[box.id] ?? box.name }));
   const activeBox = shown.find((box) => box.id === activeId);
   // 搜索、筛选时是平铺的列表，没有盒子可整理
   const active = arranging && flat === undefined;
 
-  // 上下移一格
-  const shift = (boxId: string, direction: -1 | 1) => {
-    const index = order.indexOf(boxId);
-    if (index < 0) return;
-    const target = Math.max(0, Math.min(index + direction, order.length - 1));
-    if (target === index) return;
-    setOrder(() => insertAt(order, boxId, target));
-    dispatch(() => moveAreaAction(boxId, target));
-  };
-
-  // 落在哪个盒子上，就排到它的位置上
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    finishDrag();
-    if (!over || over.id === active.id) return;
-    const id = String(active.id);
-    const order = latest.current.map((box) => box.id);
-    const target = order.indexOf(String(over.id));
-    if (target < 0) return;
-    setOrder(() => insertAt(order, id, target));
-    dispatch(() => moveAreaAction(id, target));
-  };
-  const handleDragCancel = () => {
-    finishDrag();
-    resetOrder();
-  };
+  // 盒子不到两个就没有先后可排，“排序”不用放
+  const showSort = flat === undefined && boxes.length > 1;
+  // “排序”的下拉框。电脑上放在顶上那一行；手机上那一行放不下，放在整理时提示那一段话的开头，和文字排在同一行。
+  // 放在提示里时它比一行字高，上下各让出去一点（-my-2），那一行的高度基本不变
+  const sortControl = (className: string) =>
+    showSort ? (
+      <div className={className}>
+        <BoxSortSelect sort={sort} onChange={changeSort} />
+      </div>
+    ) : null;
 
   // 操作都已经存完了，本地记的顺序放掉；刚改过的名字也一样，服务器送回来的是什么就显示什么
   const stopArranging = () => {
@@ -104,10 +96,11 @@ export function BoxesHome({ title, boxes, unassigned, categories, toolbar, flat 
     <>
       <ArrangeBar active={active}>
         <CollectionTop title={title} toolbar={toolbar}>
-          {flat === undefined && (
-            <div className="ml-auto flex shrink-0 items-center">
-              {/* 整理的时候即使把盒子全删光了，也要留着这个按钮，不然退不出整理状态 */}
-              {(active || boxes.length > 0) && (
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {sortControl("hidden sm:block")}
+            {/* 整理的时候即使把盒子全删光了，也要留着这个按钮，不然退不出整理状态 */}
+            {flat === undefined &&
+              (active || boxes.length > 0) && (
                 <ArrangeButton
                   active={active}
                   saving={saving}
@@ -115,53 +108,42 @@ export function BoxesHome({ title, boxes, unassigned, categories, toolbar, flat 
                   onStop={stopArranging}
                 />
               )}
-            </div>
-          )}
+          </div>
         </CollectionTop>
       </ArrangeBar>
 
       {active && (
-        <p
-          role="status"
-          className="rounded-2xl bg-gold/10 px-4 py-2.5 text-sm leading-relaxed text-muted-foreground"
-        >
-          按住手柄拖动可以排盒子的先后；要挪动盒子里的藏品，进到那个盒子里整理。
-        </p>
+        <ArrangeHint sort={sort}>
+          {sortControl("-my-2 me-1 inline-block sm:hidden")}
+        </ArrangeHint>
       )}
 
-      {/* 录入只能在盒子里进行，所以先得有一个盒子。下面紧接着就是“新建盒子”那一格 */}
-      {boxes.length === 0 && unassigned.count === 0 && flat === undefined && (
-        <div className="flex flex-col items-center gap-3 rounded-3xl bg-foreground/[0.03] px-6 py-12 text-center">
-          <p className="font-serif text-2xl">还没有盒子</p>
-          <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-            先建一个盒子，再把喜欢的小物收进去。点开盒子，里面就能录入。
-          </p>
-        </div>
-      )}
+      {/* 录入只能在盒子里进行，所以先得有一个盒子 */}
+      {boxes.length === 0 && unassigned.count === 0 && flat === undefined && <EmptyHome />}
 
-      {flat ??
-        (active ? (
-          <SortableBoxGrid
-            shown={shown}
-            unassigned={unassigned}
-            onNew={() => setDialog({ kind: "new" })}
-            sensors={sensors}
-            activeBox={activeBox}
-            overlayWidth={overlayWidth}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-            onDragCancel={handleDragCancel}
-            onShift={shift}
-            onRename={(box) => setDialog({ kind: "rename", box })}
-            onDelete={(box) => setDialog({ kind: "delete", box })}
-          />
-        ) : (
-          <BoxGrid
-            shown={shown}
-            unassigned={unassigned}
-            onNew={() => setDialog({ kind: "new" })}
-          />
-        ))}
+      {flat ?? (
+        <HomeGrid
+          shown={shown}
+          unassigned={unassigned}
+          onNew={() => setDialog({ kind: "new" })}
+          // 整理时才带着整理要的那几样
+          arrange={
+            active
+              ? {
+                  sensors,
+                  activeBox,
+                  overlayWidth,
+                  onDragStart: handleDragStart,
+                  onDragEnd: handleDragEnd,
+                  onDragCancel: handleDragCancel,
+                  onShift: shift,
+                  onRename: (box) => setDialog({ kind: "rename", box }),
+                  onDelete: (box) => setDialog({ kind: "delete", box }),
+                }
+              : null
+          }
+        />
+      )}
 
       <HomeBoxDialogs
         dialog={dialog}
@@ -174,6 +156,68 @@ export function BoxesHome({ title, boxes, unassigned, categories, toolbar, flat 
         runAction={runAction}
       />
     </>
+  );
+}
+
+/** 一件藏品、一个盒子都没有时首页上的那一段：让人先建一个盒子。录入只能在盒子里进行，所以先得有一个盒子。 */
+function EmptyHome() {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-3xl bg-foreground/[0.03] px-6 py-12 text-center">
+      <p className="font-serif text-2xl">还没有盒子</p>
+      <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+        先建一个盒子，再把喜欢的小物收进去。点开盒子，里面就能录入。
+      </p>
+    </div>
+  );
+}
+
+/**
+ * 整理时顶上的那一段话：怎么拖；盒子是自动排的时候多说明一句，拖了之后以拖完的顺序为准。
+ * 手机上顶上那一行放不下“排序”，它排在 children 里、这段话的开头；电脑上没有，它在顶上那一行。
+ */
+function ArrangeHint({
+  sort,
+  children,
+}: {
+  sort: BoxSort;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      role="status"
+      className="rounded-2xl bg-gold/10 px-4 py-2.5 text-sm leading-relaxed text-muted-foreground"
+    >
+      {children}
+      <span>
+        {sort === "manual"
+          ? "按住手柄拖动可以排盒子的先后；要挪动盒子里的藏品，进到那个盒子里整理。"
+          : `盒子现在按「${BOX_SORT_LABELS[sort]}」排。按住手柄拖动可以调先后，拖了之后就按拖完的顺序排（排序改成「手动排列」）；要挪动盒子里的藏品，进到那个盒子里整理。`}
+      </span>
+    </div>
+  );
+}
+
+/** 首页的“排序”下拉框：盒子按手动排列（默认，就是拖出来的先后）、最近新建或者名称排。看起来就是一行文字，点开才选。 */
+function BoxSortSelect({
+  sort,
+  onChange,
+}: {
+  sort: BoxSort;
+  onChange: (next: BoxSort) => void;
+}) {
+  return (
+    <NativeSelect
+      quiet
+      aria-label="盒子的排序"
+      value={sort}
+      onChange={(event) => onChange(event.target.value as BoxSort)}
+    >
+      {BOX_SORTS.map((value) => (
+        <option key={value} value={value}>
+          {BOX_SORT_LABELS[value]}
+        </option>
+      ))}
+    </NativeSelect>
   );
 }
 

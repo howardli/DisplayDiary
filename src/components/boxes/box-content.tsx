@@ -1,7 +1,7 @@
 "use client";
 
 // 盒子页面中间的那一块（见 box-page.tsx）：平时按网格或者陈列架排着；整理时每张卡片下面带“移到…”，
-// 能拖着排的盒子（手动排列的）还带手柄。搜索、筛选时换成外面给的平铺列表。
+// 有自己顺序的盒子（手动排的、自动排的）还带手柄，能拖着排。搜索、筛选时换成外面给的平铺列表。
 import type { ReactNode } from "react";
 import {
   DndContext,
@@ -31,7 +31,7 @@ export interface BoxCard {
 
 /**
  * 盒子里的那几件，按现在的情况给一块内容：搜索、筛选时是平铺的列表（flat）；
- * 空盒子是一句说明；平时按网格或者陈列架排着；整理时卡片下带“移到…”，手动排列的盒子还能拖着排。
+ * 空盒子是一句说明；平时按网格或者陈列架排着；整理时卡片下带“移到…”，有自己顺序的盒子还能拖着排。
  */
 export function BoxContent({
   flat,
@@ -54,7 +54,7 @@ export function BoxContent({
   shown: BoxCard[];
   // 正在整理
   active: boolean;
-  // 能拖着排顺序的只有手动排列的盒子
+  // 能不能拖着排顺序：有自己顺序的盒子才能（手动排的、自动排的都算），未装盒不能
   sortable: boolean;
   view: "grid" | "shelf";
   // 是不是一个真的盒子（不是“未装盒”）
@@ -111,7 +111,7 @@ export function BoxContent({
       </DndContext>
     );
   } else if (active) {
-    // 未装盒和自动排的盒子里位置说了不算，只有“移到…”
+    // 未装盒没有自己的顺序，位置说了不算，只有“移到…”
     content = (
       <TileGrid plan={plan}>
         {shown.map((card) => (
