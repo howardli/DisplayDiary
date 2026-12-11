@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, useTransition, type RefObject } from "reac
 import { useRouter } from "next/navigation";
 import {
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   type DragStartEvent,
@@ -118,9 +119,13 @@ export function useArranging<T extends { id: string }>(
     startTransition(() => runAction(work));
   };
 
-  // 手柄按住拖动超过 6 像素才算拖，轻轻点一下不会误触发
+  // 整张卡片（盒子格子）就是把手，所以什么时候算“在拖”要分鼠标和手指。
+  // 鼠标：按住挪过 6 像素才算拖。卡片还是链接，不挪、只是点一下的话照样点开详情，不会误触发。
+  // 手指：按住不动一小会儿（长按）才算拖。一按上去就滑动的是滚页面，不是拖（见 arrange-bits.tsx 的 touch-manipulation）；
+  // 长按之后拖动库自己会拦住页面的滚动，手指怎么挪卡片就怎么走
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 

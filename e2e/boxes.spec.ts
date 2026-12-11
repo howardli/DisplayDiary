@@ -40,7 +40,7 @@ const anyTile = (page: Page) =>
   page.getByRole("main").getByRole("link", { name: /，(\d+ 件|还是空的)$/ });
 const tile = (page: Page, name: string) =>
   page.getByRole("main").getByRole("link", { name: tileName(name) });
-// 整理时盒子卡片外面是一个列表项，手柄和管理按钮都在里面
+// 整理时盒子卡片外面是一个列表项，管理的按钮都在里面
 const tileItem = (page: Page, name: string) =>
   page.getByRole("listitem").filter({ has: page.getByRole("link", { name: tileName(name) }) });
 
@@ -74,6 +74,11 @@ const cardOf = (page: Page, title: string) =>
   page
     .getByRole("listitem")
     .filter({ has: page.getByRole("link", { name: title, exact: true }) });
+
+// 整理时整张卡片（首页的一格盒子）就是拖着排顺序的把手：按住它就能拖，不用去找别的小图标。
+// 拖动库给这一层标了 aria-roledescription="sortable"。平时没有；未装盒没有自己的顺序，也没有
+const sortableIn = (item: Locator) => item.locator('[aria-roledescription="sortable"]');
+const sortables = (page: Page) => page.locator('main [aria-roledescription="sortable"]');
 
 // 首页上盒子的先后（读出来的名字，按先后）
 const tileOrder = (page: Page) =>
@@ -159,24 +164,28 @@ async function unbox(title: string) {
   }
 }
 
-// 等拖动真正开始：原来位置上的卡片会变淡。
-async function waitForDragStart(page: Page, title: string) {
-  const dragged = page.locator("li.opacity-30").filter({
-    has: page.getByRole("link", { name: title, exact: true }),
-  });
+// 拖起来之后，原来位置上的那一项会变淡。按这个等拖动真正开始。
+// filter 里要从列表项里面找，不能带上 main
+const draggedCard = (page: Page, title: string) =>
+  page
+    .locator("li.opacity-30")
+    .filter({ has: page.getByRole("link", { name: title, exact: true }) });
+const draggedTile = (page: Page, name: string) =>
+  page.locator("li.opacity-30").filter({ has: page.getByRole("link", { name: tileName(name) }) });
+async function waitForDragStart(dragged: Locator) {
   await expect.poll(() => dragged.count(), { timeout: 5000 }).toBeGreaterThan(0);
 }
 
-// 用鼠标把一张卡片拖到另一张卡片的位置上。同一个盒子里才能这样拖；去别的盒子用“移到…”。
+// 用鼠标按住整张卡片，把它拖到另一张卡片的位置上。同一个盒子里才能这样拖；去别的盒子用“移到…”。
 async function dragCard(page: Page, fromTitle: string, toTitle: string) {
-  const handle = cardOf(page, fromTitle).getByRole("button", { name: "拖动调整顺序" });
+  const card = sortableIn(cardOf(page, fromTitle));
   const target = cardOf(page, toTitle).getByRole("link").first();
-  await handle.scrollIntoViewIfNeeded();
+  await card.scrollIntoViewIfNeeded();
   await target.scrollIntoViewIfNeeded();
-  await expect(handle).toBeInViewport();
+  await expect(card).toBeInViewport();
   await expect(target).toBeInViewport();
 
-  const from = await handle.boundingBox();
+  const from = await card.boundingBox();
   const to = await target.boundingBox();
   if (!from || !to) throw new Error("找不到拖动的起点或终点");
 
@@ -186,45 +195,40 @@ async function dragCard(page: Page, fromTitle: string, toTitle: string) {
   await page.mouse.down();
   // 先挪一小段，告诉拖动库这确实是在拖
   await page.mouse.move(startX + 14, startY + 14, { steps: 4 });
-  await waitForDragStart(page, fromTitle);
+  await waitForDragStart(draggedCard(page, fromTitle));
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 15 });
   await page.mouse.up();
 }
 
-// 用真实的触摸事件拖动：按下、移动、抬起。
-async function touchDrag(page: Page, fromTitle: string, toTitle: string) {
-  const handle = cardOf(page, fromTitle).getByRole("button", { name: "拖动调整顺序" });
-  const target = cardOf(page, toTitle).getByRole("link").first();
-  await handle.scrollIntoViewIfNeeded();
-  await expect(handle).toBeInViewport();
-  await expect(target).toBeInViewport();
-  const from = await handle.boundingBox();
-  const to = await target.boundingBox();
-  if (!from || !to) throw new Error("找不到拖动的起点或终点");
-
-  const startX = from.x + from.width / 2;
-  const startY = from.y + from.height / 2;
-  const endX = to.x + to.width / 2;
-  const endY = to.y + to.height / 2;
+/**
+ * 发一组真实的触摸事件：在 from 按下，按住不动 holdMs 这么久（长按），再分 steps 步挪到 to，抬起。
+ * checkpoint 在挪到一半和挪完时各调用一次：手指还按着，看得见这一刻有没有卡片被拿起来。
+ */
+async function touchGesture(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  { holdMs = 0, steps = 16, checkpoint }: { holdMs?: number; steps?: number; checkpoint?: () => Promise<void> } = {},
+) {
   const cdp = await page.context().newCDPSession(page);
   try {
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchStart",
-      touchPoints: [{ x: startX, y: startY }],
+      touchPoints: [{ x: from.x, y: from.y }],
     });
-    const steps = 16;
+    if (holdMs > 0) await page.waitForTimeout(holdMs);
     for (let i = 1; i <= steps; i++) {
       await cdp.send("Input.dispatchTouchEvent", {
         type: "touchMove",
         touchPoints: [
           {
-            x: startX + ((endX - startX) * i) / steps,
-            y: startY + ((endY - startY) * i) / steps,
+            x: from.x + ((to.x - from.x) * i) / steps,
+            y: from.y + ((to.y - from.y) * i) / steps,
           },
         ],
       });
       await page.waitForTimeout(30);
-      if (i === 4) await waitForDragStart(page, fromTitle);
+      if (i === Math.floor(steps / 2) || i === steps) await checkpoint?.();
     }
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   } finally {
@@ -232,17 +236,53 @@ async function touchDrag(page: Page, fromTitle: string, toTitle: string) {
   }
 }
 
+// 手指一按上去就往上滑，没有长按。这是在滚页面，不是拖：滑到一半也没有卡片被拿起来
+// （卡片上按住就滑还能滚页面，见 arrange-bits.tsx 的 dragSurfaceClass）
+async function swipeUp(page: Page, title: string) {
+  const card = sortableIn(cardOf(page, title));
+  await card.scrollIntoViewIfNeeded();
+  const from = await card.boundingBox();
+  if (!from) throw new Error("找不到滑动的起点");
+  const x = from.x + from.width / 2;
+  const y = from.y + from.height / 2;
+  await touchGesture(page, { x, y }, { x, y: y - 200 }, {
+    steps: 8,
+    checkpoint: async () => {
+      await expect(page.locator("li.opacity-30")).toHaveCount(0);
+    },
+  });
+}
+
+// 用手指把一项（卡片，或者首页的一格盒子）拖到另一项的位置上：按住不动一会儿（长按），拖动才开始。
+// dragged 是被拖的那一项拖起来之后会变淡的列表项，按它等拖动真正开始。
+async function touchDrag(page: Page, item: Locator, target: Locator, dragged: Locator) {
+  await item.scrollIntoViewIfNeeded();
+  await expect(item).toBeInViewport();
+  const from = await item.boundingBox();
+  const to = await target.boundingBox();
+  if (!from || !to) throw new Error("找不到拖动的起点或终点");
+
+  const startX = from.x + from.width / 2;
+  const startY = from.y + from.height / 2;
+  const endX = to.x + to.width / 2;
+  const endY = to.y + to.height / 2;
+  await touchGesture(page, { x: startX, y: startY }, { x: endX, y: endY }, {
+    holdMs: 400,
+    checkpoint: () => waitForDragStart(dragged),
+  });
+}
+
 // 在首页上把一个盒子拖到另一个盒子的位置上。
 async function dragTile(page: Page, fromName: string, toName: string) {
-  const handle = tileItem(page, fromName).getByRole("button", { name: "拖动调整顺序" });
+  const fromTile = sortableIn(tileItem(page, fromName));
   const target = tile(page, toName);
-  // 刚挪过位置的话，格子还在滑到新位置的动画里。等手柄停稳了再按，不然按下去时它已经不在了
+  // 刚挪过位置的话，格子还在滑到新位置的动画里。等它停稳了再按，不然按下去时它已经不在了
   await expect
     .poll(
       async () => {
-        const before = await handle.boundingBox();
+        const before = await fromTile.boundingBox();
         await page.waitForTimeout(200);
-        const after = await handle.boundingBox();
+        const after = await fromTile.boundingBox();
         return Boolean(
           before &&
             after &&
@@ -254,7 +294,7 @@ async function dragTile(page: Page, fromName: string, toName: string) {
     )
     .toBe(true);
 
-  const from = await handle.boundingBox();
+  const from = await fromTile.boundingBox();
   const to = await target.boundingBox();
   if (!from || !to) throw new Error("找不到拖动的起点或终点");
 
@@ -263,11 +303,8 @@ async function dragTile(page: Page, fromName: string, toName: string) {
   await page.mouse.move(startX, startY);
   await page.mouse.down();
   await page.mouse.move(startX + 14, startY + 14, { steps: 4 });
-  // 拖动真正开始后，原来位置上的盒子会变淡。filter 里要从列表项里面找，不能带上 main
-  const dragged = page
-    .locator("li.opacity-30")
-    .filter({ has: page.getByRole("link", { name: tileName(fromName) }) });
-  await expect.poll(() => dragged.count(), { timeout: 5000 }).toBeGreaterThan(0);
+  // 拖动真正开始后，原来位置上的盒子会变淡
+  await waitForDragStart(draggedTile(page, fromName));
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 15 });
   await page.mouse.up();
 }
@@ -397,7 +434,13 @@ test("盒子里拖动卡片调整顺序，刷新后保持", async ({ page }) => 
 
   await page.getByRole("button", { name: "完成整理" }).click();
   await expect(page.getByRole("button", { name: "整理", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "拖动调整顺序" })).toHaveCount(0);
+  await expect(sortables(page)).toHaveCount(0);
+
+  // 整理时卡片还是链接：不拖、只是点一下，照样点开详情
+  await openBox(page, BOX);
+  await page.getByRole("button", { name: "整理", exact: true }).click();
+  await cardOf(page, GAME(1)).getByRole("link").click();
+  await expect(page).toHaveURL(ITEM_URL);
 
   // 顺序是存下来的，刷新之后还在
   await openBox(page, BOX);
@@ -433,13 +476,27 @@ test("手机上用“移到…”和手指拖动", async ({ page }) => {
 
     await openBox(mobile, BOX);
     await mobile.getByRole("button", { name: "整理", exact: true }).tap();
+    // 手机上要长按才能拖，提示里也这么说
+    await expect(mobile.getByRole("status").filter({ hasText: "长按卡片拖动" })).toBeVisible();
+
+    // 一按上去就滑动是滚页面，不是拖：页面滚起来了，滑的过程中没有卡片被拿起来，顺序也没变
+    const beforeSwipe = own(await titlesIn(mobile));
+    await mobile.evaluate(() => window.scrollTo(0, 0));
+    await swipeUp(mobile, ALBUM(2));
+    await expect.poll(() => mobile.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    expect(own(await titlesIn(mobile))).toEqual(beforeSwipe);
 
     // “本盒最后”
     await cardOf(mobile, ALBUM(1)).getByRole("combobox", { name: "移到…" }).selectOption("end");
     await expect.poll(async () => own(await titlesIn(mobile))).toEqual([GAME(1), ALBUM(2), ALBUM(1)]);
 
-    // 手指按住手柄拖动：“专辑 1”拖到“游戏 1”上，回到前面
-    await touchDrag(mobile, ALBUM(1), GAME(1));
+    // 长按卡片再拖：“专辑 1”拖到“游戏 1”上，回到前面
+    await touchDrag(
+      mobile,
+      sortableIn(cardOf(mobile, ALBUM(1))),
+      cardOf(mobile, GAME(1)).getByRole("link").first(),
+      draggedCard(mobile, ALBUM(1)),
+    );
     await expect.poll(async () => own(await titlesIn(mobile))).toEqual([ALBUM(1), GAME(1), ALBUM(2)]);
 
     // 去别的盒子
@@ -507,12 +564,12 @@ test("每个盒子可以按最近录入、最近入手或者名称来排；排�
   await expect(sort).toHaveValue("title");
   expect(await order()).toEqual([T[3], T[1], T[2], T[4]]);
 
-  // 排好了也能拖：整理里有手柄，“移到…”里也有本盒最前、最后，提示说明拖了以后以拖完的顺序为准
+  // 排好了也能拖：整理时整张卡片能拖着走，“移到…”里也有本盒最前、最后，提示说明拖了以后以拖完的顺序为准
   await page.getByRole("button", { name: "整理", exact: true }).click();
   // 拖动库自己也会往页面上放一条给读屏软件的提示，所以按文字找
   const hint = (text: string) => page.getByRole("status").filter({ hasText: text });
   await expect(hint("这个盒现在按「名称」排")).toBeVisible();
-  await expect(page.getByRole("button", { name: "拖动调整顺序" }).first()).toBeVisible();
+  await expect(sortables(page).first()).toBeVisible();
   await expect(
     cardOf(page, T[1]).getByRole("combobox", { name: "移到…" }).getByRole("option", {
       name: "本盒最前",
@@ -525,7 +582,7 @@ test("每个盒子可以按最近录入、最近入手或者名称来排；排�
   await expect.poll(order).toEqual([T[4], T[3], T[1], T[2]]);
   await expect(sort).toHaveValue("manual");
   await expect(hint("这个盒现在按")).toHaveCount(0);
-  await expect(hint("按住手柄拖动")).toBeVisible();
+  await expect(hint("按住卡片拖动")).toBeVisible();
 
   // 存下来了：完成整理、刷新之后还是这个顺序
   await page.getByRole("button", { name: "完成整理" }).click();
@@ -573,8 +630,8 @@ test("以前没装盒的旧藏品：首页留着“未装盒”那一格，里�
   await expect(page.getByRole("link", { name: /录入/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "整理", exact: true }).click();
-  // 它没有自己的顺序，所以没有手柄
-  await expect(page.getByRole("button", { name: "拖动调整顺序" })).toHaveCount(0);
+  // 它没有自己的顺序，所以卡片拖不了
+  await expect(sortables(page)).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "把藏品放进盒子" })).toBeVisible();
   // “移到…”里只有各个盒子
   const move = cardOf(page, ALBUM(2)).getByRole("combobox", { name: "移到…" });
@@ -645,7 +702,7 @@ test("首页整理盒子：重命名、上下挪、拖着排", async ({ page }) 
   await tileItem(page, BOX_RENAMED).getByRole("button", { name: "下移" }).click();
   await expect.poll(() => isBefore(page, BOX2, BOX_RENAMED)).toBe(true);
 
-  // 拖着排：按住“黑胶”的手柄拖到“游戏”上，它回到了前面
+  // 拖着排：按住“黑胶”这一格拖到“游戏”上，它回到了前面
   await dragTile(page, BOX_RENAMED, BOX2);
   await expect.poll(() => isBefore(page, BOX_RENAMED, BOX2)).toBe(true);
 
@@ -788,12 +845,12 @@ test("首页的盒子可以按最近新建或者名称来排；排好了也能�
   await expect(sort).toHaveValue("recent");
   expect(await tileOrder(page)).toEqual([B[4], B[3], B[2], B[1], BOX_RENAMED]);
 
-  // 排好了也能拖：整理里有手柄和上移、下移，提示说明拖了以后以拖完的顺序为准；重命名、删除照常
+  // 排好了也能拖：整理时整格盒子能拖着走，还有上移、下移，提示说明拖了以后以拖完的顺序为准；重命名、删除照常
   await page.getByRole("button", { name: "整理", exact: true }).click();
   // 拖动库自己也会往页面上放一条给读屏软件的提示，所以按文字找
   const hint = (text: string) => page.getByRole("status").filter({ hasText: text });
   await expect(hint("盒子现在按「最近新建」排")).toBeVisible();
-  await expect(page.getByRole("button", { name: "拖动调整顺序" }).first()).toBeVisible();
+  await expect(sortables(page).first()).toBeVisible();
   await expect(tileItem(page, B[1]).getByRole("button", { name: "上移" })).toBeVisible();
   await expect(tileItem(page, B[1]).getByRole("button", { name: "重命名" })).toBeVisible();
 
@@ -803,7 +860,7 @@ test("首页的盒子可以按最近新建或者名称来排；排好了也能�
   await expect.poll(() => tileOrder(page)).toEqual([BOX_RENAMED, B[4], B[3], B[2], B[1]]);
   await expect(sort).toHaveValue("manual");
   await expect(hint("盒子现在按")).toHaveCount(0);
-  await expect(hint("按住手柄拖动")).toBeVisible();
+  await expect(hint("按住盒子拖动")).toBeVisible();
 
   // 存下来了：完成整理、刷新之后还是这个顺序
   await page.getByRole("button", { name: "完成整理" }).click();
@@ -839,6 +896,17 @@ test("首页的盒子可以按最近新建或者名称来排；排好了也能�
     await mobileSort.selectOption("title");
     await expect(mobileSort).toHaveValue("title");
     await expect.poll(() => tileOrder(mobile)).toEqual(byName);
+
+    // 手机上盒子也是长按再拖，提示里这么说：长按“红楼梦”拖到“黑胶”上，排到了它前面，排序成了手动排列
+    await expect(mobile.getByRole("status").filter({ hasText: "长按盒子拖动" })).toBeVisible();
+    await touchDrag(
+      mobile,
+      sortableIn(tileItem(mobile, B[2])),
+      tile(mobile, BOX_RENAMED),
+      draggedTile(mobile, B[2]),
+    );
+    await expect.poll(() => tileOrder(mobile)).toEqual([B[2], BOX_RENAMED, B[4], B[1], B[3]]);
+    await expect(mobileSort).toHaveValue("manual");
   } finally {
     await phone.close();
   }

@@ -1,7 +1,7 @@
 "use client";
 
 // 首页的格子（见 boxes-home.tsx）：盒子按顺序排开，“未装盒”的那一格夹在里面，最后固定一格“新建盒子”。
-// 平时只是列出来。整理时（arrange）盒子下面带着管理的按钮，能拖着排先后（见 sortable-box-tile.tsx），
+// 平时只是列出来。整理时（arrange）盒子下面带着管理的按钮，按住整格盒子能拖着排先后（见 sortable-box-tile.tsx），
 // 拖起来的那个跟着手指走；盒子是按名称、最近新建自动排的也一样能拖（拖了就以拖完的顺序为准，见 use-box-order.ts）。
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { DndContext, DragOverlay, closestCenter } from "@dnd-kit/core";
@@ -35,8 +35,8 @@ interface ArrangeProps {
 }
 
 /**
- * 首页的格子。平时（arrange 为 null）只是列出来；整理时盒子下面带着手柄、上移、下移、重命名、删除，
- * 按住手柄能拖着排先后，拖起来的那个跟着手指走。
+ * 首页的格子。平时（arrange 为 null）只是列出来；整理时盒子下面带着上移、下移、重命名、删除，
+ * 按住整格盒子能拖着排先后，拖起来的那个跟着手指走。
  */
 export function HomeGrid({
   shown,

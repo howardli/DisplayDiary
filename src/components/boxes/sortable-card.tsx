@@ -1,29 +1,32 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+// 整理时盒子里的卡片（见 box-content.tsx）：整张卡片就是把手，按住它拖着排顺序（sortable-card）；
+// 不能拖着排的（未装盒）只有卡片下面的“移到…”（MoveableCard）。
+import type { ReactNode } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "cn";
 import { NativeSelect } from "@/components/ui/native-select";
-import { DragHandle } from "./arrange-bits";
+import { dragSurfaceClass } from "./arrange-bits";
 import type { MoveOption } from "./box-moves";
 
-/** 整理时卡片下面那一行：一个“移到…”下拉框；能拖着排顺序的盒子还带一个手柄（见 DragHandle）。 */
-function ArrangeControls({
+/** 整理时卡片下面那一行：只有一个小小的“移到…”，看起来是一行淡淡的字，点开才选。 */
+function MoveTo({
   moveOptions,
   onMove,
-  handle,
 }: {
   moveOptions: MoveOption[];
   onMove: (target: string) => void;
-  handle?: Omit<ComponentProps<typeof DragHandle>, "title">;
 }) {
+  // 外面套一层 flex：下拉框的那一层 div 才会缩到和下拉框一样宽，小箭头紧挨着“移到…”，而不是被撑到卡片的另一头。
+  // 下拉框的宽度要定死：浏览器按它里面最长的那一项算宽度（“移到「某某盒子」”可以很长），不定死会把卡片撑宽。
+  // 整个往左挪一点（-ml），抵掉它自己的左留白，“移到…”这几个字和上面的标题左边对齐
   return (
-    <div className="mt-1.5 flex items-center gap-1.5">
-      {handle && <DragHandle {...handle} title="按住拖动可以调整顺序" />}
+    <div className="mt-1.5 flex">
       <NativeSelect
+        quiet
         aria-label="移到…"
-        className="h-8 min-w-0 flex-1 rounded-full px-3 text-xs pointer-coarse:min-h-10"
+        className="-ml-2.5 h-8 w-22 rounded-full pr-8 pl-2.5 text-xs md:text-[13px] pointer-coarse:min-h-10"
         value=""
         onChange={(event) => {
           if (event.target.value) onMove(event.target.value);
@@ -40,7 +43,11 @@ function ArrangeControls({
   );
 }
 
-/** 整理时的卡片：按住手柄拖着调整顺序，也可以用“移到…”挪到别的盒子。 */
+/**
+ * 整理时的卡片：按住整张卡片拖着调整顺序（鼠标按住就拖，手指长按才拖，见 use-arranging.ts），
+ * 也可以用“移到…”挪到别的盒子。
+ * 卡片本身还是链接：不拖、只是点一下，照样点开详情。拖过之后拖动库会把那一下点击吞掉，不会误点进去。
+ */
 export function SortableCard({
   id,
   children,
@@ -52,7 +59,7 @@ export function SortableCard({
   moveOptions: MoveOption[];
   onMove: (target: string) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id, data: { kind: "card" } });
 
   return (
@@ -61,13 +68,15 @@ export function SortableCard({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn("flex flex-col", isDragging && "opacity-30")}
     >
-      {children}
-      <ArrangeControls moveOptions={moveOptions} onMove={onMove} handle={{ attributes, listeners }} />
+      <div ref={setActivatorNodeRef} {...attributes} {...listeners} className={dragSurfaceClass}>
+        {children}
+      </div>
+      <MoveTo moveOptions={moveOptions} onMove={onMove} />
     </li>
   );
 }
 
-/** 不能拖着排顺序时的卡片（未装盒，或者按时间、名称自动排的盒子）：只有“移到…”。 */
+/** 不能拖着排顺序时的卡片（未装盒）：只有“移到…”。 */
 export function MoveableCard({
   children,
   moveOptions,
@@ -80,7 +89,7 @@ export function MoveableCard({
   return (
     <li className="flex flex-col">
       {children}
-      <ArrangeControls moveOptions={moveOptions} onMove={onMove} />
+      <MoveTo moveOptions={moveOptions} onMove={onMove} />
     </li>
   );
 }

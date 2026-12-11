@@ -186,7 +186,7 @@ try {
     await open(page, `${boxPath}?view=shelf`);
     await shoot(page, "desktop-box-shelf-dark");
 
-    // 盒子里的整理模式：卡片带拖动手柄和“移到…”
+    // 盒子里的整理模式：整张卡片能拖着排顺序，下面带“移到…”
     await open(page, boxPath);
     await page.getByRole("button", { name: "整理", exact: true }).click();
     await expectVisible(page.getByRole("combobox", { name: "移到…" }).first());
@@ -232,7 +232,7 @@ try {
   // 首页的整理模式：盒子可以拖着排先后，下面有上移、下移、重命名、删除
   await open(page, "/");
   await page.getByRole("button", { name: "整理", exact: true }).click();
-  await expectVisible(page.getByRole("button", { name: "拖动调整顺序" }).first());
+  await expectVisible(page.locator('main [aria-roledescription="sortable"]').first());
   await shoot(page, "desktop-boxes-arrange-dark");
   await page.getByRole("button", { name: "完成整理" }).click();
 
@@ -288,7 +288,7 @@ try {
 
   await open(phone, "/");
   await phone.getByRole("button", { name: "整理", exact: true }).tap();
-  await expectVisible(phone.getByRole("button", { name: "拖动调整顺序" }).first());
+  await expectVisible(phone.locator('main [aria-roledescription="sortable"]').first());
   await shoot(phone, "mobile-boxes-arrange");
   await phone.getByRole("button", { name: "完成整理" }).tap();
 

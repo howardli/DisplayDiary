@@ -9,6 +9,7 @@ import { addHref } from "@/lib/areas/links";
 import { AREA_SORT_LABELS, AREA_SORTS, type AreaSort } from "@/lib/areas/order";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeading, pageShellClass } from "@/components/shared/page-bits";
+import { useCoarsePointer } from "@/components/shared/use-coarse-pointer";
 import { Button } from "@/components/ui/button";
 import { ArrangeBar, ArrangeButton } from "./arrange-bits";
 import { BoxContent, type BoxCard } from "./box-content";
@@ -186,6 +187,8 @@ export function BoxView({ box, cards, others, view, toolbar, flat, flatCount }: 
  * 未装盒没有自己的顺序，只说怎么挪。
  */
 function ArrangeHint({ sort }: { sort: AreaSort | null }) {
+  // 鼠标按住卡片就能拖，手指要长按（见 use-arranging.ts），提示里照实说
+  const press = useCoarsePointer() ? "长按" : "按住";
   return (
     <p
       role="status"
@@ -194,8 +197,8 @@ function ArrangeHint({ sort }: { sort: AreaSort | null }) {
       {sort === null
         ? "用卡片下的“移到…”把藏品放进盒子。"
         : sort === "manual"
-          ? "按住手柄拖动可以调整顺序；要挪到别的盒子，用卡片下的“移到…”。"
-          : `这个盒现在按「${AREA_SORT_LABELS[sort]}」排。按住手柄拖动可以调整顺序，拖了之后就按拖完的顺序排（排序改成「手动排列」）；要挪到别的盒子，用卡片下的“移到…”。`}
+          ? `${press}卡片拖动可以调整顺序；要挪到别的盒子，用卡片下的“移到…”。`
+          : `这个盒现在按「${AREA_SORT_LABELS[sort]}」排。${press}卡片拖动可以调整顺序，拖了之后就按拖完的顺序排（排序改成「手动排列」）；要挪到别的盒子，用卡片下的“移到…”。`}
     </p>
   );
 }

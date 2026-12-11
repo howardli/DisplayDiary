@@ -65,6 +65,8 @@ interface CoverMetrics {
 // 网格、陈列架、盒子和搜索结果里，一张卡片是列表项里的一个链接：第一层是栏位，栏位里的图是封面
 const CARDS = "ul.cover-row > li > a";
 const CARD_SCOPE = `main ${CARDS}`;
+// 整理时卡片外面多包了一层：整张卡片当拖着排顺序的把手（见 src/components/boxes/sortable-card.tsx），链接不在列表项的第一层了
+const ARRANGED_CARD_SCOPE = `main ul.cover-row > li > [aria-roledescription="sortable"] > a`;
 // 录入只能在盒子里进行。别的测试文件的东西都录在共用的“测试盒子”里（helpers.ts），这一页相当于以前的“未装盒”。
 // 书和唱片另外有自己的盒子：一个盒子里都是同一类，栏位才是那个类别的形状
 let bookBox = "";
@@ -764,9 +766,9 @@ test("整理的时候栏位和封面都不变", async ({ page }) => {
     page.locator("main ul.cover-row > li").filter({ has: page.locator(`a[href="${url}"]`) });
   for (const url of present) {
     await expect(shellOf(url).getByRole("combobox", { name: "移到…" })).toBeVisible();
-    await coversLoaded(page, `${CARD_SCOPE}[href="${url}"]`);
+    await coversLoaded(page, `${ARRANGED_CARD_SCOPE}[href="${url}"]`);
   }
-  const arranged = await measureCovers(page, CARD_SCOPE, present);
+  const arranged = await measureCovers(page, ARRANGED_CARD_SCOPE, present);
   expect(arranged).toHaveLength(present.length);
   const sizeOf = (cover: CoverMetrics) => `${cover.href} ${cover.slotWidth}x${cover.slotHeight}`;
   expect(arranged.map(sizeOf).sort()).toEqual(before.map(sizeOf).sort());

@@ -4,6 +4,7 @@ import { useState, type Dispatch, type ReactNode, type SetStateAction } from "re
 import { createAreaAction, deleteAreaAction, renameAreaAction } from "@/lib/areas/actions";
 import { BOX_SORT_LABELS, BOX_SORTS, type BoxSort } from "@/lib/areas/order";
 import { CollectionTop } from "@/components/shared/page-bits";
+import { useCoarsePointer } from "@/components/shared/use-coarse-pointer";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { BoxTileData, HomeBox } from "./box-tile";
 import { ArrangeBar, ArrangeButton } from "./arrange-bits";
@@ -35,7 +36,7 @@ type DialogState =
 /**
  * 首页：一个个盒子排成格子，点开一个就是它里面的东西。最后固定一格“新建盒子”。
  * 平时只是把盒子列出来，按“排序”选的方式排：手动排列（默认）、最近新建或者名称。
- * 点“整理”之后可以重命名、删除，也能按住手柄拖着排盒子的先后，或者上移、下移；盒子是自动排的也一样能拖，
+ * 点“整理”之后可以重命名、删除，也能按住整格盒子拖着排盒子的先后，或者上移、下移；盒子是自动排的也一样能拖，
  * 拖了之后看到的顺序加上这一下就成了新的顺序，排序改成手动排列（见 use-box-order.ts）。
  * 盒子里面藏品的顺序不在这儿管，进到那个盒子里整理。
  */
@@ -182,6 +183,8 @@ function ArrangeHint({
   sort: BoxSort;
   children: ReactNode;
 }) {
+  // 鼠标按住盒子就能拖，手指要长按（见 use-arranging.ts），提示里照实说
+  const press = useCoarsePointer() ? "长按" : "按住";
   return (
     <div
       role="status"
@@ -190,8 +193,8 @@ function ArrangeHint({
       {children}
       <span>
         {sort === "manual"
-          ? "按住手柄拖动可以排盒子的先后；要挪动盒子里的藏品，进到那个盒子里整理。"
-          : `盒子现在按「${BOX_SORT_LABELS[sort]}」排。按住手柄拖动可以调先后，拖了之后就按拖完的顺序排（排序改成「手动排列」）；要挪动盒子里的藏品，进到那个盒子里整理。`}
+          ? `${press}盒子拖动可以排盒子的先后；要挪动盒子里的藏品，进到那个盒子里整理。`
+          : `盒子现在按「${BOX_SORT_LABELS[sort]}」排。${press}盒子拖动可以调先后，拖了之后就按拖完的顺序排（排序改成「手动排列」）；要挪动盒子里的藏品，进到那个盒子里整理。`}
       </span>
     </div>
   );
