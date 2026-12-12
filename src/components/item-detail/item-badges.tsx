@@ -5,6 +5,7 @@ import Link from "next/link";
 import { TagIcon } from "lucide-react";
 import { cn } from "cn";
 import { boxHref } from "@/lib/areas/links";
+import { BOX_PATH_SEP } from "@/lib/areas/tree";
 import { Badge } from "@/components/ui/badge";
 import { buildUrl } from "@/lib/core/url";
 import type { ItemDetail } from "@/lib/items/types";
@@ -51,13 +52,19 @@ export function ItemBadges({
           {badge}
         </Badge>
       ))}
-      {/* 放进了盒子的话，主人点一下打开那个盒子 */}
+      {/* 放进了盒子的话，主人点一下打开那个盒子；多层嵌套时显示完整路径 */}
       {detail.area && (
         <Badge asChild={!guest} variant="secondary" className={badgeTouch}>
           {guest ? (
-            detail.area.name
+            detail.areaPath.length > 0
+              ? detail.areaPath.map((entry) => entry.name).join(BOX_PATH_SEP)
+              : detail.area.name
           ) : (
-            <Link href={boxHref(detail.area.id)}>{detail.area.name}</Link>
+            <Link href={boxHref(detail.area.id)}>
+              {detail.areaPath.length > 0
+                ? detail.areaPath.map((entry) => entry.name).join(BOX_PATH_SEP)
+                : detail.area.name}
+            </Link>
           )}
         </Badge>
       )}

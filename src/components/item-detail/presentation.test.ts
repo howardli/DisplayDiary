@@ -73,6 +73,7 @@ const detail = (patch: Partial<ItemDetail> = {}): ItemDetail => ({
   editionCover: null,
   workCover: null,
   area: null,
+  areaPath: [],
   outgoing: [],
   incoming: [],
   editionUseCount: 1,

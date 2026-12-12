@@ -1,12 +1,9 @@
 import "server-only";
-// 盒子的改动：新建、改名、删除、挪位置、改排序（盒子里藏品的，和首页盒子的）、把藏品放进去。只能在服务器端使用。
+// 盒子的改动：新建、改名、删除、同级挪位置、跨层移动盒子、改排序、把藏品放进去。只能在服务器端使用。
 // 表、列和函数的名字里还是 area（以前叫“展示区”），界面上叫盒子。读取在 queries.ts。
 //
-// 顺序只有一条规矩：看到的顺序就是顺序。盒子（或者盒里的藏品）按名称、时间自动排的时候，照样能挪；
-// 挪了之后，看到的顺序加上这一下就成了它自己的顺序，排序改成手动排列。所以自动排的时候位置不跟着变，
-// 只在挪动的那一刻才按看到的顺序写进去（见下面带 freeze 字样的两个函数）。
-// 只换排序不动位置：手动排列给人看的是自己排出来的那个顺序，换了排序清单就得跟着变；
-// 要是改回手动排列时把眼前的顺序定下来，手动排列就和刚才那种排序一模一样，再切回来清单不动，像是失效了。
+// 顺序只有一条规矩：看到的顺序就是顺序。自动排的时候挪了，看到的顺序加上这一下就成了它自己的顺序，
+// 排序改成手动排列（见 freezeBoxOrder、freezeItemOrder）。只换排序不动位置。
 import { and, asc, desc, eq, isNull, max, sql } from "drizzle-orm";
 import { isUniqueViolation, nameTaken } from "../../db/helpers.ts";
 import { db } from "../../db/index.ts";
@@ -19,46 +16,96 @@ import { findCategory } from "../categories/queries.ts";
 import { AREA_NAME_MAX, type AreaResult, type Placement } from "./model.ts";
 import { insertAt, type AreaSort, type BoxSort } from "./order.ts";
 import { boxOrderOf, boxSortOf, orderOf, sortOf } from "./queries.ts";
+import { canReparent, checkDeleteMove } from "./tree.ts";
 
-const areaNameTaken = (spaceId: string, name: string, exceptAreaId?: string) =>
-  nameTaken(db, areas, {
-    scope: eq(areas.spaceId, spaceId),
+const ownArea = (spaceId: string, areaId: string) =>
+  and(eq(areas.id, areaId), eq(areas.spaceId, spaceId));
+
+const siblingScope = (spaceId: string, parentId: string | null) =>
+  and(
+    eq(areas.spaceId, spaceId),
+    parentId === null ? isNull(areas.parentId) : eq(areas.parentId, parentId),
+  )!;
+
+const spaceAreaNodes = (tx: DbExecutor, spaceId: string) =>
+  tx
+    .select({
+      id: areas.id,
+      name: areas.name,
+      parentId: areas.parentId,
+      sort: areas.sort,
+      sortOrder: areas.sortOrder,
+    })
+    .from(areas)
+    .where(eq(areas.spaceId, spaceId))
+    .orderBy(asc(areas.sortOrder), asc(areas.name));
+
+const itemIdsIn = async (tx: DbExecutor, spaceId: string, areaId: string, sort: AreaSort) =>
+  (
+    await tx
+      .select({ id: items.id })
+      .from(items)
+      .where(and(eq(items.spaceId, spaceId), eq(items.areaId, areaId)))
+      .orderBy(...orderOf(sort))
+  ).map((row) => row.id);
+
+const nextSortOrder = async (tx: DbExecutor, spaceId: string, parentId: string | null) => {
+  const [last] = await tx
+    .select({ order: max(areas.sortOrder) })
+    .from(areas)
+    .where(siblingScope(spaceId, parentId));
+  return (last?.order ?? -1) + 1;
+};
+
+const areaNameTaken = (
+  executor: DbExecutor,
+  spaceId: string,
+  parentId: string | null,
+  name: string,
+  exceptAreaId?: string,
+) =>
+  nameTaken(executor, areas, {
+    scope: siblingScope(spaceId, parentId),
     id: areas.id,
     name: areas.name,
     value: name,
     exceptId: exceptAreaId,
   });
 
-/**
- * 新建盒子，放在所有盒子的最后。
- * 可以选择把未装盒里某个类别的藏品一次性放进去，方便一开始建“书”“游戏”这样的盒子。
- */
+/** 新建盒子，放在同级（首页，或者指定父盒子）的最后。顶层新建时可顺便放进未装盒里某类别的旧藏品。 */
 export async function createArea(
   spaceId: string,
   rawName: string,
-  { fillWithCategory }: { fillWithCategory?: string } = {},
+  {
+    parentId = null,
+    fillWithCategory,
+  }: { parentId?: string | null; fillWithCategory?: string } = {},
 ): Promise<AreaResult> {
   const name = cleanName(rawName, AREA_NAME_MAX);
   if (!name) return fail(`名字要在 1 到 ${AREA_NAME_MAX} 个字之间`);
-  if (await areaNameTaken(spaceId, name)) {
+
+  if (parentId !== null) {
+    const [parent] = await db
+      .select({ id: areas.id })
+      .from(areas)
+      .where(and(eq(areas.id, parentId), eq(areas.spaceId, spaceId)))
+      .limit(1);
+    if (!parent) return fail("父盒子不存在了，请刷新页面");
+  }
+  if (await areaNameTaken(db, spaceId, parentId, name)) {
     return fail("已经有一个叫这个名字的盒子了");
   }
 
   const canFill = Boolean(fillWithCategory && (await findCategory(spaceId, fillWithCategory)));
   try {
     const id = await db.transaction(async (tx) => {
-      const [last] = await tx
-        .select({ order: max(areas.sortOrder) })
-        .from(areas)
-        .where(eq(areas.spaceId, spaceId));
-
+      const sortOrder = await nextSortOrder(tx, spaceId, parentId);
       const [created] = await tx
         .insert(areas)
-        .values({ spaceId, name, sortOrder: (last?.order ?? -1) + 1 })
+        .values({ spaceId, parentId, name, sortOrder })
         .returning({ id: areas.id });
 
       if (canFill && fillWithCategory) {
-        // 按平时看到的顺序（最近录入的在前）放进去
         const moving = await tx
           .select({ id: items.id })
           .from(items)
@@ -82,10 +129,7 @@ export async function createArea(
   }
 }
 
-/**
- * 把一个盒子里的藏品改成按某种方式排。只换排法，不动藏品的位置：
- * 改回手动排列时，看到的又是自己排出来的那个顺序。
- */
+/** 改一个盒子里的藏品按什么排。只换排法，不动藏品的位置。 */
 export async function setAreaSort(
   spaceId: string,
   areaId: string,
@@ -99,9 +143,7 @@ export async function setAreaSort(
   return updated ? { ok: true, id: areaId } : fail("这个盒子不存在了，请刷新页面");
 }
 
-/**
- * 改首页的盒子按什么排。只换排法，不动盒子自己的顺序号：改回手动排列时，看到的又是自己排出来的那个顺序。
- */
+/** 改首页的盒子按什么排。只换排法，不动盒子自己的顺序号。 */
 export async function setBoxSort(spaceId: string, sort: BoxSort): Promise<AreaResult> {
   const [updated] = await db
     .update(spaces)
@@ -118,86 +160,99 @@ export async function renameArea(
 ): Promise<AreaResult> {
   const name = cleanName(rawName, AREA_NAME_MAX);
   if (!name) return fail(`名字要在 1 到 ${AREA_NAME_MAX} 个字之间`);
-  if (await areaNameTaken(spaceId, name, areaId)) {
+
+  const [current] = await db
+    .select({ id: areas.id, parentId: areas.parentId })
+    .from(areas)
+    .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
+    .limit(1);
+  if (!current) return fail("这个盒子不存在了，请刷新页面");
+  if (await areaNameTaken(db, spaceId, current.parentId, name, areaId)) {
     return fail("已经有一个叫这个名字的盒子了");
   }
 
-  const [updated] = await db
-    .update(areas)
-    .set({ name })
-    .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
-    .returning({ id: areas.id });
-  if (!updated) return fail("这个盒子不存在了，请刷新页面");
-
-  return { ok: true, id: areaId };
+  try {
+    const [updated] = await db
+      .update(areas)
+      .set({ name })
+      .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
+      .returning({ id: areas.id });
+    return updated ? { ok: true, id: areaId } : fail("这个盒子不存在了，请刷新页面");
+  } catch (error) {
+    if (isUniqueViolation(error)) return fail("已经有一个叫这个名字的盒子了");
+    console.error("盒子重命名没有保存成功", error);
+    return fail("没有保存成功，请稍后再试");
+  }
 }
 
 /**
- * 删除盒子。里面的藏品不会被删：每件藏品都要在一个盒子里，所以先把它们整体挪到另一个盒子的最后，再删盒子。
- * 里面有东西时 moveTo 必须是这个空间里别的盒子，不然报错，什么都不动。
+ * 删除盒子。里面的直接藏品和直接子盒子都不会被删，先一起挪到 moveTo 再删盒子。
+ * 校验规则见 tree.ts 的 checkDeleteMove。
  */
 export async function deleteArea(
   spaceId: string,
   areaId: string,
-  moveTo?: string,
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    const own = (id: string) => and(eq(areas.id, id), eq(areas.spaceId, spaceId));
-    const [box] = await tx.select({ sort: areas.sort }).from(areas).where(own(areaId)).limit(1);
-    if (!box) return;
+  moveTo?: string | null,
+): Promise<AreaResult> {
+  try {
+    return await db.transaction(async (tx) => {
+      const nodes = await spaceAreaNodes(tx, spaceId);
+      const box = nodes.find((node) => node.id === areaId);
+      if (!box) return { ok: true, id: areaId };
 
-    // 盒子里的成员，按平时看到的顺序：自动排的盒子就是排好的那个顺序，所以挪走的东西先后不变
-    const members = (target: string, sort: AreaSort) =>
-      tx
-        .select({ id: items.id })
-        .from(items)
-        .where(and(eq(items.spaceId, spaceId), eq(items.areaId, target)))
-        .orderBy(...orderOf(sort));
-
-    const moving = await members(areaId, sortOf(box));
-    if (moving.length > 0) {
-      const nowhere =
-        "这个盒子里还有藏品，要先选一个别的盒子把它们挪过去";
-      if (moveTo === undefined || moveTo === areaId) throw new Error(nowhere);
-      const target = await tx
-        .select({ id: areas.id })
-        .from(areas)
-        .where(own(moveTo))
-        .limit(1);
-      if (target.length === 0) throw new Error(nowhere);
-
-      // 排到目标盒子的最后。目标盒子照旧按自己的方式排，这里只动顺序号
-      const kept = await members(moveTo, "manual");
-      await writePositions(
-        tx,
-        spaceId,
+      const movingItems = await itemIdsIn(tx, spaceId, areaId, sortOf(box));
+      const movingChildren = nodes.filter((node) => node.parentId === areaId);
+      const refusal = checkDeleteMove(nodes, areaId, {
+        hasItems: movingItems.length > 0,
         moveTo,
-        [...kept, ...moving].map((row) => row.id),
-      );
-    }
+      });
+      if (refusal) return fail(refusal);
 
-    await tx.delete(areas).where(own(areaId));
-  });
+      if (movingItems.length > 0 && typeof moveTo === "string") {
+        const kept = await itemIdsIn(tx, spaceId, moveTo, "manual");
+        await writePositions(tx, spaceId, moveTo, [...kept, ...movingItems]);
+      }
+
+      if (movingChildren.length > 0) {
+        const targetParentId = moveTo ?? null;
+        const start = await nextSortOrder(tx, spaceId, targetParentId);
+        await moveChildrenTo(
+          tx,
+          spaceId,
+          targetParentId,
+          movingChildren.map((child, index) => ({ id: child.id, position: start + index })),
+        );
+      }
+
+      await tx.delete(areas).where(ownArea(spaceId, areaId));
+      return { ok: true, id: areaId };
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return fail("目标位置已经有一个同名的盒子了，请先改名或换一个位置");
+    }
+    console.error("删除盒子没有成功", error);
+    return fail("没有删除成功，请稍后再试");
+  }
 }
 
-/**
- * 把一个盒子挪到首页上的第 index 位（从 0 开始）。整理时拖着放到别处用它。
- * 盒子是自动排的时候，先把看到的先后定下来再挪，挪完改成手动排列：看到的顺序加上这一下，就是新的顺序。
- * 挪完之后把所有盒子的顺序号重新排一遍，免得出现两个一样的。
- */
-export async function moveArea(
-  spaceId: string,
-  areaId: string,
-  index: number,
-): Promise<void> {
+/** 把一个盒子挪到同级（首页，或者同一个父盒子）的第 index 位（从 0 开始）。 */
+export async function moveArea(spaceId: string, areaId: string, index: number): Promise<void> {
   await db.transaction(async (tx) => {
-    const seen = await boxSortOf(tx, spaceId);
+    const [target] = await tx
+      .select({ id: areas.id, parentId: areas.parentId })
+      .from(areas)
+      .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
+      .limit(1);
+    if (!target) return;
+
+    const seen = target.parentId === null ? await boxSortOf(tx, spaceId) : "manual";
     if (seen !== "manual") await freezeBoxOrder(tx, spaceId, seen);
 
     const rows = await tx
       .select({ id: areas.id })
       .from(areas)
-      .where(eq(areas.spaceId, spaceId))
+      .where(siblingScope(spaceId, target.parentId))
       .orderBy(asc(areas.sortOrder), asc(areas.name));
     if (!rows.some((row) => row.id === areaId)) return;
 
@@ -208,12 +263,46 @@ export async function moveArea(
   });
 }
 
-/**
- * 把一件藏品放进某个盒子的第几位。拖动、“移到…”下拉框都用它。
- * 目标盒子里的顺序会重新排成 0, 1, 2…，中间不留空位。
- * 在自己的盒子里换位置，而这个盒子是自动排的：先把看到的先后定下来，挪完改成手动排列，看到的顺序加上这一下就是新的顺序。
- * 从别的盒子挪进来的不算：它排到这个盒子的最后，盒子照旧按自己的方式排。
- */
+/** 把一个盒子移到另一个盒子里，或者移回首页顶层（targetParentId 为 null），排在目标层级最后。 */
+export async function reparentArea(
+  spaceId: string,
+  areaId: string,
+  targetParentId: string | null,
+): Promise<AreaResult> {
+  try {
+    return await db.transaction(async (tx) => {
+      const nodes = await spaceAreaNodes(tx, spaceId);
+      const area = nodes.find((node) => node.id === areaId);
+      if (!area) return fail("要移动的盒子不存在了，请刷新页面");
+      if (area.parentId === targetParentId) return { ok: true, id: areaId };
+
+      const target =
+        targetParentId === null ? null : nodes.find((node) => node.id === targetParentId) ?? null;
+      if (targetParentId !== null && !target) return fail("目标盒子不存在了，请刷新页面");
+      if (!canReparent(nodes, areaId, targetParentId)) {
+        return fail("不能把盒子放进它自己或它的子盒子里");
+      }
+      if (await areaNameTaken(tx, spaceId, targetParentId, area.name, areaId)) {
+        const where = target ? `「${target.name}」` : "首页";
+        return fail(`${where}里已经有一个叫「${area.name}」的盒子了`);
+      }
+
+      const sortOrder = await nextSortOrder(tx, spaceId, targetParentId);
+      await tx
+        .update(areas)
+        .set({ parentId: targetParentId, sortOrder })
+        .where(ownArea(spaceId, areaId));
+
+      return { ok: true, id: areaId };
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) return fail("目标位置已经有一个同名的盒子了");
+    console.error("移动盒子没有成功", error);
+    return fail("没有移动成功，请稍后再试");
+  }
+}
+
+/** 把一件藏品放进某个盒子的第几位。同盒自动排时先定住看到的先后再改手动排列。 */
 export async function placeItem(
   spaceId: string,
   itemId: string,
@@ -235,16 +324,11 @@ export async function placeItem(
 
   await db.transaction(async (tx) => {
     const seen = item.areaId === areaId ? sortOf(target) : "manual";
-    if (seen !== "manual") await freezeItemOrder(tx, spaceId, areaId, seen);
+    if (seen !== "manual") {
+      await writePositions(tx, spaceId, areaId, await itemIdsIn(tx, spaceId, areaId, seen));
+    }
 
-    // 目标盒子里现在的成员，按位置排好（和界面看到的手动顺序同一套 orderOf）。要移动的藏品如果本来就在里面，先把它拿出来。
-    const members = await tx
-      .select({ id: items.id })
-      .from(items)
-      .where(and(eq(items.spaceId, spaceId), eq(items.areaId, areaId)))
-      .orderBy(...orderOf("manual"));
-    const others = members.map((row) => row.id).filter((id) => id !== itemId);
-
+    const others = (await itemIdsIn(tx, spaceId, areaId, "manual")).filter((id) => id !== itemId);
     await writePositions(tx, spaceId, areaId, insertAt(others, itemId, index));
     if (seen !== "manual") {
       await tx.update(areas).set({ sort: "manual" }).where(eq(areas.id, areaId));
@@ -252,9 +336,6 @@ export async function placeItem(
   });
 }
 
-/**
- * 让盒子正好按 order 这个先后（只动属于这个空间的这几个）。
- */
 async function writeBoxOrder(tx: DbExecutor, spaceId: string, order: string[]) {
   if (order.length === 0) return;
   const positions = order.map((id, position) => ({ id, position }));
@@ -266,35 +347,31 @@ async function writeBoxOrder(tx: DbExecutor, spaceId: string, order: string[]) {
   );
 }
 
-/**
- * 把首页的盒子按 sort 排时看到的先后，写进它们自己的顺序号（areas.sortOrder）。
- * 写完之后手动排列的清单就是刚才看到的那一个，再往上挪这一下（见 moveArea）。
- */
+async function moveChildrenTo(
+  tx: DbExecutor,
+  spaceId: string,
+  targetParentId: string | null,
+  positions: { id: string; position: number }[],
+) {
+  if (positions.length === 0) return;
+  await tx.execute(
+    sql`update ${areas}
+      set ${sql.identifier(areas.parentId.name)} = ${targetParentId}::uuid,
+          ${sql.identifier(areas.sortOrder.name)} = v.position
+      from jsonb_to_recordset(${JSON.stringify(positions)}::jsonb) as v(id uuid, position int)
+      where ${areas.id} = v.id and ${areas.spaceId} = ${spaceId}`,
+  );
+}
+
 async function freezeBoxOrder(tx: DbExecutor, spaceId: string, sort: BoxSort) {
   const rows = await tx
     .select({ id: areas.id })
     .from(areas)
-    .where(eq(areas.spaceId, spaceId))
+    .where(siblingScope(spaceId, null))
     .orderBy(...boxOrderOf(sort));
   await writeBoxOrder(tx, spaceId, rows.map((row) => row.id));
 }
 
-/**
- * 把一个盒子里的藏品按 sort 排时看到的先后，写进它们的位置（items.position）。意思同 freezeBoxOrder。
- */
-async function freezeItemOrder(tx: DbExecutor, spaceId: string, areaId: string, sort: AreaSort) {
-  const rows = await tx
-    .select({ id: items.id })
-    .from(items)
-    .where(and(eq(items.spaceId, spaceId), eq(items.areaId, areaId)))
-    .orderBy(...orderOf(sort));
-  await writePositions(tx, spaceId, areaId, rows.map((row) => row.id));
-}
-
-/**
- * 让盒子里的藏品正好是 order 这一些，并按这个顺序写上位置。
- * 只会动属于这个空间的藏品。
- */
 async function writePositions(
   executor: DbExecutor,
   spaceId: string,
@@ -304,7 +381,6 @@ async function writePositions(
   if (order.length === 0) return;
   const positions = order.map((id, position) => ({ id, position }));
   await executor.execute(
-    // SET 的左边不能带表名，所以这里直接写列名
     sql`update ${items}
       set ${sql.identifier(items.areaId.name)} = ${areaId},
           ${sql.identifier(items.position.name)} = v.position

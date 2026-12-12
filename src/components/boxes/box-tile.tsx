@@ -7,31 +7,42 @@ import type { ItemCard } from "@/lib/items/types";
 import { CoverImage } from "@/components/shared/cover-image";
 import { SharedMark } from "@/components/shared/shared-mark";
 
-const countLabel = (count: number) => (count === 0 ? "还是空的" : `${count} 件`);
+/** 盒子格子右下角的统计文案：有子盒时标出子盒数，不含子盒时只写件数或“还是空的”。 */
+function countLabel(count: number, childCount = 0): string {
+  if (childCount > 0) {
+    return count === 0 ? `${childCount} 个子盒` : `${childCount} 盒 · ${count} 件`;
+  }
+  return count === 0 ? "还是空的" : `${count} 件`;
+}
 
-/** 首页上一格盒子的样子：名字、件数，和露出来的那几件。 */
+/** 一格盒子的样子：名字、汇总件数、可选的子盒数，和露出来的那几件封面。 */
 export interface BoxTileData {
   name: string;
   count: number;
-  // 排在最前面的几件，从盒子里露出封面
+  childCount?: number;
+  // 排在最前面的几件，从盒子里露出封面（直接藏品不够时从子盒子顺次补足）
   preview: ItemCard[];
 }
 
-/** 首页上的一个盒子：格子上要的那几样，加上它的编号。 */
+/** 首页或父盒里的一个盒子：格子上要的那几样，加上编号、父盒与直接藏品/子盒数。 */
 export interface HomeBox extends BoxTileData {
   id: string;
+  parentId: string | null;
+  directCount: number;
+  childCount: number;
 }
 
 /**
- * 首页上的一格：一个盒子。排在最前面的几件从盒子里露出封面，盒子的正面写着名字和件数。
- * 整格是一个链接，点开是这个盒子的页面。
+ * 一格盒子：排在最前面的几件从盒子里露出封面，盒子的正面写着名字和件数（有子盒时连子盒数一起写）。
+ * 整格是一个链接，点开是这个盒子的页面。首页和父盒里的子盒子共用。
  */
 export function BoxTile({ data, href }: { data: BoxTileData; href: string }) {
-  const { name, count, preview } = data;
+  const { name, count, childCount = 0, preview } = data;
+  const label = countLabel(count, childCount);
   return (
     <Link
       href={href}
-      aria-label={`${name}，${countLabel(count)}`}
+      aria-label={`${name}，${label}`}
       className="group flex h-full flex-col rounded-3xl bg-foreground/[0.045] p-3 pt-4 outline-none transition-[transform,box-shadow,background-color] duration-300 ease-out hover:-translate-y-0.5 hover:bg-foreground/[0.07] hover:shadow-lg hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-4 sm:pt-5"
     >
       {/* 立在盒子里的那几件。下面一小截挡在盒子正面后面，所以像是在里面 */}
@@ -55,7 +66,7 @@ export function BoxTile({ data, href }: { data: BoxTileData; href: string }) {
           {name}
         </span>
         <span className="shrink-0 text-[13px] leading-tight text-muted-foreground tabular-nums">
-          {countLabel(count)}
+          {label}
         </span>
       </div>
     </Link>

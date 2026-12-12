@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   title: "盒子",
 };
 
-// 一个盒子的页面：里面藏品的卡片。点开首页的盒子来到这里。
+// 一个盒子的页面：里面的子盒子（如果有）和藏品的卡片。点开首页的盒子或父盒子里的子盒子来到这里。
 export default function BoxPage({
   params,
   searchParams,
@@ -50,20 +50,24 @@ async function BoxContent({
   const { categories, tags, filters, filtered } = await readFilters(spaceId, search);
   const options = { categories, tags };
 
-  const [box, allBoxes] = unassigned
-    ? [null, await listAreas(spaceId)]
-    : await Promise.all([getBox(spaceId, id), listAreas(spaceId)]);
+  const box = unassigned ? null : await getBox(spaceId, id);
   if (!unassigned && !box) notFound();
+  const allBoxes = box ? box.allBoxes : await listAreas(spaceId);
 
-  // 未装盒没有自己的名字和排序：名字写死，跟着顶上的“排序”走
-  const current = { id: box?.id ?? null, name: box?.name ?? "未装盒", sort: box?.sort ?? null };
+  // 未装盒没有自己的名字、父盒和排序：名字写死，跟着顶上的“排序”走
+  const current = {
+    id: box?.id ?? null,
+    name: box?.name ?? "未装盒",
+    parentId: box?.parentId ?? null,
+    sort: box?.sort ?? null,
+    ancestors: box?.ancestors ?? [],
+    totalCount: box?.totalCount ?? 0,
+  };
   // 盒子里有两种排法：网格和陈列架，记在网址上
   const view = firstParam(search.view) === "shelf" ? "shelf" : "grid";
 
-  // 搜索、筛选时下面是只在这个盒子里找的一个平铺列表；平时是这个盒子里的全部卡片，按盒子自己定的方式排。
-  // 两种都交给 BoxView，放在同一个壳里：搜索那一行是同一个，在里面改了条件、下面换了一种样子，
-  // 开着的那一块不会重新画一遍，筛选的面板也就不会自己关掉
-  const page = filtered ? await listItems(spaceId, filters, current.id) : null;
+  // 搜索、筛选时覆盖当前盒子及所有子盒子；平时展示直接子盒子和直接放在里面的藏品。
+  const page = filtered ? await listItems(spaceId, filters, box ? box.subtreeIds : null) : null;
   const items = page ? [] : box ? box.items : await getUnassigned(spaceId, filters.sort);
 
   // 每张卡片准备两种样子：当前视图下的，以及整理时用的网格样式（那时卡片下面多一行控件，窄的卡片要留够宽度）。
@@ -84,18 +88,16 @@ async function BoxContent({
   return (
     <BoxView
       box={current}
+      childBoxes={box?.children ?? []}
+      allBoxes={allBoxes}
       cards={cards}
-      // “移到…”里列的是别的盒子
-      others={allBoxes
-        .filter((entry) => entry.id !== current.id)
-        .map((entry) => ({ id: entry.id, name: entry.name }))}
       view={view}
       toolbar={
         <FilterBar
           view={view}
           viewMode="inPlace"
           filters={filters}
-          total={page?.total ?? items.length}
+          total={page?.total ?? (box ? box.totalCount : items.length)}
           {...options}
         />
       }

@@ -34,10 +34,12 @@ test.describe.configure({ mode: "serial" });
 
 // ---------- 找东西 ----------
 
-// 首页上的一格盒子是个链接，读出来是“盒子名，几件”（空盒子是“还是空的”）
+// 首页或父盒里的一格盒子是个链接，读出来是“盒子名，几件 / 几个子盒 / 几盒 · 几件”（空盒子是“还是空的”）
 const tileName = (name: string) => new RegExp(`^${escapeRegExp(name)}，`);
 const anyTile = (page: Page) =>
-  page.getByRole("main").getByRole("link", { name: /，(\d+ 件|还是空的)$/ });
+  page
+    .getByRole("main")
+    .getByRole("link", { name: /，(\d+ 件|\d+ 个子盒|\d+ 盒 · \d+ 件|还是空的)$/ });
 const tile = (page: Page, name: string) =>
   page.getByRole("main").getByRole("link", { name: tileName(name) });
 // 整理时盒子卡片外面是一个列表项，管理的按钮都在里面
@@ -910,4 +912,172 @@ test("首页的盒子可以按最近新建或者名称来排；排好了也能�
   } finally {
     await phone.close();
   }
+});
+
+test("盒子里可以放子盒子（不限层级）：面包屑、同级不重名、汇总件数与盒内搜索覆盖子盒子", async ({
+  page,
+}) => {
+  const CHILD_A = `子盒甲 ${run}`;
+  const CHILD_B = `子盒乙 ${run}`;
+  const DEEP = `三层 ${run}`;
+  const OTHER_TOP = `三体 ${run}`;
+
+  // 回到主盒子，在里面新建两个子盒子
+  const parentPath = await openBox(page, BOX_RENAMED);
+  for (const name of [CHILD_A, CHILD_B]) {
+    await page.getByRole("button", { name: "新建子盒" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("名字").fill(name);
+    await dialog.getByRole("button", { name: "新建" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(tile(page, name)).toBeVisible();
+  }
+
+  // 同级不能重名
+  await page.getByRole("button", { name: "新建子盒" }).click();
+  await page.getByRole("dialog").getByLabel("名字").fill(CHILD_A);
+  await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
+  await expect(
+    page.getByRole("dialog").getByText("已经有一个叫这个名字的盒子了"),
+  ).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
+
+  // 不同父盒下允许同名子盒
+  await openBox(page, OTHER_TOP);
+  await page.getByRole("button", { name: "新建子盒" }).click();
+  await page.getByRole("dialog").getByLabel("名字").fill(CHILD_A);
+  await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(tile(page, CHILD_A)).toBeVisible();
+
+  // 进到子盒甲里，再建一层“三层”子盒
+  await open(page, parentPath);
+  const childAHref = await tile(page, CHILD_A).getAttribute("href");
+  expect(childAHref).toMatch(BOX_URL);
+  await open(page, childAHref!);
+  await expect(page.getByRole("navigation", { name: "盒子路径" })).toContainText(BOX_RENAMED);
+  await expect(page.getByRole("link", { name: "返回" })).toHaveAttribute("href", parentPath);
+
+  await page.getByRole("button", { name: "新建子盒" }).click();
+  await page.getByRole("dialog").getByLabel("名字").fill(DEEP);
+  await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  const deepHref = await tile(page, DEEP).getAttribute("href");
+  expect(deepHref).toMatch(BOX_URL);
+  await open(page, deepHref!);
+  const crumb = page.getByRole("navigation", { name: "盒子路径" });
+  await expect(crumb.getByRole("link", { name: "我的盒子" })).toHaveAttribute("href", "/");
+  await expect(crumb.getByRole("link", { name: BOX_RENAMED })).toHaveAttribute("href", parentPath);
+  await expect(crumb.getByRole("link", { name: CHILD_A })).toHaveAttribute("href", childAHref!);
+
+  // 把主盒里的一件藏品（游戏 1）挪进三级子盒里
+  await open(page, parentPath);
+  await expect(page.getByRole("heading", { level: 2, name: "子盒子" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "藏品" })).toBeVisible();
+  await page.getByRole("button", { name: "整理", exact: true }).click();
+  await cardOf(page, GAME(1))
+    .getByRole("combobox", { name: "移到…" })
+    .selectOption({ label: `移到「${BOX_RENAMED} / ${CHILD_A} / ${DEEP}」` });
+  await expect(cardOf(page, GAME(1))).toHaveCount(0);
+  await page.getByRole("button", { name: "完成整理" }).click();
+
+  // 汇总件数包含所有子盒子：子盒甲本身没直接藏品，仍显示“1 盒 · 1 件”；主盒显示“2 盒 · 8 件”
+  await open(page, parentPath);
+  await expect(tile(page, CHILD_A)).toHaveAccessibleName(
+    new RegExp(`^${escapeRegExp(CHILD_A)}，1 盒 · 1 件$`),
+  );
+  await open(page, "/");
+  await expect(tile(page, BOX_RENAMED)).toHaveAccessibleName(
+    new RegExp(`^${escapeRegExp(BOX_RENAMED)}，2 盒 · 8 件$`),
+  );
+
+  // 在主盒里搜三级子盒里的藏品，也能搜到；点进详情页看到完整路径徽标
+  await open(page, `${parentPath}?q=${encodeURIComponent(GAME(1))}`);
+  await expect(page.getByRole("link", { name: GAME(1), exact: true })).toBeVisible();
+  await page.getByRole("link", { name: GAME(1), exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(
+    page.getByRole("link", { name: `${BOX_RENAMED} / ${CHILD_A} / ${DEEP}`, exact: true }),
+  ).toHaveAttribute("href", deepHref!);
+});
+
+test("子盒子整理：拖动排先后、跨层移动与删除含子盒子的盒子", async ({ page }) => {
+  const CHILD_A = `子盒甲 ${run}`;
+  const CHILD_B = `子盒乙 ${run}`;
+  const DEEP = `三层 ${run}`;
+  const OTHER_TOP = `三体 ${run}`;
+  const TARGET_TOP = `红楼梦 ${run}`;
+
+  // 在主盒里整理子盒子：把“子盒乙”拖到“子盒甲”前面，刷新后保持
+  const parentPath = await openBox(page, BOX_RENAMED);
+  expect(await tileOrder(page)).toEqual([CHILD_A, CHILD_B]);
+  await page.getByRole("button", { name: "整理", exact: true }).click();
+  await dragTile(page, CHILD_B, CHILD_A);
+  await expect.poll(() => tileOrder(page)).toEqual([CHILD_B, CHILD_A]);
+  await page.getByRole("button", { name: "完成整理" }).click();
+
+  await open(page, parentPath);
+  expect(await tileOrder(page)).toEqual([CHILD_B, CHILD_A]);
+
+  // 把“子盒乙”移回首页顶层
+  await page.getByRole("button", { name: "整理", exact: true }).click();
+  await tileItem(page, CHILD_B)
+    .getByRole("combobox", { name: "移到…" })
+    .selectOption({ label: "移到首页" });
+  await expect(tile(page, CHILD_B)).toHaveCount(0);
+  await page.getByRole("button", { name: "完成整理" }).click();
+
+  // 首页上出现“子盒乙”；再把它从首页移进“红楼梦”盒子里
+  await open(page, "/");
+  await expect(tile(page, CHILD_B)).toBeVisible();
+  await page.getByRole("button", { name: "整理", exact: true }).click();
+  await tileItem(page, CHILD_B)
+    .getByRole("combobox", { name: "移到…" })
+    .selectOption({ label: `移到「${TARGET_TOP}」` });
+  await expect(tile(page, CHILD_B)).toHaveCount(0);
+  await page.getByRole("button", { name: "完成整理" }).click();
+
+  // “红楼梦”盒里没有直接藏品、只有子盒“子盒乙”：删除它时可以把子盒挪回首页顶层
+  await open(page, "/");
+  await expect(tile(page, TARGET_TOP)).toHaveAccessibleName(
+    new RegExp(`^${escapeRegExp(TARGET_TOP)}，1 个子盒$`),
+  );
+  await page.getByRole("button", { name: "整理", exact: true }).click();
+  await tileItem(page, TARGET_TOP).getByRole("button", { name: "删除", exact: true }).click();
+  const confirm = page.getByRole("alertdialog");
+  await expect(confirm).toContainText("1 个子盒子不会被删");
+  await confirm.getByLabel("子盒子挪到哪里").selectOption({ label: "首页（变成顶层盒子）" });
+  await confirm.getByRole("button", { name: "删除" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(tile(page, TARGET_TOP)).toHaveCount(0);
+  await page.getByRole("button", { name: "完成整理" }).click();
+
+  await open(page, "/");
+  await expect(tile(page, CHILD_B)).toBeVisible();
+
+  // 删掉“子盒甲”（只有子盒“三层”，没有直接藏品）并挪到“三体”里，
+  // 先确认：把主盒里的“子盒甲”移到已有同名“子盒甲”的“三体”里会被拦住
+  await open(page, parentPath);
+  await page.getByRole("button", { name: "整理", exact: true }).click();
+  await tileItem(page, CHILD_A)
+    .getByRole("combobox", { name: "移到…" })
+    .selectOption({ label: `移到「${OTHER_TOP}」` });
+  await expect(page.getByText(`已经有一个叫「${CHILD_A}」的盒子了`)).toBeVisible();
+  // 被拦住后它仍在主盒里
+  await expect(tile(page, CHILD_A)).toBeVisible();
+
+  // 改把“子盒甲”删掉，把它的子盒“三层”挪回主盒（父盒本身是合法目标）
+  await tileItem(page, CHILD_A).getByRole("button", { name: "删除", exact: true }).click();
+  const deleteChild = page.getByRole("alertdialog");
+  await deleteChild.getByLabel("子盒子挪到哪里").selectOption({ label: BOX_RENAMED });
+  await deleteChild.getByRole("button", { name: "删除" }).click();
+  await expect(deleteChild).toBeHidden();
+  await page.getByRole("button", { name: "完成整理" }).click();
+
+  await open(page, parentPath);
+  await expect(tile(page, CHILD_A)).toHaveCount(0);
+  await expect(tile(page, DEEP)).toHaveAccessibleName(
+    new RegExp(`^${escapeRegExp(DEEP)}，1 件$`),
+  );
 });

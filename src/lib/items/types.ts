@@ -196,6 +196,8 @@ export interface ItemDetail {
   workCover: Media | null;
   // 放在哪个盒子里，没装盒时是 null
   area: Pick<Area, "id" | "name"> | null;
+  // 从顶层盒子到所在盒子的完整路径（含当前盒）；没装盒时是空数组
+  areaPath: Pick<Area, "id" | "name">[];
   // 这个作品指向别的作品的关系
   outgoing: WorkRelationView[];
   // 别的作品指向这个作品的关系

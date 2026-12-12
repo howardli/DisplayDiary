@@ -190,6 +190,13 @@
       "when": 1796921224837,
       "tag": "0026_space_box_sort",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797052003947,
+      "tag": "0027_nested_areas",
+      "breakpoints": true
     }
   ]
 }

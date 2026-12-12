@@ -1,14 +1,14 @@
 "use client";
 
-// 首页的格子（见 boxes-home.tsx）：盒子按顺序排开，“未装盒”的那一格夹在里面，最后固定一格“新建盒子”。
-// 平时只是列出来。整理时（arrange）盒子下面带着管理的按钮，按住整格盒子能拖着排先后（见 sortable-box-tile.tsx），
-// 拖起来的那个跟着手指走；盒子是按名称、最近新建自动排的也一样能拖（拖了就以拖完的顺序为准，见 use-box-order.ts）。
+// 首页的格子（见 boxes-home.tsx）：顶层盒子按顺序排开，“未装盒”的那一格夹在里面，最后固定一格“新建盒子”。
+// 平时只是列出来。整理时（arrange）盒子下面带着“移到…”、重命名、删除，按住整格盒子能拖着排先后（见 sortable-box-tile.tsx）。
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { DndContext, DragOverlay, closestCenter } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy } from "@dnd-kit/sortable";
 import { boxHref } from "@/lib/areas/links";
 import { boxesGridClass } from "@/components/shared/page-bits";
 import { DraggedTile } from "./arrange-bits";
+import type { MoveOption } from "./box-moves";
 import { BoxTile, NewBoxTile, type BoxTileData, type HomeBox } from "./box-tile";
 import { SortableBoxTile } from "./sortable-box-tile";
 import type { Sensors } from "./use-arranging";
@@ -20,12 +20,14 @@ interface GridProps {
   onNew: () => void;
 }
 
-/** 整理时要的那几样：盒子下面的按钮，和拖着排先后用的。 */
+/** 整理时要的那几样：盒子下面的“移到…”、重命名、删除，和拖着排先后用的。 */
 interface ArrangeProps {
   sensors: Sensors;
   // 正拖着的那个盒子
   activeBox: HomeBox | undefined;
   overlayWidth: number | undefined;
+  moveOptionsFor: (box: HomeBox) => MoveOption[];
+  onMove: (boxId: string, choice: string) => void;
   onDragStart: (event: DragStartEvent) => void;
   onDragEnd: (event: DragEndEvent) => void;
   onDragCancel: () => void;
@@ -34,7 +36,7 @@ interface ArrangeProps {
 }
 
 /**
- * 首页的格子。平时（arrange 为 null）只是列出来；整理时盒子下面带着重命名、删除，
+ * 首页的格子。平时（arrange 为 null）只是列出来；整理时盒子下面带着“移到…”、重命名、删除，
  * 按住整格盒子能拖着排先后，拖起来的那个跟着手指走。
  */
 export function HomeGrid({
@@ -50,6 +52,8 @@ export function HomeGrid({
           <SortableBoxTile
             key={box.id}
             box={box}
+            moveOptions={arrange.moveOptionsFor(box)}
+            onMove={(choice) => arrange.onMove(box.id, choice)}
             onRename={() => arrange.onRename(box)}
             onDelete={() => arrange.onDelete(box)}
           />

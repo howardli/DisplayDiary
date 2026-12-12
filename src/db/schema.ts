@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { isNotNull, isNull, sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
@@ -205,9 +205,9 @@ export const editions = pgTable(
 );
 
 /**
- * 盒子：首页上的一个个盒子，比如“书”“游戏”，里面放着藏品。
+ * 盒子：首页上的一个个盒子，比如“书”“游戏”，里面可以放藏品，也可以再放子盒子（不限层级）。
  * 表和列的名字里还是 area（以前叫“展示区”），界面上叫盒子。
- * 哪些藏品放进哪个盒子、盒子里的先后、盒子本身的先后都由使用者自己定。
+ * 哪些藏品或子盒子放进哪个盒子、盒子里的先后、同级盒子的先后都由使用者自己定。
  */
 export const areas = pgTable(
   "areas",
@@ -216,8 +216,13 @@ export const areas = pgTable(
     spaceId: uuid("space_id")
       .notNull()
       .references(() => spaces.id, { onDelete: "cascade" }),
+    // 放在哪个父盒子里；留空表示在首页顶层。
+    // 删除前应用会先把里面的藏品和子盒子挪走，这里的 restrict 是数据库层面的兜底，防止误删带子盒的盒子。
+    parentId: uuid("parent_id").references((): AnyPgColumn => areas.id, {
+      onDelete: "restrict",
+    }),
     name: text("name").notNull(),
-    // 盒子在首页上从上到下、从左到右的顺序
+    // 盒子在同级（首页，或者同一个父盒子里）从上到下、从左到右的顺序
     sortOrder: integer("sort_order").notNull().default(0),
     // 盒里的藏品按什么排：manual 是手动拖出来的顺序，其余和搜索结果的排序一样，见 src/lib/areas/order.ts。
     // 自动排的也能挪：挪了之后看到的顺序就成了它自己的顺序，这一列跟着改成 manual（见 src/lib/areas/mutations.ts）
@@ -226,9 +231,19 @@ export const areas = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    // 同一个空间里名字不能重复，不分大小写
-    uniqueIndex("areas_space_name_unique_idx").on(t.spaceId, sql`lower(${t.name})`),
-    index("areas_space_order_idx").on(t.spaceId, t.sortOrder),
+    // 同一个层级（首页顶层，或者同一个父盒子）里名字不能重复，不分大小写；不同父盒下允许同名
+    uniqueIndex("areas_root_name_unique_idx")
+      .on(t.spaceId, sql`lower(${t.name})`)
+      .where(isNull(t.parentId)),
+    uniqueIndex("areas_child_name_unique_idx")
+      .on(t.spaceId, t.parentId, sql`lower(${t.name})`)
+      .where(isNotNull(t.parentId)),
+    index("areas_space_parent_order_idx").on(t.spaceId, t.parentId, t.sortOrder),
+    // 防止直接把自己设成自己的父盒子；多步成环由应用在事务里拦住
+    check(
+      "areas_not_self_parent_check",
+      sql`${t.parentId} is null or ${t.parentId} <> ${t.id}`,
+    ),
   ],
 );
 

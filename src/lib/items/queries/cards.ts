@@ -1,6 +1,6 @@
 import "server-only";
 // 藏品的列表：一页卡片，按筛选条件和排序给出。首页、陈列架、盒子里的列表都用它。只能在服务器端使用。
-import { and, count, desc, eq, ilike, isNull, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { byTitle } from "../../../db/helpers.ts";
 import { db } from "../../../db/index.ts";
 import {
@@ -91,12 +91,13 @@ export function sortItems(sort: SortKey): SQL[] {
 
 /**
  * 一页藏品，按筛选条件和排序给出卡片需要的数据。
- * inArea 限定在一个盒子里找：null 是还没放进任何盒子的那些，不传就是全部藏品。
+ * inArea 限定在一个盒子（或一组盒子，比如盒子连同它下面的所有子盒子）里找：
+ * null 是还没放进任何盒子的那些，不传就是全部藏品。
  */
 export async function listItems(
   spaceId: string,
   filters: ItemFilters,
-  inArea?: string | null,
+  inArea?: string | readonly string[] | null,
 ): Promise<ItemPage> {
   // 模板里的字段的筛选要按这个类别用的模板来认
   const template = filters.template;
@@ -105,7 +106,19 @@ export async function listItems(
 
   const where: SQL[] = [eq(items.spaceId, spaceId)];
   if (inArea !== undefined) {
-    where.push(inArea === null ? isNull(items.areaId) : eq(items.areaId, inArea));
+    if (inArea === null) {
+      where.push(isNull(items.areaId));
+    } else if (typeof inArea === "string") {
+      where.push(eq(items.areaId, inArea));
+    } else {
+      where.push(
+        inArea.length === 0
+          ? sql`false`
+          : inArea.length === 1
+            ? eq(items.areaId, inArea[0])
+            : inArray(items.areaId, [...inArea]),
+      );
+    }
   }
   // 作品层、版本层的筛选要连上这两张表，所以单独收在一起。
   const editionWhere: SQL[] = [];

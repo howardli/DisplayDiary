@@ -158,11 +158,12 @@ export function FormSkeleton() {
   );
 }
 
-/** 页面顶上的返回、标题和操作按钮。kicker 是标题上面的一行小字，比如藏品的类别；subtitle 是标题下面的一行小字，比如作品的别名。 */
+/** 页面顶上的返回、标题和操作按钮。kicker 是标题上面的一行小字，比如藏品的类别；breadcrumb 是层级路径；subtitle 是标题下面的一行小字。 */
 export function PageHeading({
   title,
   backHref,
   kicker,
+  breadcrumb,
   subtitle,
   size = "default",
   children,
@@ -170,11 +171,13 @@ export function PageHeading({
   title: string;
   backHref?: string;
   kicker?: React.ReactNode;
+  breadcrumb?: React.ReactNode;
   subtitle?: React.ReactNode;
   // large：这一页就是在看这一样东西（藏品的详情页），标题写大一号
   size?: "default" | "large";
   children?: React.ReactNode;
 }) {
+  const hasAbove = Boolean(kicker || breadcrumb);
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="flex min-w-0 items-start gap-2">
@@ -184,14 +187,22 @@ export function PageHeading({
             aria-label="返回"
             className={cn(
               "-ml-2 shrink-0 rounded-full p-2 text-muted-foreground outline-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-              // 标题上面有小字时，箭头对齐到标题那一行
-              kicker ? "mt-[1.625rem]" : "mt-0.5 self-start",
+              // 标题上面有小字或面包屑时，箭头对齐到标题那一行
+              hasAbove ? "mt-[1.625rem]" : "mt-0.5 self-start",
             )}
           >
             <ArrowLeftIcon className="size-4" />
           </Link>
         )}
         <div className="min-w-0">
+          {breadcrumb && (
+            <nav
+              aria-label="盒子路径"
+              className="mb-1.5 flex flex-wrap items-center gap-1 text-xs leading-snug text-muted-foreground"
+            >
+              {breadcrumb}
+            </nav>
+          )}
           {kicker && <p className="label-caps mb-2">{kicker}</p>}
           <h1 className={cn(size === "large" ? pageTitleLargeClass : pageTitleClass, "truncate")}>
             {title}

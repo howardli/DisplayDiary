@@ -1,6 +1,6 @@
 "use client";
 
-// 盒子页面中间的那一块（见 box-page.tsx）：平时按网格或者陈列架排着；整理时每张卡片下面带“移到…”，
+// 盒子页面里的藏品区（见 box-page.tsx）：平时按网格或者陈列架排着；整理时每张卡片下面带“移到…”，
 // 有自己顺序的盒子（手动排的、自动排的）还能按住整张卡片拖着排。搜索、筛选时换成外面给的平铺列表。
 import type { ReactNode } from "react";
 import {
@@ -30,12 +30,14 @@ export interface BoxCard {
 }
 
 /**
- * 盒子里的那几件，按现在的情况给一块内容：搜索、筛选时是平铺的列表（flat）；
- * 空盒子是一句说明；平时按网格或者陈列架排着；整理时卡片下带“移到…”，有自己顺序的盒子还能拖着排。
+ * 盒子里的藏品区：搜索、筛选时是平铺的列表（flat）；
+ * 空盒子（既没子盒子也没藏品）是一句说明；有子盒子但没有直接藏品时不占位；
+ * 平时按网格或者陈列架排着；整理时卡片下带“移到…”，有自己顺序的盒子还能拖着排。
  */
 export function BoxContent({
   flat,
   shown,
+  hasChildren = false,
   active,
   sortable,
   view,
@@ -52,6 +54,8 @@ export function BoxContent({
   // 搜索、筛选时下面是平铺的列表（见 flat），没有排好的卡片可整理
   flat?: ReactNode;
   shown: BoxCard[];
+  // 上面有没有子盒子：有子盒子时这里空着不显示“这个盒还是空的”，有藏品时加一行小标题区分
+  hasChildren?: boolean;
   // 正在整理
   active: boolean;
   // 能不能拖着排顺序：有自己顺序的盒子才能（手动排的、自动排的都算），未装盒不能
@@ -73,12 +77,13 @@ export function BoxContent({
   const plan = planRow(shown);
   let content: ReactNode;
   if (flat !== undefined) {
-    content = flat;
+    return flat;
   } else if (shown.length === 0) {
-    content = (
+    if (hasChildren) return null;
+    return (
       <p className="flex min-h-32 items-center justify-center rounded-3xl bg-foreground/[0.03] px-6 text-center text-sm leading-relaxed text-muted-foreground">
         {isBox
-          ? "这个盒还是空的。点“录入”把东西放进来；别的盒子里的东西，整理时用“移到…”挪过来。"
+          ? "这个盒还是空的。点“录入”把东西放进来，或点“新建子盒”在里面再分一层；别的盒子里的东西，整理时用“移到…”挪过来。"
           : "没有还没装盒的藏品。"}
       </p>
     );
@@ -144,5 +149,12 @@ export function BoxContent({
       </TileGrid>
     );
   }
-  return content;
+
+  if (!hasChildren) return content;
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="label-caps">藏品</h2>
+      {content}
+    </section>
+  );
 }

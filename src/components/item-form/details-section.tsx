@@ -85,7 +85,7 @@ interface BodyProps {
   layout: FormLayout;
   // 编辑时，有几个藏品共用这个版本
   sharedEditionCount: number;
-  areas: { id: string; name: string }[];
+  areas: { id: string; name: string; path?: string }[];
   usedTags: string[];
   errorFor: (key: string) => string | undefined;
   formatField: ReactNode;
@@ -145,7 +145,7 @@ export function DetailsBody(props: BodyProps) {
               </option>
               {props.areas.map((area) => (
                 <option key={area.id} value={area.id}>
-                  {area.name}
+                  {area.path ?? area.name}
                 </option>
               ))}
             </NativeSelect>

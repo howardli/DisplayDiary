@@ -22,7 +22,7 @@ interface ItemFormProps {
   initial: FormInitial;
   cancelHref: string;
   // 这个空间里的盒子。每件藏品都要放在一个盒子里
-  areas: { id: string; name: string }[];
+  areas: { id: string; name: string; path?: string }[];
   // 这个空间能用的类别，连藏起来的也在里面
   categories: CategoryInfo[];
   // 这个空间能用的模板，连同这个空间在它上面自己加的字段
@@ -175,7 +175,10 @@ export function ItemForm({
         editing={layout.editing}
         pending={pending}
         cancelHref={cancelHref}
-        box={areas.find((area) => area.id === form.areaId)?.name}
+        box={(() => {
+          const area = areas.find((entry) => entry.id === form.areaId);
+          return area ? (area.path ?? area.name) : undefined;
+        })()}
       />
     </form>
   );

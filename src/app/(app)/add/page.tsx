@@ -39,7 +39,7 @@ async function AddContent({ searchParams }: { searchParams: Promise<SearchParams
   return (
     <main className="px-4 py-8 sm:px-6">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-9">
-        <PageHeading title="添加藏品" backHref={boxHref(box.id)} subtitle={`录到「${box.name}」`} />
+        <PageHeading title="添加藏品" backHref={boxHref(box.id)} subtitle={`录到「${box.path}」`} />
         <AddHub
           box={{ id: box.id, name: box.name }}
           initialQuery={typeof query === "string" ? query.slice(0, TITLE_MAX) : ""}

@@ -48,7 +48,7 @@ export async function getItemDetail(
     photos,
     editionCovers,
     workCovers,
-    areaRows,
+    areaPath,
     outgoing,
     incoming,
     useCount,
@@ -66,13 +66,7 @@ export async function getItemDetail(
           .where(eq(media.editionId, coverEdition(sql`${work.id}`, sql`${work.ownerSpaceId}`)))
           .limit(1)
       : [],
-    item.areaId
-      ? db
-          .select({ id: areas.id, name: areas.name })
-          .from(areas)
-          .where(and(eq(areas.id, item.areaId), eq(areas.spaceId, spaceId)))
-          .limit(1)
-      : [],
+    item.areaId ? loadAreaPath(spaceId, item.areaId) : [],
     relations("outgoing"),
     relations("incoming"),
     edition
@@ -92,11 +86,35 @@ export async function getItemDetail(
     tags: itemTagRows,
     editionCover: editionCovers[0] ?? null,
     workCover: workCovers[0] ?? null,
-    area: areaRows[0] ?? null,
+    area: areaPath.at(-1) ?? null,
+    areaPath,
     outgoing,
     incoming,
     editionUseCount: useCount[0]?.total ?? 0,
   };
+}
+
+/** 沿父盒子往上找出从顶层到所在盒子的完整路径（含当前盒）。 */
+async function loadAreaPath(
+  spaceId: string,
+  areaId: string,
+): Promise<{ id: string; name: string }[]> {
+  const rows = await db
+    .select({ id: areas.id, name: areas.name, parentId: areas.parentId })
+    .from(areas)
+    .where(eq(areas.spaceId, spaceId));
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const chain: { id: string; name: string }[] = [];
+  const visited = new Set<string>();
+  let current: string | null = areaId;
+  while (current && !visited.has(current)) {
+    const node = byId.get(current);
+    if (!node) break;
+    visited.add(current);
+    chain.push({ id: node.id, name: node.name });
+    current = node.parentId;
+  }
+  return chain.reverse();
 }
 
 /**

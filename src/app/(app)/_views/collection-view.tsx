@@ -72,6 +72,7 @@ export async function CollectionView({
       <BoxesHome
         title={page ? "我的藏品" : "我的盒子"}
         boxes={overview?.boxes ?? []}
+        allBoxes={overview?.allBoxes ?? []}
         boxSort={overview?.boxSort}
         unassigned={overview?.unassigned ?? { count: 0, preview: [] }}
         categories={categories.map((category) => ({ id: category.id, label: category.name }))}
