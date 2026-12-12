@@ -29,13 +29,12 @@ interface ArrangeProps {
   onDragStart: (event: DragStartEvent) => void;
   onDragEnd: (event: DragEndEvent) => void;
   onDragCancel: () => void;
-  onShift: (boxId: string, direction: -1 | 1) => void;
   onRename: (box: HomeBox) => void;
   onDelete: (box: HomeBox) => void;
 }
 
 /**
- * 首页的格子。平时（arrange 为 null）只是列出来；整理时盒子下面带着上移、下移、重命名、删除，
+ * 首页的格子。平时（arrange 为 null）只是列出来；整理时盒子下面带着重命名、删除，
  * 按住整格盒子能拖着排先后，拖起来的那个跟着手指走。
  */
 export function HomeGrid({
@@ -46,14 +45,11 @@ export function HomeGrid({
 }: GridProps & { arrange: ArrangeProps | null }) {
   const grid = (
     <ul className={boxesGridClass}>
-      {shown.map((box, index) =>
+      {shown.map((box) =>
         arrange ? (
           <SortableBoxTile
             key={box.id}
             box={box}
-            isFirst={index === 0}
-            isLast={index === shown.length - 1}
-            onShift={(direction) => arrange.onShift(box.id, direction)}
             onRename={() => arrange.onRename(box)}
             onDelete={() => arrange.onDelete(box)}
           />

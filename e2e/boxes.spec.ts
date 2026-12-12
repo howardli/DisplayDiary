@@ -465,11 +465,12 @@ test("用“移到…”把卡片挪到别的盒子；“移到…”里没有�
 test("手机上用“移到…”和手指拖动", async ({ page }) => {
   const { phone, mobile } = await openOnPhone(page);
   try {
-    // “本盒最前、最后”和去别的盒子都有
+    // “移到…”里只有别的盒子：在自己的盒子里调先后是拖着排，没有“本盒最前、最后”
     await openBox(mobile, BOX2);
     await mobile.getByRole("button", { name: "整理", exact: true }).tap();
     const move = cardOf(mobile, ALBUM(2)).getByRole("combobox", { name: "移到…" });
-    await expect(move.getByRole("option", { name: "本盒最前" })).toHaveCount(1);
+    await expect(move.getByRole("option", { name: "本盒最前" })).toHaveCount(0);
+    await expect(move.getByRole("option", { name: "本盒最后" })).toHaveCount(0);
     await move.selectOption({ label: `移到「${BOX}」` });
     await expect.poll(() => titlesIn(mobile)).toEqual([GAME(2)]);
     await mobile.getByRole("button", { name: "完成整理" }).tap();
@@ -486,18 +487,15 @@ test("手机上用“移到…”和手指拖动", async ({ page }) => {
     await expect.poll(() => mobile.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     expect(own(await titlesIn(mobile))).toEqual(beforeSwipe);
 
-    // “本盒最后”
-    await cardOf(mobile, ALBUM(1)).getByRole("combobox", { name: "移到…" }).selectOption("end");
-    await expect.poll(async () => own(await titlesIn(mobile))).toEqual([GAME(1), ALBUM(2), ALBUM(1)]);
-
-    // 长按卡片再拖：“专辑 1”拖到“游戏 1”上，回到前面
+    // 长按卡片再拖：“游戏 1”拖到“专辑 1”上，排到了它前面
+    await mobile.evaluate(() => window.scrollTo(0, 0));
     await touchDrag(
       mobile,
-      sortableIn(cardOf(mobile, ALBUM(1))),
-      cardOf(mobile, GAME(1)).getByRole("link").first(),
-      draggedCard(mobile, ALBUM(1)),
+      sortableIn(cardOf(mobile, GAME(1))),
+      cardOf(mobile, ALBUM(1)).getByRole("link").first(),
+      draggedCard(mobile, GAME(1)),
     );
-    await expect.poll(async () => own(await titlesIn(mobile))).toEqual([ALBUM(1), GAME(1), ALBUM(2)]);
+    await expect.poll(async () => own(await titlesIn(mobile))).toEqual([GAME(1), ALBUM(1), ALBUM(2)]);
 
     // 去别的盒子
     await cardOf(mobile, GAME(1))
@@ -564,17 +562,16 @@ test("每个盒子可以按最近录入、最近入手或者名称来排；排�
   await expect(sort).toHaveValue("title");
   expect(await order()).toEqual([T[3], T[1], T[2], T[4]]);
 
-  // 排好了也能拖：整理时整张卡片能拖着走，“移到…”里也有本盒最前、最后，提示说明拖了以后以拖完的顺序为准
+  // 排好了也能拖：整理时整张卡片能拖着走，提示说明拖了以后以拖完的顺序为准。
+  // 在自己的盒子里调先后只有拖着排这一条路，“移到…”里没有“本盒最前、最后”
   await page.getByRole("button", { name: "整理", exact: true }).click();
   // 拖动库自己也会往页面上放一条给读屏软件的提示，所以按文字找
   const hint = (text: string) => page.getByRole("status").filter({ hasText: text });
   await expect(hint("这个盒现在按「名称」排")).toBeVisible();
   await expect(sortables(page).first()).toBeVisible();
-  await expect(
-    cardOf(page, T[1]).getByRole("combobox", { name: "移到…" }).getByRole("option", {
-      name: "本盒最前",
-    }),
-  ).toHaveCount(1);
+  const moveTo = cardOf(page, T[1]).getByRole("combobox", { name: "移到…" });
+  await expect(moveTo.getByRole("option", { name: "本盒最前" })).toHaveCount(0);
+  await expect(moveTo.getByRole("option", { name: "本盒最后" })).toHaveCount(0);
 
   // 把“Zelda”拖到“红楼梦”上：它排到了最前，其余的还是名称的先后。
   // 拖完以后就以拖完的顺序为准，排序成了手动排列
@@ -590,18 +587,19 @@ test("每个盒子可以按最近录入、最近入手或者名称来排；排�
   await expect(sort).toHaveValue("manual");
   expect(await order()).toEqual([T[4], T[3], T[1], T[2]]);
 
-  // 自动排的盒子里也能用“本盒最前”：以看到的顺序为准，排序同样成了手动排列
+  // 自动排的盒子里再拖一次也一样：按最近录入排好，把“三体”拖到“Zelda”上。
+  // 以看到的顺序为准，它排到了最前，其余的先后不变，排序同样成了手动排列
   await chooseSort(sort, "recent");
   await expect.poll(order).toEqual([T[4], T[1], T[3], T[2]]);
   await page.getByRole("button", { name: "整理", exact: true }).click();
-  await cardOf(page, T[2]).getByRole("combobox", { name: "移到…" }).selectOption("start");
+  await dragCard(page, T[2], T[4]);
   await expect.poll(order).toEqual([T[2], T[4], T[1], T[3]]);
   await expect(sort).toHaveValue("manual");
   await page.getByRole("button", { name: "完成整理" }).click();
   await openBox(page, SORTED_BOX);
   expect(await order()).toEqual([T[2], T[4], T[1], T[3]]);
 
-  // 来回切换排序只换排法、不动位置：改回手动排列，看到的又是自己排的那个顺序，也就是刚才用了本盒最前之后的那个
+  // 来回切换排序只换排法、不动位置：改回手动排列，看到的又是自己排的那个顺序，也就是刚才拖完之后的那个
   await chooseSort(sort, "title");
   await expect.poll(order).toEqual([T[3], T[1], T[2], T[4]]);
   await chooseSort(sort, "manual");
@@ -674,12 +672,15 @@ test("搜索和筛选时还是跨所有盒子的平铺列表；在盒子里搜�
   await expect(page.getByText("没有符合条件的藏品")).toBeVisible();
 });
 
-test("首页整理盒子：重命名、上下挪、拖着排", async ({ page }) => {
+test("首页整理盒子：重命名、拖着排", async ({ page }) => {
   await open(page, "/");
   // 建得早的盒子排在前面
   expect(await isBefore(page, BOX, BOX2)).toBe(true);
 
   await page.getByRole("button", { name: "整理", exact: true }).click();
+  // 排先后只有拖着排这一条路，没有上移、下移
+  await expect(page.getByRole("button", { name: "上移" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "下移" })).toHaveCount(0);
 
   // 重命名
   await tileItem(page, BOX).getByRole("button", { name: "重命名" }).click();
@@ -698,11 +699,11 @@ test("首页整理盒子：重命名、上下挪、拖着排", async ({ page }) 
   ).toBeVisible();
   await page.getByRole("dialog").getByRole("button", { name: "取消" }).click();
 
-  // 先把“黑胶”往下挪：它排到“游戏”的后面了
-  await tileItem(page, BOX_RENAMED).getByRole("button", { name: "下移" }).click();
+  // 拖着排：按住“游戏”这一格拖到“黑胶”上，它排到了前面
+  await dragTile(page, BOX2, BOX_RENAMED);
   await expect.poll(() => isBefore(page, BOX2, BOX_RENAMED)).toBe(true);
 
-  // 拖着排：按住“黑胶”这一格拖到“游戏”上，它回到了前面
+  // 再按住“黑胶”拖回“游戏”上，它回到了前面
   await dragTile(page, BOX_RENAMED, BOX2);
   await expect.poll(() => isBefore(page, BOX_RENAMED, BOX2)).toBe(true);
 
@@ -829,9 +830,9 @@ test("首页的盒子可以按最近新建或者名称来排；排好了也能�
   await expect(sort).toHaveValue("manual");
   expect(await tileOrder(page)).toEqual([BOX_RENAMED, B[1], B[2], B[3], B[4]]);
 
-  // 手动挪一下：把“活着”上移到“Zelda”前面
+  // 手动挪一下：把“活着”拖到“Zelda”前面
   await page.getByRole("button", { name: "整理", exact: true }).click();
-  await tileItem(page, B[4]).getByRole("button", { name: "上移" }).click();
+  await dragTile(page, B[4], B[3]);
   await expect.poll(() => tileOrder(page)).toEqual([BOX_RENAMED, B[1], B[2], B[4], B[3]]);
   await page.getByRole("button", { name: "完成整理" }).click();
 
@@ -845,13 +846,12 @@ test("首页的盒子可以按最近新建或者名称来排；排好了也能�
   await expect(sort).toHaveValue("recent");
   expect(await tileOrder(page)).toEqual([B[4], B[3], B[2], B[1], BOX_RENAMED]);
 
-  // 排好了也能拖：整理时整格盒子能拖着走，还有上移、下移，提示说明拖了以后以拖完的顺序为准；重命名、删除照常
+  // 排好了也能拖：整理时整格盒子能拖着走，提示说明拖了以后以拖完的顺序为准；重命名、删除照常
   await page.getByRole("button", { name: "整理", exact: true }).click();
   // 拖动库自己也会往页面上放一条给读屏软件的提示，所以按文字找
   const hint = (text: string) => page.getByRole("status").filter({ hasText: text });
   await expect(hint("盒子现在按「最近新建」排")).toBeVisible();
   await expect(sortables(page).first()).toBeVisible();
-  await expect(tileItem(page, B[1]).getByRole("button", { name: "上移" })).toBeVisible();
   await expect(tileItem(page, B[1]).getByRole("button", { name: "重命名" })).toBeVisible();
 
   // 把“黑胶”拖到“活着”上：它排到了最前，其余的还是最近新建的先后。
@@ -868,16 +868,16 @@ test("首页的盒子可以按最近新建或者名称来排；排好了也能�
   await expect(sort).toHaveValue("manual");
   expect(await tileOrder(page)).toEqual([BOX_RENAMED, B[4], B[3], B[2], B[1]]);
 
-  // 自动排的时候上移也一样：按名称排好，把“三体”往上挪一位，其余的先后不变，排序成了手动排列
+  // 自动排的时候再拖一次也一样：按名称排好，把“三体”拖到“活着”前面（往前挪一位），其余的先后不变，排序成了手动排列
   await sort.selectOption("title");
   await expect.poll(() => tileOrder(page)).toEqual(byName);
   await page.getByRole("button", { name: "整理", exact: true }).click();
-  await tileItem(page, B[1]).getByRole("button", { name: "上移" }).click();
+  await dragTile(page, B[1], B[4]);
   await expect.poll(() => tileOrder(page)).toEqual([BOX_RENAMED, B[2], B[1], B[4], B[3]]);
   await expect(sort).toHaveValue("manual");
   await page.getByRole("button", { name: "完成整理" }).click();
 
-  // 来回切换排序只换排法、不动位置：改回手动排列，看到的又是自己排的那个顺序，也就是刚才上移之后的那个
+  // 来回切换排序只换排法、不动位置：改回手动排列，看到的又是自己排的那个顺序，也就是刚才拖完之后的那个
   await chooseSort(sort, "title");
   await expect.poll(() => tileOrder(page)).toEqual(byName);
   await chooseSort(sort, "manual");

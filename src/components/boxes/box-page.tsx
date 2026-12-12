@@ -6,14 +6,14 @@ import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { PlusIcon } from "lucide-react";
 import { placeItemAction, setAreaSortAction } from "@/lib/areas/actions";
 import { addHref } from "@/lib/areas/links";
-import { AREA_SORT_LABELS, AREA_SORTS, type AreaSort } from "@/lib/areas/order";
+import { AREA_SORT_LABELS, AREA_SORTS, insertAt, type AreaSort } from "@/lib/areas/order";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PageHeading, pageShellClass } from "@/components/shared/page-bits";
 import { useCoarsePointer } from "@/components/shared/use-coarse-pointer";
 import { Button } from "@/components/ui/button";
 import { ArrangeBar, ArrangeButton } from "./arrange-bits";
 import { BoxContent, type BoxCard } from "./box-content";
-import { moveInDraft, moveOptionsOf, targetOf, type MoveOption, type Target } from "./box-moves";
+import { moveOptionsOf, targetOf, type MoveOption, type Target } from "./box-moves";
 import { useArranging } from "./use-arranging";
 
 interface BoxViewProps {
@@ -72,11 +72,16 @@ export function BoxView({ box, cards, others, view, toolbar, flat, flatCount }: 
 
   const activeCard = activeId ? shown.find((card) => card.id === activeId) : undefined;
 
+  // 一件藏品在这个盒子里挪到第 index 位（拖着换位置），或者挪到别的盒子的最后（“移到…”）。
+  // 本地先改，再交给服务器存
   const moveCard = (cardId: string, target: Target) => {
-    setOrder((previous) => moveInDraft(previous, cardId, box.id, target));
+    const inside = target.areaId === box.id;
+    setOrder((previous) =>
+      inside ? insertAt(previous, cardId, target.index) : previous.filter((id) => id !== cardId),
+    );
     // 在自己的盒子里换位置，而这个盒子是自动排的：看到的顺序加上这一下就成了盒子的顺序，排序变成手动排列。
     // 服务器按同一个规矩存（见 src/lib/areas/mutations.ts 的 placeItem），下拉框这边先改过来
-    if (target.areaId === box.id && sort !== "manual") setSortDraft("manual");
+    if (inside && sort !== "manual") setSortDraft("manual");
     dispatch(() => placeItemAction(cardId, target));
   };
 
@@ -110,12 +115,13 @@ export function BoxView({ box, cards, others, view, toolbar, flat, flatCount }: 
 
   // ---------- “移到…” ----------
 
-  const moveOptions: MoveOption[] = moveOptionsOf(sortable, others);
+  // “移到…”里只有别的盒子：在自己的盒子里调先后是拖着排，不再给第二条路
+  const moveOptions: MoveOption[] = moveOptionsOf(others);
   // 没有能挪去的地方、也拖不了（比如在未装盒里、还没有别的盒子）时，就不放“整理”
   const canArrange = sortable || moveOptions.length > 0;
-  const handleMove = (cardId: string, target: string) => {
-    // 选的还是本盒、或者在未装盒里选了“最前、最后”，是哪儿都不去（见 targetOf）
-    const to = targetOf(target, box.id);
+  const handleMove = (cardId: string, choice: string) => {
+    // 认不出的值是哪儿都不去（见 targetOf）
+    const to = targetOf(choice);
     if (to) moveCard(cardId, to);
   };
 

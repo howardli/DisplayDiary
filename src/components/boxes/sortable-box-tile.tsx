@@ -1,12 +1,7 @@
 "use client";
 
-// 整理首页时的一格盒子（见 home-box-grid.tsx）：按住整格盒子拖着排先后，盒子下面有一行管理的按钮。
-import {
-  ChevronDownIcon,
-  ChevronUpIcon,
-  PencilIcon,
-  Trash2Icon,
-} from "lucide-react";
+// 整理首页时的一格盒子（见 home-box-grid.tsx）：按住整格盒子拖着排先后，盒子下面是重命名、删除。
+import { PencilIcon, Trash2Icon } from "lucide-react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "cn";
@@ -17,21 +12,15 @@ import { BoxTile, type HomeBox } from "./box-tile";
 
 /**
  * 整理时的一格盒子：按住整格盒子拖着排先后（鼠标按住就拖，手指长按才拖，见 use-arranging.ts），
- * 下面是上移、下移、重命名、删除。
+ * 下面是重命名、删除。排先后只有拖着排这一条路，没有上移、下移。
  * 盒子本身还是链接：不拖、只是点一下，照样点进这个盒子。拖过之后拖动库会把那一下点击吞掉，不会误点进去。
  */
 export function SortableBoxTile({
   box,
-  isFirst,
-  isLast,
-  onShift,
   onRename,
   onDelete,
 }: {
   box: HomeBox;
-  isFirst: boolean;
-  isLast: boolean;
-  onShift: (direction: -1 | 1) => void;
   onRename: () => void;
   onDelete: () => void;
 }) {
@@ -54,28 +43,8 @@ export function SortableBoxTile({
       >
         <BoxTile data={box} href={boxHref(box.id)} />
       </div>
-      {/* 手机上每个按钮都要够大才点得中，一格放不下一行四个：收在中间，排成紧凑的两行 */}
-      <div className="mt-1.5 flex flex-wrap items-center justify-center gap-0.5 pointer-coarse:mx-auto pointer-coarse:grid pointer-coarse:w-30 pointer-coarse:grid-cols-2 pointer-coarse:justify-items-center pointer-coarse:gap-y-0.5">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="上移"
-          title="上移"
-          disabled={isFirst}
-          onClick={() => onShift(-1)}
-        >
-          <ChevronUpIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="下移"
-          title="下移"
-          disabled={isLast}
-          onClick={() => onShift(1)}
-        >
-          <ChevronDownIcon />
-        </Button>
+      {/* 触屏上两个按钮之间隔开一点，手指才点得准 */}
+      <div className="mt-1.5 flex items-center justify-center gap-0.5 pointer-coarse:gap-4">
         <Button variant="ghost" size="icon-sm" aria-label="重命名" title="重命名" onClick={onRename}>
           <PencilIcon />
         </Button>

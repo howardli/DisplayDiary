@@ -36,7 +36,7 @@ type DialogState =
 /**
  * 首页：一个个盒子排成格子，点开一个就是它里面的东西。最后固定一格“新建盒子”。
  * 平时只是把盒子列出来，按“排序”选的方式排：手动排列（默认）、最近新建或者名称。
- * 点“整理”之后可以重命名、删除，也能按住整格盒子拖着排盒子的先后，或者上移、下移；盒子是自动排的也一样能拖，
+ * 点“整理”之后可以重命名、删除，也能按住整格盒子拖着排盒子的先后；盒子是自动排的也一样能拖，
  * 拖了之后看到的顺序加上这一下就成了新的顺序，排序改成手动排列（见 use-box-order.ts）。
  * 盒子里面藏品的顺序不在这儿管，进到那个盒子里整理。
  */
@@ -68,7 +68,6 @@ export function BoxesHome({
     handleDragStart,
     handleDragEnd,
     handleDragCancel,
-    shift,
     runAction,
   } = useBoxOrder(boxes, boxSort, () => setNames({}));
   const shown = ordered.map((box) => ({ ...box, name: names[box.id] ?? box.name }));
@@ -137,7 +136,6 @@ export function BoxesHome({
                   onDragStart: handleDragStart,
                   onDragEnd: handleDragEnd,
                   onDragCancel: handleDragCancel,
-                  onShift: shift,
                   onRename: (box) => setDialog({ kind: "rename", box }),
                   onDelete: (box) => setDialog({ kind: "delete", box }),
                 }

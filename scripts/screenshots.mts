@@ -229,7 +229,7 @@ try {
     console.log("没有盒子，跳过表单");
   }
 
-  // 首页的整理模式：盒子可以拖着排先后，下面有上移、下移、重命名、删除
+  // 首页的整理模式：盒子可以拖着排先后，下面有重命名、删除
   await open(page, "/");
   await page.getByRole("button", { name: "整理", exact: true }).click();
   await expectVisible(page.locator('main [aria-roledescription="sortable"]').first());

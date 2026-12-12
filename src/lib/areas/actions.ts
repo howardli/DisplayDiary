@@ -40,7 +40,7 @@ export async function deleteAreaAction(areaId: string, moveTo?: string): Promise
   }, undefined);
 }
 
-/** 把一个盒子挪到首页上的第 index 位（从 0 开始）。上下移一格和拖着放到别处都是它。 */
+/** 把一个盒子挪到首页上的第 index 位（从 0 开始）。整理时拖着放到别处用它。 */
 export async function moveAreaAction(areaId: string, index: number): Promise<void> {
   await inSpace(async (spaceId) => {
     await moveArea(spaceId, areaId, index);
