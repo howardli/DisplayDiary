@@ -82,8 +82,9 @@ export function initialFromEdition(
 
 /**
  * 从添加页搜到了一个现成的作品。它有好几个版本时，表单先让人挑是哪一个
- * （editions 是排好序的，页面已经读好了，表单一出来就是卡片）。
- * 只有一个版本的作品不会从这儿进来：联想里点的就是那个版本本身（见 initialFromEdition）。
+ * （editions 是排好序的，页面已经读好了，表单一出来就是卡片）；
+ * 只有一个版本、但用户点了“给《X》加一个自己的版本”时，直接进入在它下面新增版本，
+ * 把那一个版本带进 editions 当“照着哪一个填”的底子（与表单内 workPicked 一致）。
  */
 export function initialFromWork(
   work: WorkLookup,
@@ -92,6 +93,12 @@ export function initialFromWork(
   editions: EditionLookup[] = [],
 ): FormInitial {
   const choosing = work.editionCount > 1;
+  const carried =
+    choosing || editions.length > 0
+      ? editions
+      : work.onlyEdition
+        ? [work.onlyEdition]
+        : [];
   return {
     category,
     mode: choosing ? "pickVersion" : "underWork",
@@ -110,7 +117,7 @@ export function initialFromWork(
     workSource: work.source,
     versionCount: work.editionCount,
     workCoverMediaId: work.coverMediaId,
-    editions,
+    editions: carried,
     common: {},
   };
 }

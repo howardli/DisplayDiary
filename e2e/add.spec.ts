@@ -245,11 +245,30 @@ test("填到一半想去目录里找，拍好的照片和名字都跟着走", as
   await expect(main.locator("form > div").first()).toContainText("照片");
 });
 
-test("手动填写从一张空表单开始", async ({ page }) => {
+test("手动填写从一张空表单开始，能连录多件且每件存完表单清干净", async ({ page }) => {
+  const first = `手动连录甲 ${run}`;
+  const second = `手动连录乙 ${run}`;
+  const third = `手动连录丙 ${run}`;
   await openAdd(page);
   await page.getByRole("link", { name: /手动填写/ }).click();
   await expect(page).toHaveURL(/\/items\/new\?box=[0-9a-f-]{36}$/);
   await expect(nameBox(page)).toBeVisible();
-  // 不是从哪个入口来的，没有“再来一个”
-  await expect(page.getByRole("button", { name: /再来一个|再拍一个|再搜一个/ })).toHaveCount(0);
+
+  await nameBox(page).fill(first);
+  await page.getByRole("button", { name: "保存并再录一个", exact: true }).click();
+  await expect(page).toHaveURL(/\/items\/new\?box=[0-9a-f-]{36}$/);
+  await expect(page.getByText(`已保存《${first}》`)).toBeVisible();
+  await expect(nameBox(page)).toHaveValue("");
+
+  // 同一个表单页连录第二件：表单再次清空，提示照常出现
+  await nameBox(page).fill(second);
+  await page.getByRole("button", { name: "保存并再录一个", exact: true }).click();
+  await expect(page.getByText(`已保存《${second}》`)).toBeVisible();
+  await expect(nameBox(page)).toHaveValue("");
+
+  // 第三件直接保存，进入详情页
+  await nameBox(page).fill(third);
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(page.getByRole("heading", { level: 1, name: third })).toBeVisible();
 });

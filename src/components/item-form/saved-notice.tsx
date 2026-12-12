@@ -15,15 +15,16 @@ import { parseSaveNote, saveNoteText } from "@/lib/items/save-note";
  */
 export function SavedNotice({ params }: { params: SearchParams }) {
   const router = useRouter();
-  // 开发模式下 React 会把挂载时的副作用跑两遍，页面重新显示时也会再跑，所以只认第一次
-  const shown = useRef(false);
+  // 记下最近一次弹过提示的藏品编号：开发模式下严格模式重复挂载、同一条不再弹；
+  // 在同一张表单页连录多件时编号会换，每一件都照常弹出提示并清掉网址参数
+  const shownId = useRef<string | null>(null);
 
   const itemId = firstParam(params[SAVED_PARAMS.id]);
   const title = firstParam(params[SAVED_PARAMS.title])?.slice(0, TITLE_MAX);
 
   useEffect(() => {
-    if (shown.current || !itemId || !title) return;
-    shown.current = true;
+    if (!itemId || !title || shownId.current === itemId) return;
+    shownId.current = itemId;
 
     const url = new URL(window.location.href);
     const note = parseSaveNote(url.searchParams.get(SAVED_PARAMS.note));

@@ -2,12 +2,13 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { SearchIcon } from "lucide-react";
-import { onDouban, parseDoubanLink } from "@/lib/catalog/douban/link";
+import { parseDoubanLink } from "@/lib/catalog/douban/link";
 import { titleMatches } from "@/lib/works/same-thing";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EditionLookup, WorkLookup } from "@/lib/items/types";
 import type { TemplateDef } from "@/lib/templates/definition";
+import { placeholderFor } from "./placeholder";
 import { useLinkImport } from "./use-link-import";
 import { SuggestionList } from "./suggest-list";
 import { useWorkLookup } from "./use-work-lookup";
@@ -28,15 +29,6 @@ interface TitlePickerProps {
   // 贴的豆瓣链接收录好了之后调用，fresh 说的是这次才收进目录的（false 是原来就有）。
   // 不给就按普通的联想处理：当成选了这个版本（onPickEdition）
   onImported?: (edition: EditionLookup, fresh: boolean) => void;
-}
-
-/** 标题框里的占位提示：说清这儿能打什么，手机上一行放得下。只有书的模板有 ISBN，单说一句。 */
-function placeholderFor(template: TemplateDef | undefined, hasEditions: boolean): string {
-  if (!hasEditions) return "给它起个名字";
-  if (!template) return "名字、作者、ISBN，或者贴一条豆瓣链接";
-  if (template.id === "book") return "书名、作者、ISBN，或贴豆瓣链接";
-  if (onDouban(template.id)) return "名字或艺术家，或贴豆瓣链接";
-  return "名字或开发商";
 }
 
 /**

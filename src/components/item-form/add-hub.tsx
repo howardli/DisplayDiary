@@ -89,7 +89,7 @@ export function AddHub({ box, initialQuery, photoIds }: AddHubProps) {
           }
         />
         <p className="text-[13px] leading-relaxed text-muted-foreground">
-          书、唱片、游戏，目录里有的直接选，资料和封面都是现成的。
+          目录里的书、唱片、游戏，和自己录过的都能直接搜到。
         </p>
       </div>
 

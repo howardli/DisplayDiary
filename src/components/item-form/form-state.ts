@@ -1,4 +1,5 @@
 // 录入表单内部的数据结构，以及把表单内容变成提交数据的规则。
+import type { FormEntry } from "@/lib/add/flow";
 import { FREE_CATEGORY_ID } from "@/lib/categories/model";
 import type { Attributes } from "@/lib/templates/validation";
 import type { ItemPayload } from "@/lib/items/payload";
@@ -338,4 +339,22 @@ export function buildPayload(state: FormState, template?: TemplateDef): ItemPayl
         isCover: photo.key === state.coverKey,
       })),
   };
+}
+
+/**
+ * “保存并再来一个”实际要跳回的地址：
+ * - 搜索、拍照入口原样回到传进来的地址；
+ * - 手动填写入口如果选了具体类别（非自由添加），把类别带上，连录同类藏品时省得每次重选；
+ *   切回自由添加时把地址里原本带着的 category 参数去掉。
+ */
+export function continueTarget(
+  href: string | undefined,
+  entry: FormEntry,
+  category: string,
+): string | undefined {
+  if (!href || entry !== "manual") return href;
+  const url = new URL(href, "http://local");
+  if (category && category !== FREE_CATEGORY_ID) url.searchParams.set("category", category);
+  else url.searchParams.delete("category");
+  return url.pathname + url.search;
 }

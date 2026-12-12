@@ -4,6 +4,7 @@
 // 这里只管把表单各部分按顺序拼起来：
 // 状态与生命周期在 use-item-form.ts，操作接线在 use-form-actions.ts，状态转换在 form-transitions.ts，布局规则在 form-layout.ts；
 // 各区块在 form-sections.tsx、identity-block.tsx、work-block.tsx、surface-fields.tsx、photo/photo-section.tsx、details-section.tsx、form-footer.tsx。
+import { useState } from "react";
 import type { FormEntry } from "@/lib/add/flow";
 import type { CategoryInfo } from "@/lib/categories/model";
 import type { TemplateInfo } from "@/lib/templates/model";
@@ -12,7 +13,7 @@ import { NoticeLine } from "./form-bits";
 import { FormAlert, SaveBar } from "./form-footer";
 import { detailSummary } from "./form-layout";
 import { CategoryRow, Photos, WorkSection } from "./form-sections";
-import { buildPayload, type FormInitial, type FormNotice } from "./form-state";
+import { buildPayload, continueTarget, type FormInitial, type FormNotice } from "./form-state";
 import { FormatField } from "./format-field";
 import { NotesField, SurfaceFields } from "./surface-fields";
 import { useItemForm, useWhenFirstTrue, type ItemFormAction } from "./use-item-form";
@@ -36,12 +37,25 @@ interface ItemFormProps {
   // “保存并再来一个”回到哪里。不给就没有这个按钮
   continueHref?: string;
   continueLabel?: string;
+  // “保存并再来一个”刚存好的那一件编号：同页连录时靠它触发一次干净重置
+  savedId?: string;
   // 表单顶上的一句提示，比如贴的豆瓣链接刚刚收录进了目录
   notice?: FormNotice;
 }
 
 /**
- * 录入和编辑藏品共用的表单。页面上从上到下只有这几样，一件比一件少人操心：
+ * 录入和编辑藏品共用的表单。外层只负责在同页连录（新 savedId 出现）时换 key 让表单彻底重来；
+ * SavedNotice 清掉网址上的 saved 参数时 key 不动，不打断正在填的下一件。
+ */
+export function ItemForm({ savedId, ...props }: ItemFormProps) {
+  const [resetKey, setResetKey] = useState(savedId ?? "");
+  if (savedId && savedId !== resetKey) setResetKey(savedId);
+
+  return <ItemFormInner key={resetKey} {...props} />;
+}
+
+/**
+ * 页面上从上到下只有这几样，一件比一件少人操心：
  *
  * 1. 这是什么：还没定时是一个带联想的标题框（或者类别和名称），定了时是一张作品卡，底下写着版本。
  *    自带的书籍、唱片、游戏一开头只出标题：先从公共目录里找，搜到点一下选上，资料跟着带出来；
@@ -57,7 +71,7 @@ interface ItemFormProps {
  * 拍照进来的，照片放在最上面，一进来就能接着拍。“更多信息”在几种情况下会摊开一次（见下面的 useWhenFirstTrue）：
  * 里面出了错；开始自己填版本、要选照着哪一个填。编辑一件自己填过选填项的，一打开就是摊开的。
  */
-export function ItemForm({
+function ItemFormInner({
   action,
   initial,
   cancelHref,
@@ -70,7 +84,7 @@ export function ItemForm({
   continueHref,
   continueLabel = "保存并再来一个",
   notice,
-}: ItemFormProps) {
+}: Omit<ItemFormProps, "savedId">) {
   const ui = useItemForm(action, initial, categories, templates);
   const { form, template, layout, result, pending, formAction } = ui;
   const { choosing } = layout;
@@ -95,6 +109,8 @@ export function ItemForm({
     />
   );
 
+  const nextContinueHref = continueTarget(continueHref, entry, form.category);
+
   return (
     <form
       action={formAction}
@@ -103,7 +119,7 @@ export function ItemForm({
     >
       {/* 表单的全部内容以 JSON 的形式放在这一个字段里提交 */}
       <input type="hidden" name="payload" value={JSON.stringify(buildPayload(form, template))} />
-      {continueHref && <input type="hidden" name="continue" value={continueHref} />}
+      {nextContinueHref && <input type="hidden" name="continue" value={nextContinueHref} />}
 
       {notice && <NoticeLine notice={notice} />}
 
@@ -169,7 +185,7 @@ export function ItemForm({
         pickFirst={layout.pickFirst}
         uploading={form.photos.some((photo) => photo.status === "uploading")}
         hasFieldErrors={Object.keys(result.fieldErrors ?? {}).length > 0}
-        continueHref={continueHref}
+        continueHref={nextContinueHref}
         continueLabel={continueLabel}
         editing={layout.editing}
         pending={pending}

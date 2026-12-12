@@ -11,7 +11,7 @@ import {
   type FormNotice,
 } from "@/components/item-form/form-state";
 import { FormSkeleton, PageHeading } from "@/components/shared/page-bits";
-import { TITLE_MAX, parseEntry, parsePhotoIds, type FormEntry } from "@/lib/add/flow";
+import { SAVED_PARAMS, TITLE_MAX, parseEntry, parsePhotoIds, type FormEntry } from "@/lib/add/flow";
 import { addHref, newItemsHref } from "@/lib/areas/links";
 import { listAreas, requireEntryBox } from "@/lib/areas/queries";
 import { categoryForTemplate, FREE_CATEGORY_ID } from "@/lib/categories/model";
@@ -32,8 +32,8 @@ export const metadata: Metadata = {
 };
 
 // “保存并再来一个”回到哪里：从哪个入口来的，就回到哪里，还是在这个盒子里
-const againFrom = (boxId: string): Record<FormEntry, { href: string; label: string } | null> => ({
-  manual: null,
+const againFrom = (boxId: string): Record<FormEntry, { href: string; label: string }> => ({
+  manual: { href: newItemsHref(boxId), label: "保存并再录一个" },
   photo: { href: newItemsHref(boxId, { entry: "photo" }), label: "保存并再拍一个" },
   search: { href: addHref(boxId), label: "保存并再搜一个" },
 });
@@ -118,9 +118,10 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
   initial = { ...initial, areaId: box.id };
 
   const again = againFrom(box.id)[entry];
+  const savedId = firstParam(params[SAVED_PARAMS.id]);
 
   // 离开的页面会被藏起来留着，回到同一个网址时接着用。所以带着不同的东西再来时，
-  // 要按带来的东西认成另一张表单，不然上一张里填的还在。“已保存”的提示不算，它出现后会被去掉
+  // 要按带来的东西认成另一张表单，不然上一张里填的还在。“已保存”的提示不算，它出现后会被去掉（改由 ItemForm 的 savedId 触发单次重置）
   const formKey = JSON.stringify({
     entry,
     category: firstParam(params.category) ?? "",
@@ -147,8 +148,9 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
           usedTags={tags.map((tag) => tag.name)}
           cancelHref={addHref(box.id)}
           entry={entry}
-          continueHref={again?.href}
-          continueLabel={again?.label}
+          continueHref={again.href}
+          continueLabel={again.label}
+          savedId={savedId}
           notice={notice}
         />
       </main>

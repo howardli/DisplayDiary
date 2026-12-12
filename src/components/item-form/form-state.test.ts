@@ -4,6 +4,7 @@ import type { Source } from "@/lib/items/source";
 import {
   baseOf,
   buildPayload,
+  continueTarget,
   emptyState,
   entryFields,
   initialForNew,
@@ -278,5 +279,25 @@ describe("提交的日期照选的原样交上去", () => {
       BUILT_IN.game,
     );
     expect(blank.acquiredAt).toBeUndefined();
+  });
+});
+
+describe("“保存并再来一个”回去的地址", () => {
+  it("搜索和拍照入口原样回去，不改动查询参数", () => {
+    expect(continueTarget("/add?box=b1", "search", "coin")).toBe("/add?box=b1");
+    expect(continueTarget("/items/new?entry=photo&box=b1", "photo", "coin")).toBe(
+      "/items/new?entry=photo&box=b1",
+    );
+    expect(continueTarget(undefined, "manual", "coin")).toBeUndefined();
+  });
+
+  it("手动填写选了具体类别时把类别带上，自由添加时去掉类别", () => {
+    expect(continueTarget("/items/new?box=b1", "manual", "coin")).toBe(
+      "/items/new?box=b1&category=coin",
+    );
+    expect(continueTarget("/items/new?box=b1&category=coin", "manual", "other")).toBe(
+      "/items/new?box=b1",
+    );
+    expect(continueTarget("/items/new?box=b1", "manual", "other")).toBe("/items/new?box=b1");
   });
 });

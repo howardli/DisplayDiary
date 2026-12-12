@@ -116,10 +116,15 @@ describe("带着搜到的作品进表单", () => {
     expect(initial.photos).toEqual([{ mediaId: "p-1", isCover: true }]);
   });
 
-  it("在它下面新填一个版本", () => {
+  it("在它下面新填一个版本：只有一个版本且带了 onlyEdition 时，把它带进 editions 当“照着哪一个填”的底子", () => {
     const initial = initialFromWork(work(1), "game");
     expect(initial.mode).toBe("underWork");
     expect(initial.editions).toEqual([]);
+
+    const only = found({ editionId: "only-1", siblings: 1 });
+    const withOnly = initialFromWork({ ...work(1), onlyEdition: only }, "game");
+    expect(withOnly.mode).toBe("underWork");
+    expect(withOnly.editions).toEqual([only]);
   });
 });
 
