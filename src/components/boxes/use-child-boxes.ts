@@ -35,7 +35,13 @@ export function useChildBoxes(server: HomeBox[]) {
     if (target < 0) return;
     const id = String(active.id);
     setOrder(() => insertAt(ids, id, target));
-    dispatch(() => moveAreaAction(id, target));
+    dispatch(async () => {
+      const result = await moveAreaAction(id, target);
+      if (!result.ok) {
+        resetOrder();
+        throw new Error(result.error);
+      }
+    });
   };
 
   const handleDragCancel = () => {
@@ -57,8 +63,11 @@ export function useChildBoxes(server: HomeBox[]) {
   };
 
   const handleRename = async (boxId: string, name: string): Promise<AreaResult> => {
-    const result = await renameAreaAction(boxId, name);
-    if (result.ok) setNames((previous) => ({ ...previous, [boxId]: name }));
+    let result: AreaResult = { ok: false, error: "没有保存成功，请稍后再试" };
+    await runAction(async () => {
+      result = await renameAreaAction(boxId, name);
+      if (result.ok) setNames((previous) => ({ ...previous, [boxId]: name }));
+    });
     return result;
   };
 

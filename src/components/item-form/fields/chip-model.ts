@@ -32,6 +32,16 @@ export function addTag(existing: readonly string[], raw: string): string[] | nul
   return [...existing, name];
 }
 
+/** 按中英文逗号拆成多个标签依次追加；一个都没加上时返回 null。 */
+export function addTags(existing: readonly string[], raw: string): string[] | null {
+  let next: string[] | null = null;
+  for (const part of raw.split(/[,，]/)) {
+    const added = addTag(next ?? existing, part);
+    if (added) next = added;
+  }
+  return next;
+}
+
 /** 根据当前输入词，从已用标签里挑出最多 8 个未选中的补全项。 */
 export function matchingTags(
   used: readonly string[],

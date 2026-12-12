@@ -22,13 +22,19 @@ import {
 } from "./throttle.ts";
 
 /**
- * 发请求的人的地址：反向代理（Nginx、Caddy 这些）把它写在 X-Real-IP 或者 X-Forwarded-For 里，
+ * 发请求的人的地址：反向代理（Nginx、Caddy 这些）把它写在 X-Real-IP 或者追加在 X-Forwarded-For 末尾，
  * 所以应用要放在会写这两个头的代理后面（见 README）。都没有时是 unknown，大家共用一份按来源记的额度。
+ * 取 X-Forwarded-For 最右端那一段（代理追加的真实对端），而不是客户端可伪造的最左端。
  */
 export async function clientIp(): Promise<string> {
   const requestHeaders = await headers();
-  const forwarded = requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return requestHeaders.get("x-real-ip") || forwarded || "unknown";
+  const forwarded = requestHeaders
+    .get("x-forwarded-for")
+    ?.split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .at(-1);
+  return requestHeaders.get("x-real-ip")?.trim() || forwarded || "unknown";
 }
 
 /** 登录之前先占一次这个来源的尝试（对错都算）。超了就交回要等几分钟，没超是 0。 */

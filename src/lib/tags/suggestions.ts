@@ -9,5 +9,15 @@ export function suggestionsFor(
   used: readonly string[],
   limit = 8,
 ): string[] {
-  return [...new Set([...suggested, ...used])].slice(0, limit);
+  // 标签本身不分大小写（见 normalizeTagNames 和库里的 lower(name) 唯一索引），建议去重也按小写对齐
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const name of [...suggested, ...used]) {
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(name);
+    if (result.length >= limit) break;
+  }
+  return result;
 }

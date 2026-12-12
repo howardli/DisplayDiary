@@ -80,6 +80,7 @@ export function MultiSelect({
               className="h-6 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               onChange={(event) => setSearch(event.target.value)}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
                 // 在输入框里按回车，如果有可以添加的新选项就添加它
                 if (event.key === "Enter" && canAdd) {
                   event.preventDefault();

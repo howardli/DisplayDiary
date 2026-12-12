@@ -10,8 +10,8 @@ import { db } from "../../db/index.ts";
 import { spaces } from "../../db/base.ts";
 import { areas, items } from "../../db/schema.ts";
 import type { DbExecutor } from "../../db/types.ts";
-import { fail } from "../core/result.ts";
-import { cleanName } from "../core/text.ts";
+import { fail, type ActionResult } from "../core/result.ts";
+import { cleanName, isUuid } from "../core/text.ts";
 import { findCategory } from "../categories/queries.ts";
 import { AREA_NAME_MAX, type AreaResult, type Placement } from "./model.ts";
 import { insertAt, type AreaSort, type BoxSort } from "./order.ts";
@@ -38,7 +38,9 @@ const spaceAreaNodes = (tx: DbExecutor, spaceId: string) =>
     })
     .from(areas)
     .where(eq(areas.spaceId, spaceId))
-    .orderBy(asc(areas.sortOrder), asc(areas.name));
+    .orderBy(asc(areas.sortOrder), asc(areas.name))
+    // 锁住本空间的盒子树，防止两个并发事务按旧快照各自放行防环校验后形成 A↔B 环
+    .for("update");
 
 const itemIdsIn = async (tx: DbExecutor, spaceId: string, areaId: string, sort: AreaSort) =>
   (
@@ -76,27 +78,23 @@ const areaNameTaken = (
 export async function createArea(
   spaceId: string,
   rawName: string,
-  {
-    parentId = null,
-    fillWithCategory,
-  }: { parentId?: string | null; fillWithCategory?: string } = {},
+  { parentId = null, fillWithCategory }: { parentId?: string | null; fillWithCategory?: string } = {},
 ): Promise<AreaResult> {
   const name = cleanName(rawName, AREA_NAME_MAX);
   if (!name) return fail(`名字要在 1 到 ${AREA_NAME_MAX} 个字之间`);
 
   if (parentId !== null) {
-    const [parent] = await db
-      .select({ id: areas.id })
-      .from(areas)
-      .where(and(eq(areas.id, parentId), eq(areas.spaceId, spaceId)))
-      .limit(1);
+    if (!isUuid(parentId)) return fail("父盒子不存在了，请刷新页面");
+    const [parent] = await db.select({ id: areas.id }).from(areas).where(ownArea(spaceId, parentId)).limit(1);
     if (!parent) return fail("父盒子不存在了，请刷新页面");
   }
   if (await areaNameTaken(db, spaceId, parentId, name)) {
     return fail("已经有一个叫这个名字的盒子了");
   }
 
-  const canFill = Boolean(fillWithCategory && (await findCategory(spaceId, fillWithCategory)));
+  const canFill = Boolean(
+    parentId === null && fillWithCategory && (await findCategory(spaceId, fillWithCategory)),
+  );
   try {
     const id = await db.transaction(async (tx) => {
       const sortOrder = await nextSortOrder(tx, spaceId, parentId);
@@ -109,13 +107,7 @@ export async function createArea(
         const moving = await tx
           .select({ id: items.id })
           .from(items)
-          .where(
-            and(
-              eq(items.spaceId, spaceId),
-              isNull(items.areaId),
-              eq(items.category, fillWithCategory),
-            ),
-          )
+          .where(and(eq(items.spaceId, spaceId), isNull(items.areaId), eq(items.category, fillWithCategory)))
           .orderBy(desc(items.createdAt));
         await writePositions(tx, spaceId, created.id, moving.map((row) => row.id));
       }
@@ -135,10 +127,11 @@ export async function setAreaSort(
   areaId: string,
   sort: AreaSort,
 ): Promise<AreaResult> {
+  if (!isUuid(areaId)) return fail("这个盒子不存在了，请刷新页面");
   const [updated] = await db
     .update(areas)
     .set({ sort })
-    .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
+    .where(ownArea(spaceId, areaId))
     .returning({ id: areas.id });
   return updated ? { ok: true, id: areaId } : fail("这个盒子不存在了，请刷新页面");
 }
@@ -153,18 +146,15 @@ export async function setBoxSort(spaceId: string, sort: BoxSort): Promise<AreaRe
   return updated ? { ok: true, id: spaceId } : fail("这个空间不存在了，请刷新页面");
 }
 
-export async function renameArea(
-  spaceId: string,
-  areaId: string,
-  rawName: string,
-): Promise<AreaResult> {
+export async function renameArea(spaceId: string, areaId: string, rawName: string): Promise<AreaResult> {
   const name = cleanName(rawName, AREA_NAME_MAX);
   if (!name) return fail(`名字要在 1 到 ${AREA_NAME_MAX} 个字之间`);
+  if (!isUuid(areaId)) return fail("这个盒子不存在了，请刷新页面");
 
   const [current] = await db
     .select({ id: areas.id, parentId: areas.parentId })
     .from(areas)
-    .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
+    .where(ownArea(spaceId, areaId))
     .limit(1);
   if (!current) return fail("这个盒子不存在了，请刷新页面");
   if (await areaNameTaken(db, spaceId, current.parentId, name, areaId)) {
@@ -175,7 +165,7 @@ export async function renameArea(
     const [updated] = await db
       .update(areas)
       .set({ name })
-      .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
+      .where(ownArea(spaceId, areaId))
       .returning({ id: areas.id });
     return updated ? { ok: true, id: areaId } : fail("这个盒子不存在了，请刷新页面");
   } catch (error) {
@@ -215,6 +205,15 @@ export async function deleteArea(
 
       if (movingChildren.length > 0) {
         const targetParentId = moveTo ?? null;
+        // 再用数据库 lower() 复核一次重名，与唯一索引大小写折叠规则完全一致（避免特殊 Unicode 与 JS toLowerCase 偏差）
+        const targetNode =
+          targetParentId === null ? null : nodes.find((node) => node.id === targetParentId) ?? null;
+        for (const child of movingChildren) {
+          if (await areaNameTaken(tx, spaceId, targetParentId, child.name, areaId)) {
+            const where = targetNode ? `「${targetNode.name}」` : "首页";
+            return fail(`${where}里已经有一个叫「${child.name}」的盒子了，请先改名或换一个位置`);
+          }
+        }
         const start = await nextSortOrder(tx, spaceId, targetParentId);
         await moveChildrenTo(
           tx,
@@ -237,14 +236,19 @@ export async function deleteArea(
 }
 
 /** 把一个盒子挪到同级（首页，或者同一个父盒子）的第 index 位（从 0 开始）。 */
-export async function moveArea(spaceId: string, areaId: string, index: number): Promise<void> {
-  await db.transaction(async (tx) => {
+export async function moveArea(
+  spaceId: string,
+  areaId: string,
+  index: number,
+): Promise<ActionResult> {
+  if (!isUuid(areaId)) return fail("这个盒子不存在了，请刷新页面");
+  return db.transaction(async (tx) => {
     const [target] = await tx
       .select({ id: areas.id, parentId: areas.parentId })
       .from(areas)
       .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
       .limit(1);
-    if (!target) return;
+    if (!target) return fail("这个盒子不存在了，请刷新页面");
 
     const seen = target.parentId === null ? await boxSortOf(tx, spaceId) : "manual";
     if (seen !== "manual") await freezeBoxOrder(tx, spaceId, seen);
@@ -254,12 +258,13 @@ export async function moveArea(spaceId: string, areaId: string, index: number): 
       .from(areas)
       .where(siblingScope(spaceId, target.parentId))
       .orderBy(asc(areas.sortOrder), asc(areas.name));
-    if (!rows.some((row) => row.id === areaId)) return;
+    if (!rows.some((row) => row.id === areaId)) return fail("这个盒子不存在了，请刷新页面");
 
     await writeBoxOrder(tx, spaceId, insertAt(rows.map((row) => row.id), areaId, index));
     if (seen !== "manual") {
       await tx.update(spaces).set({ boxSort: "manual" }).where(eq(spaces.id, spaceId));
     }
+    return { ok: true };
   });
 }
 
@@ -307,22 +312,26 @@ export async function placeItem(
   spaceId: string,
   itemId: string,
   { areaId, index }: Placement,
-): Promise<void> {
-  const [item] = await db
-    .select({ id: items.id, areaId: items.areaId })
-    .from(items)
-    .where(and(eq(items.id, itemId), eq(items.spaceId, spaceId)))
-    .limit(1);
-  if (!item) throw new Error("要移动的藏品不存在");
+): Promise<ActionResult> {
+  if (!isUuid(itemId)) return fail("要移动的藏品不存在了，请刷新页面");
+  if (!isUuid(areaId)) return fail("目标盒子不存在了，请刷新页面");
+  return db.transaction(async (tx) => {
+    const [item] = await tx
+      .select({ id: items.id, areaId: items.areaId })
+      .from(items)
+      .where(and(eq(items.id, itemId), eq(items.spaceId, spaceId)))
+      .for("update")
+      .limit(1);
+    if (!item) return fail("要移动的藏品不存在了，请刷新页面");
 
-  const [target] = await db
-    .select({ id: areas.id, sort: areas.sort })
-    .from(areas)
-    .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
-    .limit(1);
-  if (!target) throw new Error("目标盒子不存在");
+    const [target] = await tx
+      .select({ id: areas.id, sort: areas.sort })
+      .from(areas)
+      .where(and(eq(areas.id, areaId), eq(areas.spaceId, spaceId)))
+      .for("update")
+      .limit(1);
+    if (!target) return fail("目标盒子不存在了，请刷新页面");
 
-  await db.transaction(async (tx) => {
     const seen = item.areaId === areaId ? sortOf(target) : "manual";
     if (seen !== "manual") {
       await writePositions(tx, spaceId, areaId, await itemIdsIn(tx, spaceId, areaId, seen));
@@ -333,6 +342,7 @@ export async function placeItem(
     if (seen !== "manual") {
       await tx.update(areas).set({ sort: "manual" }).where(eq(areas.id, areaId));
     }
+    return { ok: true };
   });
 }
 
@@ -372,12 +382,7 @@ async function freezeBoxOrder(tx: DbExecutor, spaceId: string, sort: BoxSort) {
   await writeBoxOrder(tx, spaceId, rows.map((row) => row.id));
 }
 
-async function writePositions(
-  executor: DbExecutor,
-  spaceId: string,
-  areaId: string,
-  order: string[],
-) {
+async function writePositions(executor: DbExecutor, spaceId: string, areaId: string, order: string[]) {
   if (order.length === 0) return;
   const positions = order.map((id, position) => ({ id, position }));
   await executor.execute(

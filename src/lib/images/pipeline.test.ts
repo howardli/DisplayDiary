@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SIZE_LIMITS } from "./config.ts";
 import {
+  assertHeicPixelsWithinLimit,
   imageFiles,
   isHeic,
   processImage,
@@ -208,6 +209,37 @@ describe("识别 HEIC", () => {
     expect(isHeic(header("avis"))).toBe(false);
     expect(isHeic(Buffer.alloc(4))).toBe(false);
     expect(isHeic(Buffer.from("写点中文，长度超过十二个字节"))).toBe(false);
+  });
+
+  it("文件头声明超过 2 亿像素的 HEIC 在解码前就被拒绝", async () => {
+    const box = (type: string, body: Buffer) => {
+      const header = Buffer.alloc(8);
+      header.writeUInt32BE(8 + body.length, 0);
+      header.write(type, 4, "ascii");
+      return Buffer.concat([header, body]);
+    };
+    const ispe = (width: number, height: number) => {
+      const body = Buffer.alloc(12);
+      body.writeUInt32BE(width, 4);
+      body.writeUInt32BE(height, 8);
+      return box("ispe", body);
+    };
+    const heicWithDims = (width: number, height: number) => {
+      const ftyp = box("ftyp", Buffer.concat([Buffer.from("heic"), Buffer.alloc(4)]));
+      const ipco = box("ipco", ispe(width, height));
+      const iprp = box("iprp", ipco);
+      // meta 是 FullBox，正文前带 4 字节 version+flags
+      const meta = box("meta", Buffer.concat([Buffer.alloc(4), iprp]));
+      return Buffer.concat([ftyp, meta]);
+    };
+
+    expect(() => assertHeicPixelsWithinLimit(heicWithDims(4000, 3000))).not.toThrow();
+    expect(() => assertHeicPixelsWithinLimit(heicWithDims(20000, 20000))).toThrow(
+      UnsupportedImageError,
+    );
+    await expect(processImage(heicWithDims(20000, 20000))).rejects.toBeInstanceOf(
+      UnsupportedImageError,
+    );
   });
 });
 

@@ -33,11 +33,14 @@ export function withSaved(to: string, itemId: string, title: string, note?: stri
   return url.pathname + url.search;
 }
 
+// lib/add 不依赖任何模块，这里单独写标准 8-4-4-4-12 UUID 形态，挡住 36 个横线之类的非法串进 Postgres uuid 查询
+const PHOTO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** 网址上的照片编号：一串用逗号分开的 uuid。 */
 export function parsePhotoIds(value: string | string[] | undefined): string[] {
   const text = Array.isArray(value) ? value[0] : value;
   return text
-    ? text.split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, MAX_PHOTOS)
+    ? text.split(",").filter((id) => PHOTO_UUID.test(id)).slice(0, MAX_PHOTOS)
     : [];
 }
 

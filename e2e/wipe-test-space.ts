@@ -28,6 +28,7 @@ export async function wipeTestSpace(): Promise<void> {
     // 藏品的照片、标签，版本跟着作品，都设了级联删除
     await sql`delete from items`;
     await sql`delete from areas`;
+    await sql`delete from category_preferences`;
     await sql`delete from categories where owner_space_id is not null`;
     await sql`delete from works where owner_space_id is not null`;
     // 自己建的模板；还有这个空间往上加的字段（自带的模板上也加得了）

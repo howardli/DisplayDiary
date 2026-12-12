@@ -21,6 +21,11 @@ function sessionPassword() {
   return secret;
 }
 
+/** 启动时检查会话密钥是否配齐（见 src/instrumentation.ts），缺配就不让启动。 */
+export function checkSessionSecret(): void {
+  sessionPassword();
+}
+
 const sealOptions = () => ({ password: sessionPassword(), ttl: SESSION_TTL_SECONDS });
 
 /** 解开 cookie 里的会话令牌。没有 cookie、过期了、被改过、换了密钥，都交回 null。 */

@@ -1080,4 +1080,11 @@ test("子盒子整理：拖动排先后、跨层移动与删除含子盒子的�
   await expect(tile(page, DEEP)).toHaveAccessibleName(
     new RegExp(`^${escapeRegExp(DEEP)}，1 件$`),
   );
+
+  // 搜索筛选时子盒区不渲染，页头不再出现无响应的“新建子盒”按钮；清掉搜索后恢复
+  await expect(page.getByRole("button", { name: "新建子盒" })).toBeVisible();
+  await page.getByRole("searchbox", { name: "搜索" }).fill(GAME(1));
+  await expect(page.getByRole("button", { name: "新建子盒" })).toHaveCount(0);
+  await page.getByRole("button", { name: "清空搜索" }).click();
+  await expect(page.getByRole("button", { name: "新建子盒" })).toBeVisible();
 });

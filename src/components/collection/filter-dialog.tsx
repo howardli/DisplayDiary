@@ -92,7 +92,7 @@ function FilterPanel({
           value={filters.category ?? ""}
           onChange={(event) =>
             go(
-              { category: event.target.value || null, page: null },
+              { category: event.target.value || null, format: null, page: null },
               { dropAttributeFilters: true },
             )
           }

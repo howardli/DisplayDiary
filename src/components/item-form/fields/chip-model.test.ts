@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addTag,
+  addTags,
   appendChips,
   canAddCustomOption,
   matchingOptions,
@@ -23,6 +24,11 @@ describe("标签输入（addTag / matchingTags）", () => {
     expect(addTag(["RPG"], "# rpg ")).toBeNull();
     expect(addTag(["RPG"], "#  独立游戏  ")).toEqual(["RPG", "独立游戏"]);
     expect(addTag([], "   ")).toBeNull();
+  });
+
+  it("按中英文逗号拆分多个标签并去重（addTags）", () => {
+    expect(addTags(["RPG"], "独立游戏，rpg, 收藏")).toEqual(["RPG", "独立游戏", "收藏"]);
+    expect(addTags(["RPG"], " , ， ")).toBeNull();
   });
 
   it("从已用标签里过滤未选中的匹配项，最多 8 条", () => {

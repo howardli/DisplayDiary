@@ -2,7 +2,7 @@
 // 只刷作品的热度（refreshPopularity）、把一个版本都不剩的作品删掉（removeEmptyWorks）。
 // 数据库连接由调用方传入，脚本和服务器接口都能用。只能在服务器端或脚本里使用；相对路径带着扩展名，脚本要用 node 直接加载这个文件。
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { editions, externalIds, media, works } from "../../../db/schema.ts";
+import { editions, externalIds, media, workRelations, works } from "../../../db/schema.ts";
 import type { Database } from "../../../db/types.ts";
 import { inCatalog } from "./lookup.ts";
 import { forEachBatch } from "./shared.ts";
@@ -19,7 +19,13 @@ export async function removeEmptyWorks(db: Database, source: string): Promise<nu
     .select({ id: works.id })
     .from(works)
     .innerJoin(externalIds, and(eq(externalIds.workId, works.id), eq(externalIds.source, source)))
-    .where(sql`not exists (select 1 from ${editions} where ${editions.workId} = ${works.id})`);
+    .where(
+      and(
+        sql`not exists (select 1 from ${editions} where ${editions.workId} = ${works.id})`,
+        // 兜底：如果还有未迁走的作品关联指着它，不删，防止 onDelete: cascade 误删用户关联
+        sql`not exists (select 1 from ${workRelations} where ${workRelations.fromWorkId} = ${works.id} or ${workRelations.toWorkId} = ${works.id})`,
+      ),
+    );
   if (empty.length === 0) return 0;
   await db.delete(works).where(inArray(works.id, empty.map((row) => row.id)));
   return empty.length;

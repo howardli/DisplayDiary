@@ -42,6 +42,7 @@ function NameForm({
   extra,
   onSubmit,
   onClose,
+  onPendingChange,
 }: {
   title: string;
   description: string;
@@ -52,15 +53,21 @@ function NameForm({
   extra?: React.ReactNode;
   onSubmit: (name: string) => Promise<AreaResult>;
   onClose: () => void;
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const [name, setName] = useState(initialName);
   const { pending, error, setError, run } = useAsyncAction();
 
   const submit = async (value: string) => {
-    const result = await run(() => onSubmit(value), { log: "保存盒子没有成功" });
-    if (!result) return;
-    if (result.ok) onClose();
-    else setError(result.error);
+    onPendingChange?.(true);
+    try {
+      const result = await run(() => onSubmit(value), { log: "保存盒子没有成功" });
+      if (!result) return;
+      if (result.ok) onClose();
+      else setError(result.error);
+    } finally {
+      onPendingChange?.(false);
+    }
   };
 
   return (
@@ -93,7 +100,7 @@ function NameForm({
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onClose}>
+        <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
           取消
         </Button>
         <Button type="submit" disabled={pending || name.trim() === ""}>
@@ -106,7 +113,7 @@ function NameForm({
 
 /**
  * 新建盒子。parentName 留空是在首页建顶层盒子（“未装盒”有旧藏品时可顺便放进某类别）；
- * 传入 parentName 是在那个盒子里建子盒子。
+ * 传入 parentName 是在那个盒子里建子盒子。打开时才挂载表单，关窗自动清掉上次选中的类别与输入。
  */
 export function NewBoxDialog({
   open,
@@ -125,46 +132,89 @@ export function NewBoxDialog({
   unassignedCount?: number;
   onCreate: (name: string, categoryId?: string) => Promise<AreaResult>;
 }) {
-  const [categoryId, setCategoryId] = useState("");
-  const isChild = Boolean(parentName);
+  const [pending, setPending] = useState(false);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <NameForm
-          title={isChild ? "新建子盒" : "新建盒子"}
-          description={
-            isChild
-              ? `会在「${parentName}」里多出一个子盒子。点开它，里面可以继续放藏品或子盒子。`
-              : "首页会多出一个盒子。点开盒子，用“录入”把东西放进去。"
-          }
-          initialName=""
-          submitLabel="新建"
-          placeholder={isChild ? "比如 Switch、上层、限定版" : "比如 书、游戏、常听的唱片"}
-          onClose={() => onOpenChange(false)}
-          onSubmit={(name) => onCreate(name, !isChild && categoryId ? categoryId : undefined)}
-          extra={
-            !isChild && unassignedCount > 0 ? (
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="box-fill">顺便放进一些藏品</Label>
-                <NativeSelect
-                  id="box-fill"
-                  value={categoryId}
-                  onChange={(event) => setCategoryId(event.target.value)}
-                >
-                  <option value="">先空着，之后自己整理</option>
-                  {categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      未装盒里的“{category.label}”
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-            ) : undefined
-          }
-        />
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending) onOpenChange(next);
+      }}
+    >
+      <DialogContent
+        onEscapeKeyDown={(event) => {
+          if (pending) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (pending) event.preventDefault();
+        }}
+      >
+        {open && (
+          <NewBoxForm
+            parentName={parentName}
+            categories={categories}
+            unassignedCount={unassignedCount}
+            onCreate={onCreate}
+            onClose={() => onOpenChange(false)}
+            onPendingChange={setPending}
+          />
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function NewBoxForm({
+  parentName,
+  categories,
+  unassignedCount,
+  onCreate,
+  onClose,
+  onPendingChange,
+}: {
+  parentName?: string;
+  categories: { id: string; label: string }[];
+  unassignedCount: number;
+  onCreate: (name: string, categoryId?: string) => Promise<AreaResult>;
+  onClose: () => void;
+  onPendingChange: (pending: boolean) => void;
+}) {
+  const [categoryId, setCategoryId] = useState("");
+  const isChild = Boolean(parentName);
+  return (
+    <NameForm
+      title={isChild ? "新建子盒" : "新建盒子"}
+      description={
+        isChild
+          ? `会在「${parentName}」里多出一个子盒子。点开它，里面可以继续放藏品或子盒子。`
+          : "首页会多出一个盒子。点开盒子，用“录入”把东西放进去。"
+      }
+      initialName=""
+      submitLabel="新建"
+      placeholder={isChild ? "比如 Switch、上层、限定版" : "比如 书、游戏、常听的唱片"}
+      onClose={onClose}
+      onPendingChange={onPendingChange}
+      onSubmit={(name) => onCreate(name, !isChild && categoryId ? categoryId : undefined)}
+      extra={
+        !isChild && unassignedCount > 0 ? (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="box-fill">顺便放进一些藏品</Label>
+            <NativeSelect
+              id="box-fill"
+              value={categoryId}
+              onChange={(event) => setCategoryId(event.target.value)}
+            >
+              <option value="">先空着，之后自己整理</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  未装盒里的“{category.label}”
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -180,9 +230,23 @@ export function RenameBoxDialog({
   currentName: string;
   onRename: (name: string) => Promise<AreaResult>;
 }) {
+  const [pending, setPending] = useState(false);
+
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent>
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!pending) onOpenChange(next);
+      }}
+    >
+      <DialogContent
+        onEscapeKeyDown={(event) => {
+          if (pending) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (pending) event.preventDefault();
+        }}
+      >
         <NameForm
           title="重命名盒子"
           description="改个名字，里面的东西和顺序都不变。"
@@ -190,6 +254,7 @@ export function RenameBoxDialog({
           submitLabel="保存"
           placeholder="比如 书、游戏、常听的唱片"
           onClose={() => onOpenChange(false)}
+          onPendingChange={setPending}
           onSubmit={onRename}
         />
       </DialogContent>
@@ -258,8 +323,17 @@ export function DeleteBoxDialog({
   };
 
   return (
-    <AlertDialog open onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+    <AlertDialog
+      open
+      onOpenChange={(next) => {
+        if (!pending) onOpenChange(next);
+      }}
+    >
+      <AlertDialogContent
+        onEscapeKeyDown={(event) => {
+          if (pending) event.preventDefault();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>删除“{name}”这个盒子？</AlertDialogTitle>
           <AlertDialogDescription>

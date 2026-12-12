@@ -15,9 +15,16 @@ export async function setItemTags(
   itemId: string,
   names: readonly string[],
 ): Promise<void> {
+  // 按小写名字排序后一次性批量插入，避免并发保存顺序相反的新标签时按不同顺序锁唯一索引导致死锁
+  const ordered = [...names].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  if (ordered.length > 0) {
+    await tx
+      .insert(tags)
+      .values(ordered.map((name) => ({ spaceId, name })))
+      .onConflictDoNothing();
+  }
   const wanted: { id: string }[] = [];
-  for (const name of names) {
-    await tx.insert(tags).values({ spaceId, name }).onConflictDoNothing();
+  for (const name of ordered) {
     const [row] = await tx
       .select({ id: tags.id })
       .from(tags)

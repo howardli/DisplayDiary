@@ -1,7 +1,8 @@
 "use server";
 
 // 类别的服务器操作：新建、改名、隐藏、挪位置、删除。录入表单里管理类别的那一块调用。只能在服务器端使用。
-import { changeInSpace, inSpace, refreshAll } from "../spaces/guard.ts";
+import type { ActionResult } from "../core/result.ts";
+import { changeInSpace } from "../spaces/guard.ts";
 import {
   createCategory,
   deleteCategory,
@@ -34,11 +35,11 @@ export async function setCategoryHiddenAction(
 }
 
 /** direction 是 -1 往上、1 往下。 */
-export async function moveCategoryAction(categoryId: string, direction: -1 | 1): Promise<void> {
-  await inSpace(async (spaceId) => {
-    await moveCategory(spaceId, categoryId, direction);
-    refreshAll();
-  }, undefined);
+export async function moveCategoryAction(
+  categoryId: string,
+  direction: -1 | 1,
+): Promise<ActionResult> {
+  return changeInSpace((spaceId) => moveCategory(spaceId, categoryId, direction));
 }
 
 export async function deleteCategoryAction(categoryId: string): Promise<CategoryResult> {

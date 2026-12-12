@@ -317,3 +317,30 @@ test("退出所有设备：别的设备上的登录也立刻没了", async ({ pa
   await expectSignedOut(other.page);
   await other.context.close();
 });
+
+test("内置类别的隐藏和排序只影响自己的空间，不影响其他人", async ({ page, browser }) => {
+  const alice = emailOf("cat-a");
+  const bob = emailOf("cat-b");
+
+  await signUp(page, alice);
+  const aliceBox = await createBox(page, "甲的书盒");
+  const aliceBoxId = aliceBox.replace(/^\/boxes\//, "");
+  await open(page, `/items/new?box=${aliceBoxId}`);
+  await page.getByRole("button", { name: "管理类别" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "把“书籍”藏起来" }).click();
+  await expect(dialog.getByText("已隐藏")).toBeVisible();
+  await dialog.getByRole("button", { name: "完成" }).click();
+  await expect(page.getByRole("radio", { name: "书籍" })).toHaveCount(0);
+
+  // 另一个用户在自己的空间里依然能正常看到内置的“书籍”类别
+  const bobContext = await browser.newContext({ baseURL: E2E_BASE_URL });
+  const bobPage = await bobContext.newPage();
+  await reportIp(bobPage, randomIp());
+  await signUp(bobPage, bob);
+  const bobBox = await createBox(bobPage, "乙的书盒");
+  const bobBoxId = bobBox.replace(/^\/boxes\//, "");
+  await open(bobPage, `/items/new?box=${bobBoxId}`);
+  await expect(bobPage.getByRole("radio", { name: "书籍" })).toBeVisible();
+  await bobContext.close();
+});

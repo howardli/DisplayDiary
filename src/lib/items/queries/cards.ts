@@ -1,6 +1,6 @@
 import "server-only";
 // 藏品的列表：一页卡片，按筛选条件和排序给出。首页、陈列架、盒子里的列表都用它。只能在服务器端使用。
-import { and, count, desc, eq, ilike, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { byTitle } from "../../../db/helpers.ts";
 import { db } from "../../../db/index.ts";
 import {
@@ -80,13 +80,13 @@ export const cardQuery = () =>
     .leftJoin(editions, eq(items.editionId, editions.id))
     .leftJoin(works, eq(editions.workId, works.id));
 
-/** 按排序方式排出先后。搜索结果、还没装盒的藏品和选了自动排序的盒子都用这个。 */
+/** 按排序方式排出先后（末尾带 id 兜底，避免同名或同时段条目跨页翻页时重复或漏行）。 */
 export function sortItems(sort: SortKey): SQL[] {
-  if (sort === "title") return [byTitle(items.title)];
+  if (sort === "title") return [byTitle(items.title), asc(items.id)];
   if (sort === "acquired") {
-    return [sql`${items.acquiredAt} desc nulls last`, desc(items.createdAt)];
+    return [sql`${items.acquiredAt} desc nulls last`, desc(items.createdAt), asc(items.id)];
   }
-  return [desc(items.createdAt)];
+  return [desc(items.createdAt), asc(items.id)];
 }
 
 /**

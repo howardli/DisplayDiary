@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/core/text";
 import { currentSpace } from "@/lib/spaces/guard";
 import { findTemplate, listTemplates } from "@/lib/templates/queries";
 import { lookupWorks } from "@/lib/items/queries/lookup";
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
   // 一个作品的全部版本，已经按这个人的习惯排好了序
   if (params.get("kind") === "editions") {
     const workId = params.get("work");
-    const editions = workId ? await lookupWorkEditions(spaceId, workId) : [];
+    const editions = workId && isUuid(workId) ? await lookupWorkEditions(spaceId, workId) : [];
     return Response.json({ editions } satisfies LookupResponse);
   }
 
@@ -36,9 +37,10 @@ export async function GET(request: Request) {
     : (await listTemplates(spaceId)).map((template) => template.id);
   if (templateIds.length === 0) return Response.json({ works: [] } satisfies LookupResponse);
 
+  const rawExclude = params.get("exclude");
   const works = await lookupWorks(spaceId, q, {
     templateIds,
-    excludeId: params.get("exclude") ?? undefined,
+    excludeId: rawExclude && isUuid(rawExclude) ? rawExclude : undefined,
   });
   return Response.json({ works } satisfies LookupResponse);
 }

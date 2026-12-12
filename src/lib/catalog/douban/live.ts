@@ -47,6 +47,33 @@ export type LiveImport =
   | { status: "not_found" }
   | { status: "blocked"; message: string };
 
+// 豆瓣条目页 HTML 正常不到几百 KB，按 5 MB 上限流式读取，防异常响应撑爆内存
+const MAX_HTML_BYTES = 5 * 1024 * 1024;
+
+async function readTextLimited(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) return (await response.text()).slice(0, maxBytes);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      if (total + value.byteLength > maxBytes) {
+        chunks.push(value.subarray(0, maxBytes - total));
+        await reader.cancel();
+        break;
+      }
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 /** 打开一个豆瓣页面，跟着跳转。页面不存在就是没找到；被拦了就带上原因，不去猜它。 */
 export async function fetchDoubanPage(
   url: string,
@@ -64,7 +91,7 @@ export async function fetchDoubanPage(
 
   // 这个页面豆瓣没有收录
   if (response.status === 404) return { status: "not_found" };
-  const html = await response.text();
+  const html = await readTextLimited(response, MAX_HTML_BYTES);
   const landed = response.url || url;
   if (looksBlocked(response.status, landed, html)) {
     return { status: "blocked", message: blockedMessage(response.status, landed) };

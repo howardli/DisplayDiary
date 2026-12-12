@@ -267,7 +267,13 @@ export async function runScript(script: string, args: string[]): Promise<string>
     ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", script, ...args],
     {
       cwd: process.cwd(),
-      env: { ...process.env, DATABASE_URL: E2E_DATABASE_URL, DATA_DIR: E2E_DATA_DIR },
+      env: {
+        ...process.env,
+        DATABASE_URL: E2E_DATABASE_URL,
+        DATA_DIR: E2E_DATA_DIR,
+        // 仅测试脚本允许从本机 127.0.0.1 临时图片服务拉封面
+        ALLOW_LOCAL_COVERS: "1",
+      },
     },
   );
   // 封面没下到这类提醒走的是标准错误，一并收着

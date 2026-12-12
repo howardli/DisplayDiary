@@ -1,13 +1,13 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { XIcon } from "lucide-react";
 import { cn } from "cn";
 import { field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { popupListClass } from "@/components/item-form/form-bits";
 import { TAG_NAME_MAX } from "@/lib/tags/normalize";
-import { addTag, hasTag, matchingTags } from "./chip-model";
+import { addTags, hasTag, matchingTags } from "./chip-model";
 
 interface TagInputProps {
   value: string[];
@@ -26,10 +26,21 @@ export function TagInput({ value, onChange, used, suggestions, error }: TagInput
   const id = useId();
   const [draft, setDraft] = useState("");
   const [focused, setFocused] = useState(false);
+  // 正在用输入法拼字时不按逗号切分、失焦时不把未上屏拼音当成标签
+  const composing = useRef(false);
 
   const add = (raw: string) => {
-    const next = addTag(value, raw);
+    const next = addTags(value, raw);
     if (next) onChange(next);
+  };
+
+  const commitIfComma = (text: string) => {
+    if (/[,，]/.test(text)) {
+      add(text);
+      setDraft("");
+    } else {
+      setDraft(text);
+    }
   };
 
   const matches = matchingTags(used, value, draft);
@@ -69,15 +80,27 @@ export function TagInput({ value, onChange, used, suggestions, error }: TagInput
             placeholder={value.length === 0 ? "想怎么标就怎么标，回车分隔" : ""}
             aria-invalid={Boolean(error)}
             className="h-7 min-w-24 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/70 md:text-sm"
-            onChange={(event) => setDraft(event.target.value)}
+            onCompositionStart={() => {
+              composing.current = true;
+            }}
+            onCompositionEnd={(event) => {
+              composing.current = false;
+              commitIfComma(event.currentTarget.value);
+            }}
+            onChange={(event) => {
+              if (composing.current) setDraft(event.target.value);
+              else commitIfComma(event.target.value);
+            }}
             onFocus={() => setFocused(true)}
             onBlur={() => {
               setFocused(false);
+              if (composing.current) return;
               // 输到一半就点走了，也把它当成一个标签
               add(draft);
               setDraft("");
             }}
             onKeyDown={(event) => {
+              if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return;
               if (event.key === "Enter" || event.key === "," || event.key === "，") {
                 // 回车只是加一个标签，不提交表单
                 event.preventDefault();

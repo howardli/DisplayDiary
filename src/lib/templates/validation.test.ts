@@ -103,6 +103,19 @@ describe("取值的规范化", () => {
     });
   });
 
+  it("多选字段里的重复项会被自动去重", () => {
+    const result = parseLayer(
+      { format: "physical", platform: ["ps5", "ps5", "switch"] },
+      game,
+      "edition",
+      "physical",
+    );
+    expect(result).toEqual({
+      ok: true,
+      value: { format: "physical", platform: ["ps5", "switch"] },
+    });
+  });
+
   it("数字可以传字符串，前后空白和大小写会规范化", () => {
     const result = parseLayer(
       { author: "  某作者  ", firstReleaseYear: "2017" },

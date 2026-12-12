@@ -17,6 +17,7 @@ import { listAreas, requireEntryBox } from "@/lib/areas/queries";
 import { categoryForTemplate, FREE_CATEGORY_ID } from "@/lib/categories/model";
 import { listAllCategories } from "@/lib/categories/queries";
 import { listTemplates } from "@/lib/templates/queries";
+import { isUuid } from "@/lib/core/text";
 import { firstParam, type SearchParams } from "@/lib/core/url";
 import { findPendingUploads } from "@/lib/media/queries";
 import { deleteOrphanMedia } from "@/lib/media/mutations";
@@ -73,8 +74,10 @@ async function NewItemContent({ searchParams }: { searchParams: Promise<SearchPa
     listTemplates(spaceId),
     listAreas(spaceId),
     listUsedTags(spaceId),
-    typeof editionId === "string" ? getEditionForForm(spaceId, editionId) : null,
-    typeof workId === "string" ? getWorkForForm(spaceId, workId) : null,
+    typeof editionId === "string" && isUuid(editionId)
+      ? getEditionForForm(spaceId, editionId)
+      : null,
+    typeof workId === "string" && isUuid(workId) ? getWorkForForm(spaceId, workId) : null,
     findPendingUploads(spaceId, parsePhotoIds(params.photos)),
   ]);
   // 作品认的是模板，表单要的是类别：用它那个模板的类别里挑一个

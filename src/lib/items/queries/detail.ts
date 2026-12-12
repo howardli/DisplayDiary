@@ -8,7 +8,7 @@ import { findCategory } from "../../categories/queries.ts";
 import { listPhotos } from "../../media/queries.ts";
 import { tagsForItem } from "../../tags/queries.ts";
 import type { ItemDetail } from "../types.ts";
-import { coverEdition } from "./sql.ts";
+import { coverEdition, visibleToSpace } from "./sql.ts";
 import { findMergeCandidates } from "./merge.ts";
 
 /** 详情页和编辑页要的全部数据。找不到或者不属于这个空间时返回 null。 */
@@ -30,7 +30,8 @@ export async function getItemDetail(
     ? await db.select().from(works).where(eq(works.id, edition.workId)).limit(1)
     : [];
 
-  // direction 说明找的是“它指向的”还是“指向它的”
+  // direction 说明找的是“它指向的”还是“指向它的”。必须过滤对方作品对当前空间可见，
+  // 防止其他空间把自己的私有作品指向公共目录作品后，标题泄漏到本空间详情页和公开分享页
   const relations = async (direction: "outgoing" | "incoming") => {
     if (!work) return [];
     const own = direction === "outgoing" ? workRelations.fromWorkId : workRelations.toWorkId;
@@ -40,7 +41,7 @@ export async function getItemDetail(
       .select({ type: workRelations.type, workId: works.id, title: works.title })
       .from(workRelations)
       .innerJoin(works, eq(other, works.id))
-      .where(eq(own, work.id));
+      .where(and(eq(own, work.id), visibleToSpace(spaceId)));
   };
 
   const [
@@ -70,7 +71,10 @@ export async function getItemDetail(
     relations("outgoing"),
     relations("incoming"),
     edition
-      ? db.select({ total: count() }).from(items).where(eq(items.editionId, edition.id))
+      ? db
+          .select({ total: count() })
+          .from(items)
+          .where(and(eq(items.editionId, edition.id), eq(items.spaceId, spaceId)))
       : [],
     tagsForItem(item.id),
   ]);
@@ -94,27 +98,26 @@ export async function getItemDetail(
   };
 }
 
-/** 沿父盒子往上找出从顶层到所在盒子的完整路径（含当前盒）。 */
+/** 沿父盒子用递归查询往上找出从顶层到所在盒子的完整路径（含当前盒），只读路径上的几行并带防环保护。 */
 async function loadAreaPath(
   spaceId: string,
   areaId: string,
 ): Promise<{ id: string; name: string }[]> {
-  const rows = await db
-    .select({ id: areas.id, name: areas.name, parentId: areas.parentId })
-    .from(areas)
-    .where(eq(areas.spaceId, spaceId));
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const chain: { id: string; name: string }[] = [];
-  const visited = new Set<string>();
-  let current: string | null = areaId;
-  while (current && !visited.has(current)) {
-    const node = byId.get(current);
-    if (!node) break;
-    visited.add(current);
-    chain.push({ id: node.id, name: node.name });
-    current = node.parentId;
-  }
-  return chain.reverse();
+  const rows = await db.execute<{ id: string; name: string }>(sql`
+    with recursive chain as (
+      select ${areas.id} as id, ${areas.name} as name, ${areas.parentId} as parent_id,
+             0 as depth, array[${areas.id}] as path
+      from ${areas}
+      where ${areas.id} = ${areaId} and ${areas.spaceId} = ${spaceId}
+      union all
+      select a.id, a.name, a.parent_id, c.depth + 1, c.path || a.id
+      from ${areas} a
+      join chain c on a.id = c.parent_id
+      where a.space_id = ${spaceId} and not (a.id = any(c.path))
+    )
+    select id, name from chain order by depth desc
+  `);
+  return [...rows].map((row) => ({ id: row.id, name: row.name }));
 }
 
 /**

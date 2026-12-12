@@ -126,7 +126,8 @@ export const emailTokens = pgTable(
     createdAt: createdAt(),
     expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
   },
-  (t) => [index("email_tokens_user_idx").on(t.userId)],
+  // 同一个人同一种用途只留最新一封邮件里的令牌，并发重发时靠唯一约束原子覆盖
+  (t) => [uniqueIndex("email_tokens_user_purpose_unique_idx").on(t.userId, t.purpose)],
 );
 
 /**

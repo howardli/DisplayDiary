@@ -2,7 +2,8 @@
 // 封面挂在版本上：封面是某一次发行的图，是版本层的资料，作品自己不存封面。
 // 只能在服务器端或脚本里使用；相对路径带着扩展名，脚本要用 node 直接加载这个文件。
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { isIP } from "node:net";
+import { and, eq, isNull } from "drizzle-orm";
 import { media, type Media } from "../../../db/schema.ts";
 import type { Database } from "../../../db/types.ts";
 import { MAX_UPLOAD_BYTES } from "../../images/config.ts";
@@ -23,33 +24,142 @@ type CoverFiles = Pick<Media, "originalKey" | "mediumKey" | "thumbKey">;
  */
 export class CoverRefusedError extends Error {}
 
+const MAX_COVER_REDIRECTS = 5;
+
+function configuredTestOrigins(): string[] {
+  return [process.env.DOUBAN_BOOK_ORIGIN, process.env.DOUBAN_MUSIC_ORIGIN]
+    .filter((value): value is string => Boolean(value))
+    .flatMap((value) => {
+      try {
+        return [new URL(value).origin];
+      } catch {
+        return [];
+      }
+    });
+}
+
+function isPrivateIpv4(host: string): boolean {
+  const parts = host.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b] = parts;
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    a >= 224
+  );
+}
+
+function isPrivateHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
+    return true;
+  }
+  const ipVersion = isIP(host);
+  if (ipVersion === 4) return isPrivateIpv4(host);
+  if (ipVersion === 6) {
+    // 拦回环 ::1、未指定 ::、内网 fc00::/7、链路本地 fe80::/10 与 IPv4 映射地址 ::ffff:*
+    return (
+      host === "::" ||
+      host === "::1" ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      /^fe[89ab]/i.test(host) ||
+      host.startsWith("::ffff:")
+    );
+  }
+  // 拦纯整数或八/十六进制伪装 IP（如 2130706433 / 0x7f000001）
+  return /^(0x[0-9a-f]+|\d+)$/i.test(host);
+}
+
+/** 封面地址安全检查：只放行 http/https 公网主机（测试环境变量显式允许本机回环时除外），防止内网/元数据 SSRF。 */
+export function isAllowedCoverUrl(rawUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+  if (configuredTestOrigins().includes(parsed.origin)) return true;
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (process.env.ALLOW_LOCAL_COVERS === "1" && (host === "127.0.0.1" || host === "::1")) {
+    return true;
+  }
+  return !isPrivateHost(parsed.hostname);
+}
+
+async function readBytesLimited(response: Response, maxBytes: number): Promise<Buffer | null> {
+  if (!response.body) {
+    const data = Buffer.from(await response.arrayBuffer());
+    return data.byteLength <= maxBytes && data.byteLength > 0 ? data : null;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return total > 0 ? Buffer.concat(chunks, total) : null;
+}
+
 /**
- * 下载一张封面。图不存在、打不开或者太大时返回 null，网络错误照常抛出。
- * 服务器一报大小就超过上限的，不等它传完，内容都不下。
+ * 下载一张封面。图不存在、打不开、地址不合规或者太大时返回 null，网络错误照常抛出。
+ * 手动跟踪跳转并逐跳校验目标主机，且流式计数截断超限响应体（即使服务器不报 Content-Length）。
  * 被图片服务器拒绝时抛出 CoverRefusedError，调用方好停下来，别一张接一张地再去要。
  */
 export async function downloadCover(
   url: string,
   { coverReferer, fetchImpl = fetch }: ImportOptions = {},
 ): Promise<Buffer | null> {
-  const response = await fetchImpl(url, {
-    headers: {
-      "User-Agent": CATALOG_USER_AGENT,
-      ...(coverReferer ? { Referer: coverReferer } : {}),
-    },
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-  if (response.status === 403 || response.status === 418) {
-    throw new CoverRefusedError(`图片服务器拒绝了封面（${response.status}）：${url}`);
+  let current = url;
+  const headers = {
+    "User-Agent": CATALOG_USER_AGENT,
+    ...(coverReferer ? { Referer: coverReferer } : {}),
+  };
+
+  for (let hop = 0; hop <= MAX_COVER_REDIRECTS; hop++) {
+    if (!isAllowedCoverUrl(current)) return null;
+    const response = await fetchImpl(current, {
+      headers,
+      redirect: "manual",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      await response.body?.cancel();
+      if (!location || hop === MAX_COVER_REDIRECTS) return null;
+      current = new URL(location, current).toString();
+      continue;
+    }
+    if (response.status === 403 || response.status === 418) {
+      throw new CoverRefusedError(`图片服务器拒绝了封面（${response.status}）：${current}`);
+    }
+    if (!response.ok) return null;
+    const declared = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES) {
+      await response.body?.cancel();
+      return null;
+    }
+    return readBytesLimited(response, MAX_UPLOAD_BYTES);
   }
-  if (!response.ok) return null;
-  const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES) {
-    await response.body?.cancel();
-    return null;
-  }
-  const data = Buffer.from(await response.arrayBuffer());
-  return data.byteLength <= MAX_UPLOAD_BYTES && data.byteLength > 0 ? data : null;
+  return null;
 }
 
 /**
@@ -74,12 +184,16 @@ async function storeCover(
   );
 
   const { row, stale } = await db.transaction(async (tx) => {
-    const stale = await tx.delete(media).where(eq(media.editionId, editionId)).returning({
-      id: media.id,
-      originalKey: media.originalKey,
-      mediumKey: media.mediumKey,
-      thumbKey: media.thumbKey,
-    });
+    // 目录封面不归任何空间，只删公共封面行，防御性避免误删用户空间上传的图片
+    const stale = await tx
+      .delete(media)
+      .where(and(eq(media.editionId, editionId), isNull(media.spaceId)))
+      .returning({
+        id: media.id,
+        originalKey: media.originalKey,
+        mediumKey: media.mediumKey,
+        thumbKey: media.thumbKey,
+      });
     const [row] = await tx
       .insert(media)
       .values({

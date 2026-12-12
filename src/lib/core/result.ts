@@ -3,7 +3,9 @@
 
 export type ActionFail = { ok: false; error: string };
 
-export type ActionResult<T extends object = Record<string, never>> = ({ ok: true } & T) | ActionFail;
+export type ActionResult<T extends object | void = void> =
+  | (T extends void ? { ok: true } : { ok: true } & T)
+  | ActionFail;
 
 /** 构造一条“没做成”的结果。 */
 export const fail = (error: string): ActionFail => ({ ok: false, error });

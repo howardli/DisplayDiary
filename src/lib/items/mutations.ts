@@ -27,7 +27,8 @@ export async function deleteItem(spaceId: string, itemId: string): Promise<void>
       .from(items)
       .where(and(eq(items.id, itemId), eq(items.spaceId, spaceId)))
       .limit(1);
-    if (!item) throw new Error("要删除的藏品不存在");
+    // 已经在别处删掉了，直接当成功，避免重复点删除跳进错误页
+    if (!item) return;
 
     doomed.push(...(await tx.select().from(media).where(eq(media.itemId, item.id))));
     await tx.delete(items).where(eq(items.id, item.id));
@@ -186,22 +187,18 @@ async function moveWork(
     await tx.delete(editions).where(eq(editions.id, edition.id));
   }
 
-  // 关联挪过去：它指向别人的、别人指向它的。那样东西已经有同样一条的不记，指向自己的丢掉
+  // 关联挪过去：并到自己录的作品下时进出两边都挪；并到公共目录作品下时只挪“指向它的”入边，
+  // 不把私有的出边挂到公共作品上（公共作品全站共用，不该被单个空间改写出边）。改写后指向自己的自环一律丢掉
   const pointing = or(eq(workRelations.fromWorkId, own.id), eq(workRelations.toWorkId, own.id));
   const relations = await tx.select().from(workRelations).where(pointing);
   if (relations.length > 0) {
     await tx.delete(workRelations).where(pointing);
-    const carried = relations.flatMap(({ fromWorkId, toWorkId, type }) =>
-      fromWorkId === own.id && toWorkId === own.id
-        ? []
-        : [
-            {
-              fromWorkId: fromWorkId === own.id ? targetId : fromWorkId,
-              toWorkId: toWorkId === own.id ? targetId : toWorkId,
-              type,
-            },
-          ],
-    );
+    const carried = relations.flatMap(({ fromWorkId, toWorkId, type }) => {
+      if (!template && fromWorkId === own.id) return [];
+      const nextFrom = fromWorkId === own.id ? targetId : fromWorkId;
+      const nextTo = toWorkId === own.id ? targetId : toWorkId;
+      return nextFrom === nextTo ? [] : [{ fromWorkId: nextFrom, toWorkId: nextTo, type }];
+    });
     if (carried.length > 0) await tx.insert(workRelations).values(carried).onConflictDoNothing();
   }
 
@@ -214,11 +211,11 @@ async function moveWork(
   // 并空了的自己录的东西删掉。藏品指着的是版本，不受影响
   await tx.delete(works).where(eq(works.id, own.id));
 
-  // 藏品的标题换成那样东西的名字：藏品的展示标题始终是那样东西的名字。
-  // 目录那边来源改名时做的是同一件事（见 catalog/store/shared.ts 的 retitleItems），那边目录的脚本用，这里进不去
+  // 本空间的藏品标题换成那样东西的名字，不越权改其他空间的藏品行
   await tx.execute(
     sql`update items set title = ${into.title}
-        where title <> ${into.title}
+        where space_id = ${spaceId}
+          and title <> ${into.title}
           and edition_id in (select id from editions where work_id = ${targetId})`,
   );
   return moved;

@@ -334,43 +334,46 @@ export async function applySync(run: SyncRun): Promise<SyncOutcome> {
   };
   let tally: Tally = { created: 0, updated: 0, unchanged: 0, noCover: 0, failed: 0 };
   run.onProgress?.(tally);
-  for (let round = 1; ; round++) {
-    // limit 数的是这次新导入的，被拦之后接着下时也接着数
-    const left = limit ? Math.max(0, limit - tally.created) : 0;
-    if (current.todo.length === 0 || (limit && left === 0)) break;
-    try {
-      tally = addTally(
-        tally,
-        await importWorks(
-          db,
-          current.todo,
-          importEdition,
-          options,
-          limit ? left : 0,
-          behavior,
-        ),
-      );
-      run.onProgress?.(tally);
-      break;
-    } catch (error) {
-      if (!(error instanceof BlockedError) || !run.keepGoing) throw error;
-      if (round > (run.maxWaits ?? Infinity)) throw error;
-      console.error(`\n${error.message}`);
-      console.error(`歇 ${COOLDOWN_HOURS} 个小时再接着下（这是第 ${round} 次被拦）…`);
-      await sleep(COOLDOWN_MS);
-      // 重新比一遍：上一轮下到一半的封面已经在库里了，这一轮不会再要
-      current = compare(await importedState(db, SOURCE));
+  try {
+    for (let round = 1; ; round++) {
+      // limit 数的是这次新导入的，被拦之后接着下时也接着数
+      const left = limit ? Math.max(0, limit - tally.created) : 0;
+      if (current.todo.length === 0 || (limit && left === 0)) break;
+      try {
+        tally = addTally(
+          tally,
+          await importWorks(
+            db,
+            current.todo,
+            importEdition,
+            options,
+            limit ? left : 0,
+            behavior,
+          ),
+        );
+        run.onProgress?.(tally);
+        break;
+      } catch (error) {
+        if (!(error instanceof BlockedError) || !run.keepGoing) throw error;
+        if (round > (run.maxWaits ?? Infinity)) throw error;
+        console.error(`\n${error.message}`);
+        console.error(`歇 ${COOLDOWN_HOURS} 个小时再接着下（这是第 ${round} 次被拦）…`);
+        await sleep(COOLDOWN_MS);
+        // 重新比一遍：上一轮下到一半的封面已经在库里了，这一轮不会再要
+        current = compare(await importedState(db, SOURCE));
+      }
+    }
+  } finally {
+    // 即使中途因被图片服务器拦截而中止，也把本轮已经记下来的无封面退避状态落盘，免得下次继续反复撞坏图
+    if (run.uncoveredPath && !skipCover) {
+      const next = rememberUncovered(uncovered, current.waiting, coverless);
+      if (coverless.length > 0 || next.size !== uncovered.size) {
+        await writeUncovered(run.uncoveredPath, next);
+      }
     }
   }
   tally.unchanged += current.kept;
   run.onProgress?.(tally);
-  // 记录有增有减才写：没下到的记上新的一笔，上回记着的这回下到了、或者数据里没有了的销掉
-  if (run.uncoveredPath && !skipCover) {
-    const next = rememberUncovered(uncovered, current.waiting, coverless);
-    if (coverless.length > 0 || next.size !== uncovered.size) {
-      await writeUncovered(run.uncoveredPath, next);
-    }
-  }
   // 版本挪到了别的作品下、一个版本都不剩的作品删掉（见 resolveWorks）
   const emptied = await removeEmptyWorks(db, SOURCE);
   if (emptied > 0) {

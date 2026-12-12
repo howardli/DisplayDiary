@@ -248,8 +248,12 @@ function HomeBoxDialogs({
           onOpenChange={close}
           currentName={dialog.box.name}
           onRename={async (name) => {
-            const result = await renameAreaAction(dialog.box.id, name);
-            if (result.ok) setNames((previous) => ({ ...previous, [dialog.box.id]: name }));
+            const id = dialog.box.id;
+            let result: AreaResult = { ok: false, error: "没有保存成功，请稍后再试" };
+            await runAction(async () => {
+              result = await renameAreaAction(id, name);
+              if (result.ok) setNames((previous) => ({ ...previous, [id]: name }));
+            });
             return result;
           }}
         />

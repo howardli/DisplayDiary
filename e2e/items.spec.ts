@@ -690,6 +690,27 @@ test("上传不是图片的文件会被拒绝", async ({ page }) => {
   expect(response.status()).toBe(415);
 });
 
+test("超大上传返回 413，非法 UUID 地址返回 404 而非服务器报错", async ({ page }) => {
+  const oversize = await page.request.post("/api/upload", {
+    multipart: {
+      file: {
+        name: "huge.jpg",
+        mimeType: "image/jpeg",
+        buffer: Buffer.alloc(26 * 1024 * 1024),
+      },
+    },
+  });
+  expect(oversize.status()).toBe(413);
+
+  expect((await page.request.get("/media/not-a-uuid?size=thumb")).status()).toBe(404);
+  const lookup = await page.request.get("/api/lookup?kind=editions&work=not-a-uuid");
+  expect(lookup.status()).toBe(200);
+  expect(await lookup.json()).toEqual({ editions: [] });
+
+  await page.goto("/items/not-a-uuid");
+  await expect(page.getByRole("heading", { name: "没有找到这个页面" })).toBeVisible();
+});
+
 test("编辑时能换成别的版本：藏品改挂在它下面，换走的自己填的版本没人用了就删掉", async ({ page }) => {
   // 放在最后：换走以后数字版就没了，前面的“搜索和筛选”“删除藏品”还要用它。
   // 数字版那一件删掉的时候，它空出来的版本跟着删了：这个东西现在只有目录里的两个版本、两件藏品。

@@ -26,3 +26,8 @@ export const toNumber = (text: string | null | undefined): number | null => {
   const value = Number(trimmed);
   return Number.isNaN(value) ? null : value;
 };
+
+/** 标准 UUID 形态（8-4-4-4-12 十六进制）。在查 Postgres uuid 列前先拦住非法参数，避免 22P02 报错。 */
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const isUuid = (value: string): boolean => UUID.test(value);

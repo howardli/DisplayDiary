@@ -29,7 +29,7 @@
 // 退出码：0 是正常，包括没有变化、别的导入还在跑所以这次没跑；1 是有没做完的，下次运行会接着做：
 // 没拿到或者没核实到最新的数据、有版本出错、被图片服务器拦停了。没下到封面的版本不算出错（它留在目录里，隔几天再试）。定时跑的写法见 README。
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { METADATA_URL, SOURCE } from "../src/lib/catalog/launchbox/metadata.ts";
 import type { SyncPlan } from "../src/lib/catalog/launchbox/sync.ts";
@@ -128,7 +128,10 @@ async function checkRemote(): Promise<RemoteArchive | null> {
   }
 }
 
-/** 把压缩包下到 target。下完了和服务器说的大小对不上就当没下到。 */
+// LaunchBox Metadata.zip 正常在 100~300 MB 左右，流式落盘并设 2 GB 硬上限防异常分块响应打爆磁盘或内存
+const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
+
+/** 把压缩包流式下到 target。下完了和服务器说的大小对不上就当没下到。 */
 async function download(target: string): Promise<void> {
   const response = await fetch(METADATA_URL, {
     headers: { "User-Agent": CATALOG_USER_AGENT },
@@ -136,11 +139,44 @@ async function download(target: string): Promise<void> {
   });
   if (!response.ok) throw new Error(`服务器回了 ${response.status}`);
   const expected = readRemoteArchive(response.headers).length;
-  const data = Buffer.from(await response.arrayBuffer());
-  if (expected !== null && data.byteLength !== expected) {
-    throw new Error(`没下全：应该是 ${expected} 个字节，下到 ${data.byteLength} 个`);
+  if (expected !== null && expected > MAX_ARCHIVE_BYTES) {
+    await response.body?.cancel();
+    throw new Error(`压缩包过大（${expected} 字节），超过允许上限`);
   }
-  await writeFile(target, data);
+  const handle = await open(target, "w");
+  let written = 0;
+  try {
+    if (!response.body) {
+      const data = Buffer.from(await response.arrayBuffer());
+      if (data.byteLength > MAX_ARCHIVE_BYTES) {
+        throw new Error(`压缩包过大（${data.byteLength} 字节），超过允许上限`);
+      }
+      await handle.writeFile(data);
+      written = data.byteLength;
+    } else {
+      const reader = response.body.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value) continue;
+          written += value.byteLength;
+          if (written > MAX_ARCHIVE_BYTES) {
+            await reader.cancel();
+            throw new Error(`下载超过 ${MAX_ARCHIVE_BYTES} 字节上限，已中止`);
+          }
+          await handle.write(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    }
+  } finally {
+    await handle.close();
+  }
+  if (expected !== null && written !== expected) {
+    throw new Error(`没下全：应该是 ${expected} 个字节，下到 ${written} 个`);
+  }
 }
 
 interface Fetched {

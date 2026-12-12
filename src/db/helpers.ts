@@ -8,6 +8,10 @@ import type { DbExecutor } from "./types.ts";
 export const isUniqueViolation = (error: unknown): boolean =>
   typeof error === "object" && error !== null && "code" in error && error.code === "23505";
 
+/** 23503 是 Postgres 的“违反外键约束”。删被引用记录（ON DELETE RESTRICT）时用来识别数据库拦下的那一次。 */
+export const isForeignKeyViolation = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && "code" in error && error.code === "23503";
+
 /**
  * 公共（或内置）的记录归属为空，谁都能用；自己建的只有这个空间能用。
  * 模板、类别、作品、版本都按同一条规矩认归属。

@@ -1,13 +1,14 @@
 // 盒子的页面地址。
 
+import { UUID } from "../core/text.ts";
 import { buildUrl, type UrlParams } from "../core/url.ts";
 
 // 还没放进任何盒子的藏品在首页上也占一格，它也有一个页面。
 // 网址上用这个名字：盒子的编号都是 uuid，不会和它撞上。
 export const UNASSIGNED_ID = "unassigned";
 
-// 盒子的编号都是这个样子。网址上不是的（除了“未装盒”那个固定的名字）就不用去查了
-export const BOX_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// 盒子的编号都是标准 uuid。网址上不是的（除了“未装盒”那个固定的名字）就不用去查了
+export const BOX_ID = UUID;
 
 /** 一个盒子的页面地址。id 为 null 是“未装盒”。 */
 export function boxHref(id: string | null): string {

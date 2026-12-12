@@ -11,12 +11,24 @@ export const COOLDOWN_MS = COOLDOWN_HOURS * 60 * 60 * 1000;
 /** 豆瓣或者图片服务器发 HTTP 请求的超时时间（毫秒）。 */
 export const FETCH_TIMEOUT_MS = 30_000;
 
+/** 串行队列里最多排多少个现场收录请求，超了立刻拒绝，避免恶意刷接口拖垮服务器。 */
+export const MAX_QUEUE_DEPTH = 20;
+
+/** 排队已满时抛出，让调用方立刻返回“稍后再试”。 */
+export class QueueFullError extends Error {
+  constructor() {
+    super("正在收录的链接较多，请稍后再试。");
+    this.name = "QueueFullError";
+  }
+}
+
 /** 等一会儿（毫秒）。 */
 export const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
 let blockedUntil = 0;
 let queue: Promise<unknown> = Promise.resolve();
+let queued = 0;
 
 /** 现在不能去豆瓣查的原因：设置里关掉了（off），或者刚被拦过、还在歇（blocked）。能查时是 null。 */
 export function doubanPausedReason(): "off" | "blocked" | null {
@@ -30,11 +42,15 @@ export function noteBlocked(): void {
 }
 
 /**
- * 一件一件地做：前一件做完了才开始下一件。
+ * 一件一件地做：前一件做完了才开始下一件，且总排队数不超过 MAX_QUEUE_DEPTH。
  * 同时贴了好几个链接也只会一个一个去查，不会一下子发出去好几个请求。
  */
 export function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
-  const turn = queue.then(task);
+  if (queued >= MAX_QUEUE_DEPTH) return Promise.reject(new QueueFullError());
+  queued += 1;
+  const turn = queue.then(task).finally(() => {
+    queued = Math.max(0, queued - 1);
+  });
   // 这一件失败不影响下一件，所以把失败吞掉再接下去
   queue = turn.catch(() => {});
   return turn;

@@ -55,9 +55,12 @@ export async function zipEntries(file: string): Promise<ZipEntry[]> {
     const count = tail.readUInt16LE(end + 10);
     const directorySize = tail.readUInt32LE(end + 12);
     const directoryOffset = tail.readUInt32LE(end + 16);
-    // zip64 把这几个数都写成各自最大的那个数
+    // zip64 把这几个数都写成各自最大的那个数；目录大小或偏移越界时拒绝分配缓冲
     if (directoryOffset === 0xffffffff || count === 0xffff) {
       throw new Error(`${file} 用的是 zip64 格式，脚本读不了，请自己解压出来再导入`);
+    }
+    if (directorySize > size || directoryOffset + directorySize > size) {
+      throw new Error(`${file} 的压缩包目录大小越界，文件可能已损坏`);
     }
     const directory = await readBytes(handle, directoryOffset, directorySize);
 
@@ -105,6 +108,12 @@ export function readZipEntry(file: string, entry: ZipEntry): { stream: Readable;
   const output = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       seen += chunk.length;
+      // 解压字节一旦超过登记大小立刻中止，不等读完，防止异常/恶意压缩包撑爆内存
+      if (seen > entry.size) {
+        failure = new Error(`${file} 异常：${entry.name} 解压出来的大小超过登记值`);
+        callback(failure);
+        return;
+      }
       callback(null, chunk);
     },
     flush(callback) {

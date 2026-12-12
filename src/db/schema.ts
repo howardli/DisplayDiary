@@ -112,6 +112,32 @@ export const categories = pgTable(
 );
 
 /**
+ * 一个空间对各个类别的个人设置：藏起来没有、排在第几位。
+ * 内置类别在 categories 表里由所有空间共用，不能直接改它们的 hidden / sort_order，
+ * 所以每个空间的隐藏与排序覆盖一律存在这里（和 template_fields 同一个思路）。
+ */
+export const categoryPreferences = pgTable(
+  "category_preferences",
+  {
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "cascade" }),
+    spaceId: uuid("space_id")
+      .notNull()
+      .references(() => spaces.id, { onDelete: "cascade" }),
+    // null 表示沿用 categories 表里的默认顺序或默认显示状态
+    sortOrder: integer("sort_order"),
+    hidden: boolean("hidden"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.categoryId, t.spaceId] }),
+    index("category_preferences_space_idx").on(t.spaceId),
+  ],
+);
+
+/**
  * 作品：抽象的那个东西，比如一款游戏、一张专辑、一本书。
  */
 export const works = pgTable(

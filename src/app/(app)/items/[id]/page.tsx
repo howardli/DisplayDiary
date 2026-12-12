@@ -9,6 +9,7 @@ import { ItemNotice } from "@/components/item-detail/item-notice";
 import { MergeOffer } from "@/components/item-detail/merge-offer";
 import { ShareItemButton } from "@/components/item-detail/share-item-button";
 import { boxHref } from "@/lib/areas/links";
+import { isUuid } from "@/lib/core/text";
 import { Button } from "@/components/ui/button";
 import { parseSaveNote, saveNoteText } from "@/lib/items/save-note";
 import { getItemDetailWithMerge } from "@/lib/items/queries/detail";
@@ -37,6 +38,7 @@ async function ItemContent({
 }) {
   const spaceId = await requestSpace();
   const [{ id }, query] = await Promise.all([params, searchParams]);
+  if (!isUuid(id)) notFound();
   // 保存时系统替人做了什么（填的版本之前就有了，用的是它）：网址上带着，页面上说一声
   const note = parseSaveNote(query.note);
   const [detail, templates, share] = await Promise.all([

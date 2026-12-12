@@ -14,9 +14,10 @@ import type { EditionLookup } from "../types.ts";
 import { preferenceFields, sortVersions, valuesOf, type Preference } from "../version-order.ts";
 import { coverId, editionVisibleToSpace, qualified, visibleToSpace, workCoverId } from "./sql.ts";
 
-// 有几个藏品在用这个版本。lookup.ts 算作品热度时也用这一段子查询
-export const editionUseCount = sql<number>`(
-  select count(*)::int from ${items} where ${items.editionId} = ${editions.id}
+// 这个空间里有几个藏品在用这个版本。lookup.ts 算作品热度时也用这一段子查询，绝不把别的空间算进来
+export const editionUseCount = (spaceId: string) => sql<number>`(
+  select count(*)::int from ${items}
+  where ${items.editionId} = ${editions.id} and ${items.spaceId} = ${spaceId}
 )`;
 
 // 同一张表再取一个别名，子查询里用它数“同一个作品下还有几个版本”。只能配合查询构造器用，直接拼进 sql 会只剩别名
@@ -50,7 +51,7 @@ export async function editionRows(
       workChineseName: works.chineseName,
       workAliases: works.aliases,
       templateId: works.templateId,
-      itemCount: editionUseCount.as("item_count"),
+      itemCount: editionUseCount(spaceId).as("item_count"),
       latestItemId: sql<string | null>`(
         select ${qualified(items, "id")} from ${items}
         where ${items.editionId} = ${editions.id} and ${items.spaceId} = ${spaceId}

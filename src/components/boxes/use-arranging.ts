@@ -90,9 +90,12 @@ export function useArranging<T extends { id: string }>(
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   // 拖动结束时要用最新的顺序，而事件处理函数拿到的是渲染那一刻的，所以另记一份。
   const latest = useRef(shown);
+  // 失败回滚时要恢复到最新的服务器列表，而不是触发操作那一刻闭包里捕获的旧列表
+  const serverRef = useRef(server);
   useEffect(() => {
     latest.current = shown;
-  }, [shown]);
+    serverRef.current = server;
+  }, [shown, server]);
 
   // 排队调用服务器。出了错就提示，并且回到服务器上的状态。
   async function enqueue(work: () => Promise<unknown>): Promise<void> {
@@ -147,7 +150,7 @@ export function useArranging<T extends { id: string }>(
     setOverlayWidth(active.rect.current.initial?.width);
   };
 
-  const resetOrder = () => setDraft(server.map((item) => item.id));
+  const resetOrder = () => setDraft(serverRef.current.map((item) => item.id));
 
   const startArranging = () => {
     setDraft(server.map((item) => item.id));

@@ -4,7 +4,7 @@ import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { isUniqueViolation, nameTaken, visibleOwner } from "../../db/helpers.ts";
+import { isForeignKeyViolation, isUniqueViolation, nameTaken, visibleOwner } from "../../db/helpers.ts";
 import { db } from "../../db/index.ts";
 import { categories, editions, templateFields, templates, works } from "../../db/schema.ts";
 import { fail } from "../core/result.ts";
@@ -129,7 +129,7 @@ export async function saveTemplate(spaceId: string, raw: unknown): Promise<Templ
   return { ok: true, template };
 }
 
-/** 删除自己建的模板。还有类别在用它时不能删。 */
+/** 删除自己建的模板。还有类别或作品在用它时不能删。 */
 export async function deleteTemplate(spaceId: string, id: string): Promise<TemplateResult> {
   if (isBuiltInTemplate(id)) return fail("自带的模板不能删除");
   const [row] = await rowsOf(spaceId)
@@ -137,13 +137,28 @@ export async function deleteTemplate(spaceId: string, id: string): Promise<Templ
     .limit(1);
   if (!row) return fail("这个模板不能删除，它可能是自带的，或者已经不存在了");
 
-  const [using] = await db
+  const [usingCategory] = await db
     .select({ id: categories.id })
     .from(categories)
     .where(and(eq(categories.templateId, id), visibleOwner(categories.ownerSpaceId, spaceId)))
     .limit(1);
-  if (using) return fail(`还有类别在用“${row.name}”这个模板，先把那些类别删掉`);
+  if (usingCategory) return fail(`还有类别在用“${row.name}”这个模板，先把那些类别删掉`);
 
-  await db.delete(templates).where(eq(templates.id, id));
+  const [usingWork] = await db
+    .select({ id: works.id })
+    .from(works)
+    .where(and(eq(works.templateId, id), visibleOwner(works.ownerSpaceId, spaceId)))
+    .limit(1);
+  if (usingWork) return fail(`还有藏品的作品记录在用“${row.name}”这个模板，暂时不能删`);
+
+  try {
+    await db.delete(templates).where(eq(templates.id, id));
+  } catch (error) {
+    if (isForeignKeyViolation(error)) {
+      return fail(`还有类别或藏品在用“${row.name}”这个模板，暂时不能删`);
+    }
+    console.error("模板没有删除成功", error);
+    return fail("没有删除成功，请稍后再试");
+  }
   return { ok: true, template: toInfo(row) };
 }

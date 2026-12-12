@@ -87,8 +87,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   app: ["components/*", ...EVERY_LIB],
   // 路由之前的乐观检查：登录状态的 cookie 名字，分享出去的公开页所在的路径（不用登录）
   proxy: ["lib/auth", "lib/shares"],
-  // 服务器启动时检查配置：发邮件的配置、站点的地址
-  instrumentation: ["lib/mail", "lib/core"],
+  // 服务器启动时检查配置：发邮件的配置、站点的地址、会话密钥
+  instrumentation: ["lib/mail", "lib/core", "lib/auth"],
   // 脚本：只拿领域里 node 能直接加载的那部分
   scripts: [
     "scripts/lib", "db", "lib/storage", "lib/templates", "lib/works", "lib/catalog",

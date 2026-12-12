@@ -101,7 +101,7 @@ interface Written {
   changed: boolean;
 }
 
-/** 没导过的：作品、版本一起新建，记上条目编号和另外的外部编号。 */
+/** 没导过的：作品、版本一起新建，记上条目编号和另外的外部编号。并发冲突时回收刚建的行并复用已存在的条目。 */
 async function createSubject(tx: Tx, subject: SubjectInput): Promise<Written> {
   const [work] = await tx
     .insert(works)
@@ -117,12 +117,39 @@ async function createSubject(tx: Tx, subject: SubjectInput): Promise<Written> {
     .insert(editions)
     .values({ workId: work.id, attributes: subject.edition })
     .returning({ id: editions.id });
-  const ids: (typeof externalIds.$inferInsert)[] = [
-    { source: subject.source, externalId: subject.subjectId, editionId: edition.id, raw: subject.raw },
-    ...(subject.editionIds ?? []).map((id) => ({ ...id, editionId: edition.id })),
-  ];
+
+  // 主条目编号先插并核对是否落库：若并发导入抢先写入了同一条目，立刻删掉刚建的孤儿作品（级联版本）并复用赢家
+  const [claimed] = await tx
+    .insert(externalIds)
+    .values({
+      source: subject.source,
+      externalId: subject.subjectId,
+      editionId: edition.id,
+      raw: subject.raw,
+    })
+    .onConflictDoNothing()
+    .returning({ id: externalIds.id });
+  if (!claimed) {
+    await tx.delete(works).where(eq(works.id, work.id));
+    const [winner] = await tx
+      .select({ workId: editions.workId, editionId: editions.id })
+      .from(externalIds)
+      .innerJoin(editions, eq(externalIds.editionId, editions.id))
+      .where(and(eq(externalIds.source, subject.source), eq(externalIds.externalId, subject.subjectId)))
+      .limit(1);
+    if (winner) {
+      return { workId: winner.workId, editionId: winner.editionId, created: false, changed: false };
+    }
+    throw new Error(`并发收录豆瓣条目 ${subject.source}:${subject.subjectId} 冲突且未找到已有记录`);
+  }
+
   // 另外的外部编号先到先得：同一个 ISBN 偶尔会出现在两个条目上，比如套装和单册
-  await tx.insert(externalIds).values(ids).onConflictDoNothing();
+  if (subject.editionIds && subject.editionIds.length > 0) {
+    await tx
+      .insert(externalIds)
+      .values(subject.editionIds.map((id) => ({ ...id, editionId: edition.id })))
+      .onConflictDoNothing();
+  }
   return { workId: work.id, editionId: edition.id, created: true, changed: true };
 }
 

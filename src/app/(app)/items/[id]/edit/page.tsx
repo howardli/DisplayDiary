@@ -6,6 +6,7 @@ import { ItemForm } from "@/components/item-form/item-form";
 import { FormSkeleton, PageHeading } from "@/components/shared/page-bits";
 import { listAreas } from "@/lib/areas/queries";
 import { listAllCategories } from "@/lib/categories/queries";
+import { isUuid } from "@/lib/core/text";
 import { requestSpace } from "@/lib/spaces/guard";
 import { listTemplates } from "@/lib/templates/queries";
 import { listUsedTags } from "@/lib/tags/queries";
@@ -28,6 +29,7 @@ export default function EditItemPage({ params }: PageProps<"/items/[id]/edit">) 
 async function EditItemContent({ params }: { params: Promise<{ id: string }> }) {
   const spaceId = await requestSpace();
   const { id } = await params;
+  if (!isUuid(id)) notFound();
   const [detail, areas, categories, templates, tags] = await Promise.all([
     getItemDetail(spaceId, id),
     listAreas(spaceId),

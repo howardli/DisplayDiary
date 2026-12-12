@@ -168,7 +168,10 @@ export function ItemForm({
       <SaveBar
         choosing={choosing}
         pickFirst={layout.pickFirst}
-        uploading={form.photos.some((photo) => photo.status === "uploading")}
+        uploading={
+          form.photos.some((photo) => photo.status === "uploading") ||
+          form.editionCover?.status === "uploading"
+        }
         hasFieldErrors={Object.keys(result.fieldErrors ?? {}).length > 0}
         continueHref={continueHref}
         continueLabel={continueLabel}

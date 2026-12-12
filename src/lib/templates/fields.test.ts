@@ -103,8 +103,8 @@ describe("字段合不合规", () => {
     }
   });
 
-  it("名称、入手日期、失去日期、备注每个模板都有，自己加的字段不能叫这个名字，自建的模板也不行", () => {
-    for (const label of ["名称", "入手日期", "失去日期", "备注", " 入手日期 "]) {
+  it("名称、标题、入手日期、失去日期、备注每个模板都有，自己加的字段不能叫这个名字，自建的模板也不行", () => {
+    for (const label of ["名称", "标题", "入手日期", "失去日期", "备注", " 入手日期 "]) {
       const result = checkFields(input([field({ layer: "work", label })]));
       expect(result.ok, label).toBe(false);
       if (!result.ok) expect(result.errors["0.label"], label).toContain("每个模板都有");

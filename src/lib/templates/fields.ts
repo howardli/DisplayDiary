@@ -113,8 +113,11 @@ export function checkFields(
     // 形态只对区分形态的模板的藏品层有意义
     const format = input.hasFormat && field.layer === "item" ? field.format : undefined;
 
-    // 名称、入手日期、失去日期每个模板都有，自己加的字段不能和它们重名，免得录的时候出现两个
-    if (DEFAULT_FIELDS.some((own) => sameLabel(own.label, label))) {
+    // 名称（表单上也显示为“标题”）、入手日期、失去日期每个模板都有，自己加的字段不能和它们重名，免得录的时候出现两个
+    if (
+      sameLabel(label, "标题") ||
+      DEFAULT_FIELDS.some((own) => sameLabel(own.label, label))
+    ) {
       errors[at("label")] ??= `“${label}”是每个模板都有的，不用再加`;
     }
 

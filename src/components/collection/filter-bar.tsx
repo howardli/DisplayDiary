@@ -40,7 +40,8 @@ interface FilterBarProps {
  * 手机上它贴着屏幕底边弹出来。选了的条件列在搜索框下面，每一条都能单独去掉。
  */
 export function FilterBar({ view, viewMode, filters, total, categories, tags }: FilterBarProps) {
-  const { path, params, pending, search, setSearch, go } = useFilterNavigation(filters);
+  const { path, params, pending, search, setSearch, setComposing, go } =
+    useFilterNavigation(filters);
 
   const showFormat = Boolean(!filters.category || filters.template?.hasFormat);
   const fields = filterFieldsOf(filters.template, filters.format);
@@ -48,13 +49,18 @@ export function FilterBar({ view, viewMode, filters, total, categories, tags }: 
   // 选了的条件（搜索框里的词不算，它就在眼前）
   const active = activeFiltersOf(filters, categories, fields);
   const viewHrefs = viewHrefsOf(viewMode, path, params);
-  // 清除筛选去的地址：这一页，不带任何条件
-  const clearHref = buildUrl(path, {});
+  // 清除筛选去的地址：这一页去掉所有筛选条件，盒子页原地切换的陈列架排法照样留着
+  const clearHref = buildUrl(path, viewMode === "inPlace" && view === "shelf" ? { view } : {});
 
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-3">
       <div className="flex items-center gap-2">
-        <SearchBox pending={pending} search={search} setSearch={setSearch} />
+        <SearchBox
+          pending={pending}
+          search={search}
+          setSearch={setSearch}
+          setComposing={setComposing}
+        />
 
         <FilterDialog
           filters={filters}
@@ -86,10 +92,12 @@ function SearchBox({
   pending,
   search,
   setSearch,
+  setComposing,
 }: {
   pending: boolean;
   search: string;
   setSearch: (search: string) => void;
+  setComposing: (composing: boolean) => void;
 }) {
   return (
     <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
@@ -100,6 +108,8 @@ function SearchBox({
         aria-label="搜索"
         placeholder="搜索标题"
         value={search}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={() => setComposing(false)}
         onChange={(event) => setSearch(event.target.value)}
         className="h-10 w-full rounded-full bg-foreground/[0.05] pr-10 pl-10 text-base outline-none transition-[box-shadow,background-color] placeholder:text-muted-foreground/80 focus-visible:bg-foreground/[0.07] focus-visible:ring-3 focus-visible:ring-ring/30 md:text-sm pointer-coarse:h-11"
       />

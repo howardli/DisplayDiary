@@ -38,7 +38,14 @@ export function useBoxItems(
     );
     // 在自己的盒子里换位置，而这个盒子是自动排的：看到的顺序加上这一下就成了盒子的顺序，排序变成手动排列。
     if (inside && sort !== "manual") setSortDraft("manual");
-    dispatch(() => placeItemAction(cardId, target));
+    dispatch(async () => {
+      const result = await placeItemAction(cardId, target);
+      if (!result.ok) {
+        resetOrder();
+        setSortDraft(null);
+        throw new Error(result.error);
+      }
+    });
   };
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -75,7 +82,13 @@ export function useBoxItems(
     const id = box.id;
     if (id === null || sort === next) return;
     setSortDraft(next);
-    dispatch(() => setAreaSortAction(id, next));
+    dispatch(async () => {
+      const result = await setAreaSortAction(id, next);
+      if (!result.ok) {
+        setSortDraft(null);
+        throw new Error(result.error);
+      }
+    });
   };
 
   return {

@@ -40,7 +40,7 @@ export default defineConfig({
     // 先把测试数据库的表建好，再启动测试用的服务器。
     command: `npm run db:migrate && npm run dev -- -p ${port} -H 127.0.0.1`,
     url: baseURL,
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CI,
     timeout: 180_000,
     env: {
       // 独立的测试数据库和图片目录，不碰开发数据
@@ -55,6 +55,8 @@ export default defineConfig({
      // 唱片的地址带着 /music 这一段，假的服务器靠它分清是书还是唱片
       DOUBAN_BOOK_ORIGIN: `http://127.0.0.1:${E2E_DOUBAN_PORT}`,
       DOUBAN_MUSIC_ORIGIN: `http://127.0.0.1:${E2E_DOUBAN_PORT}/music`,
+      // 仅测试服务器允许从本机 127.0.0.1 临时图片服务拉封面，生产环境不设此变量
+      ALLOW_LOCAL_COVERS: "1",
       SESSION_SECRET: E2E_SESSION_SECRET,
     },
   },

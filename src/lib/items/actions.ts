@@ -3,8 +3,9 @@
 // 藏品的服务器操作：保存、删除、把自己录的东西并到已有的下面。录入表单和详情页上的按钮调用。只能在服务器端使用。
 import { redirect } from "next/navigation";
 import { withSaved } from "../add/flow.ts";
+import { isUuid } from "../core/text.ts";
 import { isSitePath, safeNextPath } from "../core/url.ts";
-import { formInSpace, inSpace } from "../spaces/guard.ts";
+import { formInSpace } from "../spaces/guard.ts";
 import { itemPayloadSchema } from "./payload.ts";
 import { saveItem } from "./save/index.ts";
 import { deleteItem, mergeOwnThing } from "./mutations.ts";
@@ -51,18 +52,28 @@ export async function saveItemAction(
   }, "后再保存");
 }
 
+export interface DeleteState {
+  error?: string;
+  expired?: true;
+}
+
 /**
  * 删除藏品。表单里带了 back（站内的一个地址）就回到那儿，比如这件藏品所在的盒子；
  * 没带就回首页。地址只认站内的，带了别的网站的地址也回首页。
+ * 登录过期时交回错误和 expired 标记，让确认弹窗留在原地提示，不静默关窗。
  */
-export async function deleteItemAction(formData: FormData): Promise<void> {
-  return inSpace(async (spaceId) => {
+export async function deleteItemAction(
+  _previous: DeleteState,
+  formData: FormData,
+): Promise<DeleteState> {
+  return formInSpace(async (spaceId) => {
     const id = String(formData.get("id") ?? "");
-    if (id) await deleteItem(spaceId, id);
+    if (!isUuid(id)) return { error: "这件藏品不存在了，请刷新页面" };
+    await deleteItem(spaceId, id);
 
     const back = formData.get("back");
     redirect(back ? safeNextPath(back) : "/");
-  }, undefined);
+  }, "后再删除");
 }
 
 export interface MergeState {
@@ -81,11 +92,12 @@ export async function mergeThingAction(
   formData: FormData,
 ): Promise<MergeState> {
   return formInSpace(async (spaceId) => {
-    const result = await mergeOwnThing(
-      spaceId,
-      String(formData.get("own") ?? ""),
-      String(formData.get("target") ?? ""),
-    );
+    const own = String(formData.get("own") ?? "");
+    const target = String(formData.get("target") ?? "");
+    if (!isUuid(own) || !isUuid(target)) {
+      return { error: "这件东西的编号不对，请刷新页面重试" };
+    }
+    const result = await mergeOwnThing(spaceId, own, target);
     return result.ok ? { merged: `并过去了：现在挂在《${result.title}》下面。` } : { error: result.error };
   }, "后再试");
 }

@@ -34,7 +34,13 @@ export function useBoxOrder(server: HomeBox[], boxSort: BoxSort, onSynced?: () =
   const changeSort = (next: BoxSort) => {
     if (next === sort) return;
     setSortDraft(next);
-    dispatch(() => setBoxSortAction(next));
+    dispatch(async () => {
+      const result = await setBoxSortAction(next);
+      if (!result.ok) {
+        setSortDraft(null);
+        throw new Error(result.error);
+      }
+    });
   };
 
   // 落在哪个盒子上，就排到它的位置上。自动排时拖了之后以拖完的顺序为准，排序改成手动排列
@@ -47,7 +53,14 @@ export function useBoxOrder(server: HomeBox[], boxSort: BoxSort, onSynced?: () =
     const id = String(active.id);
     setOrder(() => insertAt(ids, id, target));
     if (sort !== "manual") setSortDraft("manual");
-    dispatch(() => moveAreaAction(id, target));
+    dispatch(async () => {
+      const result = await moveAreaAction(id, target);
+      if (!result.ok) {
+        resetOrder();
+        setSortDraft(null);
+        throw new Error(result.error);
+      }
+    });
   };
 
   // 把顶层盒子移进另一个盒子里：先从首页移除，服务器失败（比如目标里已有同名盒子）时恢复并报错

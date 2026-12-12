@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanName, squash, toNumber } from "./text.ts";
+import { cleanName, isUuid, squash, toNumber } from "./text.ts";
 
 describe("squash", () => {
   it("把换行和缩进合成一个空格，去掉首尾的空白", () => {
@@ -42,5 +42,15 @@ describe("toNumber", () => {
   it("不是数字时是 null", () => {
     expect(toNumber("很少人评价")).toBeNull();
     expect(toNumber("1 234")).toBeNull();
+  });
+});
+
+describe("isUuid", () => {
+  it("只认标准 8-4-4-4-12 十六进制 UUID", () => {
+    expect(isUuid("0f1e2d3c-4b5a-4968-8777-66554433aabb")).toBe(true);
+    expect(isUuid("0F1E2D3C-4B5A-4968-8777-66554433AABB")).toBe(true);
+    expect(isUuid("-".repeat(36))).toBe(false);
+    expect(isUuid("not-a-uuid")).toBe(false);
+    expect(isUuid("")).toBe(false);
   });
 });

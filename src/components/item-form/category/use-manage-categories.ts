@@ -54,13 +54,18 @@ export function useManageCategories(
   const replace = (category: CategoryInfo) =>
     onCategoriesChange(categories.map((item) => (item.id === category.id ? category : item)));
 
-  // 和服务器上的挪法一样：只在选了模板的类别之间换位置
+  // 和服务器上的挪法一样：只在选了模板的类别之间换位置；保存失败（含登录过期）时滚回原顺序
   const move = (id: string, direction: -1 | 1) => {
     const from = categories.findIndex((item) => item.id === id);
     const to = from + direction;
     if (from < 0 || to < 0 || to >= categories.length) return;
+    const previous = categories;
     onCategoriesChange(moveMatching(categories, (item) => item.id === id, direction));
-    void run(id, () => moveCategoryAction(id, direction));
+    void run(id, async () => {
+      const result = await moveCategoryAction(id, direction);
+      if (!result.ok) onCategoriesChange(previous);
+      return result;
+    });
   };
 
   return {

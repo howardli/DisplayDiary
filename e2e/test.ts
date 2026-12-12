@@ -1,5 +1,5 @@
 // 端到端测试用的 test：每个用例开头登录、结尾退出，用例里不用再写这两段。
-// 用例自己管登录的（auth.spec.ts）用 @playwright/test 的那一个。
+// 自己管登录的用例（auth.spec.ts、account.spec.ts）直接用 @playwright/test 的那一个。
 import { expect, test as base } from "@playwright/test";
 import { login, logout } from "./helpers";
 

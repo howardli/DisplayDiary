@@ -1,10 +1,10 @@
 import "server-only";
 // 类别的查询：录入时能选的类别，每个类别用一个模板。新建、改名、删除这些改动在 mutations.ts。只能在服务器端使用。
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { cache } from "react";
 import { visibleOwner } from "../../db/helpers.ts";
 import { db } from "../../db/index.ts";
-import { categories } from "../../db/schema.ts";
+import { categories, categoryPreferences } from "../../db/schema.ts";
 import { sortCategories, type CategoryInfo } from "./model.ts";
 
 // 表里的一行。交给页面和浏览器组件用的是去掉归属和顺序号的 CategoryInfo
@@ -13,11 +13,14 @@ interface Row {
   // 用哪个模板。自由添加没有
   templateId: string | null;
   name: string;
-  // 归哪个空间。内置的是 null，谁都能用，但谁也不能改
+  // 归哪个空间。内置的是 null，谁都能用，但谁也不能直接改共享行
   ownerId: string | null;
   sortOrder: number;
   hidden: boolean;
 }
+
+const effectiveSortOrder = sql<number>`coalesce(${categoryPreferences.sortOrder}, ${categories.sortOrder})`;
+const effectiveHidden = sql<boolean>`coalesce(${categoryPreferences.hidden}, ${categories.hidden})`;
 
 export const columns = {
   id: categories.id,
@@ -26,6 +29,15 @@ export const columns = {
   ownerId: categories.ownerSpaceId,
   sortOrder: categories.sortOrder,
   hidden: categories.hidden,
+};
+
+const spaceColumns = {
+  id: categories.id,
+  templateId: categories.templateId,
+  name: categories.name,
+  ownerId: categories.ownerSpaceId,
+  sortOrder: effectiveSortOrder,
+  hidden: effectiveHidden,
 };
 
 export const toInfo = (row: Row): CategoryInfo => ({
@@ -39,14 +51,21 @@ export const toInfo = (row: Row): CategoryInfo => ({
 export const visibleToSpace = (spaceId: string) =>
   visibleOwner(categories.ownerSpaceId, spaceId);
 
+const joinPreference = (spaceId: string) =>
+  and(
+    eq(categoryPreferences.categoryId, categories.id),
+    eq(categoryPreferences.spaceId, spaceId),
+  );
+
 export async function load(spaceId: string, includeHidden: boolean): Promise<Row[]> {
   const rows = await db
-    .select(columns)
+    .select(spaceColumns)
     .from(categories)
+    .leftJoin(categoryPreferences, joinPreference(spaceId))
     .where(
       includeHidden
         ? visibleToSpace(spaceId)
-        : and(visibleToSpace(spaceId), eq(categories.hidden, false)),
+        : and(visibleToSpace(spaceId), sql`${effectiveHidden} = false`),
     );
   return sortCategories(rows);
 }
@@ -65,8 +84,9 @@ export const listAllCategories = cache(async (spaceId: string): Promise<Category
 export const findCategory = cache(
   async (spaceId: string, id: string): Promise<CategoryInfo | null> => {
     const [row] = await db
-      .select(columns)
+      .select(spaceColumns)
       .from(categories)
+      .leftJoin(categoryPreferences, joinPreference(spaceId))
       .where(and(eq(categories.id, id), visibleToSpace(spaceId)))
       .limit(1);
     return row ? toInfo(row) : null;

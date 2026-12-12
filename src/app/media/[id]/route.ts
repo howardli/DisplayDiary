@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/core/text";
 import { IMAGE_SIZES, type ImageSize } from "@/lib/images/config";
 import { SHARE_PARAM } from "@/lib/images/url";
 import { getMediaRow } from "@/lib/media/queries";
@@ -67,6 +68,7 @@ export async function GET(
   context: RouteContext<"/media/[id]">,
 ) {
   const { id } = await context.params;
+  if (!isUuid(id)) return new Response(null, { status: 404 });
 
   const token = new URL(request.url).searchParams.get(SHARE_PARAM);
   if (token) {

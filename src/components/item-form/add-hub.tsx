@@ -101,7 +101,12 @@ export function AddHub({ box, initialQuery, photoIds }: AddHubProps) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <button type="button" onClick={() => cameraRef.current?.click()} className={cn(tileClass, "group")}>
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => cameraRef.current?.click()}
+          className={cn(tileClass, "group disabled:pointer-events-none disabled:opacity-60")}
+        >
           <span className={tileIconClass}>
             {uploading ? <Loader2Icon className="size-5 animate-spin" /> : <CameraIcon className="size-5" />}
           </span>

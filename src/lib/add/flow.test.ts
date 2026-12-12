@@ -30,6 +30,8 @@ describe("网址上的照片编号", () => {
   it("一串用逗号分开的 uuid：不是 uuid 的不要，最多 50 个，没给就是没有", () => {
     expect(parsePhotoIds(`${ID},${ID2}`)).toEqual([ID, ID2]);
     expect(parsePhotoIds(`${ID},not-a-id,`)).toEqual([ID]);
+    // 36 个横线不是合法 UUID，会被挡掉
+    expect(parsePhotoIds("-".repeat(36))).toEqual([]);
     expect(parsePhotoIds([`${ID},${ID2}`, ID])).toEqual([ID, ID2]);
     expect(parsePhotoIds(undefined)).toEqual([]);
     expect(parsePhotoIds("")).toEqual([]);

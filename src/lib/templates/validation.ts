@@ -88,7 +88,8 @@ function fieldSchema(field: FieldDef): z.ZodType {
       base = z
         .array(single, { error: error(`请选择${field.label}`) })
         .min(1, { error: `${field.label}至少选一项` })
-        .max(CHOICES_MAX, { error: `${field.label}选得太多了` });
+        .max(CHOICES_MAX, { error: `${field.label}选得太多了` })
+        .transform((items) => [...new Set(items)]);
       break;
     }
   }

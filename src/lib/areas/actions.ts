@@ -1,7 +1,8 @@
 "use server";
 
 // 盒子的服务器操作：新建、改名、删除、同级挪位置、跨层移动盒子、改排序（盒子里藏品的，和首页盒子的）、放进藏品。首页和盒子页面上的操作调用。只能在服务器端使用。
-import { changeInSpace, inSpace, refreshAll } from "../spaces/guard.ts";
+import type { ActionResult } from "../core/result.ts";
+import { changeInSpace } from "../spaces/guard.ts";
 import type { AreaResult, Placement } from "./model.ts";
 import { isAreaSort, isBoxSort } from "./order.ts";
 import {
@@ -42,11 +43,8 @@ export async function deleteAreaAction(
 }
 
 /** 把一个盒子挪到同级（首页，或者同一个父盒子）的第 index 位（从 0 开始）。整理时拖着放到别处用它。 */
-export async function moveAreaAction(areaId: string, index: number): Promise<void> {
-  await inSpace(async (spaceId) => {
-    await moveArea(spaceId, areaId, index);
-    refreshAll();
-  }, undefined);
+export async function moveAreaAction(areaId: string, index: number): Promise<ActionResult> {
+  return changeInSpace((spaceId) => moveArea(spaceId, areaId, index));
 }
 
 /** 把一个盒子移到另一个盒子里，或者移回首页顶层（targetParentId 为 null）。 */
@@ -70,9 +68,9 @@ export async function setBoxSortAction(sort: unknown): Promise<AreaResult> {
 }
 
 /** 把一件藏品放进某个盒子的第几位。每件藏品都要在一个盒子里，所以总要带着盒子。 */
-export async function placeItemAction(itemId: string, placement: Placement): Promise<void> {
-  await inSpace(async (spaceId) => {
-    await placeItem(spaceId, itemId, placement);
-    refreshAll();
-  }, undefined);
+export async function placeItemAction(
+  itemId: string,
+  placement: Placement,
+): Promise<ActionResult> {
+  return changeInSpace((spaceId) => placeItem(spaceId, itemId, placement));
 }

@@ -5,7 +5,7 @@
 import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { photoParam } from "@/lib/add/flow";
 import { addHref } from "@/lib/areas/links";
-import type { CategoryInfo } from "@/lib/categories/model";
+import { FREE_CATEGORY_ID, type CategoryInfo } from "@/lib/categories/model";
 import type { SaveState } from "@/lib/items/actions";
 import { FREE_TEMPLATE } from "@/lib/templates/built-in";
 import type { Layer, TemplateDef } from "@/lib/templates/definition";
@@ -128,6 +128,17 @@ export function useItemForm(
     setForm,
   });
 
+  // 删掉（或录入时隐藏）当前正选着的类别后，退回自由添加，避免表单看起来像自由添加却仍提交已删类别编号
+  const updateList = (next: CategoryInfo[]) => {
+    setList(next);
+    if (!form.category || form.category === FREE_CATEGORY_ID) return;
+    const found = next.find((item) => item.id === form.category);
+    if (!found || (form.mode !== "edit" && found.hidden)) {
+      const fallback = next.find((item) => item.id === FREE_CATEGORY_ID);
+      if (fallback) actions.changeCategory(fallback);
+    }
+  };
+
   // 去别的页面找东西时，把已经传好的照片和名字带上，回来接着用。
   // 去目录里找，还是在这个盒子里录，照片和名字跟着走
   const uploadedIds = form.photos.flatMap((photo) =>
@@ -151,7 +162,7 @@ export function useItemForm(
     filled: filledDetails(form, layout.optional) + filledDates(form),
     searchLink,
     list,
-    setList,
+    setList: updateList,
     templateList,
     setTemplateList,
     detailsOpen,

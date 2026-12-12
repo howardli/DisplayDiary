@@ -2,8 +2,8 @@
 // 之前导过的比一比，变了才写回去；来源把条目改了名字的，版本挪到该在的那个作品下。
 // 一个游戏在各个平台、各个地区的版本就是这么导进来的，见 ../launchbox/editions.ts。
 // 只能在服务器端或脚本里使用；相对路径带着扩展名，脚本要用 node 直接加载这个文件。
-import { and, eq } from "drizzle-orm";
-import { editions, externalIds, works } from "../../../db/schema.ts";
+import { and, eq, or } from "drizzle-orm";
+import { editions, externalIds, workRelations, works } from "../../../db/schema.ts";
 import type { Database, Tx } from "../../../db/types.ts";
 import type { Attributes } from "../../templates/validation.ts";
 import { ensureCoverSoftly } from "./covers.ts";
@@ -185,6 +185,7 @@ async function upsertEdition(
         .set({ workId })
         .where(eq(editions.id, existing.editionId));
       await carryOverNames(tx, existing.workId, workId);
+      await carryOverRelations(tx, existing.workId, workId);
       await retitleItems(tx, workId, input.work.title);
     }
     const same =
@@ -247,4 +248,26 @@ async function carryOverNames(tx: Tx, fromWorkId: string, toWorkId: string): Pro
       aliasesCheckedAt: from.checkedAt ?? new Date(),
     })
     .where(eq(works.id, toWorkId));
+}
+
+/**
+ * 版本挪走后，把指向旧作品（或出自旧作品）的关联也迁到新作品上，
+ * 免得同步末尾 removeEmptyWorks 删掉腾空的旧作品时把用户手动建的关联级联删掉。
+ */
+async function carryOverRelations(tx: Tx, fromWorkId: string, toWorkId: string): Promise<void> {
+  const pointing = or(
+    eq(workRelations.fromWorkId, fromWorkId),
+    eq(workRelations.toWorkId, fromWorkId),
+  );
+  const rows = await tx.select().from(workRelations).where(pointing);
+  if (rows.length === 0) return;
+  await tx.delete(workRelations).where(pointing);
+  const carried = rows.flatMap(({ fromWorkId: from, toWorkId: to, type }) => {
+    const nextFrom = from === fromWorkId ? toWorkId : from;
+    const nextTo = to === fromWorkId ? toWorkId : to;
+    return nextFrom === nextTo ? [] : [{ fromWorkId: nextFrom, toWorkId: nextTo, type }];
+  });
+  if (carried.length > 0) {
+    await tx.insert(workRelations).values(carried).onConflictDoNothing();
+  }
 }

@@ -158,7 +158,7 @@ export async function lookupWorks(
   if (pinned.size > 0) where.push(notInArray(works.id, [...pinned.keys()]));
 
   // 用得多是指它的版本里被自己的藏品用得最多的那个
-  const used = sql<number>`coalesce(max(${editionUseCount}), 0)`;
+  const used = sql<number>`coalesce(max(${editionUseCount(spaceId)}), 0)`;
   // 在它那个模板里排第几热门。热度的中位数是书四千多、唱片两千多、游戏三个，几个模板之间没法直接比
   const hot = sql<number>`row_number() over (partition by ${works.templateId} order by ${works.popularity} desc nulls last, ${byTitle(works.title)})`;
   const ranked = await db

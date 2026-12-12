@@ -55,6 +55,54 @@ export function isHeic(input: Buffer): boolean {
   );
 }
 
+// 解码 HEIC 前先扫描 ISOBMFF 容器里的 ispe（Image Spatial Extents）盒，
+// 防止恶意 HEIC 在文件头声明超大宽高，让 heic-decode 一次性分配数 GB 像素缓冲（OOM）。
+const HEIC_CONTAINERS = new Set(["meta", "iprp", "ipco"]);
+
+/** 读出 HEIC 文件头声明的最大像素面积；如果有任何 ispe 超过像素上限，解码前直接拒绝。 */
+export function assertHeicPixelsWithinLimit(
+  input: Buffer,
+  maxPixels = MAX_INPUT_PIXELS,
+): void {
+  const scan = (start: number, end: number, depth: number) => {
+    if (depth > 8) return;
+    let offset = start;
+    while (offset + 8 <= end) {
+      const rawSize = input.readUInt32BE(offset);
+      const type = input.toString("ascii", offset + 4, offset + 8);
+      let header = 8;
+      let boxSize = rawSize;
+      if (rawSize === 1) {
+        if (offset + 16 > end) break;
+        const large = Number(input.readBigUInt64BE(offset + 8));
+        if (!Number.isSafeInteger(large) || large < 16) break;
+        header = 16;
+        boxSize = large;
+      } else if (rawSize === 0) {
+        boxSize = end - offset;
+      } else if (rawSize < 8) {
+        break;
+      }
+      const boxEnd = Math.min(offset + boxSize, end);
+      const bodyStart = offset + header;
+      if (type === "ispe" && bodyStart + 12 <= boxEnd) {
+        const width = input.readUInt32BE(bodyStart + 4);
+        const height = input.readUInt32BE(bodyStart + 8);
+        if (width === 0 || height === 0 || width * height > maxPixels) {
+          throw new UnsupportedImageError("图片尺寸超过限制");
+        }
+      } else if (HEIC_CONTAINERS.has(type)) {
+        // meta 是 FullBox，正文前有 4 字节的 version + flags
+        const childStart = type === "meta" ? bodyStart + 4 : bodyStart;
+        if (childStart < boxEnd) scan(childStart, boxEnd, depth + 1);
+      }
+      if (boxEnd <= offset) break;
+      offset = boxEnd;
+    }
+  };
+  scan(0, input.length, 0);
+}
+
 /**
  * 把图片转成几档尺寸，默认三档（原图、中图、缩略图）；keepOriginal 为 false 时只留中图和缩略图。
  * 输出一律按拍摄方向摆正，并且不带任何元数据，定位信息也一并去掉。
@@ -69,8 +117,13 @@ export async function processImage(
     let originalFormat: OriginalFormat = "jpeg";
 
     if (isHeic(input)) {
+      // 解码前先检查文件头声明的宽高，避免 heic-decode 直接按恶意尺寸分配超大像素数组
+      assertHeicPixelsWithinLimit(input);
       // sharp 的预编译包不能解码 HEVC，先用 heic-decode 解出像素，它也会按拍摄方向摆正。
       const decoded = await decodeHeic({ buffer: input });
+      if (decoded.width * decoded.height > MAX_INPUT_PIXELS) {
+        throw new UnsupportedImageError("图片尺寸超过限制");
+      }
       const pixels = Buffer.from(
         decoded.data.buffer,
         decoded.data.byteOffset,
@@ -79,6 +132,7 @@ export async function processImage(
       create = () =>
         sharp(pixels, {
           raw: { width: decoded.width, height: decoded.height, channels: 4 },
+          limitInputPixels: MAX_INPUT_PIXELS,
         });
       // 解出来的永远带透明通道，要看实际像素里有没有透明。不存原图就不用看了
       if (keepOriginal) originalFormat = (await create().stats()).isOpaque ? "jpeg" : "png";

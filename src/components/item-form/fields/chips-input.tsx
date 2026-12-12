@@ -64,6 +64,8 @@ export function ChipsInput({
           } else setDraft(event.target.value);
         }}
         onKeyDown={(event) => {
+          // 中文输入法组合期间按回车是在选字上屏，不要把未上屏的拼音提交成一项
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === "Enter") {
             event.preventDefault();
             add(draft);

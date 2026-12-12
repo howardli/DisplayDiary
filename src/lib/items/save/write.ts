@@ -75,14 +75,19 @@ export async function write(saving: Saving): Promise<SaveResult> {
     }
   });
 
-  // 图片要读写磁盘，放在事务提交之后
-  await attachPhotos(itemId, saving.photos);
-  if (saving.format === "digital" && saving.editionId && saving.coverMediaId !== undefined) {
-    await setEditionCover(saving.editionId, saving.coverMediaId);
+  // 图片要读写磁盘，放在事务提交之后。数据库里的藏品已经提交成功，
+  // 后续收尾偶发失败只记日志不再抛错，免得用户误以为没保存而重提产生重复藏品
+  try {
+    await attachPhotos(itemId, saving.photos);
+    if (saving.format === "digital" && saving.editionId && saving.coverMediaId !== undefined) {
+      await setEditionCover(saving.editionId, saving.coverMediaId);
+    }
+    if (doomed.length > 0) await deleteMediaFiles(doomed);
+    // 标签没有了藏品在用就删掉
+    if (saving.tagNames) await pruneUnusedTags(spaceId);
+  } catch (error) {
+    console.error("藏品已保存，但照片或标签收尾失败", error);
   }
-  if (doomed.length > 0) await deleteMediaFiles(doomed);
-  // 标签没有了藏品在用就删掉
-  if (saving.tagNames) await pruneUnusedTags(spaceId);
 
   return { ok: true, id: itemId, note: saving.note };
 }
@@ -123,14 +128,23 @@ async function writeWork(tx: Tx, saving: Saving, itemId: string) {
 
   if (saving.relations) {
     await tx.delete(workRelations).where(eq(workRelations.fromWorkId, saving.workId!));
-    if (saving.relations.length > 0) {
-      await tx.insert(workRelations).values(
-        saving.relations.map((relation) => ({
-          fromWorkId: saving.workId!,
-          toWorkId: relation.toWorkId,
-          type: relation.type,
-        })),
-      );
+    // 表单可以填两条一模一样的关联，落库前按 (type, toWorkId) 去重，避免撞唯一索引中止整个保存事务
+    const unique = [
+      ...new Map(
+        saving.relations.map((relation) => [`${relation.type}\0${relation.toWorkId}`, relation]),
+      ).values(),
+    ];
+    if (unique.length > 0) {
+      await tx
+        .insert(workRelations)
+        .values(
+          unique.map((relation) => ({
+            fromWorkId: saving.workId!,
+            toWorkId: relation.toWorkId,
+            type: relation.type,
+          })),
+        )
+        .onConflictDoNothing();
     }
   }
 }

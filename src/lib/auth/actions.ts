@@ -4,6 +4,7 @@
 // 登录页、注册页、找回密码页、账号页和表头调用。只能在服务器端使用。
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { MailMessage } from "../mail/mail.ts";
 import { getMailer } from "../mail/index.ts";
 import {
@@ -80,7 +81,9 @@ async function send(message: MailMessage): Promise<void> {
 async function mailOut(build: () => Promise<MailMessage>): Promise<number> {
   const refusedFor = await takeGlobalMail();
   if (refusedFor > 0) return refusedFor;
-  await send(await build());
+  const message = await build();
+  // 真正连 SMTP 发信放在响应之后，不拖慢页面也不通过发信耗时暴露注册状态
+  after(() => send(message));
   return 0;
 }
 
@@ -170,12 +173,14 @@ export async function requestPasswordReset(
   if (refusedFor > 0) return { error: throttledMessage(refusedFor) };
 
   const user = await findUserByEmail(email);
-  if (!user) return { sent: true };
-
-  const notSentFor = await mailOut(async () =>
-    resetMail(email, await issueToken(user.id, "reset")),
-  );
-  return notSentFor > 0 ? { error: throttledMessage(notSentFor) } : { sent: true };
+  if (user) {
+    // 占全站额度、换令牌、发信都放到响应之后，避免注册与未注册在响应耗时和边界报错上出现差异
+    after(async () => {
+      if ((await takeGlobalMail()) > 0) return;
+      await send(resetMail(email, await issueToken(user.id, "reset")));
+    });
+  }
+  return { sent: true };
 }
 
 /**

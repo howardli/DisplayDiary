@@ -19,7 +19,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 2. **服务器上的代码有边界。** 查数据库、读写文件的文件第一行写 `import "server-only";`，浏览器一行都不能碰，类型也不从那里拿（要共用的类型放进同目录不标 server-only 的 `types.ts`）。改数据的入口只有 `actions.ts` 里的服务器操作，真正写库的函数在同一个模块的 `mutations.ts`，`queries.ts` 只读。
 3. **依赖只指向更基础的方向。** 下面“领域模块”那张表里没写的依赖不许有，只导入类型也算。两个模块互相要用对方的东西，把那一块挪到更基础的模块去，不加反向的依赖。界面功能之间不互相 import。
 4. **一件事只有一条路。** 能一个办法处理的，不留第二条路：排先后有拖动，就不再放上移、下移和“本盒最前、最后”。要加入口、按钮、参数、命令之前先问一句：已有的够不够用，够就不加。代码里是同一个意思：一条规矩的数字只有一份，一个符号只从定义它的文件导出。
-5. **一个文件一个职责，名字说明它管什么。** 模块里的文件用一套固定的名字（见下）。文件不超过 400 行（`app/` 350、`db/` 500、`scripts/` 650），函数不超过 150 行，没有例外，长了就拆。
+5. **一个文件一个职责，名字说明它管什么。** 模块里的文件用一套固定的名字（见下）。文件不超过 400 行（`app/` 350、`db/` 500、`scripts/` 650；测试、迁移、`e2e/` 与 `components/ui/` 除外），函数不超过 150 行，长了就拆。
 6. **能算的抽出来算。** 不依赖界面的逻辑写成不依赖 React 的纯函数，放在 `.ts` 文件里，挨着配单元测试；组件只负责画和接线。样子见 `src/components/boxes/box-moves.ts`、`src/components/collection/filter-model.ts`。
 
 ### 目录
@@ -34,7 +34,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `src/components/<功能>/` | 界面，一个功能一个目录：`layout/` 表头，`auth/` 帐号的表单，`collection/` 平铺的藏品和搜索筛选，`boxes/` 盒子和整理，`item-form/` 录入表单（含添加入口 `add-hub.tsx` 与保存提示 `saved-notice.tsx`），`item-detail/` 一件藏品的内容（详情页和分享页共用）。整个 `components/` 不导入 `server-only` 文件和服务端包 |
 | `src/app/` | 路由和接线。`_views/`、`_view/` 是只给页面用的服务器组件（下划线开头的目录不成为路由）；`api/<名字>/route.ts`、`media/[id]/route.ts` 是接口；`s/[令牌]/` 是分享出去的公开页，不用登录。不直接导入 `src/db/`，一律通过领域模块读写数据 |
 | `src/proxy.ts` | 路由之前的乐观检查（没登录 cookie 就送去登录页）和不用登录的页面名单 |
-| `src/instrumentation.ts` | 服务器启动时的检查（发邮件的配置、站点的地址），不全就不让启动 |
+| `src/instrumentation.ts` | 服务器启动时的检查（发邮件的配置、站点的地址、会话密钥），不全就不让启动 |
 | `scripts/` | 命令行脚本，一个命令一个文件；`lib/` 是共用的小工具，`data/` 是名单和备份 |
 | `e2e/` | 端到端测试 |
 

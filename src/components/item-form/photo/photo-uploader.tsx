@@ -172,6 +172,7 @@ function PhotoTile({
     <li
       draggable
       onDragStart={() => setDragKey(photo.key)}
+      onDragEnd={() => setDragKey(null)}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         // 拖到另一块照片上松手就是换到它的位置上。不再往外传：外面那一条会把它当成新拖进来的文件

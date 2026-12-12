@@ -112,13 +112,15 @@ export function BoxView({
           {items.sort !== null && !filtered && (
             <AreaSortSelect name={box.name} sort={items.sort} onChange={items.changeSort} />
           )}
-          {/* 录入和新建子盒只能在真的盒子里进行。“未装盒”只留着以前没装盒的旧藏品 */}
+          {/* 录入和新建子盒只能在真的盒子里进行。“未装盒”只留着以前没装盒的旧藏品；筛选时子盒区不挂载，不画“新建子盒” */}
           {box.id !== null && !active && (
             <>
-              <Button variant="outline" onClick={() => setCreatingChild(true)}>
-                <FolderPlusIcon />
-                新建子盒
-              </Button>
+              {!filtered && (
+                <Button variant="outline" onClick={() => setCreatingChild(true)}>
+                  <FolderPlusIcon />
+                  新建子盒
+                </Button>
+              )}
               <Button asChild>
                 <Link href={addHref(box.id)}>
                   <PlusIcon />
@@ -229,7 +231,9 @@ function ArrangeHint({
       ? `${press}子盒子或卡片拖动可以调整顺序；要挪到别处，用下面的“移到…”。`
       : `${press}卡片拖动可以调整顺序；要挪到别的盒子，用卡片下的“移到…”。`;
   } else {
-    text = `这个盒现在按「${AREA_SORT_LABELS[sort]}」排。${press}卡片拖动可以调整顺序，拖了之后就按拖完的顺序排（排序改成「手动排列」）；要挪到别的盒子，用卡片下的“移到…”。`;
+    text = hasChildren
+      ? `${press}子盒子拖动可以调整顺序，下面的按钮可移到别处、重命名或删除；藏品现在按「${AREA_SORT_LABELS[sort]}」排，${press}卡片拖动后会改成「手动排列」，用卡片下的“移到…”可挪到别的盒子。`
+      : `这个盒现在按「${AREA_SORT_LABELS[sort]}」排。${press}卡片拖动可以调整顺序，拖了之后就按拖完的顺序排（排序改成「手动排列」）；要挪到别的盒子，用卡片下的“移到…”。`;
   }
   return (
     <p

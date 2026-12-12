@@ -52,8 +52,9 @@ export function usePhotoUploader({
   const [draggingOver, setDraggingOver] = useState(false);
   // 正在拖着的是哪一张的 key
   const [dragKey, setDragKey] = useState<string | null>(null);
-  // 异步上传结束时拿不到最新的 props，用 ref 记着当前的主图
+  // 异步上传结束时拿不到最新的 props，用 ref 记着当前的主图和已被删掉的草稿
   const coverRef = useRef(coverKey);
+  const removedKeys = useRef(new Set<string>());
   useEffect(() => {
     coverRef.current = coverKey;
   }, [coverKey]);
@@ -63,16 +64,29 @@ export function usePhotoUploader({
   const patch = (key: string, changes: Partial<PhotoDraft>) =>
     onChange((previous) => patchPhoto(previous, key, changes));
 
+  const revokeBlob = (url: string) => {
+    if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+  };
+
   const upload = (draft: PhotoDraft) => {
     queue.current = queue.current.then(async () => {
+      if (removedKeys.current.has(draft.key)) {
+        revokeBlob(draft.previewUrl);
+        return;
+      }
       try {
         if (!draft.file) throw new Error("读不到这个文件");
         const { id, url } = await uploadPhoto(draft.file);
-        URL.revokeObjectURL(draft.previewUrl);
+        revokeBlob(draft.previewUrl);
+        if (removedKeys.current.has(draft.key)) return;
         patch(draft.key, { status: "done", mediaId: id, previewUrl: url });
         // 第一张传完的图默认当主图
         if (coverRef.current === null) onCoverChange(draft.key);
       } catch (error) {
+        if (removedKeys.current.has(draft.key)) {
+          revokeBlob(draft.previewUrl);
+          return;
+        }
         patch(draft.key, {
           status: "error",
           error: error instanceof Error ? error.message : "上传失败",
@@ -90,16 +104,23 @@ export function usePhotoUploader({
 
     const drafts = incoming.map(createDraft);
 
-    // 只留一张的话，新图替换掉原来的
-    if (replace) for (const photo of photos) URL.revokeObjectURL(photo.previewUrl);
-    onChange(() => (replace ? drafts : [...photos, ...drafts]));
+    if (replace) {
+      for (const photo of photos) {
+        removedKeys.current.add(photo.key);
+        revokeBlob(photo.previewUrl);
+      }
+    }
+    onChange((previous) => (replace ? drafts : [...previous, ...drafts].slice(0, max)));
     if (replace) onCoverChange(drafts[0].key);
     for (const draft of drafts) if (draft.status === "uploading") upload(draft);
   };
 
   const remove = (key: string) => {
+    removedKeys.current.add(key);
+    const target = photos.find((photo) => photo.key === key);
+    if (target) revokeBlob(target.previewUrl);
     const rest = photos.filter((photo) => photo.key !== key);
-    onChange(() => rest);
+    onChange((previous) => previous.filter((photo) => photo.key !== key));
     if (coverKey === key) onCoverChange(rest[0]?.key ?? null);
   };
 

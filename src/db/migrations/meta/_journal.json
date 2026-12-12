@@ -197,6 +197,13 @@
       "when": 1797052003947,
       "tag": "0027_nested_areas",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797062966542,
+      "tag": "0028_category_preferences",
+      "breakpoints": true
     }
   ]
 }

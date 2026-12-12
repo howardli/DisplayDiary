@@ -28,12 +28,14 @@ export async function replaceEmailToken(
   tokenHash: string,
   expiresAt: Date,
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(emailTokens)
-      .where(and(eq(emailTokens.userId, userId), eq(emailTokens.purpose, purpose)));
-    await tx.insert(emailTokens).values({ userId, purpose, tokenHash, expiresAt });
-  });
+  // 靠 (user_id, purpose) 唯一约束原子覆盖，并发重发也不会同时留下两个有效令牌
+  await db
+    .insert(emailTokens)
+    .values({ userId, purpose, tokenHash, expiresAt })
+    .onConflictDoUpdate({
+      target: [emailTokens.userId, emailTokens.purpose],
+      set: { tokenHash, expiresAt, createdAt: new Date() },
+    });
 }
 
 /**
