@@ -246,7 +246,7 @@ npm run dev                       # 打开 http://localhost:3000，在注册页�
 
 - `--file` 的 JSON 是一个数组。书和唱片每项至少有 `subjectId`、`title`，其余字段：书有 `author`、`translator`、`publisher`、`publishDate`、`isbn`、`binding`，音乐有 `artist`、`originalTitle`、`releaseDate`、`descriptors`、`genre`、`tags`、`rank`、`label`、`barcode`，两个都有 `coverUrl`、`rating`、`votes`。游戏每项至少有 `databaseId`、`name`、`platform`，`covers` 里每项有 `region`，可以带 `url`。
 - `--names` 的名单一行一个作品，照 LaunchBox 的原名写，`[` 开头的分组标题和 `#` 开头的注释不算；一个作品在各个平台上的条目名字一样，所以按名字挑就把所有平台都带上了。`scripts/data/classic-games.txt` 是一份精选的名单。
-- **中文名和别名**是作品自己的资料，记在数据库里的作品上：中文名只有一个（`侠盗猎车手5`），别名可以有几个（`GTA5`、`GTA V`）。要给游戏补，写一个文件交给 `catalog:aliases -- --apply <文件>`，一行一个作品：`Grand Theft Auto V = 侠盗猎车手5, GTA5`。等号后面第一个带汉字的是中文名，其余都是别名；确认没有的一行一个名字，交给同一条命令里的 `--without <名单>`。核对过的结果备份在 `scripts/data/game-aliases.txt` 和 `games-without-aliases.txt`，换新库时用同一条命令恢复。
+- **中文名和别名**是作品自己的资料，直接记在数据库里的作品上（一切以数据库为准）：中文名只有一个（`侠盗猎车手5`），别名可以有几个（`GTA5`、`GTA V`）。要给游戏补，写一个临时文件交给 `catalog:aliases -- --apply <文件>`，一行一个作品：`Grand Theft Auto V = 侠盗猎车手5, GTA5`。等号后面第一个带汉字的是中文名，其余都是别名；确认没有的一行一个名字，交给同一条命令里的 `--without <名单>`。
 
 **目录里的数据整理过一轮**，多数写成了迁移，细节在迁移文件里；在找不到这些条目的库上只做表结构那部分。跑完迁移之后还要各跑一次重算或清理：
 

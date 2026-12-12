@@ -10,8 +10,6 @@
 //     写进去就是作品的中文名和别名，原来有的换掉；
 //     名单一行一个作品名：核对过、确认没有的，只记核对过，名字不动。写到的都记上核对时间。
 //     写完在界面上立刻生效，不用重新导入。目录里找不到的名字报出来，不算出错。只记“确认没有”时可以不给 --apply。
-//   换了新库想恢复仓库里的备份（scripts/data/ 下那两份文件，别的脚本不读它们）：
-//     npm run catalog:aliases -- --apply scripts/data/game-aliases.txt --without scripts/data/games-without-aliases.txt
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { and, eq, isNull, sql } from "drizzle-orm";

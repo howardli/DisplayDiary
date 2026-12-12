@@ -35,7 +35,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `src/app/` | 路由和接线。`_views/`、`_view/` 是只给页面用的服务器组件（下划线开头的目录不成为路由）；`api/<名字>/route.ts`、`media/[id]/route.ts` 是接口；`s/[令牌]/` 是分享出去的公开页，不用登录。不直接导入 `src/db/`，一律通过领域模块读写数据 |
 | `src/proxy.ts` | 路由之前的乐观检查（没登录 cookie 就送去登录页）和不用登录的页面名单 |
 | `src/instrumentation.ts` | 服务器启动时的检查（发邮件的配置、站点的地址、会话密钥），不全就不让启动 |
-| `scripts/` | 命令行脚本，一个命令一个文件；`lib/` 是共用的小工具，`data/` 是名单和备份 |
+| `scripts/` | 命令行脚本，一个命令一个文件；`lib/` 是共用的小工具，`data/` 是精选名单 |
 | `e2e/` | 端到端测试 |
 
 `src/components/` 和 `src/lib/` 根下不放文件（`src/lib/utils.ts` 是 shadcn 登记的占位，没有人用）。
