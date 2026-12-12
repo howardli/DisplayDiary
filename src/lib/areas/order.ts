@@ -18,7 +18,7 @@ export const isAreaSort = (value: unknown): value is AreaSort =>
 
 /**
  * 首页的盒子按什么排。manual 是手动排出来的顺序（默认）；recent 是最近新建的在前；
- * title 是按名称，和藏品用的是同一条拼音规则（见 src/lib/items/queries/sql.ts 的 byTitle）。
+ * title 是按名称，和藏品用的是同一条拼音规则（见 src/db/helpers.ts 的 byTitle）。
  * 记在空间上（src/db/base.ts 的 spaces.box_sort）：一个空间只有一个首页。排法在 queries.ts 的 boxOrderOf。
  */
 export const BOX_SORTS = ["manual", "recent", "title"] as const;

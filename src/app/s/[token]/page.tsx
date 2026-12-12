@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ItemBody, ItemBodySkeleton } from "@/components/item-detail/item-body";
 import { itemSummary, previewImage } from "@/components/item-detail/presentation";
 import { BrandLink } from "@/components/shared/brand-link";
-import { appUrl } from "@/lib/auth/emails";
+import { appUrl } from "@/lib/core/site";
 import { SHARE_PREFIX } from "@/lib/shares/links";
 import { loadSharedItem } from "@/app/s/[token]/_view/load";
 

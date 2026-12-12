@@ -5,23 +5,25 @@ import { and, asc, count, desc, eq, inArray, isNull, lt, sql, type SQL } from "d
 import { db } from "../../db/index.ts";
 import { spaces } from "../../db/base.ts";
 import { areas, items, type Area } from "../../db/schema.ts";
+import type { DbExecutor } from "../../db/types.ts";
+import { byTitle } from "../../db/helpers.ts";
+import { firstParam } from "../core/url.ts";
 import { TemplateSet } from "../templates/model.ts";
 import { listTemplates } from "../templates/queries.ts";
 import { SORT_KEYS, type ItemCard, type SortKey } from "../items/types.ts";
 import { BOX_ID } from "./links.ts";
 import { isAreaSort, isBoxSort, type AreaSort, type BoxSort } from "./order.ts";
-import { cardQuery, sortItems, toCard, type CardRow } from "../items/queries/cards.ts";
-import { byTitle } from "../items/queries/sql.ts";
-import { firstParam } from "../items/filters.ts";
+import { toCard, type CardRow } from "../items/card-view.ts";
+import { cardQuery, sortItems } from "../items/queries/cards.ts";
 
-export type AreaOption = Pick<Area, "id" | "name" | "sort">;
+type AreaOption = Pick<Area, "id" | "name" | "sort">;
 
 /**
  * 这个空间定的首页盒子按什么排（记在 spaces.box_sort，见 src/lib/areas/order.ts）。
  * 库里记的值认不出来时（比如以后改了取值）当手动排列。
  */
 export async function boxSortOf(
-  executor: Pick<typeof db, "select">,
+  executor: DbExecutor,
   spaceId: string,
 ): Promise<BoxSort> {
   const [row] = await executor
@@ -67,7 +69,7 @@ interface BoxSummary {
   preview: ItemCard[];
 }
 
-export interface BoxesOverview {
+interface BoxesOverview {
   // 首页的盒子按什么排（见 src/lib/areas/order.ts 的 BOX_SORTS）。首页上的“排序”下拉框照它显示
   boxSort: BoxSort;
   boxes: BoxSummary[];
@@ -77,7 +79,7 @@ export interface BoxesOverview {
 }
 
 /** 一个盒子和它里面全部的卡片。 */
-export interface BoxView {
+interface BoxView {
   id: string;
   name: string;
   sort: AreaSort;

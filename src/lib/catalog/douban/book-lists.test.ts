@@ -6,7 +6,6 @@ import {
   parseDoulistPage,
   parseDoulistTotal,
   passesThreshold,
-  subjectIdFromAnyUrl,
 } from "./book-lists.ts";
 
 // 从真实的书单上裁下来的片段，只留了解析要用的部分。
@@ -78,17 +77,6 @@ describe("解析书单", () => {
       <div class="doulist-filter"><div class="fleft">全部 (648)</div></div>${plague}</div>`;
     expect(parseDoulistTotal(page)).toBe(648);
     expect(parseDoulistTotal(plague)).toBeNull();
-  });
-
-  it("条目编号也从豆瓣的跳转链接里认得出来", () => {
-    expect(
-      subjectIdFromAnyUrl(
-        "https://www.douban.com/link2/?url=https%3A%2F%2Fbook.douban.com%2Fsubject%2F4913064%2F",
-      ),
-    ).toBe("4913064");
-    expect(subjectIdFromAnyUrl("https://book.douban.com/subject/4913064/")).toBe("4913064");
-    expect(subjectIdFromAnyUrl("https://example.com/none")).toBeNull();
-    expect(subjectIdFromAnyUrl(null)).toBeNull();
   });
 });
 

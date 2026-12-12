@@ -1,6 +1,7 @@
 import "server-only";
 // 藏品的列表：一页卡片，按筛选条件和排序给出。首页、陈列架、盒子里的列表都用它。只能在服务器端使用。
 import { and, count, desc, eq, ilike, isNull, sql, type SQL } from "drizzle-orm";
+import { byTitle } from "../../../db/helpers.ts";
 import { db } from "../../../db/index.ts";
 import {
   categories,
@@ -12,20 +13,19 @@ import {
   tags,
   works,
 } from "../../../db/schema.ts";
-import { slotRatioFor } from "../../images/layout.ts";
 import { TemplateSet } from "../../templates/model.ts";
 import { listTemplates } from "../../templates/queries.ts";
-import { PAGE_SIZE, type CardCover, type ItemCard, type ItemFilters, type ItemPage, type SortKey } from "../types.ts";
+import { toCard } from "../card-view.ts";
+import { PAGE_SIZE, type CardCover, type ItemFilters, type ItemPage, type SortKey } from "../types.ts";
 import {
   aliasText,
-  byTitle,
   contains,
   coverEdition,
   coverInfo,
   qualified,
 } from "./sql.ts";
 import { escapeLike } from "../../core/text.ts";
-import { badgeLabels, findField, subtitleLabel } from "../../templates/values.ts";
+import { findField } from "../../templates/values.ts";
 
 // 藏品所在类别用的模板。每张卡片都要靠它算角标和副标题，用子查询省得再连一张表
 const categoryTemplateId = sql<string | null>`(
@@ -71,46 +71,6 @@ const cardColumns = {
     select 1 from ${itemShares} where ${itemShares.itemId} = ${items.id}
   )`.as("shared"),
 };
-
-export type CardRow = {
-  id: string;
-  title: string;
-  category: string;
-  // 藏品所在类别用的模板。有藏品在用的类别不能删，所以总有值
-  categoryTemplateId: string | null;
-  lostAt: string | null;
-  shared: boolean;
-  areaId: string | null;
-  editionAttributes: Record<string, unknown> | null;
-  workAttributes: Record<string, unknown> | null;
-  workChineseName: string | null;
-  workAliases: string[] | null;
-  cover: CardCover | null;
-  photoCount: number;
-};
-
-/** 查出来的一行变成一张卡片：角标、副标题按类别用的模板算。 */
-export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
-  const template = templates.def(row.categoryTemplateId);
-  const attributes = row.editionAttributes;
-  return {
-    id: row.id,
-    title: row.title,
-    // 自由添加的藏品没有作品，也就没有中文名和别名。卡片窄，名字只放前两个：中文名和最常用的那个别名
-    chineseName: row.workChineseName ?? null,
-    aliases: row.workAliases?.slice(0, row.workChineseName ? 1 : 2) ?? [],
-    category: row.category,
-    lostAt: row.lostAt,
-    shared: row.shared,
-    // 没有照片的藏品用版本的官方封面，版本没有再用作品的。查询里已经按这个先后取好了
-    cover: row.cover ?? null,
-    // 栏位的形状跟着类别用的模板走
-    slot: slotRatioFor(template?.id),
-    photoCount: row.photoCount,
-    badges: template ? badgeLabels(template, attributes) : [],
-    subtitle: template ? subtitleLabel(template, row.workAttributes, attributes) : "",
-  };
-}
 
 // 卡片要带上版本和作品的信息，所以连上这两张表。盒子的查询（areas/queries.ts）也用它。
 export const cardQuery = () =>

@@ -7,7 +7,7 @@ import { FormSkeleton, PageHeading } from "@/components/shared/page-bits";
 import { TITLE_MAX, parsePhotoIds } from "@/lib/add/flow";
 import { boxHref } from "@/lib/areas/links";
 import { requireEntryBox } from "@/lib/areas/queries";
-import { firstParam, type SearchParams } from "@/lib/items/filters";
+import { firstParam, type SearchParams } from "@/lib/core/url";
 import { findPendingUploads } from "@/lib/media/queries";
 import { requestSpace } from "@/lib/spaces/guard";
 

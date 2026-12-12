@@ -4,7 +4,8 @@
 // 结果由服务器重新渲染，所以刷新和分享链接都能看到同样的内容。
 import { useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { changeUrl, type SearchParams } from "@/lib/items/filters";
+import type { SearchParams } from "@/lib/core/url";
+import { changeUrl } from "@/lib/items/filters";
 import type { ItemFilters } from "@/lib/items/types";
 import type { Patch } from "./filter-model";
 

@@ -1,7 +1,7 @@
-import type { Media } from "@/db/schema";
 import { IMAGE_SIZES, type ImageSize } from "@/lib/images/config";
 import { SHARE_PARAM } from "@/lib/images/url";
 import { getMediaRow } from "@/lib/media/queries";
+import type { MediaRow } from "@/lib/media/types";
 import { findShare } from "@/lib/shares/queries";
 import { sharedImageAllowed } from "@/lib/shares/model";
 import { currentSpace } from "@/lib/spaces/guard";
@@ -15,7 +15,7 @@ function parseSize(value: string | null): ImageSize {
 }
 
 /** 把图片的某一档发出去。带着 ETag，浏览器手里那一版还一样时回 304。 */
-async function sendImage(request: Request, id: string, row: Media): Promise<Response> {
+async function sendImage(request: Request, id: string, row: MediaRow): Promise<Response> {
   const size = parseSize(new URL(request.url).searchParams.get("size"));
   const key =
     size === "original"

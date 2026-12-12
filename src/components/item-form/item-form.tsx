@@ -1,24 +1,21 @@
 "use client";
 
-// 录入和编辑藏品共用的表单。只管把各部分拼起来：
-// 状态和操作在 use-item-form.ts，操作之后表单怎么变在 form-transitions.ts，表单上出什么在 form-layout.ts；
-// 各部分在 identity-block.tsx、work-block.tsx、surface-fields.tsx、photo/photo-section.tsx、details-section.tsx、form-footer.tsx。
-import { categoryChangeError, type CategoryInfo } from "@/lib/categories/model";
-import { isBuiltInTemplate } from "@/lib/templates/built-in";
-import type { TemplateInfo } from "@/lib/templates/model";
+// 录入和编辑藏品共用的表单，以及同目录下的添加起点（add-hub.tsx）和连续录入提示（saved-notice.tsx）。
+// 这里只管把表单各部分按顺序拼起来：
+// 状态与生命周期在 use-item-form.ts，操作接线在 use-form-actions.ts，状态转换在 form-transitions.ts，布局规则在 form-layout.ts；
+// 各区块在 form-sections.tsx、identity-block.tsx、work-block.tsx、surface-fields.tsx、photo/photo-section.tsx、details-section.tsx、form-footer.tsx。
 import type { FormEntry } from "@/lib/add/flow";
-import { buildPayload, type FormInitial, type FormNotice } from "./form-state";
-import { CategoryPicker } from "@/components/item-form/category/category-picker";
+import type { CategoryInfo } from "@/lib/categories/model";
+import type { TemplateInfo } from "@/lib/templates/model";
 import { DetailsBody, DetailsSection } from "./details-section";
-import { detailSummary } from "./form-layout";
 import { NoticeLine } from "./form-bits";
 import { FormAlert, SaveBar } from "./form-footer";
+import { detailSummary } from "./form-layout";
+import { CategoryRow, Photos, WorkSection } from "./form-sections";
+import { buildPayload, type FormInitial, type FormNotice } from "./form-state";
 import { FormatField } from "./format-field";
-import { IdentityBlock } from "./identity-block";
-import { PhotoSection } from "@/components/item-form/photo/photo-section";
 import { NotesField, SurfaceFields } from "./surface-fields";
-import { VersionChoice, VersionLine, WorkCard } from "./work-block";
-import { useItemForm, useWhenFirstTrue, type ItemFormAction, type ItemFormUi } from "./use-item-form";
+import { useItemForm, useWhenFirstTrue, type ItemFormAction } from "./use-item-form";
 
 interface ItemFormProps {
   action: ItemFormAction;
@@ -90,7 +87,13 @@ export function ItemForm({
   const categoryAfterCard = layout.editing && form.workId !== undefined;
   // 形态的输入框：摆在明面上还是收在“更多信息”里由 layout 说（formatOnSurface / formatInDetails），两边用的是同一个
   const formatField = (
-    <FormatField template={template} layout={layout} form={form} error={ui.errorFor("edition.format")} chooseFormat={ui.chooseFormat} />
+    <FormatField
+      template={template}
+      layout={layout}
+      form={form}
+      error={ui.errorFor("edition.format")}
+      chooseFormat={ui.chooseFormat}
+    />
   );
 
   return (
@@ -130,7 +133,12 @@ export function ItemForm({
           <DetailsSection
             open={ui.detailsOpen}
             onToggle={ui.setDetailsOpen}
-            labels={detailSummary(layout.optional, layout.editing, layout.editsRelations, layout.formatInDetails)}
+            labels={detailSummary(
+              layout.optional,
+              layout.editing,
+              layout.editsRelations,
+              layout.formatInDetails,
+            )}
             errorInside={ui.errorInside}
             filled={ui.filled}
           >
@@ -154,7 +162,7 @@ export function ItemForm({
       )}
 
       {result.error && (
-        <FormAlert error={result.error} sessionExpired={result.error.includes("登录状态已过期")} />
+        <FormAlert error={result.error} sessionExpired={Boolean(result.expired)} />
       )}
 
       <SaveBar
@@ -170,105 +178,5 @@ export function ItemForm({
         box={areas.find((area) => area.id === form.areaId)?.name}
       />
     </form>
-  );
-}
-
-/** 类别。作品定下来了就不出：那时的类别由选中的作品决定。 */
-function CategoryRow({ ui }: { ui: ItemFormUi }) {
-  const { form, layout, template } = ui;
-  return (
-    <CategoryPicker
-      // 编辑的时候不用说怎么走：类别在那儿只是让人看见它是哪一类
-      hint={
-        layout.editing
-          ? undefined
-          : layout.free
-            ? "没有合适的类别也没关系，直接起个名字就行"
-            : isBuiltInTemplate(template.id)
-              ? "目录里有的，打名字就能选上，资料都是现成的"
-              : "下面先填它是什么，录过的可以直接选"
-      }
-      categories={ui.list}
-      templates={ui.templateList}
-      onCategoriesChange={ui.setList}
-      onTemplatesChange={ui.setTemplateList}
-      value={layout.free ? null : form.category}
-      onChange={ui.changeCategory}
-      // 编辑时，记了作品和版本的标品只能换成字段相同的类别
-      blocked={
-        layout.editing
-          ? (target) => categoryChangeError(ui.selected, target, Boolean(form.editionId))
-          : undefined
-      }
-    />
-  );
-}
-
-/** 这是什么：作品还没定时是标题（带联想），定了以后是作品卡；挑版本的那一步下面是版本的卡片。 */
-function WorkSection({ ui, initial }: { ui: ItemFormUi; initial: FormInitial }) {
-  const { form, template, layout } = ui;
-  // 编辑一件挂着作品和版本的也画成作品卡：这样东西是什么、是哪个版本，一眼看得出
-  const card = layout.identified || (layout.editing && form.workId !== undefined);
-  if (!card) {
-    return (
-      <IdentityBlock
-        form={form}
-        template={template}
-        layout={layout}
-        searchLink={ui.searchLink}
-        changeTitle={ui.changeTitle}
-        createNew={ui.createNew}
-        pickEdition={ui.pickEdition}
-        pickWork={ui.pickWork}
-      />
-    );
-  }
-  return (
-    <div className="flex flex-col gap-5">
-      <WorkCard
-        template={template}
-        form={form}
-        layout={layout}
-        searchLink={ui.searchLink}
-        changeTitle={ui.changeTitle}
-      >
-        {/* 版本层没有要填的东西的模板（手办这类）没有版本这一说，不出这一行 */}
-        {layout.editionStep && (
-          <VersionLine
-            template={template}
-            form={form}
-            layout={layout}
-            onPickAnother={ui.pickAnother}
-            onSwap={ui.swapVersion}
-          />
-        )}
-      </WorkCard>
-      {/* 挑版本的那一步：换了作品就重新挂载，卡片的加载状态从头来 */}
-      <VersionChoice
-        form={form}
-        template={template}
-        initial={initial}
-        layout={layout}
-        newVersion={ui.newVersion}
-        repoint={ui.repoint}
-        pickEdition={ui.pickEdition}
-        keepVersion={ui.keepVersion}
-      />
-    </div>
-  );
-}
-
-/** 照片那一条。已经拍了照片，或者就是来拍照的，放在最上面（photosFirst）。 */
-function Photos({ ui }: { ui: ItemFormUi }) {
-  const { form, template, layout } = ui;
-  return (
-    <PhotoSection
-      template={template}
-      layout={layout}
-      form={form}
-      onPhotosChange={ui.setPhotos}
-      onCoverChange={ui.setCoverKey}
-      onEditionCoverChange={ui.setEditionCover}
-    />
   );
 }

@@ -1,6 +1,6 @@
 import "server-only";
 // 查询藏品、作品、版本时几段共用的 SQL：哪些是这个空间能看到的，封面怎么取，搜索怎么拼。只能在服务器端使用。
-import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { editions, media, works } from "../../../db/schema.ts";
 import type { CardCover } from "../types.ts";
@@ -66,11 +66,6 @@ export const coverInfo = (where: SQL, order: SQL[] = []) =>
     limit 1
   )`;
 
-/**
- * 按名称排：中文按拼音、英文按字母、不分大小写，不是字符编码的顺序。
- * 规则是一条建的排序规则（迁移 0011），搜索结果、盒子和联想列表都用它，排出来才是一致的。
- */
-export const byTitle = (column: SQLWrapper | AnyPgColumn) => sql`${column} collate "pinyin"`;
 // 类别字段都存在 jsonb 里，统一用“包含”来判断：
 // 数组字段看是否包含这一项，单值字段看是否相等。
 export const contains = (column: AnyPgColumn, value: object) =>

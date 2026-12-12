@@ -7,11 +7,8 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DateField } from "./date-field";
 import { MultiSelect } from "./multi-select";
+import type { FieldValue } from "./values";
 import type { FieldDef } from "@/lib/templates/definition";
-
-// 表单里字段的取值。数字在表单里先按文字保存，提交时由服务器转成数字。
-export type FieldValue = string | number | boolean | string[] | undefined;
-export type FormValues = Record<string, FieldValue>;
 
 interface FieldProps {
   field: FieldDef;

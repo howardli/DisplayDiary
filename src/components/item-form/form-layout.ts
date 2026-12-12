@@ -7,7 +7,7 @@ import { isBuiltInTemplate, defaultFieldLabel } from "@/lib/templates/built-in";
 import { isFormat } from "@/lib/templates/values";
 import { entryFields, hasValue, type FormState } from "./form-state";
 
-export type FieldsByLayer = Record<Layer, FieldDef[]>;
+type FieldsByLayer = Record<Layer, FieldDef[]>;
 
 const LAYERS: readonly Layer[] = ["work", "edition", "item"];
 

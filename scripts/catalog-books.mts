@@ -15,8 +15,6 @@
 // 可以重复运行：导过的条目会跳过，缺的封面会补上；指定 --subject、--refresh 重读过的，资料按条目页上现在的换。
 // 访问豆瓣的规矩（放慢速度、被拦就停、如实标明身份）写在 scripts/lib/douban-page.mts 里。
 import { readFile } from "node:fs/promises";
-import { eq, sql } from "drizzle-orm";
-import { editions, externalIds, works } from "../src/db/schema.ts";
 import {
   parseListPage,
   parseSubjectPage,
@@ -32,9 +30,11 @@ import {
   passesThreshold,
 } from "../src/lib/catalog/douban/book-lists.ts";
 import { BlockedError, NotFoundError } from "../src/lib/catalog/douban/block.ts";
+import { BOOK_ORIGIN } from "../src/lib/catalog/douban/live.ts";
 import { openDb, option } from "./lib/cli.mts";
 import { fetchPage, pauseBetweenCovers, reportBlocked } from "./lib/douban-page.mts";
-import { findCoverId, findEdition, inCatalog } from "../src/lib/catalog/store/lookup.ts";
+import { findCoverId, findEdition } from "../src/lib/catalog/store/lookup.ts";
+import { importedSubjects } from "../src/lib/catalog/store/state.ts";
 import { importBook } from "../src/lib/catalog/store/books.ts";
 import { CoverRefusedError } from "../src/lib/catalog/store/covers.ts";
 import type { ImportOptions } from "../src/lib/catalog/store/types.ts";
@@ -79,7 +79,7 @@ if (
 }
 const threshold = { minRating, minVotes };
 
-const options: ImportOptions = { skipCover, coverReferer: "https://book.douban.com/" };
+const options: ImportOptions = { skipCover, coverReferer: `${BOOK_ORIGIN}/` };
 
 // 除了编号、书名和封面，其余都不知道的一条
 const emptyBook: DoubanBook = {
@@ -112,21 +112,16 @@ async function collectListings(): Promise<DoubanListing[]> {
 
   if (refresh) {
     // 目录里从豆瓣导进来的书，热度高的在前：先做完常被选到的那些。只看公共目录里的版本
-    const imported = await db
-      .select({
-        subjectId: externalIds.externalId,
-        title: sql<string>`coalesce(${externalIds.raw} ->> 'title', '')`,
-        popularity: works.popularity,
-      })
-      .from(externalIds)
-      .innerJoin(editions, eq(externalIds.editionId, editions.id))
-      .innerJoin(works, eq(editions.workId, works.id))
-      .where(inCatalog("douban"));
+    const imported = await importedSubjects(db, "douban");
     return imported
       .sort(
         (a, b) => (b.popularity ?? 0) - (a.popularity ?? 0) || a.subjectId.localeCompare(b.subjectId),
       )
-      .map(({ subjectId, title }) => ({ subjectId, title, coverUrl: null }));
+      .map(({ subjectId, raw }) => ({
+        subjectId,
+        title: typeof raw.title === "string" ? raw.title : "",
+        coverUrl: null,
+      }));
   }
 
   if (doulists) {
@@ -157,7 +152,7 @@ async function collectListings(): Promise<DoubanListing[]> {
     for (const tag of tags) {
       for (let page = 0; page < pages; page++) {
         console.log(`读取标签“${tag}”的第 ${page + 1} 页…`);
-        const url = `https://book.douban.com/tag/${encodeURIComponent(tag)}?start=${page * 20}&type=T`;
+        const url = `${BOOK_ORIGIN}/tag/${encodeURIComponent(tag)}?start=${page * 20}&type=T`;
         if (!(await add(await fetchPage(url)))) break;
       }
     }
@@ -167,7 +162,7 @@ async function collectListings(): Promise<DoubanListing[]> {
   // Top 250 一页 25 条
   for (let start = 0; start < 250; start += 25) {
     console.log(`读取 Top 250 的第 ${start / 25 + 1} 页…`);
-    if (!(await add(await fetchPage(`https://book.douban.com/top250?start=${start}`)))) break;
+    if (!(await add(await fetchPage(`${BOOK_ORIGIN}/top250?start=${start}`)))) break;
   }
   return [...found.values()];
 }
@@ -270,7 +265,7 @@ try {
       // 条目页可能已经不在了：清单是别人维护的，收进去的书后来被删掉很正常。跳过它接着做
       let html: string;
       try {
-        html = await fetchPage(`https://book.douban.com/subject/${listing.subjectId}/`);
+        html = await fetchPage(`${BOOK_ORIGIN}/subject/${listing.subjectId}/`);
       } catch (error) {
         if (!(error instanceof NotFoundError)) throw error;
         tally.gone++;

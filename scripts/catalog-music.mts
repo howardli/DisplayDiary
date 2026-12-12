@@ -32,8 +32,6 @@
 //
 // 访问豆瓣的规矩（放慢速度、被拦就停、如实标明身份）写在 scripts/lib/douban-page.mts 里。
 import { readFile } from "node:fs/promises";
-import { and, eq, isNull } from "drizzle-orm";
-import { externalIds, editions, media, works } from "../src/db/schema.ts";
 import {
   isClassic,
   mergeMusic,
@@ -42,25 +40,27 @@ import {
   type DoubanMusic,
 } from "../src/lib/catalog/douban/music.ts";
 import { BlockedError, NotFoundError } from "../src/lib/catalog/douban/block.ts";
+import { MUSIC_ORIGIN } from "../src/lib/catalog/douban/live.ts";
+import { coverSize, preferDoubanCover } from "../src/lib/catalog/douban/subject-page.ts";
+import { COOLDOWN_HOURS, COOLDOWN_MS, PAGE_PACE } from "../src/lib/catalog/douban/throttle.ts";
 import { openDb, option, sleep } from "./lib/cli.mts";
 import {
   fetchPage,
   isNetworkError,
-  PAGE_PACE,
   pauseBetweenCovers,
   reportBlocked,
 } from "./lib/douban-page.mts";
 import {
-  BLOCKED_WAIT_MS,
   importWorks,
   MAX_REFUSED_IN_A_ROW,
+  MAX_WAITS,
   tallyLine,
   type Tally,
 } from "./lib/import-works.mts";
 import { CoverRefusedError, ensureCover } from "../src/lib/catalog/store/covers.ts";
 import { importMusic } from "../src/lib/catalog/store/music.ts";
+import { importedSubjects, type ImportedSubject } from "../src/lib/catalog/store/state.ts";
 import type { ImportOptions } from "../src/lib/catalog/store/types.ts";
-import { inCatalog } from "../src/lib/catalog/store/lookup.ts";
 import { musicFromRaw } from "../src/lib/catalog/douban/music-release.ts";
 
 const USAGE =
@@ -70,8 +70,6 @@ const USAGE =
 const TOP_PAGE_SIZE = 25;
 const TOP_PAGES = 10;
 const TAG_PAGE_SIZE = 20;
-// 被拦了之后最多歇几回（一回两个小时），超了就停，下次运行再接着
-const MAX_WAITS = 3;
 // 网络一时不好时，一张条目页最多再试这几回，每回之前先等这么久
 const RETRY_DELAYS_MS = [30_000, 60_000, 120_000];
 // 连着这么多张的条目页都取不到，多半是豆瓣在限制这台机器了
@@ -117,45 +115,14 @@ if (
   process.exit(1);
 }
 
-const options: ImportOptions = { skipCover, coverReferer: "https://music.douban.com/" };
-
-/** 目录里一张唱片现在存着的：它的版本、记着资料的那一行、封面的来源地址，和挂着的那个作品的热度。 */
-interface Known {
-  editionId: string;
-  subjectId: string;
-  raw: Record<string, unknown>;
-  coverSource: string | null;
-  // 挂着的那个作品的热度，也就是这个条目的评价人数
-  popularity: number | null;
-}
-
-// 封面地址里写着的大小（s、m、l）和文件名。比两张封面是不是同一个文件时只看这两样，不看是哪台图片服务器
-const coverSize = (url: string) => /\/view\/subject\/([a-z])\//.exec(url)?.[1] ?? null;
-const coverFile = (url: string) => /\/view\/subject\/[a-z]\/[^/]+\/([^/?]+)/.exec(url)?.[1] ?? null;
+const options: ImportOptions = { skipCover, coverReferer: `${MUSIC_ORIGIN}/` };
 
 /** 这张唱片是不是已经读过条目页、不用再读：资料是条目页上来的，封面也是大图。 */
-function upToDate(known: Known): boolean {
+function upToDate(known: ImportedSubject): boolean {
   return known.raw.page === "subject" && coverSize(known.coverSource ?? "") === "l";
 }
 
-/**
- * 这次导入用的封面地址。库里已经有了、和条目页上的大图是同一个文件的，照旧用库里记着的地址，那张封面不动；
- * 别的（库里没有，或者当初是按中图、别的文件的地址下的）用条目页上的，重新下一张换掉。
- */
-function coverFor(known: Known | undefined, subjectCover: string | null): string | null {
-  const mine = known?.coverSource;
-  if (
-    mine &&
-    subjectCover &&
-    coverFile(mine) === coverFile(subjectCover) &&
-    coverSize(mine) === coverSize(subjectCover)
-  ) {
-    return mine;
-  }
-  return subjectCover;
-}
-
-const subjectUrl = (subjectId: string) => `https://music.douban.com/subject/${subjectId}/`;
+const subjectUrl = (subjectId: string) => `${MUSIC_ORIGIN}/subject/${subjectId}/`;
 
 // 除了编号和唱片名，其余都不知道的一条
 const emptyMusic: DoubanMusic = {
@@ -175,31 +142,21 @@ const emptyMusic: DoubanMusic = {
 
 const { db, close } = openDb();
 const started = Date.now();
-const tally: Tally = { created: 0, updated: 0, unchanged: 0, noCover: 0, failed: 0 };
-// 条目页已经不在了的、读不出唱片信息的
-let gone = 0;
-let unreadable = 0;
-// 被拦之后歇了几回、图片服务器连着拒绝了几张、连着几张条目页没取到
-let waits = 0;
-let refusedInARow = 0;
-let networkFailsInARow = 0;
-let known = new Map<string, Known>();
+const state = {
+  tally: { created: 0, updated: 0, unchanged: 0, noCover: 0, failed: 0 } satisfies Tally,
+  // 条目页已经不在了的、读不出唱片信息的
+  gone: 0,
+  unreadable: 0,
+  // 被拦之后歇了几回、图片服务器连着拒绝了几张、连着几张条目页没取到
+  waits: 0,
+  refusedInARow: 0,
+  networkFailsInARow: 0,
+  known: new Map<string, ImportedSubject>(),
+};
 
 /** 目录里所有的唱片：公共目录里带豆瓣音乐编号的版本。 */
-async function loadKnown(): Promise<Map<string, Known>> {
-  const rows = await db
-    .select({
-      editionId: editions.id,
-      subjectId: externalIds.externalId,
-      raw: externalIds.raw,
-      coverSource: media.sourceUrl,
-      popularity: works.popularity,
-    })
-    .from(externalIds)
-    .innerJoin(editions, eq(externalIds.editionId, editions.id))
-    .innerJoin(works, eq(editions.workId, works.id))
-    .leftJoin(media, and(eq(media.editionId, editions.id), isNull(media.spaceId)))
-    .where(inCatalog("douban-music"));
+async function loadKnown(): Promise<Map<string, ImportedSubject>> {
+  const rows = await importedSubjects(db, "douban-music");
   return new Map(rows.map((row) => [row.subjectId, row]));
 }
 
@@ -208,10 +165,12 @@ async function loadKnown(): Promise<Map<string, Known>> {
  * 不加，或者歇够了，返回 false，调用方停下来。
  */
 async function rest(message: string): Promise<boolean> {
-  if (!keepGoing || waits >= MAX_WAITS) return false;
-  waits++;
-  console.warn(`${message}，被拦了，歇两个小时再接着（第 ${waits} 回，最多 ${MAX_WAITS} 回）…`);
-  await sleep(BLOCKED_WAIT_MS);
+  if (!keepGoing || state.waits >= MAX_WAITS) return false;
+  state.waits++;
+  console.warn(
+    `${message}，被拦了，歇 ${COOLDOWN_HOURS} 个小时再接着（第 ${state.waits} 回，最多 ${MAX_WAITS} 回）…`,
+  );
+  await sleep(COOLDOWN_MS);
   return true;
 }
 
@@ -225,7 +184,7 @@ async function readSubject(
   candidate: { subjectId: string; list?: DoubanMusic },
 ): Promise<void> {
   const name = () =>
-    candidate.list?.title ?? String(known.get(candidate.subjectId)?.raw.title ?? candidate.subjectId);
+    candidate.list?.title ?? String(state.known.get(candidate.subjectId)?.raw.title ?? candidate.subjectId);
   let retries = 0;
   for (;;) {
     try {
@@ -237,9 +196,9 @@ async function readSubject(
       }
       if (error instanceof CoverRefusedError) {
         // 资料已经写进库里了，只是封面没换成。连着几张都被拒，就是图片服务器开始限制了
-        tally.noCover++;
-        if (++refusedInARow >= MAX_REFUSED_IN_A_ROW && (await rest(label))) {
-          refusedInARow = 0;
+        state.tally.noCover++;
+        if (++state.refusedInARow >= MAX_REFUSED_IN_A_ROW && (await rest(label))) {
+          state.refusedInARow = 0;
           continue;
         }
         console.warn(`${label} 封面没有下到，下一回运行再换：《${name()}》`);
@@ -254,8 +213,8 @@ async function readSubject(
         continue;
       }
       // 连着几张都取不到，多半是豆瓣在限制这台机器了：当成被拦，歇一会儿再接着；歇不了就停下来
-      if (++networkFailsInARow >= MAX_NETWORK_FAILS_IN_A_ROW) {
-        networkFailsInARow = 0;
+      if (++state.networkFailsInARow >= MAX_NETWORK_FAILS_IN_A_ROW) {
+        state.networkFailsInARow = 0;
         if (await rest(label)) {
           retries = 0;
           continue;
@@ -265,7 +224,7 @@ async function readSubject(
         );
       }
       // 资料没动，这一张留着下一回运行再读
-      tally.failed++;
+      state.tally.failed++;
       console.warn(`${label} 《${name()}》的条目页没有取到，这一张先跳过，下一回运行再读`);
       return;
     }
@@ -299,10 +258,10 @@ async function readSubjectOnce(
   candidate: { subjectId: string; list?: DoubanMusic },
 ): Promise<void> {
   const { subjectId } = candidate;
-  const mine = known.get(subjectId);
+  const mine = state.known.get(subjectId);
   const name = candidate.list?.title ?? String(mine?.raw.title ?? subjectId);
   if (mine && upToDate(mine)) {
-    tally.unchanged++;
+    state.tally.unchanged++;
     return;
   }
 
@@ -312,14 +271,14 @@ async function readSubjectOnce(
   } catch (error) {
     // 条目页已经不在了：库里留着原来的资料
     if (!(error instanceof NotFoundError)) throw error;
-    gone++;
+    state.gone++;
     console.warn(`${label} 《${name}》的条目页已经不在了，库里留着原来的资料`);
     return;
   }
-  networkFailsInARow = 0;
+  state.networkFailsInARow = 0;
   const subject = parseMusicSubjectPage(html, subjectId);
   if (!subject) {
-    unreadable++;
+    state.unreadable++;
     console.warn(`${label} 《${name}》的条目页读不出唱片的信息，库里留着原来的资料`);
     return;
   }
@@ -327,24 +286,24 @@ async function readSubjectOnce(
   // 名次和流派标签只在榜单页上有：导过的从库里的资料带过来，新导的从榜单那一条带过来
   const stored = mine ? (musicFromRaw(subjectId, mine.raw) ?? undefined) : undefined;
   const previous = stored && candidate.list ? mergeMusic(stored, candidate.list) : (stored ?? candidate.list);
-  const coverUrl = coverFor(mine, subject.coverUrl);
+  const coverUrl = preferDoubanCover(mine?.coverSource, subject.coverUrl);
   // 资料先写进去，封面另外下：下不到不算这一张出错（资料已经在库里了），下一回运行再换
   const outcome = await importMusic(db, mergeMusic(previous, subject), { ...options, skipCover: true });
   const cover = await fetchCover(label, name, outcome.editionId, coverUrl);
-  refusedInARow = 0;
+  state.refusedInARow = 0;
 
   if (outcome.created) {
-    tally.created++;
+    state.tally.created++;
     console.log(`${label} 已导入：《${name}》`);
   } else if (outcome.changed) {
-    tally.updated++;
+    state.tally.updated++;
     console.log(`${label} 已按条目页更新：《${name}》`);
   } else {
-    tally.unchanged++;
+    state.tally.unchanged++;
   }
   // 换成了大图是这次才做的，说出来；补上缺的封面不说
   if (cover.replacedCover) console.log(`${label} 封面换成了大图：《${name}》`);
-  if (!cover.coverMediaId) tally.noCover++;
+  if (!cover.coverMediaId) state.tally.noCover++;
   // 这一轮去找过封面（下到了一张，或者去找了没下到）：歇一会儿再要下一张
   const triedCover = !skipCover && Boolean(coverUrl) && (cover.coverAdded || !cover.coverMediaId);
   if (triedCover) await pauseBetweenCovers();
@@ -365,10 +324,10 @@ async function fetchListPage(url: string): Promise<string> {
 
 const seconds = () => Math.round((Date.now() - started) / 1000);
 const summary = () =>
-  `${tallyLine(tally, "张", skipCover)}，${gone} 张的条目页已经不在了，${unreadable} 张读不出唱片的信息，用时 ${seconds()} 秒。`;
+  `${tallyLine(state.tally, "张", skipCover)}，${state.gone} 张的条目页已经不在了，${state.unreadable} 张读不出唱片的信息，用时 ${seconds()} 秒。`;
 
 try {
-  known = await loadKnown();
+  state.known = await loadKnown();
 
   if (file) {
     const rows: unknown = JSON.parse(await readFile(file, "utf8"));
@@ -393,7 +352,7 @@ try {
     console.log(`\n${tallyLine(fromFile, "张", skipCover)}，用时 ${seconds()} 秒。`);
   } else if (subjectsOnly) {
     // 热度高的在前：先做完常被选到的那些
-    const candidates = [...known.values()].sort(
+    const candidates = [...state.known.values()].sort(
       (a, b) => (b.popularity ?? 0) - (a.popularity ?? 0) || a.subjectId.localeCompare(b.subjectId),
     );
     const todo = all ? candidates.length : candidates.filter((row) => !upToDate(row)).length;
@@ -401,7 +360,8 @@ try {
       `目录里的唱片 ${candidates.length} 张，${all ? "全部重读条目页" : `其中 ${todo} 张还没读过条目页`}。开始逐个读取，每张之间隔 ${paceText}…`,
     );
     let processed = 0;
-    const touched = () => tally.created + tally.updated + gone + unreadable + tally.failed;
+    const touched = () =>
+      state.tally.created + state.tally.updated + state.gone + state.unreadable + state.tally.failed;
     for (const [index, row] of candidates.entries()) {
       if (limit && processed >= limit) break;
       const before = touched();
@@ -409,8 +369,8 @@ try {
       if (touched() > before) processed++;
     }
     // 刚写过的在 known 里还是旧的，重新读一遍再数还剩几张
-    known = await loadKnown();
-    const left = [...known.values()].filter((row) => !upToDate(row)).length;
+    state.known = await loadKnown();
+    const left = [...state.known.values()].filter((row) => !upToDate(row)).length;
     console.log(`\n${summary()}`);
     if (left > 0) {
       console.log(
@@ -433,7 +393,7 @@ try {
     for (let page = 0; page < TOP_PAGES; page++) {
       console.log(`读取 Top 250 的第 ${page + 1} 页…`);
       const start = page * TOP_PAGE_SIZE;
-      const html = await fetchListPage(`https://music.douban.com/top250?start=${start}`);
+      const html = await fetchListPage(`${MUSIC_ORIGIN}/top250?start=${start}`);
       if (!add(parseMusicListPage(html, { start }))) break;
     }
     const inTop = found.size;
@@ -444,7 +404,7 @@ try {
       for (let page = 0; page < tagPages; page++) {
         console.log(`读取“${tag}”里听过的人最多的第 ${page + 1} 页…`);
         const html = await fetchListPage(
-          `https://music.douban.com/tag/${encodeURIComponent(tag)}?type=O&start=${page * TAG_PAGE_SIZE}`,
+          `${MUSIC_ORIGIN}/tag/${encodeURIComponent(tag)}?type=O&start=${page * TAG_PAGE_SIZE}`,
         );
         const items = parseMusicListPage(html, { tag });
         if (items.length === 0) break;
@@ -462,7 +422,7 @@ try {
     console.log(`一共 ${found.size} 张唱片：${tags?.length ? fromTags : "都来自 Top 250"}。开始逐个打开条目页读取…`);
 
     for (const [index, list] of [...found.values()].entries()) {
-      if (limit && tally.created >= limit) break;
+      if (limit && state.tally.created >= limit) break;
       await readSubject(`[${index + 1}/${found.size}]`, { subjectId: list.subjectId, list });
     }
     console.log(`\n${summary()}`);

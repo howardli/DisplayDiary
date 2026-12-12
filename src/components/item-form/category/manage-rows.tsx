@@ -27,6 +27,86 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CategoryActions, Outcome } from "./use-manage-categories";
 
+/** 行内改名的小表单，提交保存或取消。 */
+function RenameInlineForm({
+  name,
+  onChange,
+  onSave,
+  onCancel,
+}: {
+  name: string;
+  onChange: (name: string) => void;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <form
+      className="flex min-w-0 flex-1 items-center gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave();
+      }}
+    >
+      <Input
+        aria-label="新的名字"
+        value={name}
+        maxLength={CATEGORY_NAME_MAX}
+        autoFocus
+        className="min-w-0 flex-1"
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <Button type="submit" size="sm" disabled={name.trim() === ""}>
+        保存
+      </Button>
+      <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+        取消
+      </Button>
+    </form>
+  );
+}
+
+/** 类别行和模板行共用的两步删除确认：点垃圾桶后展开“确认删除 / 取消”。 */
+function DeleteControl({
+  ariaLabel,
+  confirming,
+  disabled,
+  onStart,
+  onConfirm,
+  onCancel,
+}: {
+  ariaLabel: string;
+  confirming: boolean;
+  disabled: boolean;
+  onStart: () => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  if (confirming) {
+    return (
+      <>
+        <Button type="button" size="xs" variant="destructive" disabled={disabled} onClick={onConfirm}>
+          确认删除
+        </Button>
+        <Button type="button" size="xs" variant="ghost" onClick={onCancel}>
+          取消
+        </Button>
+      </>
+    );
+  }
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={onStart}
+    >
+      <Trash2Icon />
+    </Button>
+  );
+}
+
 /** 清单里的一个类别。 */
 export function CategoryRow({
   item,
@@ -43,18 +123,19 @@ export function CategoryRow({
   onCategoriesChange: (next: CategoryInfo[]) => void;
 }) {
   const { busy, renaming, setRenaming, confirming, setConfirming, run, replace, move } = actions;
+  const disabled = busy !== null;
+
   return (
-    <li
-      className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 transition-colors hover:bg-muted/60"
-    >
+    <li className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 transition-colors hover:bg-muted/60">
       {renaming?.id === item.id ? (
-        <form
-          className="flex min-w-0 flex-1 items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const name = renaming.name;
+        <RenameInlineForm
+          name={renaming.name}
+          onChange={(name) => setRenaming({ id: item.id, name })}
+          onCancel={() => setRenaming(null)}
+          onSave={() => {
+            const nextName = renaming.name;
             void run(item.id, async () => {
-              const result = await renameCategoryAction(item.id, name);
+              const result = await renameCategoryAction(item.id, nextName);
               if (result.ok) {
                 replace(result.category);
                 setRenaming(null);
@@ -62,22 +143,7 @@ export function CategoryRow({
               return result;
             });
           }}
-        >
-          <Input
-            aria-label="新的名字"
-            value={renaming.name}
-            maxLength={CATEGORY_NAME_MAX}
-            autoFocus
-            className="min-w-0 flex-1"
-            onChange={(event) => setRenaming({ id: item.id, name: event.target.value })}
-          />
-          <Button type="submit" size="sm" disabled={renaming.name.trim() === ""}>
-            保存
-          </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(null)}>
-            取消
-          </Button>
-        </form>
+        />
       ) : (
         <>
           <span className={cn("min-w-0 flex-1 truncate text-sm", item.hidden && "text-muted-foreground")}>
@@ -90,7 +156,7 @@ export function CategoryRow({
             variant="ghost"
             size="icon-xs"
             aria-label={`往上挪“${item.name}”`}
-            disabled={index === 0 || busy !== null}
+            disabled={index === 0 || disabled}
             onClick={() => move(item.id, -1)}
           >
             <ArrowUpIcon />
@@ -100,7 +166,7 @@ export function CategoryRow({
             variant="ghost"
             size="icon-xs"
             aria-label={`往下挪“${item.name}”`}
-            disabled={index === categories.length - 1 || busy !== null}
+            disabled={index === categories.length - 1 || disabled}
             onClick={() => move(item.id, 1)}
           >
             <ArrowDownIcon />
@@ -110,7 +176,7 @@ export function CategoryRow({
             variant="ghost"
             size="icon-xs"
             aria-label={item.hidden ? `把“${item.name}”放出来` : `把“${item.name}”藏起来`}
-            disabled={busy !== null}
+            disabled={disabled}
             onClick={() =>
               run(item.id, async () => {
                 const result = await setCategoryHiddenAction(item.id, !item.hidden);
@@ -129,47 +195,28 @@ export function CategoryRow({
                 variant="ghost"
                 size="icon-xs"
                 aria-label={`给“${item.name}”改名`}
-                disabled={busy !== null}
+                disabled={disabled}
                 onClick={() => setRenaming({ id: item.id, name: item.name })}
               >
                 <PencilIcon />
               </Button>
-              {confirming === item.id ? (
-                <>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="destructive"
-                    disabled={busy !== null}
-                    onClick={() =>
-                      run(item.id, async () => {
-                        const result = await deleteCategoryAction(item.id);
-                        if (result.ok) {
-                          onCategoriesChange(categories.filter((other) => other.id !== item.id));
-                          setConfirming(null);
-                        }
-                        return result;
-                      })
+              <DeleteControl
+                ariaLabel={`删除“${item.name}”`}
+                confirming={confirming === item.id}
+                disabled={disabled}
+                onStart={() => setConfirming(item.id)}
+                onCancel={() => setConfirming(null)}
+                onConfirm={() =>
+                  void run(item.id, async () => {
+                    const result = await deleteCategoryAction(item.id);
+                    if (result.ok) {
+                      onCategoriesChange(categories.filter((other) => other.id !== item.id));
+                      setConfirming(null);
                     }
-                  >
-                    确认删除
-                  </Button>
-                  <Button type="button" size="xs" variant="ghost" onClick={() => setConfirming(null)}>
-                    取消
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`删除“${item.name}”`}
-                  disabled={busy !== null}
-                  onClick={() => setConfirming(item.id)}
-                >
-                  <Trash2Icon />
-                </Button>
-              )}
+                    return result;
+                  })
+                }
+              />
             </>
           )}
         </>
@@ -198,8 +245,8 @@ export function TemplateRow({
   const { busy, confirming, setConfirming, run } = actions;
 
   // 删掉一个模板。删不掉的原因由服务器给出，显示在弹窗底下
-  const removeTemplate = (template: TemplateInfo) =>
-    run(template.id, async (): Promise<Outcome> => {
+  const removeTemplate = () =>
+    void run(template.id, async (): Promise<Outcome> => {
       const result = await deleteTemplateAction(template.id);
       if (result.ok) {
         onTemplatesChange(templates.filter((item) => item.id !== template.id));
@@ -208,10 +255,9 @@ export function TemplateRow({
       }
       return { ok: false, error: result.error ?? "没有删掉，请稍后再试" };
     });
+
   return (
-    <li
-      className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 transition-colors hover:bg-muted/60"
-    >
+    <li className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 transition-colors hover:bg-muted/60">
       <span className="min-w-0 flex-1 truncate text-sm">
         {template.name}
         <span className="ml-2 text-xs text-muted-foreground">
@@ -228,34 +274,16 @@ export function TemplateRow({
       >
         字段
       </Button>
-      {!template.builtIn &&
-        (confirming === template.id ? (
-          <>
-            <Button
-              type="button"
-              size="xs"
-              variant="destructive"
-              disabled={busy !== null}
-              onClick={() => void removeTemplate(template)}
-            >
-              确认删除
-            </Button>
-            <Button type="button" size="xs" variant="ghost" onClick={() => setConfirming(null)}>
-              取消
-            </Button>
-          </>
-        ) : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`删除模板“${template.name}”`}
-            disabled={busy !== null}
-            onClick={() => setConfirming(template.id)}
-          >
-            <Trash2Icon />
-          </Button>
-        ))}
+      {!template.builtIn && (
+        <DeleteControl
+          ariaLabel={`删除模板“${template.name}”`}
+          confirming={confirming === template.id}
+          disabled={busy !== null}
+          onStart={() => setConfirming(template.id)}
+          onCancel={() => setConfirming(null)}
+          onConfirm={removeTemplate}
+        />
+      )}
     </li>
   );
 }

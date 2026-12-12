@@ -1,7 +1,8 @@
 import "server-only";
 // 模板的查询：这个空间能用的模板，按编号找一个。新建、修改、删除这些改动在 mutations.ts。只能在服务器端使用。
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { cache } from "react";
+import { visibleOwner } from "../../db/helpers.ts";
 import { db } from "../../db/index.ts";
 import { templateFields, templates } from "../../db/schema.ts";
 import type { OwnField } from "./fields.ts";
@@ -44,7 +45,7 @@ export const toInfo = (row: Row): TemplateInfo => {
 
 // 自带的模板谁都能用；自己建的只有自己的空间能用。
 export const visibleToSpace = (spaceId: string) =>
-  or(isNull(templates.ownerSpaceId), eq(templates.ownerSpaceId, spaceId));
+  visibleOwner(templates.ownerSpaceId, spaceId);
 
 // 模板连同这个空间在它上面定的那部分。还没定过时右边是空的
 export const rowsOf = (spaceId: string) =>

@@ -9,6 +9,7 @@ import { MAX_UPLOAD_BYTES } from "../../images/config.ts";
 import { imageFiles, processImage, storageKeys } from "../../images/pipeline.ts";
 import { getStorage } from "../../storage/index.ts";
 import type { Storage } from "../../storage/storage.ts";
+import { FETCH_TIMEOUT_MS } from "../douban/throttle.ts";
 import { CATALOG_USER_AGENT } from "../user-agent.ts";
 import { findCover, findCoverId } from "./lookup.ts";
 import type { ImportOptions, ImportOutcome } from "./types.ts";
@@ -36,7 +37,7 @@ export async function downloadCover(
       "User-Agent": CATALOG_USER_AGENT,
       ...(coverReferer ? { Referer: coverReferer } : {}),
     },
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (response.status === 403 || response.status === 418) {
     throw new CoverRefusedError(`图片服务器拒绝了封面（${response.status}）：${url}`);

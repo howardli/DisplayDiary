@@ -5,7 +5,7 @@ import "server-only";
 import { mergeErrors, parseLayer } from "../../templates/validation.ts";
 import { findSameEdition } from "../queries/same-edition.ts";
 import type { Saving } from "./context.ts";
-import { isFormat } from "../../templates/values.ts";
+import { parseEditionLayerForSave } from "./rules.ts";
 
 export async function resolveLayers(saving: Saving): Promise<void> {
   const { spaceId, template, payload } = saving;
@@ -15,15 +15,15 @@ export async function resolveLayers(saving: Saving): Promise<void> {
   // 版本还没有就是新建一个自己的：在已有的作品下自己填的，手填新建的，把旧藏品改成标品的，都在这里。
   // 在已有的作品下自己填的先看看它名下有没有资料一模一样的版本：有就用那个，不再建一个重复的
   if (template.hasEdition && saving.editionId === null) {
-    const editionLayer = parseLayer(payload.edition, template, "edition");
-    if (editionLayer.ok) saving.editionAttributes = editionLayer.value;
-    else mergeErrors(fieldErrors, "edition", editionLayer.errors);
-    saving.format = isFormat(saving.editionAttributes.format)
-      ? saving.editionAttributes.format
-      : undefined;
-    if (template.hasFormat && !saving.format) {
-      fieldErrors["edition.format"] ??= "请选择实体还是数字";
-    }
+    const edition = parseEditionLayerForSave({
+      rawEdition: payload.edition,
+      template,
+      creating: true,
+      storedFormat: saving.storedFormat,
+      fieldErrors,
+    });
+    saving.editionAttributes = edition.attributes;
+    saving.format = edition.format;
 
     if (saving.workId !== null && Object.keys(fieldErrors).length === 0) {
       const same = await findSameEdition(spaceId, saving.workId, saving.editionAttributes);
@@ -38,16 +38,15 @@ export async function resolveLayers(saving: Saving): Promise<void> {
     }
   } else if (template.hasEdition && saving.editionOwned) {
     // 自己填过的版本：按提交的内容更新。目录里的版本只能引用，不动它
-    const editionLayer = parseLayer(payload.edition, template, "edition");
-    if (editionLayer.ok) saving.editionAttributes = editionLayer.value;
-    else mergeErrors(fieldErrors, "edition", editionLayer.errors);
-    // 提交的里没带形态时留着原来的：以前录的、没带形态的版本不选形态也能存
-    if (!isFormat(saving.editionAttributes.format) && saving.storedFormat) {
-      saving.editionAttributes = { ...saving.editionAttributes, format: saving.storedFormat };
-    }
-    saving.format = isFormat(saving.editionAttributes.format)
-      ? saving.editionAttributes.format
-      : undefined;
+    const edition = parseEditionLayerForSave({
+      rawEdition: payload.edition,
+      template,
+      creating: false,
+      storedFormat: saving.storedFormat,
+      fieldErrors,
+    });
+    saving.editionAttributes = edition.attributes;
+    saving.format = edition.format;
   }
 
   // ---------- 作品这一层 ----------

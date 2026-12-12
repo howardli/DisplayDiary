@@ -6,7 +6,7 @@
 import * as cheerio from "cheerio";
 import { normalizeDate } from "../../core/partial-date.ts";
 import { squash, toNumber } from "../../core/text.ts";
-import { infoLines, subjectIdFromUrl, toLargeCover } from "./book.ts";
+import { infoLines, subjectIdFromUrl, toLargeCover } from "./subject-page.ts";
 import { openBrackets, sortGenre, splitLine } from "./music-genre.ts";
 
 /** 豆瓣音乐 Top 250、标签页或条目页上的一张唱片。 */

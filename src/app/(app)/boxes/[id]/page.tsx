@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { BOX_ID, UNASSIGNED_ID, boxHref } from "@/lib/areas/links";
 import { getBox, getUnassigned, listAreas } from "@/lib/areas/queries";
 import { planRow } from "@/lib/images/layout";
-import { firstParam, type SearchParams } from "@/lib/items/filters";
+import { firstParam, type SearchParams } from "@/lib/core/url";
 import { requestSpace } from "@/lib/spaces/guard";
 import type { BoxCard } from "@/components/boxes/box-content";
 import { BoxView } from "@/components/boxes/box-page";

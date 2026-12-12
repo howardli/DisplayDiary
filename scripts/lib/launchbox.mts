@@ -3,9 +3,11 @@
 // 读的是本地的压缩包（launchbox/Metadata.zip），不解压；去服务器上拿新的那一份在 scripts/catalog-sync.mts。
 import { randomInt } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
+import type { Database } from "../../src/db/types.ts";
+import { parseTitleList } from "../../src/lib/catalog/aliases.ts";
 import {
   METADATA_URL,
   SOURCE,
@@ -26,8 +28,9 @@ import {
 } from "../../src/lib/catalog/launchbox/sync.ts";
 import { findZipEntry, readZipEntry, type ZipEntry } from "../../src/lib/catalog/zip.ts";
 import { BlockedError } from "../../src/lib/catalog/douban/block.ts";
-import { sleep } from "./cli.mts";
-import { BLOCKED_WAIT_MS, importWorks, type Db, type Tally } from "./import-works.mts";
+import { COOLDOWN_HOURS, COOLDOWN_MS } from "../../src/lib/catalog/douban/throttle.ts";
+import { sleep, writeJsonAtomic } from "./cli.mts";
+import { importWorks, type Tally } from "./import-works.mts";
 import { titleKey } from "../../src/lib/works/title-keys.ts";
 import { importEdition, type CatalogEditionInput } from "../../src/lib/catalog/store/editions.ts";
 import {
@@ -130,14 +133,11 @@ export async function readPlatforms(path: string): Promise<Map<string, string>> 
 }
 
 /**
- * 名单文件里的作品名：每行一个。[开头的分组标题、# 开头的注释和空行都不算。
+ * 名单文件里的作品名：每行一个。[ 开头的分组标题、# 开头的注释和空行都不算，转义写法与 aliases.ts 共用。
  * 名字大小写、标点不必和库里的一模一样，对得上“长相”就行（见 titleKey）。
  */
 export async function readNames(path: string): Promise<string[]> {
-  const names = (await readFile(path, "utf8"))
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("[") && !line.startsWith("#"));
+  const names = parseTitleList(await readFile(path, "utf8"));
   if (names.length === 0) throw new Error(`${path} 里一个作品名都没有`);
   return names;
 }
@@ -224,8 +224,7 @@ async function writeUncovered(
   const sorted = Object.fromEntries(
     [...records].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
-  await writeFile(`${path}.tmp`, `${JSON.stringify(sorted, null, 2)}\n`);
-  await rename(`${path}.tmp`, path);
+  await writeJsonAtomic(path, sorted);
 }
 
 /**
@@ -253,9 +252,9 @@ export function catalogEditions(
 
 // ---------- 比对、写入 ----------
 
-/** 这一次同步：要写的版本、怎么写，和已经写了多少。 */
+/** 这一次同步的输入参数（只读，不含可变输出）。 */
 export interface SyncRun {
-  db: Db;
+  db: Database;
   // 这次要看的全部版本，同一个作品的排在一起（热门的在前），第一个版本上带着作品。见 catalogEditions
   editions: CatalogEditionInput[];
   // 目录里现在存着的，比对用（见 store/state.ts 的 importedState）
@@ -277,11 +276,13 @@ export interface SyncRun {
   // 没下到封面的记录记在这个文件里（见 readUncovered），比对和同步完了记一笔都用它。
   // 不给就是不记：挑着导是当场要看结果的，换了 --file 的测试数据和真数据的编号不通用
   uncoveredPath: string | null;
-  // 这一回去找过封面、还是没下到的版本，被拦之后接着下的几轮累在一起。同步完了记进 uncoveredPath；
-  // 没写（预演，或者什么都不用写）时一直是空的
-  coverless: CatalogEditionInput[];
-  // 已经写了多少。没写（预演，或者什么都不用写）时一直是 undefined；
-  // 被拦下来、没写完时它记着写到哪儿了，调用方在最后报出来
+  // 每完成一轮写入时回调最新汇总，方便调用方在中途被拦抛出异常时仍能报出已写进度
+  onProgress?: (tally: Tally) => void;
+}
+
+export interface SyncOutcome {
+  plan: SyncPlan;
+  // 没写（预演）时是 undefined
   tally: Tally | undefined;
 }
 
@@ -294,14 +295,14 @@ const addTally = (a: Tally, b: Tally): Tally => ({
 });
 
 /**
- * 和目录里已有的比一遍，把要写的写了，交回比对的结果（见 planSync）。
+ * 和目录里已有的比一遍，把要写的写了，交回比对结果和写入汇总。
  * 新建的、资料变了的、封面缺着或换了图的才写，没变的一个都不碰；只变了评分的作品不算变了，只把热度刷一遍。
  * 入了库的不删：没下到封面的版本留在目录里，记进 uncoveredPath，隔几天再试它的封面（见 readUncovered）。
  * 来源把条目改了名字的，版本挪到该在的作品下，腾空的作品删掉（它的中文名挪版本时已经带过去了）。
  * 什么都不用写时就什么都不写，目录原样不动。
  * 被图片服务器拦了、又不接着下（或者歇够了 maxWaits 回还是被拦）时抛出 BlockedError，调用方告诉使用者该怎么办。
  */
-export async function applySync(run: SyncRun): Promise<SyncPlan> {
+export async function applySync(run: SyncRun): Promise<SyncOutcome> {
   const { db, editions, known, skipCover, dryRun, limit } = run;
   // 上回没下到封面的记录。只写资料时不看封面，也就不用它
   const uncovered =
@@ -316,8 +317,9 @@ export async function applySync(run: SyncRun): Promise<SyncPlan> {
   if (dryRun || run.listChanges) {
     for (const line of detailLines(current)) console.log(line);
   }
-  if (dryRun) return current;
+  if (dryRun) return { plan: current, tally: undefined };
 
+  const coverless: CatalogEditionInput[] = [];
   const options: ImportOptions = { skipCover };
   const behavior = {
     // 封面在 Cloudflare 的缓存上，不用像豆瓣那样放得很慢。以前歇 0.5 到 1.5 秒，每小时两千三四百张；
@@ -327,17 +329,18 @@ export async function applySync(run: SyncRun): Promise<SyncPlan> {
     labelOf,
     // 去找过封面、还是没下到的：同步完了记一笔，隔几天再试
     onCoverless: (edition: CatalogEditionInput) => {
-      run.coverless.push(edition);
+      coverless.push(edition);
     },
   };
-  run.tally = { created: 0, updated: 0, unchanged: 0, noCover: 0, failed: 0 };
+  let tally: Tally = { created: 0, updated: 0, unchanged: 0, noCover: 0, failed: 0 };
+  run.onProgress?.(tally);
   for (let round = 1; ; round++) {
     // limit 数的是这次新导入的，被拦之后接着下时也接着数
-    const left = limit ? Math.max(0, limit - run.tally.created) : 0;
+    const left = limit ? Math.max(0, limit - tally.created) : 0;
     if (current.todo.length === 0 || (limit && left === 0)) break;
     try {
-      run.tally = addTally(
-        run.tally,
+      tally = addTally(
+        tally,
         await importWorks(
           db,
           current.todo,
@@ -347,22 +350,24 @@ export async function applySync(run: SyncRun): Promise<SyncPlan> {
           behavior,
         ),
       );
+      run.onProgress?.(tally);
       break;
     } catch (error) {
       if (!(error instanceof BlockedError) || !run.keepGoing) throw error;
       if (round > (run.maxWaits ?? Infinity)) throw error;
       console.error(`\n${error.message}`);
-      console.error(`歇两个小时再接着下（这是第 ${round} 次被拦）…`);
-      await sleep(BLOCKED_WAIT_MS);
+      console.error(`歇 ${COOLDOWN_HOURS} 个小时再接着下（这是第 ${round} 次被拦）…`);
+      await sleep(COOLDOWN_MS);
       // 重新比一遍：上一轮下到一半的封面已经在库里了，这一轮不会再要
       current = compare(await importedState(db, SOURCE));
     }
   }
-  run.tally.unchanged += current.kept;
+  tally.unchanged += current.kept;
+  run.onProgress?.(tally);
   // 记录有增有减才写：没下到的记上新的一笔，上回记着的这回下到了、或者数据里没有了的销掉
   if (run.uncoveredPath && !skipCover) {
-    const next = rememberUncovered(uncovered, current.waiting, run.coverless);
-    if (run.coverless.length > 0 || next.size !== uncovered.size) {
+    const next = rememberUncovered(uncovered, current.waiting, coverless);
+    if (coverless.length > 0 || next.size !== uncovered.size) {
       await writeUncovered(run.uncoveredPath, next);
     }
   }
@@ -373,5 +378,5 @@ export async function applySync(run: SyncRun): Promise<SyncPlan> {
   }
   // 只变了热度的作品不算变了，只把热度刷一遍
   await refreshPopularity(db, SOURCE, current.ratings);
-  return current;
+  return { plan: current, tally };
 }

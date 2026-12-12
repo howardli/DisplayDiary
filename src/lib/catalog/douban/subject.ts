@@ -3,6 +3,7 @@
 // 取页面和下封面的规矩和导入脚本一样，写在 douban/live.ts 里；一次一个、被拦就停也在那里。
 // 数据库连接由调用方传入，fetch 和写库的函数也可以换成假的，方便测试。
 
+import type { Database } from "../../../db/types.ts";
 import { ISBN_SOURCE, normalizeIsbn } from "../../core/isbn.ts";
 import { parseSubjectPage } from "./book.ts";
 import { lookupBookByIsbn } from "./isbn.ts";
@@ -18,11 +19,7 @@ import {
   type LiveOptions,
 } from "./live.ts";
 import { findCoverId, findEdition } from "../store/lookup.ts";
-import { importBook } from "../store/books.ts";
 import type { ImportOutcome } from "../store/types.ts";
-
-// 和 scripts/lib/cli.mts 里 openDb 给回来的连接是同一个类型，这里只用到传进去这一步
-type Db = Parameters<typeof importBook>[0];
 
 export type LinkImportOptions = LiveOptions & {
   // 目录里有没有这个条目。平时查数据库，测试里换成假的
@@ -46,7 +43,7 @@ const found = ({
  * 公共目录里这个链接指向的版本，连同它的封面。
  * 还没有导过时是 null；导过但封面没下到的也是 null，让调用方再去一趟豆瓣，顺手把封面补上。
  */
-export async function findImportedByLink(db: Db, link: DoubanLink): Promise<ImportOutcome | null> {
+export async function findImportedByLink(db: Database, link: DoubanLink): Promise<ImportOutcome | null> {
   const edition =
     link.kind === "music"
       ? await findEdition(db, "douban-music", link.subjectId)
@@ -63,7 +60,7 @@ export async function findImportedByLink(db: Db, link: DoubanLink): Promise<Impo
  * 书和唱片的条目都是一个作品、一个版本（见 store/subjects.ts）。
  */
 export async function importByLink(
-  db: Db,
+  db: Database,
   link: DoubanLink,
   { findImportedImpl = findImportedByLink, ...options }: LinkImportOptions = {},
 ): Promise<LiveImport> {

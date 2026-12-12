@@ -42,9 +42,9 @@ interface Arranging<T> {
   resetOrder: () => void;
   handleDragStart: (event: DragStartEvent) => void;
   finishDrag: () => void;
-  // 记一笔“还没做完的操作”，再调用服务器
+  // 记一笔“还没做完的操作”，在 transition 里排队调用服务器
   dispatch: (work: () => Promise<unknown>) => void;
-  // 调用服务器，不记在“还没做完”里。出了错就提示，并且回到服务器上的状态
+  // 排队调用服务器并等待它完成（比如弹窗里的删除），同样记入 saving 状态，保证不会让 pending 计数失衡
   runAction: (work: () => Promise<unknown>) => Promise<void>;
 }
 
@@ -94,8 +94,8 @@ export function useArranging<T extends { id: string }>(
     latest.current = shown;
   }, [shown]);
 
-  // 调用服务器。出了错就提示，并且回到服务器上的状态。
-  async function runAction(work: () => Promise<unknown>): Promise<void> {
+  // 排队调用服务器。出了错就提示，并且回到服务器上的状态。
+  async function enqueue(work: () => Promise<unknown>): Promise<void> {
     // 保存操作一个接一个地做，同时发出去的话，后发的可能先被执行，最后留在服务器上的就不是最后一步。
     const turn = saveQueue.current.catch(() => undefined).then(work);
     saveQueue.current = turn;
@@ -105,18 +105,26 @@ export function useArranging<T extends { id: string }>(
       toast.error(error instanceof Error ? error.message : "没有保存成功，请稍后再试");
       router.refresh();
     } finally {
-      setPending((count) => count - 1);
+      setPending((count) => Math.max(0, count - 1));
     }
   }
 
   /**
-   * 记一笔“还没做完的操作”，再调用服务器。
+   * 排队调用服务器并等待它完成（比如弹窗确认删除），加减计数成对出现。
+   */
+  const runAction = (work: () => Promise<unknown>): Promise<void> => {
+    setPending((count) => count + 1);
+    return enqueue(work);
+  };
+
+  /**
+   * 记一笔“还没做完的操作”，再在 transition 里调用服务器。
    * 加一要在 startTransition 外面：放进 transition 的更新是低优先级的，React 可能先处理做完时的减一、
    * 后处理这边的加一，中间会有一瞬间显示“没有在保存”，“完成整理”就能点了，其实还有操作排着队。
    */
   const dispatch = (work: () => Promise<unknown>) => {
     setPending((count) => count + 1);
-    startTransition(() => runAction(work));
+    startTransition(() => enqueue(work));
   };
 
   // 整张卡片（盒子格子）就是把手，所以什么时候算“在拖”要分鼠标和手指。

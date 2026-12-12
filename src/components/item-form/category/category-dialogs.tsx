@@ -8,6 +8,7 @@ import { CATEGORY_NAME_MAX, type CategoryInfo } from "@/lib/categories/model";
 import { templateOf, type TemplateInfo } from "@/lib/templates/model";
 import { Button } from "@/components/ui/button";
 import { mutedLinkClass } from "@/components/shared/link-classes";
+import { useAsyncAction } from "@/components/shared/use-async-action";
 import {
   Dialog,
   DialogContent,
@@ -41,8 +42,7 @@ export function NewCategoryDialog({
   const [templateId, setTemplateId] = useState(
     templates.some((item) => item.id === preferred) ? preferred! : (templates[0]?.id ?? ""),
   );
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const { pending, error, setError, run } = useAsyncAction();
 
   const template = templates.find((item) => item.id === templateId);
   const def = template ? templateOf(template) : undefined;
@@ -50,20 +50,14 @@ export function NewCategoryDialog({
   const empty = template && !template.builtIn && template.fields.length === 0;
 
   const submit = async () => {
-    setPending(true);
-    setError(null);
-    try {
-      const result = await createCategoryAction(name, templateId);
-      if (result.ok) {
-        onCreate(result.category);
-        onClose();
-      } else setError(result.error);
-    } catch (error) {
-      console.error("新建类别没有成功", error);
-      setError("没有保存成功，请稍后再试");
-    } finally {
-      setPending(false);
-    }
+    const result = await run(() => createCategoryAction(name, templateId), {
+      log: "新建类别没有成功",
+    });
+    if (!result) return;
+    if (result.ok) {
+      onCreate(result.category);
+      onClose();
+    } else setError(result.error);
   };
 
   return (

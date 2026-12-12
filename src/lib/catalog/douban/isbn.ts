@@ -2,8 +2,10 @@
 // 取页面和下封面的规矩和导入脚本一样，写在 douban/live.ts 里；一次一个、被拦就停也在那里。
 // 数据库连接由调用方传入，fetch 和写库的函数也可以换成假的，方便测试。
 
+import type { Database } from "../../../db/types.ts";
 import { normalizeIsbn } from "../../core/isbn.ts";
-import { parseSubjectPage, subjectIdFromUrl } from "./book.ts";
+import { parseSubjectPage } from "./book.ts";
+import { subjectIdFromUrl } from "./subject-page.ts";
 import {
   BOOK_ORIGIN,
   fetchDoubanPage,
@@ -11,9 +13,6 @@ import {
   type LiveImport,
   type LiveOptions,
 } from "./live.ts";
-
-// 和 scripts/lib/cli.mts 里 openDb 给回来的连接是同一个类型，这里只用到传进去这一步
-type Db = Parameters<typeof importBookWithCover>[0];
 
 /** 豆瓣按 ISBN 找书的地址，会跳到这本书的条目页。 */
 export const isbnUrl = (isbn: string) => `${BOOK_ORIGIN}/isbn/${isbn}/`;
@@ -23,7 +22,7 @@ export const isbnUrl = (isbn: string) => `${BOOK_ORIGIN}/isbn/${isbn}/`;
  * 链接上的 ISBN 用在导入的条目上：条目页上写的可能是旧版的 10 位写法。
  */
 export async function lookupBookByIsbn(
-  db: Db,
+  db: Database,
   isbn: string,
   options: LiveOptions = {},
 ): Promise<LiveImport> {

@@ -15,7 +15,7 @@ import type { GalleryPhoto } from "./photo-gallery";
 /** 谁在看：主人自己，还是拿着分享链接来的人。 */
 export type Viewer = "owner" | "guest";
 
-export interface ItemPresentation {
+interface ItemPresentation {
   // 所在的类别用的模板。自由添加的没有，按 FREE_TEMPLATE 走，这样下面读字段的代码只有一套
   template: TemplateDef;
   // 画框的形状跟着类别用的模板走，和列表里这个类别的栏位一个形状（见 layout.ts 的 slotRatioFor）
@@ -35,7 +35,7 @@ export function itemPresentation(detail: ItemDetail, templates: TemplateInfo[]):
 type Image = ItemDetail["photos"][number];
 
 /** 相册的第一张：藏品的主图；没有照片时是版本的官方封面，版本没有再用作品的。一张图都没有时是 null。 */
-export const leadImage = (detail: ItemDetail): Image | null =>
+const leadImage = (detail: ItemDetail): Image | null =>
   detail.photos[0] ?? detail.editionCover ?? detail.workCover;
 
 /** 相册里的一张图：编号和它自己的像素尺寸。放大查看时取哪一档，由图片自己的记录决定。 */
@@ -58,7 +58,7 @@ export function itemSummary(detail: ItemDetail): string {
 }
 
 /** 预览卡片上的图。path 是站内的地址，完整地址由调用的地方拼（见 src/app/s/[token]/page.tsx）。 */
-export interface PreviewImage {
+interface PreviewImage {
   path: string;
   width: number;
   height: number;

@@ -3,7 +3,7 @@
 import type { EditionLookup, WorkLookup } from "@/lib/items/types";
 import { FORMAT_KEY, type Format, type TemplateDef } from "@/lib/templates/definition";
 import { isFormat } from "@/lib/templates/values";
-import type { FormValues } from "@/components/item-form/fields/field-input";
+import type { FormValues } from "@/components/item-form/fields/values";
 import {
   baseOf,
   carriedOf,

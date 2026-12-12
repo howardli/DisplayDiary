@@ -1,7 +1,7 @@
 // 筛选栏里不依赖界面的那几样计算（见 filter-bar.tsx）：模板里能筛的字段、选了的条件各是什么、切换视图去的地址。
 // 纯函数。
 import type { CategoryInfo } from "@/lib/categories/model";
-import { buildUrl, type SearchParams } from "@/lib/items/filters";
+import { buildUrl, type SearchParams } from "@/lib/core/url";
 import type { ItemFilters } from "@/lib/items/types";
 import type { UsedTag } from "@/lib/tags/types";
 import {

@@ -4,7 +4,7 @@ import { PlusIcon } from "lucide-react";
 import { cn } from "cn";
 import { isFreeCategory, type CategoryInfo } from "@/lib/categories/model";
 import type { TemplateInfo } from "@/lib/templates/model";
-import { chipClass, chipOffClass, chipOnClass, chipTrackClass } from "@/components/item-form/form-bits";
+import { ChipRadioGroup, type ChipRadioOption } from "@/components/item-form/form-bits";
 import { mutedLinkClass } from "@/components/shared/link-classes";
 import { ManageDialog, NewCategoryDialog } from "./category-dialogs";
 import { TemplateDialog } from "@/components/item-form/template/template-dialog";
@@ -60,43 +60,41 @@ export function CategoryPicker({
   // 自由添加那一格。编辑一件记着作品和版本的时也不能换到它（见 blocked），和别的格一样灰着
   const free = categories.find(isFreeCategory);
   const freeReason = value !== null && free ? (blocked?.(free) ?? null) : null;
+  const options: ChipRadioOption<string | null>[] = [
+    ...visible.map((item) => {
+      const reason = blocked?.(item);
+      return {
+        key: item.id,
+        value: item.id,
+        label: item.name,
+        disabled: Boolean(reason),
+        title: reason ?? undefined,
+      };
+    }),
+    ...(free
+      ? [
+          {
+            key: free.id,
+            value: null,
+            label: free.name,
+            disabled: Boolean(freeReason),
+            title: freeReason ?? undefined,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="radiogroup" aria-label="类别" className={chipTrackClass}>
-          {visible.map((item) => {
-            const reason = blocked?.(item);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="radio"
-                aria-checked={item.id === value}
-                disabled={Boolean(reason)}
-                // 不能换时，鼠标停上去能看到原因
-                title={reason ?? undefined}
-                onClick={() => onChange(item)}
-                className={cn(chipClass, item.id === value ? chipOnClass : chipOffClass)}
-              >
-                {item.name}
-              </button>
-            );
-          })}
-          {free && (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={value === null}
-              disabled={Boolean(freeReason)}
-              title={freeReason ?? undefined}
-              onClick={() => onChange(null)}
-              className={cn(chipClass, value === null ? chipOnClass : chipOffClass)}
-            >
-              {free.name}
-            </button>
-          )}
-        </div>
+        <ChipRadioGroup
+          label="类别"
+          options={options}
+          value={value}
+          onChange={(next) =>
+            onChange(next === null ? null : (visible.find((item) => item.id === next) ?? null))
+          }
+        />
         <button
           type="button"
           onClick={() => setDialog("new")}

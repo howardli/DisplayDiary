@@ -43,7 +43,7 @@ import {
 } from "./mutations.ts";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "./password.ts";
 import { findEmailToken, findUserByEmail, findUserById } from "./queries.ts";
-import { safeNextPath } from "./safe-redirect.ts";
+import { safeNextPath } from "../core/url.ts";
 import { asUser, createSession, destroySession, forgetSession } from "./session.ts";
 import { hashToken, inviteMatches, newToken } from "./token.ts";
 import { throttledMessage } from "./throttle.ts";

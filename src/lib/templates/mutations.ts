@@ -2,10 +2,12 @@ import "server-only";
 // 模板的改动：新建、修改、删除，连同各自的检查。只能在服务器端使用。
 // 行的样子和“哪些模板是这个空间能用的”在 queries.ts，这里从那边拿。
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { isUniqueViolation, nameTaken, visibleOwner } from "../../db/helpers.ts";
 import { db } from "../../db/index.ts";
 import { categories, editions, templateFields, templates, works } from "../../db/schema.ts";
+import { fail } from "../core/result.ts";
 import { cleanName } from "../core/text.ts";
 import { cleanTagName } from "../tags/normalize.ts";
 import { TEMPLATE_NAME_MAX, assignKeys, checkFields } from "./fields.ts";
@@ -14,30 +16,19 @@ import { templateFieldsSchema } from "./schema.ts";
 import { builtInTemplate, isBuiltInTemplate } from "./built-in.ts";
 import { findTemplate, rowsOf, toInfo, visibleToSpace } from "./queries.ts";
 
-const uniqueViolated = (error: unknown) =>
-  typeof error === "object" && error !== null && "code" in error && error.code === "23505";
-
 export type TemplateResult =
   | { ok: true; template: TemplateInfo }
   | { ok: false; error?: string; fieldErrors?: Record<string, string> };
 
-const fail = (error: string): TemplateResult => ({ ok: false, error });
-
 // 名字不能和这个空间能用的任何一个模板重名，自带的也算，不分大小写。
-async function nameTaken(spaceId: string, name: string, exceptId?: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: templates.id })
-    .from(templates)
-    .where(
-      and(
-        visibleToSpace(spaceId),
-        sql`lower(${templates.name}) = lower(${name})`,
-        exceptId ? sql`${templates.id} <> ${exceptId}` : undefined,
-      ),
-    )
-    .limit(1);
-  return Boolean(row);
-}
+const templateNameTaken = (spaceId: string, name: string, exceptId?: string) =>
+  nameTaken(db, templates, {
+    scope: visibleToSpace(spaceId),
+    id: templates.id,
+    name: templates.name,
+    value: name,
+    exceptId,
+  });
 
 /** 这个空间有没有按这个模板记过版本。改“区分实体和数字”之前要看一眼。 */
 async function hasEditions(spaceId: string, templateId: string): Promise<boolean> {
@@ -81,7 +72,7 @@ export async function saveTemplate(spaceId: string, raw: unknown): Promise<Templ
   const cleaned = base ? existing!.name : cleanName(input.name, TEMPLATE_NAME_MAX);
   if (!base && !cleaned) return fail(`名字要在 1 到 ${TEMPLATE_NAME_MAX} 个字之间`);
   const name = cleaned!;
-  if (!base && (await nameTaken(spaceId, name, existing?.id))) {
+  if (!base && (await templateNameTaken(spaceId, name, existing?.id))) {
     return fail("已经有一个叫这个名字的模板了");
   }
   if (existing && !base && existing.hasFormat !== hasFormat && (await hasEditions(spaceId, existing.id))) {
@@ -131,7 +122,7 @@ export async function saveTemplate(spaceId: string, raw: unknown): Promise<Templ
     });
   } catch (error) {
     // 两个请求同时建了同名的，数据库拦下了后到的这个（23505 是 Postgres 的“违反唯一约束”）
-    if (uniqueViolated(error)) return fail("已经有一个叫这个名字的模板了");
+    if (isUniqueViolation(error)) return fail("已经有一个叫这个名字的模板了");
     console.error("模板没有保存成功", error);
     return fail("没有保存成功，请稍后再试");
   }
@@ -149,12 +140,7 @@ export async function deleteTemplate(spaceId: string, id: string): Promise<Templ
   const [using] = await db
     .select({ id: categories.id })
     .from(categories)
-    .where(
-      and(
-        eq(categories.templateId, id),
-        or(isNull(categories.ownerSpaceId), eq(categories.ownerSpaceId, spaceId)),
-      ),
-    )
+    .where(and(eq(categories.templateId, id), visibleOwner(categories.ownerSpaceId, spaceId)))
     .limit(1);
   if (using) return fail(`还有类别在用“${row.name}”这个模板，先把那些类别删掉`);
 

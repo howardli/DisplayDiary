@@ -2,39 +2,27 @@ import "server-only";
 // 类别的改动：新建、改名、藏起来或者放出来、挪位置、删除，连同各自的检查。只能在服务器端使用。
 // 行的样子和“哪些类别是这个空间能用的”在 queries.ts，这里从那边拿。
 import { randomUUID } from "node:crypto";
-import { and, eq, max, ne, sql } from "drizzle-orm";
+import { and, eq, max, ne } from "drizzle-orm";
+import { isUniqueViolation, nameTaken } from "../../db/helpers.ts";
 import { db } from "../../db/index.ts";
 import { categories, items } from "../../db/schema.ts";
+import { fail, type ActionResult } from "../core/result.ts";
 import { cleanName } from "../core/text.ts";
 import { findTemplate } from "../templates/queries.ts";
 import { CATEGORY_NAME_MAX, FREE_CATEGORY_ID, type CategoryInfo } from "./model.ts";
 import { columns, load, toInfo, visibleToSpace } from "./queries.ts";
 
-export type CategoryResult =
-  | { ok: true; category: CategoryInfo }
-  | { ok: false; error: string };
-
-const fail = (error: string): CategoryResult => ({ ok: false, error });
-
-// 23505 是 Postgres 的“违反唯一约束”
-const uniqueViolated = (error: unknown) =>
-  typeof error === "object" && error !== null && "code" in error && error.code === "23505";
+export type CategoryResult = ActionResult<{ category: CategoryInfo }>;
 
 // 名字不能和这个空间能用的任何一个类别重名，内置的也算，不分大小写。
-async function nameTaken(spaceId: string, name: string, exceptId?: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: categories.id })
-    .from(categories)
-    .where(
-      and(
-        visibleToSpace(spaceId),
-        sql`lower(${categories.name}) = lower(${name})`,
-        exceptId ? ne(categories.id, exceptId) : undefined,
-      ),
-    )
-    .limit(1);
-  return Boolean(row);
-}
+const categoryNameTaken = (spaceId: string, name: string, exceptId?: string) =>
+  nameTaken(db, categories, {
+    scope: visibleToSpace(spaceId),
+    id: categories.id,
+    name: categories.name,
+    value: name,
+    exceptId,
+  });
 
 /**
  * 新建一个类别，放在最后。要用哪个模板得说清楚：自带的三个，或者这个空间自己建的。
@@ -51,7 +39,7 @@ export async function createCategory(
 
   const name = cleanName(rawName, CATEGORY_NAME_MAX);
   if (!name) return fail(`名字要在 1 到 ${CATEGORY_NAME_MAX} 个字之间`);
-  if (await nameTaken(spaceId, name)) {
+  if (await categoryNameTaken(spaceId, name)) {
     return fail("已经有一个叫这个名字的类别了");
   }
 
@@ -71,7 +59,7 @@ export async function createCategory(
     });
   } catch (error) {
     // 两个请求同时建了同名的，数据库拦下了后到的这个。别的错误照实说，别赖到重名上
-    if (uniqueViolated(error)) return fail("已经有一个叫这个名字的类别了");
+    if (isUniqueViolation(error)) return fail("已经有一个叫这个名字的类别了");
     console.error("类别没有保存成功", error);
     return fail("没有保存成功，请稍后再试");
   }
@@ -86,7 +74,7 @@ export async function renameCategory(
 ): Promise<CategoryResult> {
   const name = cleanName(rawName, CATEGORY_NAME_MAX);
   if (!name) return fail(`名字要在 1 到 ${CATEGORY_NAME_MAX} 个字之间`);
-  if (await nameTaken(spaceId, name, id)) {
+  if (await categoryNameTaken(spaceId, name, id)) {
     return fail("已经有一个叫这个名字的类别了");
   }
   const [row] = await db

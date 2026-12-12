@@ -1,5 +1,5 @@
 // 平铺的一页卡片（首页搜索时、陈列架、盒子里筛选出来的结果），下面是分页。见 app/(app)/_views/collection-view.tsx。
-import type { SearchParams } from "@/lib/items/filters";
+import type { SearchParams } from "@/lib/core/url";
 import type { ItemCard, ItemPage } from "@/lib/items/types";
 import { planRow } from "@/lib/images/layout";
 import { Pagination } from "@/components/shared/page-bits";

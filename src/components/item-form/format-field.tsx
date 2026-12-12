@@ -4,7 +4,7 @@
 import { cn } from "cn";
 import { Label } from "@/components/ui/label";
 import { FORMAT_FIELD, FORMAT_LABELS, type Format, type TemplateDef } from "@/lib/templates/definition";
-import { LockedField } from "./form-bits";
+import { ChipRadioGroup, LockedField } from "./form-bits";
 import type { FormLayout } from "./form-layout";
 import type { FormState } from "./form-state";
 
@@ -38,29 +38,20 @@ export function FormatField({
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", span)}>
       <Label>形态</Label>
-      <div
-        role="radiogroup"
-        aria-label="形态"
-        className="inline-flex h-10 w-fit items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1 pointer-coarse:h-11"
-      >
-        {(["physical", "digital"] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={format === value}
-            onClick={() => chooseFormat(value)}
-            className={cn(
-              "h-8 rounded-full px-5 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none pointer-coarse:h-9",
-              format === value
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {FORMAT_LABELS[value]}
-          </button>
-        ))}
-      </div>
+      <ChipRadioGroup
+        label="形态"
+        options={(["physical", "digital"] as const).map((value) => ({
+          key: value,
+          value,
+          label: FORMAT_LABELS[value],
+        }))}
+        value={format}
+        onChange={(next) => {
+          if (next) chooseFormat(next);
+        }}
+        className="h-10 w-fit flex-nowrap pointer-coarse:h-11"
+        itemClassName="px-5 duration-200 disabled:pointer-events-none pointer-coarse:min-h-0 pointer-coarse:h-9"
+      />
       {/* 目录里的版本没带形态：不选也能存，选了就是照着它填一个自己的版本 */}
       {form.mode === "existing" && form.editionSource === "catalog" && !format && (
         <p className="text-xs leading-relaxed text-muted-foreground">

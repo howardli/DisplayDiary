@@ -5,7 +5,7 @@
 import { Textarea } from "@/components/ui/textarea";
 import { defaultFieldLabel } from "@/lib/templates/built-in";
 import type { Layer } from "@/lib/templates/definition";
-import type { FieldValue } from "@/components/item-form/fields/field-input";
+import type { FieldValue } from "@/components/item-form/fields/values";
 import { FieldGrid, FieldInputs, Row } from "./form-bits";
 import type { FormLayout } from "./form-layout";
 import type { FormState } from "./form-state";

@@ -1,6 +1,7 @@
 import { currentSpace } from "@/lib/spaces/guard";
 import { findTemplate, listTemplates } from "@/lib/templates/queries";
-import { lookupWorks, lookupWorkEditions } from "@/lib/items/queries/lookup";
+import { lookupWorks } from "@/lib/items/queries/lookup";
+import { lookupWorkEditions } from "@/lib/items/queries/lookup-editions";
 import type { LookupResponse } from "@/lib/api/lookup";
 
 /**

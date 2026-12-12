@@ -1,6 +1,7 @@
-// 脚本共用的小工具：读命令行参数、连数据库、导入脚本之间的锁、等一会儿。
+// 脚本共用的小工具：读命令行参数、原子写 JSON 文件、连数据库、导入脚本之间的锁、等一会儿。
 
 import { existsSync } from "node:fs";
+import { rename, writeFile } from "node:fs/promises";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as base from "../../src/db/base.ts";
@@ -9,6 +10,12 @@ import * as schema from "../../src/db/schema.ts";
 /** 等一会儿（毫秒）。导入脚本把请求隔开、被拦之后歇一会儿都用它。 */
 export const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
+
+/** 原子写 JSON 文件：先写到旁边的临时文件再改名，写到一半断了也不会留下半截。 */
+export async function writeJsonAtomic(filePath: string, value: unknown): Promise<void> {
+  await writeFile(`${filePath}.tmp`, `${JSON.stringify(value, null, 2)}\n`);
+  await rename(`${filePath}.tmp`, filePath);
+}
 
 /** 某个选项的值，比如 option("--limit") 取 --limit 50 里的 50。没给时是 undefined。 */
 export function option(name: string): string | undefined {

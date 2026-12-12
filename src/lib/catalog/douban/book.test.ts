@@ -6,7 +6,6 @@ import {
   publishDateOf,
   parseSubjectPage,
   toBookAttributes,
-  toLargeCover,
   type DoubanBook,
 } from "./book.ts";
 import { normalizeKey } from "../../works/title-keys.ts";
@@ -117,14 +116,6 @@ describe("解析榜单页", () => {
 
   it("页面被拦截或什么都没有时返回空数组", () => {
     expect(parseListPage("<html><body>检测到有异常请求</body></html>")).toEqual([]);
-  });
-
-  it("榜单上的小图换成大图的地址", () => {
-    expect(toLargeCover("https://img9.doubanio.com/view/subject/s/public/s29101586.jpg")).toBe(
-      "https://img9.doubanio.com/view/subject/l/public/s29101586.jpg",
-    );
-    expect(toLargeCover(null)).toBeNull();
-    expect(toLargeCover("https://example.com/a.jpg")).toBe("https://example.com/a.jpg");
   });
 });
 

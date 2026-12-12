@@ -34,10 +34,11 @@ import { dirname } from "node:path";
 import { METADATA_URL, SOURCE } from "../src/lib/catalog/launchbox/metadata.ts";
 import type { SyncPlan } from "../src/lib/catalog/launchbox/sync.ts";
 import { CATALOG_USER_AGENT } from "../src/lib/catalog/user-agent.ts";
-import { openDb, openImportLock, option, sleep } from "./lib/cli.mts";
+import { openDb, openImportLock, option, sleep, writeJsonAtomic } from "./lib/cli.mts";
 import { BlockedError } from "../src/lib/catalog/douban/block.ts";
+import { FETCH_TIMEOUT_MS } from "../src/lib/catalog/douban/throttle.ts";
 import { reportBlocked } from "./lib/douban-page.mts";
-import { tallyLine } from "./lib/import-works.mts";
+import { MAX_WAITS, tallyLine, type Tally } from "./lib/import-works.mts";
 import {
   DEFAULT_UNCOVERED,
   DEFAULT_ZIP,
@@ -49,7 +50,6 @@ import {
   pickFull,
   readGames,
   readPlatforms,
-  type SyncRun,
 } from "./lib/launchbox.mts";
 import { importedState } from "../src/lib/catalog/store/state.ts";
 import {
@@ -66,13 +66,10 @@ const USAGE =
 
 // 上次同步时服务器上那份压缩包的样子记在这里，和压缩包放在一起
 const STATE = "launchbox/sync-state.json";
-const CHECK_TIMEOUT_MS = 30_000;
 // 100 多 MB，网速慢的时候也要给它足够的时间
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
 const DOWNLOAD_ATTEMPTS = 2;
 const DOWNLOAD_RETRY_MS = 30_000;
-// 被图片服务器拦了之后最多歇几回（一回两个小时），超了就停，下次运行再接着
-const MAX_WAITS = 3;
 
 const dryRun = process.argv.includes("--dry-run");
 const skipCover = process.argv.includes("--no-covers");
@@ -113,10 +110,7 @@ async function readState(): Promise<SyncState | null> {
 }
 
 /** 记下来。先写到旁边的临时文件再改名，写到一半断了也不会留下半截。 */
-async function writeState(state: SyncState): Promise<void> {
-  await writeFile(`${STATE}.tmp`, `${JSON.stringify(state, null, 2)}\n`);
-  await rename(`${STATE}.tmp`, STATE);
-}
+const writeState = (state: SyncState) => writeJsonAtomic(STATE, state);
 
 /** 服务器上那份压缩包现在是什么样。问不到时是 null。 */
 async function checkRemote(): Promise<RemoteArchive | null> {
@@ -124,7 +118,7 @@ async function checkRemote(): Promise<RemoteArchive | null> {
     const response = await fetch(METADATA_URL, {
       method: "HEAD",
       headers: { "User-Agent": CATALOG_USER_AGENT },
-      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!response.ok) throw new Error(`服务器回了 ${response.status}`);
     return readRemoteArchive(response.headers);
@@ -220,8 +214,8 @@ async function fetchLatest(
 
 const { db, close } = openDb();
 const started = Date.now();
-// 这次同步，写到了哪儿记在它的 tally 上。预演时那里一直是空的
-let sync: SyncRun | undefined;
+// 这次同步写了多少，中途被拦时记着写到哪儿了。预演时一直是 undefined
+let tally: Tally | undefined;
 // 比对的结果，最后按它说“没有变化”还是报写了多少
 let plan: SyncPlan | undefined;
 // 有没做完的事：没核实到最新的数据、有版本出错
@@ -274,7 +268,7 @@ async function run(locked: boolean): Promise<void> {
   );
 
   // 3. 处理差距。没人守着，日志里得看得出改了什么，所以正式运行也把差距列出来
-  const run: SyncRun = {
+  const outcome = await applySync({
     db,
     editions,
     known,
@@ -287,11 +281,12 @@ async function run(locked: boolean): Promise<void> {
     maxWaits: MAX_WAITS,
     listChanges: true,
     uncoveredPath,
-    coverless: [],
-    tally: undefined,
-  };
-  sync = run;
-  plan = await applySync(run);
+    onProgress: (next) => {
+      tally = next;
+    },
+  });
+  plan = outcome.plan;
+  tally = outcome.tally;
   // 同步完了记下这一笔。预演不算同步过
   if (latest && !dryRun) {
     await writeState({ ...latest, syncedAt: new Date().toISOString() });
@@ -319,7 +314,6 @@ try {
 } finally {
   const seconds = Math.round((Date.now() - started) / 1000);
   const nothing = plan !== undefined && plan.todo.length === 0 && plan.ratings.size === 0;
-  const tally = sync?.tally;
   if (tally && !nothing) {
     console.log(`${tallyLine(tally, "个版本", skipCover)}，用时 ${seconds} 秒。`);
     if (tally.failed > 0) {

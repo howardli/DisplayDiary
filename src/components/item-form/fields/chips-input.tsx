@@ -4,8 +4,8 @@
 import { useState } from "react";
 import { XIcon } from "lucide-react";
 import { cn } from "cn";
-import { OPTION_MAX } from "@/lib/templates/fields";
 import { field as fieldClass } from "@/components/ui/field";
+import { appendChips } from "./chip-model";
 
 /** 一串可以随便加、随便删的短文字，回车或逗号添加，退格删最后一项。 */
 export function ChipsInput({
@@ -24,18 +24,7 @@ export function ChipsInput({
   const [draft, setDraft] = useState("");
 
   // 一次贴进来好几个也可以，逗号分隔
-  const add = (raw: string) => {
-    const parts = raw
-      .split(/[,，]/)
-      .map((part) => part.trim())
-      .filter((part) => part !== "" && part.length <= OPTION_MAX);
-    const next = [...value];
-    for (const part of parts) {
-      if (next.length >= max) break;
-      if (!next.includes(part)) next.push(part);
-    }
-    onChange(next);
-  };
+  const add = (raw: string) => onChange(appendChips(value, raw, max));
 
   return (
     <div

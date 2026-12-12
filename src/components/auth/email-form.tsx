@@ -7,7 +7,7 @@ import type { MailSentState } from "@/lib/auth/types";
 import { AuthField, AuthInput, AuthLink, FormError, SubmitButton } from "./form-bits";
 
 /** 要等一会儿的表单提交之后回给页面的状态：带着 error，或者带着 sent。 */
-export type MailAction = (previous: MailSentState, formData: FormData) => Promise<MailSentState>;
+type MailAction = (previous: MailSentState, formData: FormData) => Promise<MailSentState>;
 
 /**
  * action 是提交给谁，submitLabel 是按钮上的字，sentMessage 是发出之后说的话（邮箱显示在它上面一行）。

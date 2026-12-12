@@ -11,6 +11,7 @@
 import { randomInt } from "node:crypto";
 import { BlockedError, NotFoundError } from "../../src/lib/catalog/douban/block.ts";
 import { fetchDoubanPage } from "../../src/lib/catalog/douban/live.ts";
+import { PAGE_PACE } from "../../src/lib/catalog/douban/throttle.ts";
 import { sleep } from "./cli.mts";
 
 /**
@@ -20,9 +21,6 @@ import { sleep } from "./cli.mts";
 export function pauseBetweenCovers(): Promise<void> {
   return sleep(randomInt(2000, 4000));
 }
-
-// 两次页面请求之间隔多久：4 到 6 秒。书和以前几次导入都是按这个节奏跑完的
-export const PAGE_PACE: readonly [number, number] = [4000, 6000];
 
 /**
  * 取一个豆瓣页面。两次请求之间隔 4 到 6 秒（pace 可以改，单位毫秒，是隔多久的最小值和最大值），

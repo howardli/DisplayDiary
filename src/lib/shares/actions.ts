@@ -2,8 +2,7 @@
 
 // 分享的服务器操作：开始分享一件藏品、关掉分享。详情页上的分享按钮调用（见 src/components/item-detail/share-item-button.tsx）。
 // 只能在服务器端使用。
-import { EXPIRED } from "../auth/model.ts";
-import { inSpace, refreshAll } from "../spaces/guard.ts";
+import { formInSpace, refreshAll } from "../spaces/guard.ts";
 import { startShare, stopShare } from "./mutations.ts";
 
 export interface ShareState {
@@ -12,6 +11,7 @@ export interface ShareState {
   // 关掉了分享
   stopped?: true;
   error?: string;
+  expired?: true;
 }
 
 /**
@@ -19,7 +19,7 @@ export interface ShareState {
  * 改了以后整体刷新：首页、盒子里和列表里的卡片上要跟着标出“已分享”。
  */
 export async function shareItemAction(_previous: ShareState, formData: FormData): Promise<ShareState> {
-  return inSpace(async (spaceId) => {
+  return formInSpace(async (spaceId) => {
     const id = String(formData.get("id") ?? "");
     let state: ShareState;
     if (formData.get("op") === "stop") {
@@ -32,5 +32,5 @@ export async function shareItemAction(_previous: ShareState, formData: FormData)
     // 没做成（藏品不在了）时什么都没改，不用刷新
     if (!state.error) refreshAll();
     return state;
-  }, { error: `${EXPIRED}后再试` });
+  }, "后再试");
 }

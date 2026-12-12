@@ -1,8 +1,8 @@
 "use server";
 
 // 盒子的服务器操作：新建、改名、删除、挪位置、改排序（盒子里藏品的，和首页盒子的）、放进藏品。首页和盒子页面上的操作调用。只能在服务器端使用。
-import { EXPIRED } from "../auth/model.ts";
 import { changeInSpace, inSpace, refreshAll } from "../spaces/guard.ts";
+import type { AreaResult, Placement } from "./model.ts";
 import { isAreaSort, isBoxSort } from "./order.ts";
 import {
   createArea,
@@ -12,22 +12,18 @@ import {
   renameArea,
   setAreaSort,
   setBoxSort,
-  type AreaResult,
-  type Placement,
 } from "./mutations.ts";
-
-const expired = (): AreaResult => ({ ok: false, error: EXPIRED });
 
 /** 新建盒子。可以选择把“未装盒”里某个类别的藏品一次性放进去（那儿只留着以前没装盒的旧藏品）。 */
 export async function createAreaAction(
   name: string,
   fillWithCategory?: string,
 ): Promise<AreaResult> {
-  return changeInSpace((spaceId) => createArea(spaceId, name, { fillWithCategory }), expired());
+  return changeInSpace((spaceId) => createArea(spaceId, name, { fillWithCategory }));
 }
 
 export async function renameAreaAction(areaId: string, name: string): Promise<AreaResult> {
-  return changeInSpace((spaceId) => renameArea(spaceId, areaId, name), expired());
+  return changeInSpace((spaceId) => renameArea(spaceId, areaId, name));
 }
 
 /**
@@ -50,18 +46,14 @@ export async function moveAreaAction(areaId: string, index: number): Promise<voi
 
 /** 改一个盒子里的藏品按什么排。认不来的值当手动排列。 */
 export async function setAreaSortAction(areaId: string, sort: unknown): Promise<AreaResult> {
-  return changeInSpace(
-    (spaceId) => setAreaSort(spaceId, areaId, isAreaSort(sort) ? sort : "manual"),
-    expired(),
+  return changeInSpace((spaceId) =>
+    setAreaSort(spaceId, areaId, isAreaSort(sort) ? sort : "manual"),
   );
 }
 
 /** 改首页的盒子按什么排（见 src/lib/areas/order.ts 的 BOX_SORTS）。认不来的值当手动排列。 */
 export async function setBoxSortAction(sort: unknown): Promise<AreaResult> {
-  return changeInSpace(
-    (spaceId) => setBoxSort(spaceId, isBoxSort(sort) ? sort : "manual"),
-    expired(),
-  );
+  return changeInSpace((spaceId) => setBoxSort(spaceId, isBoxSort(sort) ? sort : "manual"));
 }
 
 /** 把一件藏品放进某个盒子的第几位。每件藏品都要在一个盒子里，所以总要带着盒子。 */

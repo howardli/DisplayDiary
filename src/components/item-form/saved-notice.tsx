@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { SAVED_PARAMS, TITLE_MAX } from "@/lib/add/flow";
-import { firstParam, type SearchParams } from "@/lib/items/filters";
+import { firstParam, type SearchParams } from "@/lib/core/url";
 import { parseSaveNote, saveNoteText } from "@/lib/items/save-note";
 
 /**

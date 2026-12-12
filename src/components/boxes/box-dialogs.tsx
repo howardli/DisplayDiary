@@ -23,9 +23,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { AREA_NAME_MAX } from "@/lib/areas/model";
-
-type BoxOutcome = { ok: true } | { ok: false; error: string };
+import { useAsyncAction } from "@/components/shared/use-async-action";
+import { AREA_NAME_MAX, type AreaResult } from "@/lib/areas/model";
 
 /** 弹窗关掉时告诉外面。 */
 type OnOpenChange = (open: boolean) => void;
@@ -46,26 +45,17 @@ function NameForm({
   submitLabel: string;
   // 名字下面可以多放一个选项
   extra?: React.ReactNode;
-  onSubmit: (name: string) => Promise<BoxOutcome>;
+  onSubmit: (name: string) => Promise<AreaResult>;
   onClose: () => void;
 }) {
   const [name, setName] = useState(initialName);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const { pending, error, setError, run } = useAsyncAction();
 
   const submit = async (value: string) => {
-    setPending(true);
-    setError(null);
-    try {
-      const result = await onSubmit(value);
-      if (result.ok) onClose();
-      else setError(result.error);
-    } catch (error) {
-      console.error("保存盒子没有成功", error);
-      setError("没有保存成功，请稍后再试");
-    } finally {
-      setPending(false);
-    }
+    const result = await run(() => onSubmit(value), { log: "保存盒子没有成功" });
+    if (!result) return;
+    if (result.ok) onClose();
+    else setError(result.error);
   };
 
   return (
@@ -126,7 +116,7 @@ export function NewBoxDialog({
   categories: { id: string; label: string }[];
   // “未装盒”里还有几件旧藏品。一件都没有就不问“顺便放进一些藏品”
   unassignedCount: number;
-  onCreate: (name: string, categoryId?: string) => Promise<BoxOutcome>;
+  onCreate: (name: string, categoryId?: string) => Promise<AreaResult>;
 }) {
   const [categoryId, setCategoryId] = useState("");
 
@@ -175,7 +165,7 @@ export function RenameBoxDialog({
 }: {
   onOpenChange: OnOpenChange;
   currentName: string;
-  onRename: (name: string) => Promise<BoxOutcome>;
+  onRename: (name: string) => Promise<AreaResult>;
 }) {
   return (
     <Dialog open onOpenChange={onOpenChange}>

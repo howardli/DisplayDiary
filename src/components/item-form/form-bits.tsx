@@ -8,21 +8,73 @@ import { cn } from "cn";
 import { Label } from "@/components/ui/label";
 import { fieldValueLabel } from "@/lib/templates/values";
 import type { FieldDef, Layer } from "@/lib/templates/definition";
-import { FieldInput, type FieldValue, type FormValues } from "@/components/item-form/fields/field-input";
+import { FieldInput } from "@/components/item-form/fields/field-input";
+import type { FieldValue, FormValues } from "@/components/item-form/fields/values";
 import type { FormNotice } from "./form-state";
 
-/**
- * 几个里挑一个的那种小按钮（选类别、筛版本）：排在一条淡色的胶囊里（chipTrackClass），选中的那一块亮起来。
- * 外面用 cn 把 chipClass 和 chipOnClass / chipOffClass 合起来。
- */
-export const chipClass =
+// 几个里挑一个的小按钮（选类别、选形态、筛版本）共用的样式：选中那一块亮起来。
+const chipClass =
   "h-8 rounded-full px-3.5 text-sm whitespace-nowrap transition-[background-color,color,box-shadow] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:min-h-10";
-export const chipOnClass = "bg-background text-foreground shadow-sm";
-export const chipOffClass = "text-muted-foreground hover:text-foreground";
-
-/** 装着上面那种小按钮的那条胶囊。 */
-export const chipTrackClass =
+const chipOnClass = "bg-background text-foreground shadow-sm";
+const chipOffClass = "text-muted-foreground hover:text-foreground";
+const chipTrackClass =
   "inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1";
+
+export interface ChipRadioOption<T> {
+  key: string;
+  value: T;
+  label: string;
+  disabled?: boolean;
+  title?: string;
+}
+
+/**
+ * 一排里选一个的小按钮组（role="radiogroup"）：选类别、选形态、筛版本都用它。
+ * tracked 为真时外层包一条淡色胶囊（默认），为假时直接排开（如版本筛选标签）。
+ */
+export function ChipRadioGroup<T>({
+  label,
+  options,
+  value,
+  onChange,
+  tracked = true,
+  className,
+  itemClassName,
+}: {
+  label: string;
+  options: readonly ChipRadioOption<T>[];
+  value: T;
+  onChange: (next: T) => void;
+  tracked?: boolean;
+  className?: string;
+  itemClassName?: string;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={cn(tracked ? chipTrackClass : "flex flex-wrap gap-2", className)}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <button
+            key={option.key}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            disabled={option.disabled}
+            title={option.title}
+            onClick={() => onChange(option.value)}
+            className={cn(chipClass, selected ? chipOnClass : chipOffClass, itemClassName)}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /** 联想列表、标签这些跟着输入框弹出来的那一块的外壳。各自再添滚动（max-h、overflow）。 */
 export const popupListClass =

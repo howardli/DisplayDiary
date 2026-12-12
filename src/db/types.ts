@@ -11,3 +11,6 @@ export type Database = PostgresJsDatabase<Tables>;
 
 // 事务里的那个连接
 export type Tx = PostgresJsTransaction<Tables, ExtractTablesWithRelations<Tables>>;
+
+/** 查库或者写库时传进来的连接：普通连接和事务都能用，各模块的查询与改动共用这一个类型。 */
+export type DbExecutor = Database | Tx;

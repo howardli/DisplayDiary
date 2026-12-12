@@ -8,6 +8,7 @@ import { Command, CommandItem, CommandList } from "@/components/ui/command";
 import { field as fieldClass } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { FieldDef } from "@/lib/templates/definition";
+import { canAddCustomOption, matchingOptions } from "./chip-model";
 
 const labelOf = (field: FieldDef, value: string) =>
   field.options?.find((option) => option.value === value)?.label ?? value;
@@ -27,12 +28,8 @@ export function MultiSelect({
 
   const options = field.options ?? [];
   const keyword = search.trim();
-  // 自己做匹配，这样输入中文的一部分也能找到。
-  const matches = keyword
-    ? options.filter((option) => option.label.toLowerCase().includes(keyword.toLowerCase()))
-    : options;
-  const canAdd =
-    field.allowCustom === true && keyword !== "" && !selected.includes(keyword);
+  const matches = matchingOptions(options, keyword);
+  const canAdd = canAddCustomOption(field.allowCustom, selected, keyword);
 
   const toggle = (value: string) =>
     onChange(

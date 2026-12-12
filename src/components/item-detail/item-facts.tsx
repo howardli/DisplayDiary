@@ -3,7 +3,7 @@
 // 只能在服务器端渲染，不改东西。
 import Link from "next/link";
 import { cn } from "cn";
-import { buildUrl } from "@/lib/items/filters";
+import { buildUrl } from "@/lib/core/url";
 import type { ItemDetail } from "@/lib/items/types";
 import type { TemplateDef } from "@/lib/templates/definition";
 import { goldLinkClass } from "@/components/shared/link-classes";

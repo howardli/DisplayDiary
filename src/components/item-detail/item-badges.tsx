@@ -6,7 +6,7 @@ import { TagIcon } from "lucide-react";
 import { cn } from "cn";
 import { boxHref } from "@/lib/areas/links";
 import { Badge } from "@/components/ui/badge";
-import { buildUrl } from "@/lib/items/filters";
+import { buildUrl } from "@/lib/core/url";
 import type { ItemDetail } from "@/lib/items/types";
 import { FORMAT_LABELS, type Format, type TemplateDef } from "@/lib/templates/definition";
 import { badgeLabels } from "@/lib/templates/values";

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { AuthFormFallback, AuthShell } from "@/components/auth/auth-shell";
 import { LoginForm } from "@/components/auth/login-form";
 import { peekSession } from "@/lib/auth/session";
-import { safeNextPath } from "@/lib/auth/safe-redirect";
+import { safeNextPath } from "@/lib/core/url";
 
 export const metadata: Metadata = {
   title: "登录",

@@ -1,8 +1,10 @@
 import "server-only";
-// 图片记录的改动：插入、挂到藏品或版本上、删掉，删记录时连磁盘上的文件一起删。查询在 queries.ts。只能在服务器端使用。
+// 图片记录的改动：上传落盘并入库、插入、挂到藏品或版本上、删掉，删记录时连磁盘上的文件一起删。查询在 queries.ts。只能在服务器端使用。
+import { randomUUID } from "node:crypto";
 import { and, eq, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { media, type Media } from "../../db/schema.ts";
+import { processImage, storageKeys } from "../images/pipeline.ts";
 import { getStorage } from "../storage/index.ts";
 import type { MediaFileKeys, PhotoInput } from "./types.ts";
 
@@ -40,6 +42,46 @@ export async function deleteMediaFiles(rows: MediaFileKeys[]): Promise<void> {
 export async function insertMedia(row: NewMedia): Promise<Media> {
   const [inserted] = await db.insert(media).values(row).returning();
   return inserted;
+}
+
+/**
+ * 处理并保存一张用户上传的图片：转成三档尺寸写入存储，再记一条待关联的媒体记录。
+ * 记库失败时把刚写进存储的三份文件删掉，不留孤儿文件。
+ */
+export async function storeUploadedMedia(
+  spaceId: string,
+  bytes: Buffer,
+): Promise<{ id: string; width: number; height: number }> {
+  const image = await processImage(bytes);
+  const id = randomUUID();
+  const keys = storageKeys(id, image);
+  const storage = getStorage();
+  await Promise.all([
+    storage.put(keys.original, image.variants.original.data),
+    storage.put(keys.medium, image.variants.medium.data),
+    storage.put(keys.thumb, image.variants.thumb.data),
+  ]);
+
+  try {
+    await insertMedia({
+      id,
+      spaceId,
+      width: image.width,
+      height: image.height,
+      originalKey: keys.original,
+      originalMime: image.variants.original.mime,
+      mediumKey: keys.medium,
+      thumbKey: keys.thumb,
+      bytes: image.variants.original.data.length,
+    });
+  } catch (error) {
+    await deleteMediaFiles([
+      { id, originalKey: keys.original, mediumKey: keys.medium, thumbKey: keys.thumb },
+    ]);
+    throw error;
+  }
+
+  return { id, width: image.width, height: image.height };
 }
 
 /**

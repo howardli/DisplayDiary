@@ -6,7 +6,8 @@ import { cn } from "cn";
 import { field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { popupListClass } from "@/components/item-form/form-bits";
-import { cleanTagName, MAX_TAGS, TAG_NAME_MAX } from "@/lib/tags/normalize";
+import { TAG_NAME_MAX } from "@/lib/tags/normalize";
+import { addTag, hasTag, matchingTags } from "./chip-model";
 
 interface TagInputProps {
   value: string[];
@@ -26,21 +27,13 @@ export function TagInput({ value, onChange, used, suggestions, error }: TagInput
   const [draft, setDraft] = useState("");
   const [focused, setFocused] = useState(false);
 
-  const has = (name: string) => value.some((tag) => tag.toLowerCase() === name.toLowerCase());
   const add = (raw: string) => {
-    const name = cleanTagName(raw);
-    if (name === "" || has(name) || value.length >= MAX_TAGS) return;
-    onChange([...value, name]);
+    const next = addTag(value, raw);
+    if (next) onChange(next);
   };
 
-  const text = draft.trim();
-  const matches =
-    text === ""
-      ? []
-      : used
-          .filter((tag) => !has(tag) && tag.toLowerCase().includes(text.toLowerCase()))
-          .slice(0, 8);
-  const extra = suggestions.filter((tag) => !has(tag));
+  const matches = matchingTags(used, value, draft);
+  const extra = suggestions.filter((tag) => !hasTag(value, tag));
 
   return (
     <div className="flex min-w-0 flex-col gap-2">

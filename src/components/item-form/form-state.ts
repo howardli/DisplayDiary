@@ -4,7 +4,7 @@ import type { Attributes } from "@/lib/templates/validation";
 import type { ItemPayload } from "@/lib/items/payload";
 import type { Source } from "@/lib/items/source";
 import { mediaUrl } from "@/lib/images/url";
-import type { FieldValue, FormValues } from "@/components/item-form/fields/field-input";
+import type { FieldValue, FormValues } from "@/components/item-form/fields/values";
 import type { EditionLookup } from "@/lib/items/types";
 import type { PhotoDraft } from "@/components/item-form/photo/photo-draft";
 import {

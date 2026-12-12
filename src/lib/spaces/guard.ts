@@ -2,6 +2,7 @@ import "server-only";
 // 服务器操作、接口、页面读数据之前都要做的两件事：认登录状态，找到这个人的空间。只能在服务器端使用。
 import { revalidatePath } from "next/cache";
 import { connection } from "next/server";
+import { EXPIRED } from "../auth/model.ts";
 import { getSession, requireSession } from "../auth/session.ts";
 import { ensureOwnSpaceId } from "./mutations.ts";
 
@@ -44,15 +45,25 @@ export const refreshAll = () => revalidatePath("/", "layout");
 
 /**
  * 改东西的服务器操作多用它：在这个人的空间里做一件事，做成了（result.ok）就整体刷新一遍（见 refreshAll）。
- * 没登录时和 inSpace 一样什么都不做，按 expired 回话。
+ * 没登录时什么都不做，统一回登录状态过期（{ ok: false, error: EXPIRED }），各个领域不用再自己拿 EXPIRED。
  */
 export async function changeInSpace<T extends { ok: boolean }>(
   run: (spaceId: string) => Promise<T>,
-  expired: T,
 ): Promise<T> {
   return inSpace(async (spaceId) => {
     const result = await run(spaceId);
     if (result.ok) refreshAll();
     return result;
-  }, expired);
+  }, { ok: false, error: EXPIRED } as unknown as T);
+}
+
+/**
+ * 交给 useActionState 的表单服务器操作用它：在这个人的空间里执行，没登录时回带着 error 和 expired: true 的表单状态。
+ * suffix 追加在“登录状态已过期，请重新登录”后面（比如“后再保存”“后再试”）。
+ */
+export async function formInSpace<T extends { error?: string; expired?: true }>(
+  run: (spaceId: string) => Promise<T>,
+  suffix = "",
+): Promise<T> {
+  return inSpace(run, { error: `${EXPIRED}${suffix}`, expired: true } as T);
 }

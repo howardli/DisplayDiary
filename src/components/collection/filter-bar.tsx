@@ -3,7 +3,8 @@
 import { Loader2Icon, SearchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import type { CategoryInfo } from "@/lib/categories/model";
-import { buildUrl, isFiltered } from "@/lib/items/filters";
+import { buildUrl } from "@/lib/core/url";
+import { isFiltered } from "@/lib/items/filters";
 import type { ItemFilters } from "@/lib/items/types";
 import type { UsedTag } from "@/lib/tags/types";
 import { FilterDialog } from "./filter-dialog";

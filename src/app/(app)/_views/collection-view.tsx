@@ -1,7 +1,7 @@
 // 首页和陈列架这两个页面的内容。服务器组件：在这里读数据，再把界面组件拼起来。
 // 界面本身在 components/boxes（首页的盒子）、components/collection（平铺的卡片、搜索和筛选）。
 import { listBoxesOverview } from "@/lib/areas/queries";
-import type { SearchParams } from "@/lib/items/filters";
+import type { SearchParams } from "@/lib/core/url";
 import { readFilters } from "@/lib/items/queries/filters";
 import { listItems } from "@/lib/items/queries/cards";
 import { requestSpace } from "@/lib/spaces/guard";

@@ -3,6 +3,8 @@
 // “管理类别和模板”里对类别的操作：改名、藏起来或者放出来、上下挪、删除（见 category-dialogs.tsx）。
 // 一次只做一个（做的时候别的按钮先禁用），出了错记下来，显示在弹窗底下。
 import { useState } from "react";
+import { useAsyncAction } from "@/components/shared/use-async-action";
+import { moveMatching } from "@/lib/core/list";
 import { moveCategoryAction } from "@/lib/categories/actions";
 import type { CategoryInfo } from "@/lib/categories/model";
 
@@ -33,7 +35,7 @@ export function useManageCategories(
   categories: CategoryInfo[],
   onCategoriesChange: (next: CategoryInfo[]) => void,
 ): CategoryActions {
-  const [error, setError] = useState<string | null>(null);
+  const { error, setError, run: runAsync } = useAsyncAction("没有改成功，请稍后再试");
   const [renaming, setRenaming] = useState<Renaming | null>(null);
   // 点过一次删除的，要再确认一次：类别的编号，或者模板的编号
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -41,13 +43,9 @@ export function useManageCategories(
 
   const run = async (id: string, action: () => Promise<Outcome | void>) => {
     setBusy(id);
-    setError(null);
     try {
-      const result = await action();
+      const result = await runAsync(action, { log: "没有改成功" });
       if (result && !result.ok) setError(result.error);
-    } catch (error) {
-      console.error("没有改成功", error);
-      setError("没有改成功，请稍后再试");
     } finally {
       setBusy(null);
     }
@@ -61,9 +59,7 @@ export function useManageCategories(
     const from = categories.findIndex((item) => item.id === id);
     const to = from + direction;
     if (from < 0 || to < 0 || to >= categories.length) return;
-    const next = [...categories];
-    [next[from], next[to]] = [next[to], next[from]];
-    onCategoriesChange(next);
+    onCategoriesChange(moveMatching(categories, (item) => item.id === id, direction));
     void run(id, () => moveCategoryAction(id, direction));
   };
 

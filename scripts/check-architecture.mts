@@ -5,11 +5,11 @@
 //   npm run check:arch -- --graph  另外打印模块之间实际的依赖，改了目录之后对照着更新依赖表
 //
 // 查的是这七件事，规则都写在下面的“规则”一节里：
-//   1. 导入和指令的写法：哪些目录用相对路径带扩展名，哪些用 @/ 别名；指令写在第一行；
-//   2. 模块之间谁可以依赖谁（一张表），文件之间不许有环；
-//   3. 浏览器里的代码碰不到只能在服务器上跑的代码；
+//   1. 导入和指令的写法：哪些目录用相对路径带扩展名，哪些用 @/ 别名；指令写在第一行；"use server" 只放在 src/lib/<领域>/actions.ts；
+//   2. 模块之间谁可以依赖谁（一张表，含 components/ui、components/shared 窄边界及 app 不直接碰 db），文件之间不许有环；
+//   3. 浏览器和界面组件里的代码碰不到只能在服务器上跑的代码（server-only 和服务端包）；
 //   4. 文件有多长、函数有多长；
-//   5. 一个符号只从定义它的文件导出，不在别的文件再导出一次；
+//   5. 一个符号只从定义它的文件导出，不在别的文件再导出一次（lib、db、components）；
 //   6. 写数据库的代码放哪儿：各模块的 mutations.ts、保存藏品的最后一步、公共目录；
 //   7. 脚本要用 node 直接加载的那部分，真的用 node 加载得起来。
 //
@@ -51,50 +51,49 @@ const ALLOWED: Record<string, readonly string[]> = {
   "lib/core": [],
   db: [],
   "lib/storage": [],
-  "lib/images": ["lib/core"],
+  "lib/images": [],
   "lib/tags": ["db"],
-  "lib/works": ["lib/core", "lib/templates"],
-  "lib/templates": ["lib/core", "db", "lib/tags", "lib/spaces", "lib/auth"],
-  "lib/categories": ["db", "lib/core", "lib/templates", "lib/spaces", "lib/auth"],
+  "lib/works": ["lib/templates"],
+  "lib/templates": ["lib/core", "db", "lib/tags", "lib/spaces"],
+  "lib/categories": ["db", "lib/core", "lib/templates", "lib/spaces"],
   "lib/media": ["db", "lib/images", "lib/storage"],
-  // 帐号和登录：注册、找回密码要发邮件
-  "lib/auth": ["db", "lib/mail"],
+  // 帐号和登录：注册、找回密码要发邮件，地址和站内路径从 core 拿
+  "lib/auth": ["db", "lib/core", "lib/mail"],
   // 发邮件：一个接口，两种实现（SMTP、写成本地文件），谁也不依赖
   "lib/mail": [],
   // 认登录状态、找这个人的空间：各处的服务器操作（actions.ts）都靠它
   "lib/spaces": ["db", "lib/auth"],
   "lib/add": [],
-  "lib/api": ["lib/templates", "lib/works", "lib/items"],
+  "lib/api": ["lib/items"],
   // 公共目录：读外部的资料，写进库
   "lib/catalog": ["db", "lib/core", "lib/templates", "lib/works", "lib/images", "lib/storage"],
   // 藏品：把模板、类别、标签、作品、图片都用在一件东西上
   "lib/items": [
     "db", "lib/core", "lib/templates", "lib/tags", "lib/categories", "lib/works", "lib/media",
-    "lib/images", "lib/spaces", "lib/auth", "lib/add",
+    "lib/images", "lib/spaces", "lib/add",
   ],
   // 盒子里放的是藏品
   "lib/areas": [
-    "db", "lib/core", "lib/templates", "lib/categories", "lib/items", "lib/images", "lib/spaces",
-    "lib/auth",
+    "db", "lib/core", "lib/templates", "lib/categories", "lib/items", "lib/spaces",
   ],
   // 分享链接：凭链接看一件藏品。令牌用 auth 的 newToken 生成，服务器操作靠 spaces 认登录；只认表结构，不依赖 items
-  "lib/shares": ["db", "lib/auth", "lib/spaces"],
-  // 界面：领域里不带 server-only 的那部分都能用，基础控件（ui）和各处共用的小件（shared）谁都能用；
-  // 功能之间不互相 import，要用的东西往 shared 挪（见 AGENTS.md）。components/<功能> 自己的那一行是额外加的
-  components: ["components/ui", "components/shared", ...EVERY_LIB],
+  "lib/shares": ["db", "lib/core", "lib/auth", "lib/spaces"],
+  // 界面：基础控件（ui）和各处共用的小件（shared）各自有更窄的边界，不沾业务领域；
+  // 其余 components/<功能> 沿用 components 这一行，功能之间不互相 import（见 AGENTS.md）
   "components/ui": ["lib/core"],
-  // 路由：页面、接口都从这儿接线，各个界面功能都由它来拼
-  app: ["components/*", "db", ...EVERY_LIB],
+  "components/shared": ["components/ui", "lib/core", "lib/images"],
+  components: ["components/ui", "components/shared", ...EVERY_LIB],
+  // 路由：页面、接口都从这儿接线，不直接碰数据库（db），通过领域读写数据
+  app: ["components/*", ...EVERY_LIB],
   // 路由之前的乐观检查：登录状态的 cookie 名字，分享出去的公开页所在的路径（不用登录）
   proxy: ["lib/auth", "lib/shares"],
   // 服务器启动时检查配置：发邮件的配置、站点的地址
-  instrumentation: ["lib/mail", "lib/auth"],
+  instrumentation: ["lib/mail", "lib/core"],
   // 脚本：只拿领域里 node 能直接加载的那部分
   scripts: [
-    "scripts/lib", "db", "lib/core", "lib/storage", "lib/images", "lib/templates", "lib/works",
-    "lib/auth", "lib/catalog",
+    "scripts/lib", "db", "lib/storage", "lib/templates", "lib/works", "lib/catalog",
   ],
-  "scripts/lib": ["db", "lib/core", "lib/templates", "lib/works", "lib/auth", "lib/catalog"],
+  "scripts/lib": ["db", "lib/works", "lib/catalog"],
 };
 
 /** 浏览器里的代码不许导入的包：Node 自带的，或者带着原生代码、只能在服务器上跑的。 */
@@ -139,9 +138,14 @@ const isSkipped = (file: string) =>
 
 /** from 这个模块能不能依赖 to。表里写着 `components/*` 的是“其中任何一个”。 */
 function allows(from: string, to: string): boolean {
-  // components/<功能> 除了自己那一行，还沿用 components 那一行；同一个功能里不再分
-  const shared = from.startsWith("components/") ? ALLOWED.components : [];
-  const list = [...(ALLOWED[from] ?? []), ...shared];
+  // 表里单独列出来的（如 components/ui、components/shared）只认它自己那一行；
+  // 其余的 components/<功能> 沿用 components 那一行，功能之间不互相 import
+  const list =
+    from in ALLOWED
+      ? ALLOWED[from]
+      : from.startsWith("components/")
+        ? ALLOWED.components
+        : [];
   return (
     list.length > 0 &&
     list.some((entry) => {
@@ -184,6 +188,9 @@ function checkImports(files: Map<string, FileInfo>): Problem[] {
   for (const info of files.values()) {
     if (info.directiveLines.some((line) => line !== 0)) {
       fail("指令位置", `${info.file}：指令（"use client"、"use server"、import "server-only"）写在第一行，说明注释跟在后面`);
+    }
+    if (info.useServer && !/^src\/lib\/[^/]+\/actions\.ts$/.test(info.file)) {
+      fail("服务器操作位置", `${info.file}："use server" 只放在 src/lib/<领域>/actions.ts`);
     }
     const native = NATIVE.test(info.unit);
     for (const [target, spec] of info.imports) {
@@ -256,11 +263,19 @@ function checkBrowserBoundary(files: Map<string, FileInfo>): Problem[] {
   // server-only 的和 "use server" 的（服务器操作）本来就在服务器上跑，不受这条限制。
   for (const info of files.values()) {
     if (isTest(info.file) || info.serverOnly || info.useServer) continue;
-    const shared = info.unit === "lib" || info.unit.startsWith("lib/") || info.client;
+    const isComponent = info.unit === "components" || info.unit.startsWith("components/");
+    const shared = info.unit === "lib" || info.unit.startsWith("lib/") || isComponent || info.client;
     if (!shared) continue;
     for (const target of info.imports.keys()) {
       if (files.get(target)?.serverOnly) {
-        fail("浏览器边界", `${info.file} → ${target}：这个文件可能被浏览器加载，不从 server-only 的文件里导入，连类型也不`);
+        fail("浏览器边界", `${info.file} → ${target}：这个文件属于共享代码或界面组件，不从 server-only 的文件里导入，连类型也不`);
+      }
+    }
+    if (isComponent) {
+      for (const spec of info.packages) {
+        if (SERVER_PACKAGES.test(spec)) {
+          fail("浏览器边界", `${info.file}：界面组件不导入只能在服务器上用的 ${spec}`);
+        }
       }
     }
   }
@@ -319,7 +334,7 @@ function checkReexports(files: Map<string, FileInfo>): Problem[] {
   // 5. 不在别的文件再导出一次
   for (const info of files.values()) {
     for (const spec of info.reexports) {
-      if (info.unit.startsWith("lib") || info.unit === "db") {
+      if (info.unit.startsWith("lib") || info.unit === "db" || info.unit.startsWith("components")) {
         fail("再导出", `${info.file}：不再导出 ${spec} 里的东西，用到的地方直接从定义它的文件导入`);
       }
     }

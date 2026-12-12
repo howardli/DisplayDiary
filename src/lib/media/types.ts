@@ -13,3 +13,9 @@ export interface PhotoInput {
 
 /** 删图片的文件时用得着的那几列（见 mutations.ts 的 deleteMediaFiles）。 */
 export type MediaFileKeys = Pick<Media, "id" | "originalKey" | "mediumKey" | "thumbKey">;
+
+/** 一条图片记录，连同它挂的版本属于哪个作品、归哪个空间。图片接口认分享令牌时要看（见 src/lib/shares/model.ts）。 */
+export type MediaRow = Media & {
+  editionWorkId: string | null;
+  editionOwnerId: string | null;
+};

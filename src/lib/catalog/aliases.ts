@@ -78,11 +78,14 @@ export const listedTitle = (title: string): string =>
   /^[\\#[\s]/.test(title) ? `\\${title}` : title;
 
 /**
- * 读“核对过、确认没有别名”的名单：每行一个作品名，交给 catalog:aliases --apply --without。
- * [ 开头的分组标题、# 开头的注释和空行都不算；作品名前面加的那个反斜杠（见 listedTitle）去掉。
- * 同一个作品写了两行报错。
+ * 读“一行一个作品名”的名单：[ 开头的分组标题、# 开头的注释和空行都不算；
+ * 作品名前面为了防误认而加的反斜杠（见 listedTitle）去掉。
+ * rejectDuplicates 为真时，同一个作品写了两行就报错（确认无别名的名单用）。
  */
-export function parseWithoutAliases(text: string): string[] {
+export function parseTitleList(
+  text: string,
+  { rejectDuplicates = false }: { rejectDuplicates?: boolean } = {},
+): string[] {
   const titles: string[] = [];
   const lineOf = new Map<string, number>();
   text.split(/\r?\n/).forEach((raw, index) => {
@@ -90,14 +93,24 @@ export function parseWithoutAliases(text: string): string[] {
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith("[") || trimmed.startsWith("#")) return;
     const title = trimmed.startsWith("\\") ? trimmed.slice(1) : trimmed;
-    const first = lineOf.get(title.toLowerCase());
-    if (first !== undefined)
-      throw new Error(`名单第 ${line} 行和第 ${first} 行是同一个作品：${title}`);
-    lineOf.set(title.toLowerCase(), line);
+    if (rejectDuplicates) {
+      const first = lineOf.get(title.toLowerCase());
+      if (first !== undefined) {
+        throw new Error(`名单第 ${line} 行和第 ${first} 行是同一个作品：${title}`);
+      }
+      lineOf.set(title.toLowerCase(), line);
+    }
     titles.push(title);
   });
   return titles;
 }
+
+/**
+ * 读“核对过、确认没有别名”的名单：每行一个作品名，交给 catalog:aliases --apply --without。
+ * 同一个作品写了两行报错。
+ */
+export const parseWithoutAliases = (text: string): string[] =>
+  parseTitleList(text, { rejectDuplicates: true });
 
 /**
  * 目录里的一个作品，核对中文名用得上的：名字、热度、现在的中文名和别名（见 WorkNames）、核对的时间（没核对过的是 null）。

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { SearchParams } from "../core/url.ts";
 import type { TemplateInfo } from "../templates/model.ts";
 import { TemplateSet } from "../templates/model.ts";
 import { BUILT_IN_TEMPLATE_IDS } from "../templates/built-in.ts";
-import { buildUrl, changeUrl, firstParam, isFiltered, parseFilters, type SearchParams } from "./filters.ts";
+import { changeUrl, isFiltered, parseFilters } from "./filters.ts";
 
 // 这个空间能用的：自带的三个类别各用自己的模板，另有一个自己建的、不区分形态的“手办”
 const info = (id: string): TemplateInfo => ({ id, name: id, builtIn: true, hasFormat: true, fields: [], suggestedTags: [] });
@@ -10,14 +11,6 @@ const figure: TemplateInfo = { id: "figure", name: "手办", builtIn: false, has
 const templates = new TemplateSet([...BUILT_IN_TEMPLATE_IDS.map(info), figure]);
 const categories = [...BUILT_IN_TEMPLATE_IDS.map((id) => ({ id, templateId: id })), { id: "figure", templateId: "figure" }];
 const parse = (params: SearchParams) => parseFilters(params, categories, templates);
-
-describe("firstParam", () => {
-  it("同名给了几个时取第一个", () => {
-    expect(firstParam(["a", "b"])).toBe("a");
-    expect(firstParam("a")).toBe("a");
-    expect(firstParam(undefined)).toBeUndefined();
-  });
-});
 
 describe("从网址上读出筛选条件", () => {
   it("什么都没给：什么都不筛，按最近录入排，第一页", () => {
@@ -106,18 +99,6 @@ describe("从网址上读出筛选条件", () => {
 });
 
 describe("把筛选条件拼回网址", () => {
-  it("空值不写，第一页不写页码，几张同名参数挨个写", () => {
-    expect(buildUrl("/shelf", { q: "a b", page: 1, tag: "", sort: undefined })).toBe("/shelf?q=a+b");
-    expect(buildUrl("/shelf", { page: 3 })).toBe("/shelf?page=3");
-    expect(buildUrl("/shelf", { tag: ["x", "y"] })).toBe("/shelf?tag=x&tag=y");
-    expect(buildUrl("/shelf", { q: null as never })).toBe("/shelf");
-  });
-
-  it("什么都没有时光是路径；路径空着就是首页", () => {
-    expect(buildUrl("/shelf", {})).toBe("/shelf");
-    expect(buildUrl("", {})).toBe("/");
-  });
-
   it("改条件：改了的换掉（挪到最后），写 null 的删掉，没提的留着", () => {
     expect(changeUrl("/shelf", { q: "a", tag: "x" }, { q: "b", page: null })).toBe("/shelf?tag=x&q=b");
     expect(changeUrl("/shelf", { q: "a", tag: "x" }, { tag: null, sort: "title" })).toBe("/shelf?q=a&sort=title");

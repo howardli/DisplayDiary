@@ -7,6 +7,7 @@ import { areas, media, works } from "../../../db/schema.ts";
 import { mergeErrors, parseLayer } from "../../templates/validation.ts";
 import { visibleToSpace } from "../queries/sql.ts";
 import { newEditionOf, ownEditionOf, type SaveRefusal, type Saving } from "./context.ts";
+import { normalizeItemPhotos, resolveEditionCoverMediaId } from "./rules.ts";
 
 export async function validate(saving: Saving): Promise<SaveRefusal | null> {
   const { spaceId, payload, template, fieldErrors } = saving;
@@ -35,17 +36,15 @@ export async function validate(saving: Saving): Promise<SaveRefusal | null> {
   }
 
   // ---------- 照片 ----------
-  // 数字版没有照片，上传的图是版本的官方封面。
-  const digital = saving.format === "digital";
-  let photos = digital ? [] : payload.photos;
-  if (photos.length > 0 && photos.filter((photo) => photo.isCover).length !== 1) {
-    // 没指定主图，或者指定了不止一张，都用第一张
-    photos = photos.map((photo, index) => ({ ...photo, isCover: index === 0 }));
-  }
-  // 版本的封面只有数字版有，而且只有自己的版本能换：新建时按传的来，更新时也是（没传就是不要封面了）。
-  // 目录里的版本不能换封面；用的是现成的版本时，没传就保持原样
+  // 数字版没有照片，上传的图是版本的官方封面；实物版没指定主图或指定多张时默认第一张为主图（见 rules.ts）。
+  const photos = normalizeItemPhotos(payload.photos, saving.format);
+  // 版本的封面只有数字版有，而且只有自己的版本能换
   const ownEdition = newEditionOf(saving) || ownEditionOf(saving);
-  saving.coverMediaId = digital && ownEdition ? (payload.editionCoverMediaId ?? null) : undefined;
+  saving.coverMediaId = resolveEditionCoverMediaId(
+    saving.format,
+    ownEdition,
+    payload.editionCoverMediaId,
+  );
 
   const mediaIds = photos.map((photo) => photo.mediaId);
   if (saving.coverMediaId) mediaIds.push(saving.coverMediaId);

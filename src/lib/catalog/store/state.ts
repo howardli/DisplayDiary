@@ -4,6 +4,8 @@
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { editions, externalIds, media, works } from "../../../db/schema.ts";
 import type { Database } from "../../../db/types.ts";
+import { inCatalog } from "./lookup.ts";
+import { forEachBatch } from "./shared.ts";
 
 /**
  * 把这个来源里一个版本都不剩的作品从公共目录删掉（外部编号跟着级联删掉），交回删了几个。
@@ -106,6 +108,35 @@ export async function importedState(db: Database, source: string): Promise<Impor
   return state;
 }
 
+/** 公共目录里某个豆瓣来源（书、唱片）的已有条目：版本、原始资料、封面来源和热度。导入与刷新脚本共用。 */
+export interface ImportedSubject {
+  editionId: string;
+  subjectId: string;
+  raw: Record<string, unknown>;
+  coverSource: string | null;
+  popularity: number | null;
+}
+
+/** 查出公共目录里指定来源（如 douban、douban-music）的全部条目。 */
+export async function importedSubjects(
+  db: Database,
+  source: string,
+): Promise<ImportedSubject[]> {
+  return db
+    .select({
+      editionId: editions.id,
+      subjectId: externalIds.externalId,
+      raw: externalIds.raw,
+      coverSource: media.sourceUrl,
+      popularity: works.popularity,
+    })
+    .from(externalIds)
+    .innerJoin(editions, eq(externalIds.editionId, editions.id))
+    .innerJoin(works, eq(editions.workId, works.id))
+    .leftJoin(media, and(eq(media.editionId, editions.id), isNull(media.spaceId)))
+    .where(inCatalog(source));
+}
+
 /**
  * 只刷作品的热度（联想排序用的那个数）。同步时只有评分变了的作品走这里，不算“变了”，别的一个字不动。
  * ratings：作品的外部编号 → 新的热度。
@@ -115,11 +146,7 @@ export async function refreshPopularity(
   source: string,
   ratings: ReadonlyMap<string, number | null>,
 ): Promise<void> {
-  // 一条语句里的参数不能太多，分批来
-  const batch = 5000;
-  const entries = [...ratings];
-  for (let start = 0; start < entries.length; start += batch) {
-    const slice = entries.slice(start, start + batch);
+  await forEachBatch([...ratings], async (slice) => {
     const wanted = new Map(slice);
     const rows = await db
       .select({ id: works.id, externalId: externalIds.externalId })
@@ -130,12 +157,12 @@ export async function refreshPopularity(
       const popularity = wanted.get(row.externalId);
       return popularity === undefined ? [] : [{ id: row.id, popularity }];
     });
-    if (changes.length === 0) continue;
+    if (changes.length === 0) return;
     // 一条语句刷完；不经过 drizzle 的 set，更新时间不动
     await db.execute(
       sql`update works set popularity = v.popularity
           from jsonb_to_recordset(${JSON.stringify(changes)}::jsonb) as v(id uuid, popularity int)
           where works.id = v.id`,
     );
-  }
+  });
 }

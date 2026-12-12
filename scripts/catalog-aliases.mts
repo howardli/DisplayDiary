@@ -15,6 +15,7 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import type { Database } from "../src/db/types.ts";
 import { externalIds, works } from "../src/db/schema.ts";
 import {
   aliasProgress,
@@ -25,8 +26,8 @@ import {
   type AliasUpdate,
   type AliasWork,
 } from "../src/lib/catalog/aliases.ts";
+import { forEachBatch } from "../src/lib/catalog/store/shared.ts";
 import { openDb, option } from "./lib/cli.mts";
-import type { Db } from "./lib/import-works.mts";
 import { titleKey } from "../src/lib/works/title-keys.ts";
 
 const USAGE =
@@ -46,11 +47,8 @@ const aliasEntries = applyPath ? parseAliases(await readFile(applyPath, "utf8"))
 const without = withoutPath ? parseWithoutAliases(await readFile(withoutPath, "utf8")) : [];
 const writing = applyPath !== undefined || withoutPath !== undefined;
 
-// 一条语句里的参数不能太多，分批写（同 store/state.ts 的 refreshPopularity）
-const BATCH = 5000;
-
 /** 把 --apply 算出来的写进库：换成新的中文名和别名、记上核对时间。不经过 drizzle 的 set，更新时间不动。 */
-async function writeAliases(db: Db, updates: readonly AliasUpdate[]): Promise<void> {
+async function writeAliases(db: Database, updates: readonly AliasUpdate[]): Promise<void> {
   // 键要和下面 jsonb_to_recordset 里的列名对得上，所以这里用数据库里的写法
   const named = updates.flatMap((update) =>
     update.names === null
@@ -61,21 +59,21 @@ async function writeAliases(db: Db, updates: readonly AliasUpdate[]): Promise<vo
     update.names === null ? [{ id: update.workId }] : [],
   );
   await db.transaction(async (tx) => {
-    for (let start = 0; start < named.length; start += BATCH) {
+    await forEachBatch(named, async (slice) => {
       await tx.execute(
         sql`update works set chinese_name = v.chinese_name, aliases = v.aliases, aliases_checked_at = now()
-            from jsonb_to_recordset(${JSON.stringify(named.slice(start, start + BATCH))}::jsonb)
+            from jsonb_to_recordset(${JSON.stringify(slice)}::jsonb)
               as v(id uuid, chinese_name text, aliases text[])
             where works.id = v.id`,
       );
-    }
-    for (let start = 0; start < marked.length; start += BATCH) {
+    });
+    await forEachBatch(marked, async (slice) => {
       await tx.execute(
         sql`update works set aliases_checked_at = now()
-            from jsonb_to_recordset(${JSON.stringify(marked.slice(start, start + BATCH))}::jsonb) as v(id uuid)
+            from jsonb_to_recordset(${JSON.stringify(slice)}::jsonb) as v(id uuid)
             where works.id = v.id`,
       );
-    }
+    });
   });
 }
 

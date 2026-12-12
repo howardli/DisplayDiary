@@ -8,6 +8,7 @@ import { sanitizeAttributes } from "../sanitize.ts";
 import { BUILT_IN } from "../../templates/built-in.ts";
 import { FORMAT_KEY } from "../../templates/definition.ts";
 import { squash, toNumber } from "../../core/text.ts";
+import { infoLines, subjectIdFromUrl, toLargeCover } from "./subject-page.ts";
 
 /**
  * 榜单页上的一条，只有编号、书名和封面。豆列（书单）上的条目也当它用：那是 book-lists.ts 的 DoubanListItem，
@@ -50,16 +51,6 @@ const joinNames = (value: string) =>
     .filter(Boolean)
     .join("、");
 
-/** 条目地址里的编号，不是条目地址时返回 null。 */
-export function subjectIdFromUrl(url: string | null | undefined): string | null {
-  return /\/subject\/(\d+)/.exec(url ?? "")?.[1] ?? null;
-}
-
-/** 封面地址里的尺寸换成大图。别的网站的地址原样返回。 */
-export function toLargeCover(url: string | null): string | null {
-  return url?.replace(/\/view\/subject\/[^/]+\//, "/view/subject/l/") ?? null;
-}
-
 /** 榜单页，Top 250 和标签页都认。 */
 export function parseListPage(html: string): DoubanListing[] {
   const $ = cheerio.load(html);
@@ -74,20 +65,6 @@ export function parseListPage(html: string): DoubanListing[] {
     }))
     .get()
     .filter((item) => item.subjectId !== "" && item.title !== "");
-}
-
-/**
- * 条目页 #info 里的一行行。一项可能占好几行（三位作者各占一行），写法又有“作者: 张三”和“出版社: 某社”两种，
- * 标签有的在里面带着冒号：所以先把换行换成记号再取文字，一项里的多个作者不会被源码里的换行拆开。
- * 唱片的条目页也是这个结构（见 music.ts 的 subjectInfo）。
- */
-export function infoLines(html: string): string[] {
-  return cheerio
-    .load(html.replace(/<br\s*\/?>/gi, "\uE000"))("body")
-    .text()
-    .split("\uE000")
-    .map(squash)
-    .filter(Boolean);
 }
 
 /**

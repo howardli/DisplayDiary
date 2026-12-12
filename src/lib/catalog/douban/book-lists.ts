@@ -3,7 +3,7 @@
 // 这里只解析、不发请求，可以拿保存下来的页面来测。
 
 import * as cheerio from "cheerio";
-import { subjectIdFromUrl } from "./book.ts";
+import { subjectIdFromAnyUrl } from "./subject-page.ts";
 import { normalizeKey } from "../../works/title-keys.ts";
 import { squash, toNumber } from "../../core/text.ts";
 
@@ -28,18 +28,6 @@ const textOf = (html: string) => squash(cheerio.load(`<body>${html}</body>`)("bo
 /** 豆列的第 start 条开始的那一页。sort=seq 是按收录的先后，书单是按评分从高到低收的。 */
 export function doulistPageUrl(id: string, start: number): string {
   return `https://www.douban.com/doulist/${id}/?start=${start}&sort=seq&playable=0&sub_type=`;
-}
-
-/** 条目地址里的编号。豆瓣的跳转链接里地址是编码过的，先解开再找。 */
-export function subjectIdFromAnyUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  const direct = subjectIdFromUrl(url);
-  if (direct) return direct;
-  try {
-    return subjectIdFromUrl(decodeURIComponent(url));
-  } catch {
-    return null;
-  }
 }
 
 /** 清单一共有多少条，页面上写着“全部(648)”。读不出来时是 null。 */

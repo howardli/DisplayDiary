@@ -7,7 +7,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { cn } from "cn";
 import { defaultFieldLabel } from "@/lib/templates/built-in";
 import { FORMAT_FIELD, type Layer, type TemplateDef } from "@/lib/templates/definition";
-import type { FieldValue } from "@/components/item-form/fields/field-input";
+import type { FieldValue } from "@/components/item-form/fields/values";
 import type { ReactNode } from "react";
 import { editionSummary } from "@/lib/templates/values";
 import { suggestionsFor } from "@/lib/tags/suggestions";

@@ -2,7 +2,8 @@ import "server-only";
 // 按网址上的参数读出这一页的筛选条件（怎么读见 items/filters.ts 的 parseFilters），连同筛选栏要用的类别和标签。
 // 只能在服务器端使用。
 import { listCategories } from "../../categories/queries.ts";
-import { isFiltered, parseFilters, type SearchParams } from "../filters.ts";
+import type { SearchParams } from "../../core/url.ts";
+import { isFiltered, parseFilters } from "../filters.ts";
 import { listTemplates } from "../../templates/queries.ts";
 import { TemplateSet } from "../../templates/model.ts";
 import { listUsedTags } from "../../tags/queries.ts";

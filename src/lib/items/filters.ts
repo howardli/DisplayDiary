@@ -1,5 +1,7 @@
 // 把网址上的查询参数和筛选条件互相转换。服务器页面和筛选栏共用。
+// 通用的网址参数读写（SearchParams、firstParam、buildUrl）在 src/lib/core/url.ts。
 import type { CategoryInfo } from "../categories/model.ts";
+import { buildUrl, firstParam, type SearchParams } from "../core/url.ts";
 import type { TemplateSet } from "../templates/model.ts";
 import { cleanTagName } from "../tags/normalize.ts";
 import {
@@ -11,19 +13,10 @@ import {
 import { findField, isFormat } from "../templates/values.ts";
 import type { Format } from "../templates/definition.ts";
 
-export type SearchParams = Record<string, string | string[] | undefined>;
-
-// 拼网址时页码是数字，所以允许的值比 SearchParams 多一种
-export type UrlParams = Record<string, string | string[] | number | undefined | null>;
-
 const FILTER_LAYERS = ["work", "edition", "item"] as const;
 
 /** 搜索的关键词最多这么长。网址上的先截短，联想时发给服务器的也一样（见 queries/lookup.ts 的 lookupWorks）。 */
 export const QUERY_MAX = 100;
-
-/** 网址上的一个参数：同名给了几个时取第一个。 */
-export const firstParam = (value: string | string[] | undefined): string | undefined =>
-  Array.isArray(value) ? value[0] : value;
 
 /**
  * 从网址的查询参数里读出筛选条件。
@@ -92,24 +85,6 @@ export function parseFilters(
 /** 是不是在搜索或者筛选。只选了排序、翻到了别的页不算。 */
 export const isFiltered = (filters: ItemFilters): boolean =>
   Boolean(filters.q || filters.category || filters.tag || filters.format || filters.attributes.length > 0);
-
-/**
- * 把查询参数拼成网址。空值不写进去，第一页也不写页码。
- */
-export function buildUrl(basePath: string, params: UrlParams): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null) continue;
-    for (const item of [value].flat()) {
-      const text = String(item);
-      const isFirstPage = key === "page" && Number(item) === 1;
-      if (text !== "" && !isFirstPage) search.append(key, text);
-    }
-  }
-  const path = basePath || "/";
-  const text = search.toString();
-  return text ? `${path}?${text}` : path;
-}
 
 /**
  * 在现有参数上做修改，返回新的网址。

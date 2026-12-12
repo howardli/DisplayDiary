@@ -32,6 +32,14 @@ export interface StoredSubject {
   catalogEditions: number;
 }
 
+/**
+ * 作品名下有几个公共目录里的版本（子查询）。
+ * 只能配合查询构造器用：作品那一列带着表名，不会和子查询里的 editions 混淆。
+ * store/subjects.ts 和 scripts/catalog-rebuild.mts 共用。
+ */
+export const catalogEditionsCount = () =>
+  sql<number>`(select count(*)::int from ${editions} where ${editions.workId} = ${works.id} and ${editions.ownerSpaceId} is null)`;
+
 /** 目录里的这个条目，没导过时是 null。source 是条目编号的来源：douban（书）、douban-music（唱片）。 */
 export async function findSubject(
   db: Database,
@@ -48,8 +56,7 @@ export async function findSubject(
       attributes: editions.attributes,
       rowId: externalIds.id,
       raw: externalIds.raw,
-      // 只能配合查询构造器用：作品那一列要带着表名，不然和子查询里的 editions 分不清
-      catalogEditions: sql<number>`(select count(*)::int from ${editions} where ${editions.workId} = ${works.id} and ${editions.ownerSpaceId} is null)`,
+      catalogEditions: catalogEditionsCount(),
     })
     .from(externalIds)
     .innerJoin(editions, eq(externalIds.editionId, editions.id))

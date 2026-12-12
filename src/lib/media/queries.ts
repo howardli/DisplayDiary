@@ -3,12 +3,7 @@ import "server-only";
 import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { editions, media, type Media } from "../../db/schema.ts";
-
-/** 一条图片记录，连同它挂的版本属于哪个作品、归哪个空间。图片接口认分享令牌时要看（见 src/lib/shares/model.ts）。 */
-export type MediaRow = Media & {
-  editionWorkId: string | null;
-  editionOwnerId: string | null;
-};
+import type { MediaRow } from "./types.ts";
 
 export async function getMediaRow(id: string): Promise<MediaRow | undefined> {
   // 带上版本那两列只能连表，所以各列在这里列出来

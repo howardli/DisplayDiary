@@ -3,15 +3,16 @@
 // 藏品的服务器操作：保存、删除、把自己录的东西并到已有的下面。录入表单和详情页上的按钮调用。只能在服务器端使用。
 import { redirect } from "next/navigation";
 import { withSaved } from "../add/flow.ts";
-import { EXPIRED } from "../auth/model.ts";
-import { isSitePath, safeNextPath } from "../auth/safe-redirect.ts";
-import { inSpace } from "../spaces/guard.ts";
+import { isSitePath, safeNextPath } from "../core/url.ts";
+import { formInSpace, inSpace } from "../spaces/guard.ts";
 import { itemPayloadSchema } from "./payload.ts";
 import { saveItem } from "./save/index.ts";
 import { deleteItem, mergeOwnThing } from "./mutations.ts";
 
 export interface SaveState {
   error?: string;
+  // 登录状态过期了，表单底部顺便给出“去重新登录”的入口
+  expired?: true;
   // 键是“层.字段名”，比如 edition.platform
   fieldErrors?: Record<string, string>;
 }
@@ -22,7 +23,7 @@ export async function saveItemAction(
   _previous: SaveState,
   formData: FormData,
 ): Promise<SaveState> {
-  return inSpace(async (spaceId) => {
+  return formInSpace(async (spaceId) => {
     let payload: unknown;
     try {
       payload = JSON.parse(String(formData.get("payload")));
@@ -47,7 +48,7 @@ export async function saveItemAction(
 
     // 保存时系统替人做了什么（用的是已有的版本），到详情页上说一声
     redirect(result.note ? `/items/${result.id}?note=${result.note}` : `/items/${result.id}`);
-  }, { error: `${EXPIRED}后再保存` });
+  }, "后再保存");
 }
 
 /**
@@ -68,6 +69,7 @@ export interface MergeState {
   // 并过去了：说一声并到了哪一样下面
   merged?: string;
   error?: string;
+  expired?: true;
 }
 
 /**
@@ -78,12 +80,12 @@ export async function mergeThingAction(
   _previous: MergeState,
   formData: FormData,
 ): Promise<MergeState> {
-  return inSpace(async (spaceId) => {
+  return formInSpace(async (spaceId) => {
     const result = await mergeOwnThing(
       spaceId,
       String(formData.get("own") ?? ""),
       String(formData.get("target") ?? ""),
     );
     return result.ok ? { merged: `并过去了：现在挂在《${result.title}》下面。` } : { error: result.error };
-  }, { error: `${EXPIRED}后再试` });
+  }, "后再试");
 }

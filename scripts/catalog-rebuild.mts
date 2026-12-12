@@ -14,6 +14,7 @@
 // 可以重复运行：套过一遍以后再跑，什么都不会变。
 import { eq, sql } from "drizzle-orm";
 import { editions, externalIds, works } from "../src/db/schema.ts";
+import type { Database, DbExecutor } from "../src/db/types.ts";
 import {
   bookWork,
   describeChange,
@@ -28,8 +29,8 @@ import {
 } from "../src/lib/catalog/rebuild.ts";
 import { openDb } from "./lib/cli.mts";
 import { inCatalog } from "../src/lib/catalog/store/lookup.ts";
-import type { Db } from "./lib/import-works.mts";
-import { retitleItems } from "../src/lib/catalog/store/shared.ts";
+import { forEachBatch, retitleItems } from "../src/lib/catalog/store/shared.ts";
+import { catalogEditionsCount } from "../src/lib/catalog/store/subjects.ts";
 import { textOf } from "../src/lib/catalog/raw.ts";
 
 const USAGE = "用法：npm run catalog:rebuild [-- --apply]     不带 --apply 是只看会改什么，什么都不动";
@@ -40,8 +41,6 @@ if (process.argv.slice(2).some((arg) => arg !== "--apply")) {
   process.exit(1);
 }
 
-// 一条语句里的参数不能太多，分批写（同 catalog-aliases.mts）
-const BATCH = 5000;
 // 报改动时最多列这么多条
 const SAMPLES = 15;
 
@@ -65,7 +64,7 @@ interface SubjectRow {
 }
 
 /** 目录里的书和唱片的条目。只看公共目录里的版本和公共目录里的作品。 */
-async function loadSubjects(db: Db): Promise<SubjectRow[]> {
+async function loadSubjects(db: Database): Promise<SubjectRow[]> {
   const rows = await db
     .select({
       editionId: editions.id,
@@ -74,8 +73,7 @@ async function loadSubjects(db: Db): Promise<SubjectRow[]> {
       subjectId: externalIds.externalId,
       raw: externalIds.raw,
       attributes: editions.attributes,
-      // 只能配合查询构造器用：作品那一列要带着表名，不然和子查询里的 editions 分不清
-      catalogEditions: sql<number>`(select count(*)::int from ${editions} where ${editions.workId} = ${works.id} and ${editions.ownerSpaceId} is null)`,
+      catalogEditions: catalogEditionsCount(),
       workId: works.id,
       title: works.title,
       workAttributes: works.attributes,
@@ -119,22 +117,22 @@ const following = (row: SubjectRow): WorkState | undefined =>
 
 /** 版本的资料整份换掉，只动公共目录里的版本。 */
 async function writeEditions(
-  tx: Db,
+  tx: DbExecutor,
   rows: { id: string; attributes: Record<string, unknown> }[],
 ): Promise<void> {
-  for (let start = 0; start < rows.length; start += BATCH) {
+  await forEachBatch(rows, async (slice) => {
     await tx.execute(
       sql`update editions set attributes = v.attributes
-          from jsonb_to_recordset(${JSON.stringify(rows.slice(start, start + BATCH))}::jsonb)
+          from jsonb_to_recordset(${JSON.stringify(slice)}::jsonb)
             as v(id uuid, attributes jsonb)
           where editions.id = v.id and editions.owner_space_id is null`,
     );
-  }
+  });
 }
 
 /** 把算出来的改动写进库。一个事务：要么全写进去，要么一条都不写。 */
 async function writeAll(
-  db: Db,
+  db: Database,
   music: MusicPlan[],
   bindings: BindingPlan[],
   workPlans: WorkPlan[],
@@ -147,14 +145,14 @@ async function writeAll(
     ]);
     // 唱片的原始资料
     const rawRows = music.map((plan) => ({ id: plan.rowId, raw: plan.next.raw }));
-    for (let start = 0; start < rawRows.length; start += BATCH) {
+    await forEachBatch(rawRows, async (slice) => {
       await tx.execute(
         sql`update external_ids set raw = v.raw
-            from jsonb_to_recordset(${JSON.stringify(rawRows.slice(start, start + BATCH))}::jsonb)
+            from jsonb_to_recordset(${JSON.stringify(slice)}::jsonb)
               as v(id uuid, raw jsonb)
             where external_ids.id = v.id`,
       );
-    }
+    });
     // 作品跟着条目换：只写变了的那几项。标题变了的，名下藏品的展示标题跟着换
     for (const plan of workPlans) {
       await tx.update(works).set(plan.set).where(eq(works.id, plan.workId));

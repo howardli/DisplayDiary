@@ -1,45 +1,26 @@
 "use client";
 
-// 录入表单的状态和操作：表单内容、类别和模板的清单、“更多信息”开没开、提交的结果，
-// 以及换类别、选版本、换到别的版本上这些会牵动多处内容的操作（怎么变见 form-transitions.ts）。
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useActionState } from "react";
+// 录入表单的状态与生命周期：表单内容、类别和模板清单、“更多信息”开合、提交结果与卸载重置。
+// 牵动多处状态的操作（换类别、选版本、换版本等）在同目录 use-form-actions.ts。
+import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { photoParam } from "@/lib/add/flow";
 import { addHref } from "@/lib/areas/links";
-import {
-  categoryForTemplate,
-  FREE_CATEGORY_ID,
-  type CategoryInfo,
-} from "@/lib/categories/model";
+import type { CategoryInfo } from "@/lib/categories/model";
 import type { SaveState } from "@/lib/items/actions";
-import type { EditionLookup, WorkLookup } from "@/lib/items/types";
-import { TemplateSet, type TemplateInfo } from "@/lib/templates/model";
 import { FREE_TEMPLATE } from "@/lib/templates/built-in";
-import type { Format, Layer, TemplateDef } from "@/lib/templates/definition";
-import type { FieldValue } from "@/components/item-form/fields/field-input";
-import { filledDates, filledDetails, layoutOf, outsideErrorKeys, type FormLayout } from "./form-layout";
-import {
-  afterCategoryChange,
-  anotherPicked,
-  baseChosen,
-  choosingWhileEditing,
-  editionPicked,
-  editionPickedWhileEditing,
-  formatChosen,
-  newStarted,
-  ownVersionStarted,
-  switchStarted,
-  titleChanged,
-  versionRepointed,
-  workPicked,
-} from "./form-transitions";
-import {
-  toFormState,
-  type EditionBase,
-  type FormInitial,
-  type FormState,
-} from "./form-state";
+import type { Layer, TemplateDef } from "@/lib/templates/definition";
+import { TemplateSet, type TemplateInfo } from "@/lib/templates/model";
+import type { FieldValue } from "@/components/item-form/fields/values";
 import type { PhotoDraft } from "@/components/item-form/photo/photo-draft";
+import {
+  filledDates,
+  filledDetails,
+  layoutOf,
+  outsideErrorKeys,
+  type FormLayout,
+} from "./form-layout";
+import { toFormState, type FormInitial, type FormState } from "./form-state";
+import { useFormActions, type FormActions } from "./use-form-actions";
 
 export type ItemFormAction = (state: SaveState, formData: FormData) => Promise<SaveState>;
 
@@ -78,137 +59,6 @@ export interface ItemFormUi extends FormActions {
   setCoverKey: (coverKey: string | null) => void;
   // 表单开始提交了：提交完页面藏起来时要把表单清干净
   markSubmitted: () => void;
-}
-
-/** 表单上几种会牵动多处内容的操作，怎么变见 form-transitions.ts。 */
-interface FormActions {
-  /** 换类别。null 是自由添加。 */
-  changeCategory: (target: CategoryInfo | null) => void;
-  // 在“形态”里选了一个。选中的目录版本没带形态时，选了就是照着它填一个自己的版本
-  chooseFormat: (next: Format) => void;
-  pickEdition: (edition: EditionLookup) => void;
-  pickWork: (work: WorkLookup) => void;
-  // 在选中的作品下自己填一个新版本；bases 是名下能照着填的版本
-  newVersion: (bases?: EditionBase[]) => void;
-  // 照着哪一个填：底子的资料预填进来，改哪儿留哪儿
-  chooseBase: (baseId: string) => void;
-  // “换一个版本”：有好几个版本时回到挑版本那一步；只有一个时，就是照着它填一个新的
-  pickAnother: () => void;
-  // 编辑时的“换成别的版本”：回到挑版本那一步。不换了就 keepVersion
-  swapVersion: () => void;
-  keepVersion: () => void;
-  // 编辑时换到了别的版本上：藏品改挂着它
-  repoint: (edition: EditionLookup) => void;
-  // 改了标题：在已有的东西下填着的时候改回“新建”；编辑时就是改名
-  changeTitle: (title: string) => void;
-  // 点了联想底下的“新建《标题》”：名字就是它，其余的自己填
-  createNew: (title: string) => void;
-}
-
-function useFormActions({
-  form,
-  template,
-  selected,
-  list,
-  templateSet,
-  set,
-  setForm,
-}: {
-  form: FormState;
-  template: TemplateDef;
-  selected: CategoryInfo | undefined;
-  list: CategoryInfo[];
-  templateSet: TemplateSet;
-  set: (patch: Partial<FormState>) => void;
-  setForm: (update: (previous: FormState) => FormState) => void;
-}): FormActions {
-  const editing = form.id !== undefined;
-  // 编辑时回到挑版本那一步之前的样子：不换了就原样回来（见 swapVersion、pickWork）
-  const beforeSwap = useRef<FormState | null>(null);
-  // 编辑时这件东西还没挂着作品：自由添加的正要改成书、唱片、游戏。也能从联想里选一个挂上去
-  const attaching = (state: FormState) => state.id !== undefined && state.workId === undefined;
-
-  const changeCategory = (target: CategoryInfo | null) => {
-    const id = target?.id ?? FREE_CATEGORY_ID;
-    if (id === form.category) return;
-    // 刚新建的类别还没进清单，所以模板跟着类别一起传进来
-    const next = templateSet.def(target?.templateId) ?? FREE_TEMPLATE;
-
-    // 编辑时在用同一个模板的类别之间换，作品和版本都还能用，只改类别就行
-    if (editing && target && selected?.templateId === target.templateId) {
-      set({ category: id });
-      return;
-    }
-    setForm(() => afterCategoryChange(form, id, next));
-  };
-
-  const chooseFormat = (next: Format) => setForm(() => formatChosen(form, template, next));
-
-  /**
-   * 选用一个现成的版本：作品和版本的信息都从它那里来，照片重新开始。
-   * 它是另一类标品时，先换成它那个模板的类别：自由添加时贴了一个豆瓣链接，或者在“书籍”里贴了一张唱片的。
-   * 从联想里点出来的不会是另一类，那里只列当前类别的作品。
-   * 编辑一件还没挂着作品的东西（自由添加的改成书、唱片、游戏）时，是把它改挂到这个版本上，见 editionPickedWhileEditing。
-   */
-  const pickEdition = (edition: EditionLookup) => {
-    if (edition.templateId !== selected?.templateId) {
-      const target = categoryForTemplate(list, edition.templateId);
-      if (target) changeCategory(target);
-    }
-    // 换类别那一步排在前面，这里拿到的是换完以后的状态
-    setForm((previous) =>
-      attaching(previous)
-        ? editionPickedWhileEditing(previous, edition)
-        : { ...previous, ...editionPicked(edition) },
-    );
-  };
-
-  // 选中了一个作品：它有好几个版本时先挑是哪一个，只有一个就在它下面新增（见 workPicked）
-  const pickWork = (work: WorkLookup) => {
-    if (attaching(form)) {
-      // 记下现在的样子：挑版本那一步的“不换了”回到还没选的时候
-      beforeSwap.current = form;
-      setForm(() => choosingWhileEditing(form, work));
-      return;
-    }
-    set(workPicked(work, form));
-  };
-
-  // 挑版本的那一步点了“自己填”：它读到的版本清单带过来，都是能照着填的
-  const newVersion = (bases: EditionBase[] = []) => set(ownVersionStarted(form, template, bases));
-  const chooseBase = (baseId: string) => setForm(() => baseChosen(form, baseId));
-  const pickAnother = () => setForm(() => anotherPicked(form, template));
-
-  // 编辑时的“换成别的版本”：记下现在的样子，回到挑版本那一步。不换了就原样回来
-  const swapVersion = () => {
-    beforeSwap.current = form;
-    setForm(() => switchStarted(form));
-  };
-  const keepVersion = () => {
-    if (beforeSwap.current) setForm(() => beforeSwap.current!);
-    beforeSwap.current = null;
-  };
-  const repoint = (edition: EditionLookup) => {
-    beforeSwap.current = null;
-    setForm(() => versionRepointed(form, edition));
-  };
-  const changeTitle = (title: string) => setForm(() => titleChanged(form, title));
-  const createNew = (title: string) => setForm(() => newStarted(form, title));
-
-  return {
-    changeCategory,
-    chooseFormat,
-    pickEdition,
-    pickWork,
-    newVersion,
-    chooseBase,
-    pickAnother,
-    swapVersion,
-    keepVersion,
-    repoint,
-    changeTitle,
-    createNew,
-  };
 }
 
 export function useItemForm(

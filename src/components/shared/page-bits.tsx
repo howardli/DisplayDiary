@@ -4,7 +4,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
 import { planRow, SLOT } from "@/lib/images/layout";
-import { buildUrl, type SearchParams } from "@/lib/items/filters";
+import { buildUrl, type SearchParams } from "@/lib/core/url";
 import { TileGrid } from "./card-layouts";
 
 export function Pagination({

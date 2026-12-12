@@ -17,12 +17,13 @@ import { listAreas, requireEntryBox } from "@/lib/areas/queries";
 import { categoryForTemplate, FREE_CATEGORY_ID } from "@/lib/categories/model";
 import { listAllCategories } from "@/lib/categories/queries";
 import { listTemplates } from "@/lib/templates/queries";
-import { firstParam, type SearchParams } from "@/lib/items/filters";
+import { firstParam, type SearchParams } from "@/lib/core/url";
 import { findPendingUploads } from "@/lib/media/queries";
 import { deleteOrphanMedia } from "@/lib/media/mutations";
 import { requestSpace } from "@/lib/spaces/guard";
 import { listUsedTags } from "@/lib/tags/queries";
-import { getEditionForForm, getWorkForForm, lookupWorkEditions } from "@/lib/items/queries/lookup";
+import { getWorkForForm } from "@/lib/items/queries/lookup";
+import { getEditionForForm, lookupWorkEditions } from "@/lib/items/queries/lookup-editions";
 import { initialFromEdition, initialFromWork } from "@/components/item-form/form-initial";
 
 export const metadata: Metadata = {

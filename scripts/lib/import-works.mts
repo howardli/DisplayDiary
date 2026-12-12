@@ -1,24 +1,21 @@
 // 把一串条目逐个写进公共目录，每导一个报一声，最后报总数。导入脚本共用。
 
+import type { Database } from "../../src/db/types.ts";
 import { BlockedError } from "../../src/lib/catalog/douban/block.ts";
 import { pauseBetweenCovers } from "./douban-page.mts";
 import { CoverRefusedError } from "../../src/lib/catalog/store/covers.ts";
-import { importEdition } from "../../src/lib/catalog/store/editions.ts";
 import type { ImportOutcome, ImportOptions } from "../../src/lib/catalog/store/types.ts";
 
 // 图片服务器连着拒绝这么多张封面，就当它开始限制这台机器了，停下来
 export const MAX_REFUSED_IN_A_ROW = 3;
-// 被图片服务器拦了、又接着下时，歇这么久
-export const BLOCKED_WAIT_MS = 2 * 60 * 60 * 1000;
+// 被拦了之后最多歇几回（一回两个小时，见 src/lib/catalog/douban/throttle.ts），超了就停，下次运行再接着
+export const MAX_WAITS = 3;
 
 /** 连着被拒了这么多张封面时抛的错：停下来，别一张接一张地再去要。last 是最后被拒的那张封面的地址。 */
 export const coverServerLimited = (last: string): BlockedError =>
   new BlockedError(
     `图片服务器连着拒绝了 ${MAX_REFUSED_IN_A_ROW} 张封面（最后一张：${last}），看起来是被限制访问了。`,
   );
-
-// 和 scripts/lib/cli.mts 里 openDb 给回来的连接是同一个类型，这里只用到传进去这一步
-export type Db = Parameters<typeof importEdition>[0];
 
 export interface Tally {
   created: number;
@@ -47,9 +44,9 @@ interface ImportBehavior<I> {
  * importOne 负责把一条写进目录，比如 importMusic、importEdition。
  */
 export async function importWorks<I extends { coverUrl: string | null }>(
-  db: Db,
+  db: Database,
   entries: I[],
-  importOne: (db: Db, input: I, options: ImportOptions) => Promise<ImportOutcome>,
+  importOne: (db: Database, input: I, options: ImportOptions) => Promise<ImportOutcome>,
   options: ImportOptions,
   limit = 0,
   behavior: ImportBehavior<I> = {},

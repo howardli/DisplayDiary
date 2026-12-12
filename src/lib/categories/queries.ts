@@ -1,7 +1,8 @@
 import "server-only";
 // 类别的查询：录入时能选的类别，每个类别用一个模板。新建、改名、删除这些改动在 mutations.ts。只能在服务器端使用。
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { cache } from "react";
+import { visibleOwner } from "../../db/helpers.ts";
 import { db } from "../../db/index.ts";
 import { categories } from "../../db/schema.ts";
 import { sortCategories, type CategoryInfo } from "./model.ts";
@@ -36,7 +37,7 @@ export const toInfo = (row: Row): CategoryInfo => ({
 
 // 内置的类别谁都能用；自己建的只有自己的空间能用。
 export const visibleToSpace = (spaceId: string) =>
-  or(isNull(categories.ownerSpaceId), eq(categories.ownerSpaceId, spaceId));
+  visibleOwner(categories.ownerSpaceId, spaceId);
 
 export async function load(spaceId: string, includeHidden: boolean): Promise<Row[]> {
   const rows = await db

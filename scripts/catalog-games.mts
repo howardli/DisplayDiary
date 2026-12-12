@@ -50,7 +50,7 @@ import { SOURCE, type LaunchBoxEntry } from "../src/lib/catalog/launchbox/metada
 import { openDb, openImportLock, option } from "./lib/cli.mts";
 import { BlockedError } from "../src/lib/catalog/douban/block.ts";
 import { reportBlocked } from "./lib/douban-page.mts";
-import { tallyLine } from "./lib/import-works.mts";
+import { tallyLine, type Tally } from "./lib/import-works.mts";
 import {
   DEFAULT_UNCOVERED,
   DEFAULT_XML,
@@ -64,7 +64,6 @@ import {
   readGames,
   readNames,
   readPlatforms,
-  type SyncRun,
 } from "./lib/launchbox.mts";
 import { titleKey } from "../src/lib/works/title-keys.ts";
 import { importedState } from "../src/lib/catalog/store/state.ts";
@@ -132,8 +131,8 @@ if (!refresh && !full && choosing.length === 0 && !file.endsWith(".json")) {
 
 const { db, close } = openDb();
 const started = Date.now();
-// 这次同步，写到了哪儿记在它的 tally 上。预演、或者还没开始写就被拦下来时那里是空的，最后只报用时
-let sync: SyncRun | undefined;
+// 这次同步写了多少。预演、或者还没开始写就被拦下来时是 undefined，最后只报用时
+let tally: Tally | undefined;
 
 /** 读数据、挑条目、比对、写入。比对和写入在 lib/launchbox.mts 的 applySync 里，这里管的是挑哪些。 */
 async function importGames(): Promise<void> {
@@ -200,7 +199,7 @@ async function importGames(): Promise<void> {
   const gone = full || refresh ? goneCount(imported, picked) : 0;
 
   // 比对和写入在 applySync 里：没下到封面的版本留在目录里，记在 uncoveredPath 里隔几天再试
-  const run: SyncRun = {
+  await applySync({
     db,
     editions,
     known,
@@ -210,11 +209,10 @@ async function importGames(): Promise<void> {
     limit,
     keepGoing,
     uncoveredPath,
-    coverless: [],
-    tally: undefined,
-  };
-  sync = run;
-  await applySync(run);
+    onProgress: (next) => {
+      tally = next;
+    },
+  });
 }
 
 try {
@@ -238,8 +236,8 @@ try {
 } finally {
   const seconds = Math.round((Date.now() - started) / 1000);
   console.log(
-    sync?.tally
-      ? `${tallyLine(sync.tally, "个版本", skipCover)}，用时 ${seconds} 秒。`
+    tally
+      ? `${tallyLine(tally, "个版本", skipCover)}，用时 ${seconds} 秒。`
       : `用时 ${seconds} 秒。`,
   );
   await close();
