@@ -298,7 +298,7 @@ async function run(locked: boolean): Promise<void> {
     console.log("这份文件里没有 Platforms.xml，全量只按平台名认 Windows 和 Mac。");
   }
   const picked = pickFull(all, imported, categories);
-  const editions = catalogEditions(picked, all, known, categories);
+  const editions = catalogEditions(picked, all, known);
   console.log(
     `全量 ${picked.length} 个条目：${countWorks(picked)} 个作品、${editions.length} 个版本。`,
   );

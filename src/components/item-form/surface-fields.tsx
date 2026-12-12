@@ -34,8 +34,8 @@ export function SurfaceFields({
   return (
     <FieldGrid className="motion-safe:rise-in">
       <FieldInputs layer="work" fields={required.work} values={form.work} errorFor={errorFor} setLayer={setLayer} />
-      {formatOnSurface && formatField}
       <FieldInputs layer="edition" fields={required.edition} values={form.edition} errorFor={errorFor} setLayer={setLayer} />
+      {formatOnSurface && formatField}
       <FieldInputs layer="item" fields={required.item} values={form.item} errorFor={errorFor} setLayer={setLayer} />
     </FieldGrid>
   );

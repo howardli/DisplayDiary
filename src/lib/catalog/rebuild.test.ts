@@ -33,17 +33,15 @@ const imported: MusicState = {
 };
 
 describe("唱片按现在的规则重算", () => {
-  it("流派挪回说明，版本层补上形态、媒体格式、发行日期", () => {
+  it("流派挪回说明，版本层补上媒体格式、发行日期", () => {
     const plan = planMusic(imported)!;
     expect(plan.changes.map((change) => change.field)).toEqual([
       "raw.descriptors",
       "raw.genre",
-      "edition.format",
       "edition.mediaFormat",
       "edition.releaseDate",
     ]);
     expect(plan.next.attributes).toEqual({
-      format: "physical",
       mediaFormat: "cd",
       releaseDate: "2001-09-14",
     });
@@ -96,14 +94,13 @@ describe("作品跟着条目重算", () => {
 
   it("唱片的版本重算时，它的作品也换成条目上写的：标题、艺术家、专辑类型、首发年份、流派", () => {
     const plan = planMusic({ ...imported, work })!;
-    expect(plan.changes.slice(0, 5).map((change) => change.field)).toEqual([
+    expect(plan.changes.slice(0, 4).map((change) => change.field)).toEqual([
       "raw.descriptors",
       "raw.genre",
-      "edition.format",
       "edition.mediaFormat",
       "edition.releaseDate",
     ]);
-    expect(plan.changes.slice(5)).toEqual(artistChanges);
+    expect(plan.changes.slice(4)).toEqual(artistChanges);
     expect(plan.next.work).toEqual({
       workId: "w1",
       changes: artistChanges.map(({ field, ...change }) => ({ ...change, field: field.slice("work.".length) })),
@@ -148,7 +145,6 @@ describe("作品跟着条目重算", () => {
     expect(plan.changes.map((change) => change.field)).toEqual([
       "raw.descriptors",
       "raw.genre",
-      "edition.format",
       "edition.mediaFormat",
       "edition.releaseDate",
     ]);

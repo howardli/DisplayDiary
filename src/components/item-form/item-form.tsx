@@ -90,8 +90,7 @@ export function ItemForm({
     <FormatField
       template={template}
       layout={layout}
-      form={form}
-      error={ui.errorFor("edition.format")}
+      error={ui.errorFor("item.format")}
       chooseFormat={ui.chooseFormat}
     />
   );
@@ -168,10 +167,7 @@ export function ItemForm({
       <SaveBar
         choosing={choosing}
         pickFirst={layout.pickFirst}
-        uploading={
-          form.photos.some((photo) => photo.status === "uploading") ||
-          form.editionCover?.status === "uploading"
-        }
+        uploading={form.photos.some((photo) => photo.status === "uploading")}
         hasFieldErrors={Object.keys(result.fieldErrors ?? {}).length > 0}
         continueHref={continueHref}
         continueLabel={continueLabel}

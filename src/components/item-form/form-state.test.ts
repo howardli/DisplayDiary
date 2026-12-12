@@ -131,6 +131,17 @@ describe("提交的内容里带哪个编号", () => {
     expect(payload.editionId).toBeUndefined();
   });
 
+  it("编辑时点“没有我这一版，自己填”进入 underWork：保留藏品编号 id、带作品编号 workId、不带版本编号", () => {
+    const payload = buildPayload(
+      { ...choosing, mode: "underWork", id: "item-1", editionId: undefined },
+      BUILT_IN.game,
+    );
+
+    expect(payload.id).toBe("item-1");
+    expect(payload.workId).toBe("work-1");
+    expect(payload.editionId).toBeUndefined();
+  });
+
   it("编辑时也带版本的编号：和原来的一样就是没换，不一样就是换到了别的版本上", () => {
     const payload = buildPayload(
       { ...choosing, mode: "edit", id: "item-1", editionId: "edition-2" },
@@ -142,16 +153,19 @@ describe("提交的内容里带哪个编号", () => {
     expect(payload.workId).toBeUndefined();
   });
 
-  it("关联只在新建和编辑时带清单：挑版本、在已有的作品下填版本、选现成的版本时都不带，服务器就不动它", () => {
+  it("关联只在新建和编辑自己录的作品时带清单：挑版本、在已有的作品下填版本、选现成的版本、编辑目录作品时都不带", () => {
     const relations = [{ type: "sequel_of" as const, toWorkId: "work-2", toWorkTitle: "前作" }];
     expect(buildPayload({ ...choosing, relations }, BUILT_IN.game).relations).toBeUndefined();
     expect(buildPayload({ ...choosing, mode: "underWork", relations }, BUILT_IN.game).relations).toBeUndefined();
     expect(
       buildPayload({ ...choosing, mode: "existing", editionId: "edition-1", relations }, BUILT_IN.game).relations,
     ).toBeUndefined();
-    expect(buildPayload({ ...choosing, mode: "edit", relations }, BUILT_IN.game).relations).toEqual([
-      { type: "sequel_of", toWorkId: "work-2" },
-    ]);
+    expect(
+      buildPayload({ ...choosing, mode: "edit", workSource: "catalog", relations }, BUILT_IN.game).relations,
+    ).toBeUndefined();
+    expect(
+      buildPayload({ ...choosing, mode: "edit", workSource: "own", relations }, BUILT_IN.game).relations,
+    ).toEqual([{ type: "sequel_of", toWorkId: "work-2" }]);
     expect(buildPayload({ ...emptyState("game", BUILT_IN.game), relations }, BUILT_IN.game).relations).toEqual([
       { type: "sequel_of", toWorkId: "work-2" },
     ]);
@@ -179,17 +193,16 @@ describe("自己填版本时能照着填的底子", () => {
     itemCount: 0,
     latestItemId: null,
     coverMediaId: null,
-    ownCoverMediaId: null,
     siblings: 2,
     workCoverMediaId: null,
     workSource: "catalog",
   });
 
   it("一个可以选的版本当底子：只取编号、来源和它自己的资料", () => {
-    expect(baseOf(suggestion("edition-1", "catalog", { format: "physical", platform: ["ps5"] }))).toEqual({
+    expect(baseOf(suggestion("edition-1", "catalog", { platform: ["ps5"] }))).toEqual({
       editionId: "edition-1",
       source: "catalog",
-      attributes: { format: "physical", platform: ["ps5"] },
+      attributes: { platform: ["ps5"] },
     });
   });
 
@@ -209,7 +222,6 @@ describe("自己填版本时能照着填的底子", () => {
 });
 
 describe("表单一打开时的形态", () => {
-  // 从文件导入、没带说明的唱片版本：什么都不填
   const album: FormInitial = {
     category: "music",
     mode: "existing",
@@ -226,21 +238,22 @@ describe("表单一打开时的形态", () => {
     common: {},
   };
 
-  it("选用没带形态的现成版本时不替它选：空着，由录入的人决定", () => {
-    expect(toFormState(album, BUILT_IN.music).edition).toEqual({});
-  });
-
-  it("现成的版本自己带着形态，照它的来", () => {
-    const digital = { ...album, edition: { format: "digital" } };
-    expect(toFormState(digital, BUILT_IN.music).edition).toEqual({ format: "digital" });
-  });
-
-  it("自己填版本时（新建，或者在已有作品下新增）默认先选实体", () => {
+  it("形态记在藏品层：新录（新建、选用目录版本、作品下新增）默认先选实体，随时可换", () => {
+    expect(toFormState(album, BUILT_IN.music).item).toEqual({ format: "physical" });
     const fresh = { ...album, mode: "new" as const, editionId: undefined, workId: undefined };
-    expect(toFormState(fresh, BUILT_IN.music).edition).toEqual({ format: "physical" });
-    expect(toFormState({ ...fresh, mode: "underWork" }, BUILT_IN.music).edition).toEqual({
+    expect(toFormState(fresh, BUILT_IN.music).item).toEqual({ format: "physical" });
+    expect(toFormState({ ...fresh, mode: "underWork" }, BUILT_IN.music).item).toEqual({
       format: "physical",
     });
+  });
+
+  it("编辑时按藏品已存的形态来，不替它覆盖", () => {
+    expect(
+      toFormState({ ...album, id: "item-1", mode: "edit", item: { format: "digital" } }, BUILT_IN.music).item,
+    ).toEqual({ format: "digital" });
+    expect(
+      toFormState({ ...album, id: "item-1", mode: "edit", item: {} }, BUILT_IN.music).item,
+    ).toEqual({});
   });
 });
 
@@ -248,7 +261,7 @@ describe("提交的日期照选的原样交上去", () => {
   const game: FormState = {
     ...emptyState("game", BUILT_IN.game),
     title: "塞尔达传说 王国之泪",
-    edition: { format: "physical", platform: ["switch"], releaseDate: "2017" },
+    edition: { platform: ["switch"], releaseDate: "2017" },
     common: { ...emptyState("game").common, acquiredAt: "2023-05" },
   };
 

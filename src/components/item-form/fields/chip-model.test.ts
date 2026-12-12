@@ -45,9 +45,16 @@ describe("多选过滤与自定义项", () => {
     { value: "ps5", label: "PlayStation 5" },
   ];
 
-  it("支持大小写不敏感匹配和自定义项判断", () => {
+  it("支持大小写不敏感匹配和自定义项判断，并把已选自定义项补进列表以便取消勾选", () => {
     expect(matchingOptions(options, "switch")).toEqual([options[0]]);
     expect(matchingOptions(options, "")).toEqual(options);
+    expect(matchingOptions(options, "", ["Steam Deck", "switch"])).toEqual([
+      { value: "Steam Deck", label: "Steam Deck" },
+      ...options,
+    ]);
+    expect(matchingOptions(options, "deck", ["Steam Deck", "switch"])).toEqual([
+      { value: "Steam Deck", label: "Steam Deck" },
+    ]);
     expect(canAddCustomOption(true, ["switch"], "Steam Deck")).toBe(true);
     expect(canAddCustomOption(true, ["Steam Deck"], "Steam Deck")).toBe(false);
     expect(canAddCustomOption(false, [], "Steam Deck")).toBe(false);

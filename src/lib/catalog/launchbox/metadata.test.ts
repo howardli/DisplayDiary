@@ -261,18 +261,18 @@ describe("整理成版本", () => {
     expect(editions.map((edition) => edition.coverUrl)).toEqual([`${IMAGE_URL}/na.jpg`, null]);
   });
 
-  it("版本带着平台、发行商、发行日期，Steam 的编号放进商店标识；主机上的记实体，电脑上的分不出盒装还是数字版，不替它选；不分地区", () => {
+  it("版本带着平台、发行商、发行日期，Steam 的编号放进商店标识；公共目录不分实体和数字，也不分地区", () => {
     const [computer, playstation] = toEditions(gta, "13353");
 
-    // Windows 的条目带着 Steam 的编号，可它分不出是零售的盒装还是数字版：形态留给录入的人选
     expect(computer.attributes).toEqual({
       platform: ["pc"],
       publisher: "Rockstar Games",
       releaseDate: "2015-04-14",
       storeId: "271590",
     });
-    // 一张封面都没有的条目也给一个版本，只是没有封面，这个平台照样能选
-    expect(playstation.attributes).toEqual({ [FORMAT_KEY]: "physical", platform: ["ps5"] });
+    // 一张封面都没有的条目也给一个版本，只是没有封面，这个平台照样能选；所有平台都不写形态
+    expect(playstation.attributes).toEqual({ platform: ["ps5"] });
+    expect(playstation.attributes).not.toHaveProperty(FORMAT_KEY);
   });
 
   it("作品的开发商取评分数最多的那个条目，发行商是每个版本自己的；每个版本都带着同一个作品", () => {
@@ -368,18 +368,11 @@ describe("整理成版本", () => {
     expect(workTitle([entry({ name: "Pac-Man" })])).toBe("Pac-Man");
   });
 
-  it("电脑上的条目不写形态：按名字认的 Windows 和 Mac，加上 Platforms.xml 里类别是电脑的别的平台（由调用方传进来）", () => {
+  it("公共目录不分实体和数字：电脑和主机平台上的版本都不写形态", () => {
     const [windows] = toEditions([entry({ platform: "Windows" })], "1");
     expect(windows.attributes).not.toHaveProperty(FORMAT_KEY);
-    const [c64] = toEditions([entry({ platform: "Commodore 64" })], "1", new Set(["Commodore 64"]));
-    expect(c64.attributes).not.toHaveProperty(FORMAT_KEY);
-    // 不在电脑里的主机照旧记实体
-    const [switchVersion] = toEditions(
-      [entry({ platform: "Nintendo Switch" })],
-      "1",
-      new Set(["Commodore 64"]),
-    );
-    expect(switchVersion.attributes[FORMAT_KEY]).toBe("physical");
+    const [switchVersion] = toEditions([entry({ platform: "Nintendo Switch" })], "1");
+    expect(switchVersion.attributes).not.toHaveProperty(FORMAT_KEY);
   });
 
   it("每个版本带着同一个作品；中文名、别名不在来源的数据里，作品上没有它们（见 catalog:aliases --apply）", () => {

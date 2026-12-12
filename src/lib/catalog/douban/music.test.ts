@@ -13,7 +13,6 @@ import {
 import { normalizeDate } from "../../core/partial-date.ts";
 import { BUILT_IN } from "../../templates/built-in.ts";
 import {
-  musicFormat,
   musicFromRaw,
   musicMediaFormat,
   toMusicEdition,
@@ -685,9 +684,8 @@ describe("唱片的版本层", () => {
     tags: [],
   };
 
-  it("说明里的介质换成媒体格式，发行日期写成规范的写法，形态跟着介质走", () => {
+  it("说明里的介质换成媒体格式，发行日期写成规范的写法", () => {
     expect(toMusicEdition(album)).toEqual({
-      format: "physical",
       mediaFormat: "cd",
       releaseDate: "2001-09-14",
     });
@@ -699,9 +697,8 @@ describe("唱片的版本层", () => {
     });
   });
 
-  it("介质和形态：黑胶、磁带、SACD、12 寸和 7 寸单曲、只写了数字的", () => {
+  it("介质：黑胶、磁带、SACD、12 寸和 7 寸单曲、只写了数字的", () => {
     expect(musicMediaFormat(["专辑", "黑胶"])).toBe("lp");
-    expect(musicFormat(["专辑", "黑胶"])).toBe("physical");
     expect(musicMediaFormat(["专辑", "Audio Cassette"])).toBe("cassette");
     expect(musicMediaFormat(["专辑", "Hybrid SACD"])).toBe("sacd");
     // EP 是专辑的类型，不是介质：CD 上的 EP 记 CD，黑胶上的记黑胶
@@ -715,35 +712,24 @@ describe("唱片的版本层", () => {
     expect(musicMediaFormat(["single", 'Vinyl, 7"'])).toBe("single7");
     // CD 加数字下载的，买的是 CD
     expect(musicMediaFormat(["专辑", "CD", "数字(Digital)"])).toBe("cd");
-    expect(musicFormat(["专辑", "CD", "数字(Digital)"])).toBe("physical");
     expect(musicMediaFormat(["单曲", "数字(Digital)"])).toBe("digital");
-    expect(musicFormat(["单曲", "数字(Digital)"])).toBe("digital");
-    // 只写了数字的 EP 是数字发行；什么介质都没写、只写了是 EP 的媒体格式留空（是 EP 记在作品层的专辑类型上），形态不替它选
+    // 只写了数字的 EP 是数字发行；什么介质都没写、只写了是 EP 的媒体格式留空（是 EP 记在作品层的专辑类型上）
     expect(musicMediaFormat(["EP", "数字(Digital)"])).toBe("digital");
-    expect(musicFormat(["EP", "数字(Digital)"])).toBe("digital");
     expect(musicMediaFormat(["EP"])).toBeUndefined();
-    expect(musicFormat(["EP"])).toBeUndefined();
-    // 两张 CD 加一张 DVD 的还是 CD；模板里没有的介质（DVD）只定形态，媒体格式留空
+    // 两张 CD 加一张 DVD 的还是 CD；模板里没有的介质（DVD）媒体格式留空
     expect(musicMediaFormat(["专辑", "2CD+DVD"])).toBe("cd");
-    expect(musicFormat(["专辑", "2CD+DVD"])).toBe("physical");
     expect(musicMediaFormat(["专辑", "DVD"])).toBeUndefined();
-    expect(musicFormat(["专辑", "DVD"])).toBe("physical");
     expect(musicMediaFormat(["专辑", "Album vinyle"])).toBe("lp");
-    expect(musicFormat(["专辑", "Album vinyle"])).toBe("physical");
     // 写着 MP3、MPG 的是数字发行。这两个词要整个出现：前面紧挨着别的字母的不算
     expect(musicMediaFormat(["专辑", "MP3"])).toBe("digital");
-    expect(musicFormat(["专辑", "MP3"])).toBe("digital");
     expect(musicMediaFormat(["单曲", "MPG"])).toBe("digital");
     expect(musicMediaFormat(["专辑", "xmp3"])).toBeUndefined();
-    expect(musicFormat(["专辑", "xmp3"])).toBeUndefined();
-    // 什么都看不出是什么介质的，不写媒体格式，形态也不替它选
+    // 什么都看不出是什么介质的，不写媒体格式
     expect(musicMediaFormat(["Live"])).toBeUndefined();
-    expect(musicFormat(["Live"])).toBeUndefined();
   });
 
   it("厂牌和条形码只有条目页上才有", () => {
     expect(toMusicEdition({ ...album, label: "Sony Music", barcode: "9787799411934" })).toEqual({
-      format: "physical",
       mediaFormat: "cd",
       releaseDate: "2001-09-14",
       label: "Sony Music",

@@ -3,7 +3,7 @@ import { FREE_CATEGORY_ID, type CategoryInfo } from "@/lib/categories/model";
 import { BUILT_IN, FREE_TEMPLATE } from "@/lib/templates/built-in";
 import type { FieldDef, TemplateDef } from "@/lib/templates/definition";
 import { detailLabels, detailSummary, filledDates, filledDetails, layoutOf, outsideErrorKeys } from "./form-layout";
-import { formatChosen, newStarted } from "./form-transitions";
+import { newStarted } from "./form-transitions";
 import { emptyState, type FormState } from "./form-state";
 
 // 自己建的一个模板：字段和游戏的一样，只是一开头就出全部字段，没有“先从目录里找”的那一步（见 form-layout.ts 的 pickFirst）
@@ -45,10 +45,10 @@ describe("表单上出什么（layoutOf）", () => {
     expect([...outsideErrorKeys(layout)]).toEqual([]);
   });
 
-  it("选了数字版：形态是数字，字段按数字版的那一套出", () => {
+  it("选了数字版：形态在藏品层，字段按数字版的那一套出", () => {
     const physical = layoutOf(emptyState("own-1", withItemFields), withItemFields, ownCategory);
     const digital = layoutOf(
-      { ...emptyState("own-1", withItemFields), edition: { format: "digital" } },
+      { ...emptyState("own-1", withItemFields), item: { format: "digital" } },
       withItemFields,
       ownCategory,
     );
@@ -80,17 +80,24 @@ describe("表单上出什么（layoutOf）", () => {
     expect(layout.formatInDetails).toBe(false);
   });
 
-  it("选了目录里的版本：它带着值的字段只能看，形态也只能看；别的照样能填", () => {
+  it("选了目录里的版本：作品和版本只能看，藏品层的形态随时能改", () => {
     const form: FormState = {
       ...emptyState("own-1", own),
       mode: "existing",
       workSource: "catalog",
       editionSource: "catalog",
       work: { developer: "Nintendo" },
-      edition: { platform: ["switch"], format: "physical" },
+      edition: { platform: ["switch"] },
+      item: { format: "physical" },
     };
     const layout = layoutOf(form, own, ownCategory);
-    expect(layout).toMatchObject({ identified: true, workLocked: true, editionLocked: true, formatLocked: true });
+    expect(layout).toMatchObject({
+      identified: true,
+      workLocked: true,
+      editionLocked: true,
+      format: "physical",
+      formatInDetails: true,
+    });
     expect(keys(layout.locked.work)).toEqual(["developer"]);
     expect(keys(layout.locked.edition)).toEqual(["platform"]);
     expect(layout.editable.work).toEqual([]);
@@ -106,7 +113,7 @@ describe("表单上出什么（layoutOf）", () => {
       own,
       ownCategory,
     );
-    expect(picked).toMatchObject({ workLocked: false, editionLocked: false, formatLocked: false });
+    expect(picked).toMatchObject({ workLocked: false, editionLocked: false });
     expect(picked.locked.work).toEqual([]);
 
     const editing = layoutOf(
@@ -124,55 +131,47 @@ describe("表单上出什么（layoutOf）", () => {
       own,
       ownCategory,
     );
-    expect(layout).toMatchObject({ workLocked: true, editionLocked: false, formatLocked: false });
+    expect(layout).toMatchObject({ workLocked: true, editionLocked: false });
     expect(keys(layout.locked.work)).toEqual(["developer"]);
     expect(layout.editable.edition).toEqual(layout.shown.edition);
   });
 
-  it("编辑一件引用了目录版本的东西：作品和版本都只能看", () => {
+  it("编辑一件引用了目录版本的东西：作品和版本只能看，但藏品层的形态照样能改", () => {
     const layout = layoutOf(
-      { ...emptyState("own-1", own), id: "item-1", mode: "edit", workSource: "catalog", editionSource: "catalog" },
+      {
+        ...emptyState("own-1", own),
+        id: "item-1",
+        mode: "edit",
+        workSource: "catalog",
+        editionSource: "catalog",
+        item: { format: "physical" },
+      },
       own,
       ownCategory,
     );
-    expect(layout).toMatchObject({ editing: true, workLocked: true, editionLocked: true });
-  });
-
-  it("编辑一件挂着没带形态的目录版本的：形态这一项不出（编辑页上不能新填版本，选了也存不进去）。录入时能选", () => {
-    const onBare: FormState = {
-      ...emptyState("own-1", own),
-      workId: "work-1",
-      editionId: "e1",
-      workSource: "catalog",
-      editionSource: "catalog",
-      edition: { platform: ["windows"] },
-    };
-    expect(layoutOf({ ...onBare, id: "item-1", mode: "edit" }, own, ownCategory)).toMatchObject({
-      format: undefined,
+    expect(layout).toMatchObject({
+      editing: true,
+      workLocked: true,
       editionLocked: true,
-      formatLocked: false,
-      formatOnSurface: false,
-      formatInDetails: false,
-    });
-    expect(layoutOf({ ...onBare, mode: "existing" }, own, ownCategory)).toMatchObject({
-      format: undefined,
-      formatInDetails: true,
-    });
-    // 带着形态的目录版本照旧：形态只能看地出着
-    expect(layoutOf({ ...onBare, id: "item-1", mode: "edit", edition: { format: "digital" } }, own, ownCategory)).toMatchObject({
-      formatLocked: true,
+      format: "physical",
       formatInDetails: true,
     });
   });
 
-  it("有必填的字段时形态摆在明面上，它和必填字段的错都算明面上的", () => {
+  it("有必填的字段时形态摆在明面上，它和必填字段的错都算明面上的；不区分形态的模板不会出形态", () => {
     const template: TemplateDef = { ...own, work: [text("developer", true), text("firstReleaseYear")] };
     const layout = layoutOf(emptyState("own-1", template), template, ownCategory);
     expect(keys(layout.required.work)).toEqual(["developer"]);
     expect(keys(layout.optional.work)).toEqual(["firstReleaseYear"]);
     expect(layout.formatOnSurface).toBe(true);
     expect(layout.formatInDetails).toBe(false);
-    expect([...outsideErrorKeys(layout)].sort()).toEqual(["edition.format", "work.developer"]);
+    expect([...outsideErrorKeys(layout)].sort()).toEqual(["item.format", "work.developer"]);
+
+    const noFormat: TemplateDef = { ...template, hasFormat: false, item: [] };
+    expect(layoutOf(emptyState("own-1", noFormat), noFormat, ownCategory)).toMatchObject({
+      formatOnSurface: false,
+      formatInDetails: false,
+    });
   });
 });
 
@@ -198,7 +197,6 @@ describe("自带的模板先从目录里找（见 form-layout.ts 的 pickFirst�
       showEdition: true,
       workLocked: false,
       editionLocked: false,
-      formatLocked: false,
     });
     expect(keys(layout.shown.work)).toEqual(keys(game.work));
     expect(keys(layout.shown.edition)).toEqual(keys(game.edition));
@@ -223,31 +221,7 @@ describe("自带的模板先从目录里找（见 form-layout.ts 的 pickFirst�
     expect(layoutOf({ ...existing, mode: "pickVersion", editionId: undefined }, game, gameCategory).pickFirst).toBe(false);
   });
 
-  it("目录里的版本没带形态，选了形态：照着它填一个自己的版本。作品只能看，版本能填，能照着它填，形态还能换", () => {
-    const now: FormState = {
-      ...emptyState("game", game),
-      mode: "existing",
-      workId: "work-1",
-      editionId: "e1",
-      workSource: "catalog",
-      editionSource: "catalog",
-      work: { developer: "Nintendo" },
-      edition: { platform: ["windows"], publisher: "某发行商" },
-    };
-    const layout = layoutOf({ ...now, ...formatChosen(now, game, "digital") }, game, gameCategory);
-    expect(layout).toMatchObject({
-      pickFirst: false,
-      format: "digital",
-      workLocked: true,
-      editionLocked: false,
-      formatLocked: false,
-      withBases: true,
-    });
-    expect(keys(layout.locked.work)).toEqual(["developer"]);
-    expect(layout.editable.edition).toEqual(layout.shown.edition);
-  });
-
-  it("选中了、编辑着自己填的版本（挂在目录里的作品下的也是自己填的）：资料照常能改，作品只能是看", () => {
+  it("选中了、编辑着自己填的版本（挂在目录里的作品下的也是自己填的）：资料照常能改，作品只能看", () => {
     const mine: FormState = {
       ...emptyState("game", game),
       workId: "work-1",
@@ -255,10 +229,11 @@ describe("自带的模板先从目录里找（见 form-layout.ts 的 pickFirst�
       workSource: "catalog",
       editionSource: "own",
       work: { developer: "Nintendo" },
-      edition: { format: "digital", platform: ["windows"], publisher: "某发行商" },
+      edition: { platform: ["windows"], publisher: "某发行商" },
+      item: { format: "digital" },
     };
     const picked = layoutOf({ ...mine, mode: "existing" }, game, gameCategory);
-    expect(picked).toMatchObject({ pickFirst: false, workLocked: true, editionLocked: false, formatLocked: false });
+    expect(picked).toMatchObject({ pickFirst: false, workLocked: true, editionLocked: false, format: "digital" });
     expect(keys(picked.locked.work)).toEqual(["developer"]);
     expect(picked.editable.edition).toEqual(picked.shown.edition);
     expect(layoutOf({ ...mine, id: "item-1", mode: "edit" }, game, gameCategory)).toMatchObject({
@@ -290,8 +265,8 @@ describe("“更多信息”的入口", () => {
     const form: FormState = {
       ...emptyState("own-1", own),
       areaId: "box-1",
-      // 形态是默认的实体，不算填过
-      edition: { format: "physical", editionName: "限定版", region: "" },
+      // 形态是默认的实体，不在 optional.item 里，不算填过
+      edition: { editionName: "限定版", region: "" },
       relations: [{ type: "remake_of", toWorkId: "work-9", toWorkTitle: "旧作" }],
       tags: ["新手"],
     };
@@ -305,7 +280,7 @@ describe("“更多信息”的入口", () => {
       workSource: "catalog",
       editionSource: "catalog",
       work: { developer: "任天堂" },
-      edition: { format: "physical", platform: ["switch"] },
+      edition: { platform: ["switch"] },
     };
     const layout = layoutOf(picked, game, gameCategory);
     expect([...keys(layout.locked.work), ...keys(layout.locked.edition)]).toEqual(["developer", "platform"]);
@@ -322,7 +297,7 @@ describe("“更多信息”的入口", () => {
 
   it("入口上的小字按顺序说出里面都有什么", () => {
     const fields = { work: [text("developer")], edition: [text("platform")], item: [text("note")] };
-    expect(detailLabels(fields, true, true)).toEqual(["developer", "关联", "形态", "platform", "note", "盒子", "标签"]);
+    expect(detailLabels(fields, true, true)).toEqual(["developer", "关联", "platform", "形态", "note", "盒子", "标签"]);
     expect(detailLabels(fields, false, false)).toEqual(["developer", "platform", "note", "盒子", "标签"]);
   });
 
@@ -332,8 +307,8 @@ describe("“更多信息”的入口", () => {
       "入手日期",
       "developer",
       "关联",
-      "形态",
       "platform",
+      "形态",
       "盒子",
       "标签",
     ]);

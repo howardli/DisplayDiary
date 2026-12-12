@@ -4,7 +4,7 @@ import type { CategoryInfo } from "../../categories/model.ts";
 import type { Attributes } from "../../templates/validation.ts";
 import type { ItemPayload } from "../payload.ts";
 import type { SaveNote } from "../save-note.ts";
-import type { Format, TemplateDef } from "../../templates/definition.ts";
+import type { TemplateDef } from "../../templates/definition.ts";
 import type { PhotoInput } from "../../media/types.ts";
 
 /** 不保存，把原因回给表单。error 是表单顶上的一句话；fieldErrors 的键是“层.字段名”，比如 edition.platform。 */
@@ -25,8 +25,6 @@ export interface Current {
   workId: string | null;
   workTitle: string | null;
   editionId: string | null;
-  // 版本层存的形态
-  editionFormat: Format | null;
   // 作品和版本是不是归这个空间所有。公共目录里的不归，只能引用，不能改。
   workOwned: boolean;
   editionOwned: boolean;
@@ -56,15 +54,11 @@ export interface Saving {
   editionOwned: boolean;
   // 藏品的展示标题：那样东西的名字
   title: string;
-  // 现在挂着的版本原来的形态
-  storedFormat: Format | null;
 
   // ---------- 作品层、版本层各记什么（layers.ts） ----------
-  // 版本层存的形态
-  format: Format | undefined;
   workAttributes: Attributes;
   editionAttributes: Attributes;
-  // 这次用的是名下已有的版本（填的和它一模一样）：版本这一层不动，封面也不动
+  // 这次用的是名下已有的版本（填的和它一模一样）：版本这一层不动
   reused: boolean;
   // 作品这一层归这里写：新建作品，或者按提交的内容改自己录的作品。
   // 选的是已有的作品（目录里的，或者自己以前录的）时不是：那一层不动
@@ -78,8 +72,6 @@ export interface Saving {
   // 表单里出了关联的编辑器时才带清单来（新建作品和修改自己录的作品时，见 item-form.tsx），带了才按它改
   relations: ItemPayload["relations"];
   photos: PhotoInput[];
-  // 版本的封面，只有数字版、而且只有自己的版本能换：给了编号是换成它，null 是不要封面了，undefined 是不动它
-  coverMediaId: string | null | undefined;
   // 每件藏品都要在一个盒子里
   areaId: string | null;
 }

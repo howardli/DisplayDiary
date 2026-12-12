@@ -6,7 +6,7 @@ import type { TemplateDef, Format, Layer } from "./definition.ts";
 // 每个类别里，除了形态以外必须有值的字段：一个都没有。自带的模板里，作品和版本上没有一个是必填的：
 // 必须写的只有名字，作者、艺术家、平台、媒体格式这些想填再填。
 function requiredKeys(category: TemplateDef, layer: Layer): string[] {
-  return layer === "edition" && category.hasFormat ? ["format"] : [];
+  return layer === "item" && category.hasFormat ? ["format"] : [];
 }
 
 // 必填字段在测试里填的样例值，其余必填项都填“测试值”。
@@ -53,14 +53,15 @@ describe("按类别校验字段取值", () => {
     });
   }
 
-  it("自带的模板里，作者、艺术家、平台、媒体格式不再是必填的：只有形态要选", () => {
+  it("自带的模板里，作者、艺术家、平台、媒体格式不再是必填的：只有藏品层的形态要选", () => {
     for (const category of BUILT_IN_LIST) {
       expect(parseLayer({}, category, "work"), category.id).toEqual({ ok: true, value: {} });
-      expect(parseLayer({}, category, "edition"), category.id).toEqual({
+      expect(parseLayer({}, category, "edition"), category.id).toEqual({ ok: true, value: {} });
+      expect(parseLayer({}, category, "item"), category.id).toEqual({
         ok: false,
         errors: { format: "形态是必填的" },
       });
-      const physical = parseLayer({ format: "physical" }, category, "edition", "physical");
+      const physical = parseLayer({ format: "physical" }, category, "item", "physical");
       expect(physical, category.id).toEqual({ ok: true, value: { format: "physical" } });
     }
   });
@@ -85,7 +86,6 @@ describe("取值的规范化", () => {
   it("空字符串、null、空数组都当作没填，没定义的键会被丢掉", () => {
     const result = parseLayer(
       {
-        format: "physical",
         platform: ["switch"],
         editionName: "",
         region: null,
@@ -95,24 +95,22 @@ describe("取值的规范化", () => {
       },
       game,
       "edition",
-      "physical",
     );
     expect(result).toEqual({
       ok: true,
-      value: { format: "physical", platform: ["switch"] },
+      value: { platform: ["switch"] },
     });
   });
 
   it("多选字段里的重复项会被自动去重", () => {
     const result = parseLayer(
-      { format: "physical", platform: ["ps5", "ps5", "switch"] },
+      { platform: ["ps5", "ps5", "switch"] },
       game,
       "edition",
-      "physical",
     );
     expect(result).toEqual({
       ok: true,
-      value: { format: "physical", platform: ["ps5", "switch"] },
+      value: { platform: ["ps5", "switch"] },
     });
   });
 
@@ -139,9 +137,9 @@ describe("取值的规范化", () => {
   });
 
   it("日期可以只写到年、年月或年月日，照写的留下，不补成完整的日子", () => {
-    const required = { format: "physical", platform: ["ps5"] };
+    const required = { platform: ["ps5"] };
     const edition = (releaseDate: string) =>
-      parseLayer({ ...required, releaseDate }, game, "edition", "physical");
+      parseLayer({ ...required, releaseDate }, game, "edition");
 
     expect(edition("2024-05-01")).toEqual({
       ok: true,
@@ -152,10 +150,10 @@ describe("取值的规范化", () => {
   });
 
   it("别的写法和月份、日子不对的日期都会被拦下，提示里说了可以怎么写", () => {
-    const required = { format: "physical", platform: ["ps5"] };
+    const required = { platform: ["ps5"] };
     // 2024/5/1、2024-5 不认：日期是从面板上选出来的，只有规范的那一种写法
     for (const releaseDate of ["2024/5/1", "2024-5", "2024-13", "2023-02-29", "去年"]) {
-      const bad = parseLayer({ ...required, releaseDate }, game, "edition", "physical");
+      const bad = parseLayer({ ...required, releaseDate }, game, "edition");
       expect(bad.ok, releaseDate).toBe(false);
       if (!bad.ok) {
         expect(bad.errors.releaseDate).toContain("发行日期");
@@ -202,9 +200,9 @@ describe("候选项", () => {
   it("有固定候选项的字段只接受候选项里的值", () => {
     const game = BUILT_IN.game;
     const bad = parseLayer(
-      { format: "电子版", platform: ["ps5"] },
+      { format: "电子版" },
       game,
-      "edition",
+      "item",
       "physical",
     );
     expect(bad.ok).toBe(false);
@@ -213,12 +211,11 @@ describe("候选项", () => {
 
   it("允许自填的字段可以填候选项以外的值", () => {
     const result = parseLayer(
-      { format: "physical", platform: ["ps5", "小霸王"] },
+      { platform: ["ps5", "小霸王"] },
       BUILT_IN.game,
       "edition",
-      "physical",
     );
-    expect(result).toEqual({ ok: true, value: { format: "physical", platform: ["ps5", "小霸王"] } });
+    expect(result).toEqual({ ok: true, value: { platform: ["ps5", "小霸王"] } });
   });
 
   it("必填的多选至少选一项；选填的空着没关系", () => {
@@ -235,13 +232,13 @@ describe("候选项", () => {
     if (!result.ok) expect(result.errors.colors).toContain("必填");
 
     // 平台现在是选填的：空着就当没填
-    const optional = parseLayer({ format: "physical", platform: [] }, BUILT_IN.game, "edition", "physical");
-    expect(optional).toEqual({ ok: true, value: { format: "physical" } });
+    const optional = parseLayer({ platform: [] }, BUILT_IN.game, "edition");
+    expect(optional).toEqual({ ok: true, value: {} });
   });
 });
 
 describe("形态决定藏品层有哪些字段", () => {
-  // 自带的模板在藏品层没有字段，这里拿一个自己往上加了字段的游戏模板来测
+  // 自带的模板在藏品层只有形态，这里拿一个自己往上加了字段的游戏模板来测
   const game: TemplateDef = {
     ...BUILT_IN.game,
     item: {
@@ -251,25 +248,25 @@ describe("形态决定藏品层有哪些字段", () => {
   };
 
   it("实体只收实体那一套字段，数字那一套会被丢掉", () => {
-    const result = parseLayer({ shelf: "书房", account: "我" }, game, "item", "physical");
-    expect(result).toEqual({ ok: true, value: { shelf: "书房" } });
+    const result = parseLayer({ format: "physical", shelf: "书房", account: "我" }, game, "item", "physical");
+    expect(result).toEqual({ ok: true, value: { format: "physical", shelf: "书房" } });
   });
 
   it("数字只收数字那一套字段，实体那一套会被丢掉", () => {
-    const result = parseLayer({ shelf: "书房", account: "我" }, game, "item", "digital");
-    expect(result).toEqual({ ok: true, value: { account: "我" } });
+    const result = parseLayer({ format: "digital", shelf: "书房", account: "我" }, game, "item", "digital");
+    expect(result).toEqual({ ok: true, value: { format: "digital", account: "我" } });
   });
 
-  it("自带的模板在藏品层什么都不收：以前的价格、新旧、商店这些键都被丢掉", () => {
+  it("自带的模板在藏品层除了形态什么都不收：以前的价格、新旧、商店这些键都被丢掉", () => {
     for (const category of BUILT_IN_LIST) {
       for (const format of ["physical", "digital"] as Format[]) {
         const result = parseLayer(
-          { condition: "sealed", signed: "yes", store: "steam", account: "我", custom: [] },
+          { format, condition: "sealed", signed: "yes", store: "steam", account: "我", custom: [] },
           category,
           "item",
           format,
         );
-        expect(result, `${category.id}.${format}`).toEqual({ ok: true, value: {} });
+        expect(result, `${category.id}.${format}`).toEqual({ ok: true, value: { format } });
       }
     }
   });

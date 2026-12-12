@@ -116,11 +116,11 @@ test("跨着所有类别搜，选一个目录里的专辑，信息都是现成�
   await expect(brought(page, "artist").locator("input, select, button, textarea")).toHaveCount(0);
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
   await expect(page.getByLabel("媒体格式")).toHaveCount(0);
-  // 版本没带形态，形态那一排两个都不选也能存
+  // 形态记在藏品层，默认先选实体，随时可切数字
   const shape = page.getByRole("radiogroup", { name: "形态" });
-  await expect(shape.getByRole("radio", { name: "实体" })).not.toBeChecked();
+  await expect(shape.getByRole("radio", { name: "实体" })).toBeChecked();
   await expect(shape.getByRole("radio", { name: "数字" })).not.toBeChecked();
-  await expect(shape.getByRole("radio", { name: "实体" })).toBeEnabled();
+  await expect(shape.getByRole("radio", { name: "数字" })).toBeEnabled();
 
   // 目录里有封面了，自己手里这一份的照片照样能加：照片那一条一直摆在那儿，不用先问一句
   await expect(main.getByRole("group", { name: "照片" })).toBeVisible();
@@ -135,9 +135,8 @@ test("跨着所有类别搜，选一个目录里的专辑，信息都是现成�
   await page.getByRole("button", { name: "查看", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
   await expect(visibleMain(page).getByText(ARTIST)).toBeVisible();
-  // 没选形态，详情页上就没有形态的标记
-  await expect(visibleMain(page).getByText("实体", { exact: true })).toHaveCount(0);
-  await expect(visibleMain(page).getByText("数字", { exact: true })).toHaveCount(0);
+  // 默认选了实体，详情页上带着实体的标记
+  await expect(visibleMain(page).getByText("实体", { exact: true }).first()).toBeVisible();
 });
 
 test("搜到录过的版本时提醒一声，照样能再录一份", async ({ page }) => {

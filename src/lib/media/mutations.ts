@@ -1,7 +1,7 @@
 import "server-only";
 // 图片记录的改动：上传落盘并入库、插入、挂到藏品或版本上、删掉，删记录时连磁盘上的文件一起删。查询在 queries.ts。只能在服务器端使用。
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { media, type Media } from "../../db/schema.ts";
 import { processImage, storageKeys } from "../images/pipeline.ts";
@@ -119,42 +119,6 @@ export async function attachPhotos(
                 media.id,
                 photos.map((photo) => photo.mediaId),
               ),
-        ),
-      )
-      .returning(fileKeys);
-  });
-
-  await deleteMediaFiles(stale);
-}
-
-/**
- * 设置版本的官方封面。传 null 表示删掉封面。
- * 新封面必须是还没关联到任何东西的图片，或者本来就是这一个版本的封面。
- */
-export async function setEditionCover(
-  editionId: string,
-  mediaId: string | null,
-): Promise<void> {
-  const stale = await db.transaction(async (tx) => {
-    if (mediaId) {
-      await tx
-        .update(media)
-        .set({ editionId, itemId: null })
-        .where(
-          and(
-            eq(media.id, mediaId),
-            isNull(media.itemId),
-            sql`(${media.editionId} is null or ${media.editionId} = ${editionId})`,
-          ),
-        );
-    }
-
-    return tx
-      .delete(media)
-      .where(
-        and(
-          eq(media.editionId, editionId),
-          mediaId ? ne(media.id, mediaId) : undefined,
         ),
       )
       .returning(fileKeys);

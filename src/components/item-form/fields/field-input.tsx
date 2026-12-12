@@ -133,17 +133,21 @@ function SingleSelect({
   const current = typeof value === "string" || typeof value === "number" ? String(value) : "";
   const options = field.options ?? [];
   const known = options.some((option) => option.value === current);
-  // 现在的值不在候选项里，说明是之前自己填的，直接显示成输入框。
-  const [custom, setCustom] = useState(field.allowCustom === true && current !== "" && !known);
+  // 用户手动切到“自己填写”时记住这个意图；如果外部（如切底子或换版本）带进了非候选项的值，也自动显示为输入框
+  const [custom, setCustom] = useState(false);
+  const isCustom = field.allowCustom === true && (custom || (current !== "" && !known));
 
-  if (field.allowCustom && custom) {
+  if (isCustom) {
     return (
       <div className="flex items-center gap-2">
         <Input
           id={id}
           value={known ? "" : current}
           placeholder="自己填写"
-          onChange={(event) => onChange(event.target.value.trim() || undefined)}
+          onChange={(event) => {
+            setCustom(true);
+            onChange(event.target.value.trim() || undefined);
+          }}
         />
         <Button
           type="button"

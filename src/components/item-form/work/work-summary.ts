@@ -1,7 +1,7 @@
 // 作品卡和挑版本卡片上的纯展示文案计算（不依赖 React），供 work-block.tsx 和 version-picker.tsx 共用。
 import type { EditionLookup } from "@/lib/items/types";
-import { FORMAT_KEY, FORMAT_LABELS, type TemplateDef } from "@/lib/templates/definition";
-import { attrLabel, badgeLabels, isFormat } from "@/lib/templates/values";
+import type { TemplateDef } from "@/lib/templates/definition";
+import { attrLabel, badgeLabels } from "@/lib/templates/values";
 import { workNames } from "@/lib/works/names";
 import type { FormState } from "@/components/item-form/form-state";
 
@@ -62,7 +62,7 @@ export function sourceLine(
 
 /**
  * 挑版本卡片上的两行字：第一行是角标上的字段（游戏的平台、唱片的介质），第二行是副标题（游戏的地区、书的出版社和年份）。
- * 自己录的版本这些都不填，只记了形态，第一行就写实体还是数字；连形态也没有的写“版本”。
+ * 自己录的版本什么都没填时写“版本”。
  */
 export function editionTileLines(
   template: TemplateDef | undefined,
@@ -70,9 +70,8 @@ export function editionTileLines(
 ): [string, string] {
   if (!template) return ["版本", ""];
   const attributes = edition.editionAttributes;
-  const shape = isFormat(attributes[FORMAT_KEY]) ? FORMAT_LABELS[attributes[FORMAT_KEY]] : "";
   return [
-    badgeLabels(template, attributes).join("、") || shape || "版本",
+    badgeLabels(template, attributes).join("、") || "版本",
     template.subtitle
       .map((key) => attrLabel(template, "edition", attributes, key))
       .filter(Boolean)

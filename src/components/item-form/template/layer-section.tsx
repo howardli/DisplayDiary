@@ -30,8 +30,7 @@ export function LayerSection({ layer, draft }: { layer: Layer; draft: TemplateDr
         <h3 className="text-[13px] font-medium">{LAYER_LABELS[layer]}</h3>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {LAYER_HINTS[layer]}
-          {layer === "edition" && hasFormat && "。第一项固定是“形态”，不用加"}
-          {layer === "item" && hasFormat && "。可以按形态分开用"}
+          {layer === "item" && hasFormat && "。第一项固定是“形态”，字段可以按形态分开用"}
         </p>
         {hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
       </div>

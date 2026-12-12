@@ -20,14 +20,12 @@ describe("藏品提交校验（itemPayloadSchema）", () => {
       notes: "",
       acquiredAt: "",
       lostAt: null,
-      editionCoverMediaId: "",
     });
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.notes).toBeUndefined();
       expect(parsed.data.acquiredAt).toBeUndefined();
       expect(parsed.data.lostAt).toBeUndefined();
-      expect(parsed.data.editionCoverMediaId).toBeUndefined();
     }
   });
 

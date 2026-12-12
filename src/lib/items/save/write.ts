@@ -5,7 +5,7 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "../../../db/index.ts";
 import type { Tx } from "../../../db/types.ts";
 import { editions, items, works, workRelations } from "../../../db/schema.ts";
-import { attachPhotos, deleteMediaFiles, setEditionCover } from "../../media/mutations.ts";
+import { attachPhotos, deleteMediaFiles } from "../../media/mutations.ts";
 import type { MediaFileKeys } from "../../media/types.ts";
 import { pruneUnusedTags, setItemTags } from "../../tags/mutations.ts";
 import { dropOrphanEdition } from "../mutations.ts";
@@ -79,9 +79,6 @@ export async function write(saving: Saving): Promise<SaveResult> {
   // 后续收尾偶发失败只记日志不再抛错，免得用户误以为没保存而重提产生重复藏品
   try {
     await attachPhotos(itemId, saving.photos);
-    if (saving.format === "digital" && saving.editionId && saving.coverMediaId !== undefined) {
-      await setEditionCover(saving.editionId, saving.coverMediaId);
-    }
     if (doomed.length > 0) await deleteMediaFiles(doomed);
     // 标签没有了藏品在用就删掉
     if (saving.tagNames) await pruneUnusedTags(spaceId);

@@ -25,14 +25,14 @@ export interface ActiveFilter {
 /** 模板里能在筛选面板里选的一个字段：在哪一层、是哪个字段。 */
 export type FilterField = ReturnType<typeof filterableFields>[number];
 
-/** 模板里能筛的字段。版本层的“形态”不单列：它和上面的形态是同一个属性，形态那一排已经能选 */
+/** 模板里能筛的字段。藏品层的“形态”不单列：它和上面的形态是同一个属性，形态那一排已经能选 */
 export function filterFieldsOf(
   template: TemplateDef | undefined,
   format: Format | undefined,
 ): FilterField[] {
   return template
     ? filterableFields(template, format).filter(
-        ({ layer, field }) => !(layer === "edition" && field.key === FORMAT_KEY),
+        ({ layer, field }) => !(layer === "item" && field.key === FORMAT_KEY),
       )
     : [];
 }

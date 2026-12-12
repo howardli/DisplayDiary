@@ -41,7 +41,7 @@ export const FORMAT_LABELS: Record<Format, string> = {
   digital: "数字",
 };
 
-/** 形态固定存在版本层 attributes 的这个键里。 */
+/** 形态固定存在藏品层 attributes 的这个键里。 */
 export const FORMAT_KEY = "format";
 
 export const FORMAT_FIELD: FieldDef = {
@@ -67,7 +67,7 @@ export interface TemplateDef {
   /** 模板的编号。自带的三个是 book、music、game；自己建的是随机编号 */
   id: string;
   label: string;
-  /** 有实体、数字两种形态。区分形态的模板，版本层第一项固定是形态 */
+  /** 有实体、数字两种形态。区分形态的模板，藏品层第一项固定是形态 */
   hasFormat: boolean;
   /** 有作品层和版本层。只有自由添加（没选类别）没有 */
   hasEdition: boolean;
@@ -93,5 +93,4 @@ export interface TemplateDef {
 }
 
 /** 版本层有没有要填的东西。都没有时保存会自动建一个默认版本，录入时不出“版本”这一步。 */
-export const hasEditionFields = (template: TemplateDef): boolean =>
-  template.hasFormat || template.edition.length > 0;
+export const hasEditionFields = (template: TemplateDef): boolean => template.edition.length > 0;

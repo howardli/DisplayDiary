@@ -5,9 +5,8 @@ import { sanitizeAttributes } from "../sanitize.ts";
 import { titleKey } from "../../works/title-keys.ts";
 import type { CatalogEditionInput } from "../store/editions.ts";
 import { BUILT_IN } from "../../templates/built-in.ts";
-import { FORMAT_KEY } from "../../templates/definition.ts";
 import { METADATA_URL, SOURCE, type LaunchBoxCover, type LaunchBoxEntry } from "./metadata.ts";
-import { COMPUTER_PLATFORMS, PLATFORMS, lookup } from "./platforms.ts";
+import { PLATFORMS, lookup } from "./platforms.ts";
 import { coverUrl, pickCover } from "./covers.ts";
 
 /**
@@ -105,12 +104,10 @@ function workAttributes(group: LaunchBoxEntry[]): Attributes {
   );
 }
 
-// 版本层：平台、发行商、发行日期。主机和掌机上的条目是实体的卡带、光盘，形态记实体；
-// 电脑上的分不出零售的盒装还是数字版（Windows 的条目多半还带着 Steam 的编号），形态不替它选（见 COMPUTER_PLATFORMS）
-function editionAttributes(entry: LaunchBoxEntry, computers: ReadonlySet<string>): Attributes {
+// 版本层：平台、发行商、发行日期、商店标识。公共目录不分实体版和数字版，形态记在藏品层。
+function editionAttributes(entry: LaunchBoxEntry): Attributes {
   return sanitizeAttributes(
     {
-      ...(computers.has(entry.platform) ? {} : { [FORMAT_KEY]: "physical" }),
       platform: [lookup(PLATFORMS, entry.platform)],
       publisher: entry.publisher ?? undefined,
       // 填错了的日期（1924 年、2033 年）不写
@@ -152,12 +149,10 @@ function editionRaw(entry: LaunchBoxEntry, cover: LaunchBoxCover | null): Record
  * group 是同一个作品的条目，排头的那个评分数最多；workExternalId 是这个作品在外部数据库里的编号。
  * 作品的标题取各条目里写得最多的拼法（见 workTitle）；中文名和别名不在这里：来源的数据里没有，
  * 它是目录自己的资料（见 catalog:aliases --apply）。
- * computers 是电脑平台，这些上的条目不写形态（见 COMPUTER_PLATFORMS）。
  */
 export function toEditions(
   group: LaunchBoxEntry[],
   workExternalId: string,
-  computers: ReadonlySet<string> = new Set(COMPUTER_PLATFORMS),
 ): CatalogEditionInput[] {
   const [primary] = group;
   const work: CatalogEditionInput["work"] = {
@@ -194,7 +189,7 @@ export function toEditions(
     return {
       source: SOURCE,
       externalId: editionExternalId(entry),
-      attributes: editionAttributes(entry, computers),
+      attributes: editionAttributes(entry),
       coverUrl: coverUrl(cover),
       raw: editionRaw(entry, cover),
       workExternalId,

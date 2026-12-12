@@ -31,10 +31,6 @@ export interface FormLayout {
   // 能不能改只看归属，不看是从哪儿进到表单的（见 src/lib/items/source.ts）
   workLocked: boolean;
   editionLocked: boolean;
-  // 形态：选中的目录版本只能看。它没带形态时（条目页上没写介质的唱片就是这样）还能选：
-  // 选了就是照着它填一个自己的版本，只改形态（见 form-transitions.ts 的 formatChosen）。
-  // 编辑时挂着的是目录里没带形态的版本，这一项干脆不出（见 layoutOf 的 formatHidden）
-  formatLocked: boolean;
   showWork: boolean;
   showEdition: boolean;
   // 关联作品的编辑器出不出来。关联是作品自己的资料，表单里出了它的编辑器时才改得了：新建作品时，或者编辑自己录的作品时。
@@ -72,7 +68,8 @@ export function layoutOf(
 ): FormLayout {
   const free = !selected || isFreeCategory(selected);
   const editionStep = hasEditionFields(template);
-  const format = isFormat(form.edition.format) ? form.edition.format : undefined;
+  // 形态记在藏品层，任何时候都能自由切换实体和数字
+  const format = isFormat(form.item.format) ? form.item.format : undefined;
   const digital = format === "digital";
   const editing = form.id !== undefined;
   const identified =
@@ -84,17 +81,13 @@ export function layoutOf(
   const workLocked = editing
     ? form.workSource === "catalog"
     : form.mode !== "new" && form.workSource !== "own";
-  const editionLocked = (form.mode === "existing" || editing) && form.editionSource === "catalog";
-  const formatLocked =
-    (form.mode === "existing" || editing) ? editionLocked && Boolean(format) : false;
-  // 编辑时挂着的是目录里没带形态的版本：编辑页上不能新填版本（见 work-block.tsx 的 VersionChoice），形态选了也存不进去，
-  // 所以这一项不出。录入时能选，选了就是照着它填一个自己的版本
-  const formatHidden = editing && form.editionSource === "catalog" && !format;
+  const editionLocked =
+    (form.mode === "existing" || form.mode === "edit") && form.editionSource === "catalog";
   // 基本信息和版本都没有可填的：正在挑版本，或者自带的模板还没选中、也没点“新建”
   const bare = choosing || pickFirst;
   const showWork = template.hasEdition && !bare;
   const showEdition = template.hasEdition && editionStep && !bare;
-  const editsRelations = showWork && !workLocked && (form.mode === "new" || editing);
+  const editsRelations = showWork && !workLocked && (form.mode === "new" || form.mode === "edit");
   const withBases = editionStep && form.mode === "underWork" && form.bases.length > 0;
 
   const shown: FieldsByLayer = {
@@ -122,8 +115,9 @@ export function layoutOf(
   });
   const required = pick((field) => field.required === true);
   const optional = pick((field) => !field.required);
-  const formatOnSurface = !formatHidden && LAYERS.some((layer) => required[layer].length > 0);
-  const formatInDetails = template.hasFormat && !bare && !formatOnSurface && !formatHidden;
+  const formatOnSurface =
+    template.hasFormat && !bare && LAYERS.some((layer) => required[layer].length > 0);
+  const formatInDetails = template.hasFormat && !bare && !formatOnSurface;
   const inDetails: FieldsByLayer = {
     work: [...locked.work, ...optional.work],
     edition: [...locked.edition, ...optional.edition],
@@ -141,7 +135,6 @@ export function layoutOf(
     choosing,
     workLocked,
     editionLocked,
-    formatLocked,
     showWork,
     showEdition,
     editsRelations,
@@ -200,8 +193,8 @@ export function detailLabels(
   return [
     ...fields.work.map((field) => field.label),
     ...(withRelations ? ["关联"] : []),
-    ...(withFormat ? ["形态"] : []),
     ...fields.edition.map((field) => field.label),
+    ...(withFormat ? ["形态"] : []),
     ...fields.item.map((field) => field.label),
     "盒子",
     "标签",
@@ -215,7 +208,7 @@ export function detailLabels(
  */
 export function outsideErrorKeys(layout: FormLayout): Set<string> {
   return new Set([
-    ...(layout.formatOnSurface ? ["edition.format"] : []),
+    ...(layout.formatOnSurface ? ["item.format"] : []),
     ...LAYERS.flatMap((layer) =>
       layout.required[layer].map((field) => `${layer}.${field.key}`),
     ),

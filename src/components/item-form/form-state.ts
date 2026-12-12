@@ -89,8 +89,6 @@ export interface FormState {
   photos: PhotoDraft[];
   // 哪一张是主图
   coverKey: string | null;
-  // 数字版的版本封面
-  editionCover: PhotoDraft | null;
   // 选中的版本来自哪里：目录的还是自己填的（见 src/lib/items/source.ts）。还没选中时是 null
   editionSource: Source | null;
   // 选中的东西来自哪里，还没选中时是 null
@@ -131,7 +129,6 @@ export interface FormInitial {
   tags: string[];
   relations: RelationDraft[];
   photos: { mediaId: string; isCover: boolean }[];
-  editionCoverMediaId?: string;
   // 选中的作品和版本来自哪里（见 src/lib/items/source.ts）。编辑时一定给：表单靠它决定哪些资料能改
   workSource?: Source;
   editionSource?: Source;
@@ -189,14 +186,13 @@ export function emptyState(category: string, template?: TemplateDef): FormState 
     mode: "new",
     title: "",
     work: {},
-    // 有实体和数字之分的类别，默认先选实体
-    edition: template?.hasFormat ? { format: "physical" } : {},
-    item: {},
+    edition: {},
+    // 有实体和数字之分的类别，藏品默认先选实体
+    item: template?.hasFormat ? { format: "physical" } : {},
     tags: [],
     relations: [],
     photos: [],
     coverKey: null,
-    editionCover: null,
     editionSource: null,
     workSource: null,
     handEntry: false,
@@ -237,9 +233,6 @@ const storedPhoto = (mediaId: string, name: string): PhotoDraft => ({
   status: "done",
 });
 
-/** 一张已经在库里的版本封面：表单里拿着它的编号，没换的话保存时原样带回去。 */
-export const storedCover = (mediaId: string): PhotoDraft => storedPhoto(mediaId, "版本封面");
-
 /** 一个可以选的版本，当作自己填版本时的底子。 */
 export const baseOf = ({
   editionId,
@@ -251,16 +244,11 @@ export const baseOf = ({
   attributes: editionAttributes,
 });
 
-/**
- * 选中一个版本时跟着来的两样：它自带的封面（目录里的版本用目录的封面，自己填的数字版用它原来那张），
- * 和它已经有几件藏品在用。带着它进表单（form-initial.ts）和在表单里选中它（form-transitions.ts）用的是这一套。
- */
+/** 选中一个版本时跟着来的使用情况：它已经有几件藏品在用。 */
 export function carriedOf(
   edition: EditionLookup,
-): Pick<FormInitial, "editionCoverMediaId" | "existingUse"> {
+): Pick<FormInitial, "existingUse"> {
   return {
-    editionCoverMediaId:
-      edition.source === "catalog" ? (edition.coverMediaId ?? undefined) : (edition.ownCoverMediaId ?? undefined),
     existingUse: edition.itemCount > 0 ? { count: edition.itemCount, itemId: edition.latestItemId } : undefined,
   };
 }
@@ -278,20 +266,16 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
     editionId: initial.editionId,
     workId: initial.workId,
     work: toFormValues(initial.work),
-    edition: {
-      // 自己填版本时（新建，或者在已有作品下新增）有实体和数字之分的，默认先选实体。
-      // 选用现成的版本时不替它选：它没带形态（默认版本就是这样）就空着，由录入的人决定
-      ...(template?.hasFormat && (initial.mode === "new" || initial.mode === "underWork")
-        ? { format: "physical" }
-        : {}),
-      ...toFormValues(initial.edition),
+    edition: toFormValues(initial.edition),
+    item: {
+      // 有实体和数字之分的类别，新录藏品默认先选实体，随时可改；编辑旧藏品时按已存的来
+      ...(template?.hasFormat && initial.mode !== "edit" ? { format: "physical" } : {}),
+      ...toFormValues(initial.item),
     },
-    item: toFormValues(initial.item),
     tags: [...initial.tags],
     relations: initial.relations.map((relation) => ({ ...relation })),
     photos,
     coverKey: cover?.mediaId ?? photos[0]?.key ?? null,
-    editionCover: initial.editionCoverMediaId ? storedCover(initial.editionCoverMediaId) : null,
     editionSource: initial.editionSource ?? null,
     workSource: initial.workSource ?? null,
     handEntry: false,
@@ -313,25 +297,24 @@ export function toFormState(initial: FormInitial, template?: TemplateDef): FormS
 
 /**
  * 把表单内容整理成提交给服务器的数据。
- * 规则和服务器上的相对应：数字版不收照片，上传的图当成版本的官方封面；
  * 选了现成的版本时带版本的编号，它的资料只有自己填的才跟着交上去；
  * 关联作品只跟作品走，表单里出了关联的编辑器时才带。
  * 日期是从面板上选出来的，写法本来就是规范的（见 src/lib/core/partial-date.ts），原样交上去。
  */
 export function buildPayload(state: FormState, template?: TemplateDef): ItemPayload {
-  const digital = state.edition.format === "digital";
   const common = state.common;
-  // 关联的编辑器只在新建和编辑时出
-  const editsRelations = state.mode === "new" || state.mode === "edit";
+  // 关联的编辑器只在新建和编辑自己录的作品时出
+  const editsRelations = state.mode === "new" || (state.mode === "edit" && state.workSource !== "catalog");
 
   return {
-    id: state.mode === "edit" ? state.id : undefined,
+    id: state.id,
     category: state.category,
     tags: state.tags,
     title: state.title.trim(),
-    // 选用现成的版本时带它的编号。编辑时也带：和原来的一样就是没换，不一样就是换到了别的版本上
+    // 选用现成的版本时带它的编号。编辑时也带：和原来的一样就是没换，不一样就是换到了别的版本上；
+    // 编辑时自己填新版本（mode === "underWork"）时不带 editionId，带下面的 workId
     editionId: state.mode === "existing" || state.mode === "edit" ? state.editionId : undefined,
-    // 还在挑版本时也带上作品的编号：这样服务器会当成“在它下面新增版本”去校验，
+    // 还在挑版本或在已有作品下新建版本时带上作品的编号：服务器会当成“在它下面新增版本”去校验，
     // 不会因为没选就新建出一个重复的作品
     workId: state.mode === "underWork" || state.mode === "pickVersion" ? state.workId : undefined,
     work: state.work,
@@ -348,18 +331,11 @@ export function buildPayload(state: FormState, template?: TemplateDef): ItemPayl
     notes: common.notes.trim() || undefined,
     // 不传表示还没选盒子（只有以前没装盒的旧藏品会这样，服务器会拦下来）
     areaId: state.areaId || undefined,
-    photos: digital
-      ? []
-      : state.photos
-          .filter((photo) => photo.status === "done" && photo.mediaId)
-          .map((photo) => ({
-            mediaId: photo.mediaId as string,
-            isCover: photo.key === state.coverKey,
-          })),
-    // 选用已有版本时不传，表示保持它原来的封面
-    editionCoverMediaId:
-      digital && state.editionCover?.status === "done"
-        ? state.editionCover.mediaId
-        : undefined,
+    photos: state.photos
+      .filter((photo) => photo.status === "done" && photo.mediaId)
+      .map((photo) => ({
+        mediaId: photo.mediaId as string,
+        isCover: photo.key === state.coverKey,
+      })),
   };
 }

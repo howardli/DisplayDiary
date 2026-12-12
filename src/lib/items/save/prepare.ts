@@ -7,10 +7,9 @@ import { editions, items, works } from "../../../db/schema.ts";
 import { categoryChangeError, type CategoryInfo } from "../../categories/model.ts";
 import { findCategory } from "../../categories/queries.ts";
 import { FREE_TEMPLATE } from "../../templates/built-in.ts";
-import type { Format, TemplateDef } from "../../templates/definition.ts";
+import type { TemplateDef } from "../../templates/definition.ts";
 import { TemplateSet, templateOf } from "../../templates/model.ts";
 import { listTemplates } from "../../templates/queries.ts";
-import { isFormat } from "../../templates/values.ts";
 import { normalizeTagNames } from "../../tags/normalize.ts";
 import type { ItemPayload } from "../payload.ts";
 import { editionVisibleToSpace, visibleToSpace } from "../queries/sql.ts";
@@ -20,13 +19,12 @@ type Prepared = { ok: true; saving: Saving } | ({ ok: false } & SaveRefusal);
 
 const refuse = (error: string): Prepared => ({ ok: false, error });
 
-/** 这次保存挂在哪个作品、哪个版本下，以及归属和形态。 */
+/** 这次保存挂在哪个作品、哪个版本下，以及归属。 */
 interface TargetBinding {
   workId: string | null;
   workOwned: boolean;
   editionId: string | null;
   editionOwned: boolean;
-  storedFormat: Format | null;
   title: string;
 }
 
@@ -51,7 +49,6 @@ async function loadCurrentItem(
     workId: row.work?.id ?? null,
     workTitle: row.work?.title ?? null,
     editionId: row.edition?.id ?? null,
-    editionFormat: isFormat(row.edition?.attributes.format) ? row.edition.attributes.format : null,
     workOwned: row.work?.ownerSpaceId === spaceId,
     editionOwned: row.edition?.ownerSpaceId === spaceId,
     areaId: row.item.areaId,
@@ -79,7 +76,6 @@ async function resolveTargetBinding(
     workOwned: current?.workOwned ?? false,
     editionId: current?.editionId ?? null,
     editionOwned: current?.editionOwned ?? false,
-    storedFormat: current?.editionFormat ?? null,
     title: payload.title,
   };
 
@@ -106,12 +102,14 @@ async function resolveTargetBinding(
     binding.workOwned = row.work.ownerSpaceId === spaceId;
     binding.editionId = row.edition.id;
     binding.editionOwned = row.edition.ownerSpaceId === spaceId;
-    binding.storedFormat = isFormat(row.edition.attributes.format)
-      ? row.edition.attributes.format
-      : null;
     // 藏品的展示标题是那样东西的名字，跟着走
     binding.title = row.work.title;
-  } else if (!current && payload.workId) {
+  } else if (
+    payload.workId &&
+    !payload.editionId &&
+    (!current || current.workId === null || payload.workId === current.workId)
+  ) {
+    // 在已有作品下自己填一个新版本：新建时、自由添加转标品时、以及编辑时在同作品下“没有我这一版，自己填”
     const [work] = await db
       .select()
       .from(works)
@@ -121,13 +119,12 @@ async function resolveTargetBinding(
     if (work.templateId !== template.id) {
       return { ok: false, error: "你选的不属于这个类别" };
     }
-    // 标题跟着已有的作品走，版本等下新建
+    // 目录里的作品标题跟着作品走，自己录的允许在编辑时顺便改名
     binding.workId = work.id;
     binding.workOwned = work.ownerSpaceId === spaceId;
     binding.editionId = null;
     binding.editionOwned = false;
-    binding.storedFormat = null;
-    binding.title = work.title;
+    if (!current || !binding.workOwned) binding.title = work.title;
   }
   // 挂的是公共目录里的作品：标题跟着目录里的走，不认提交上来的
   if (current && binding.workId === current.workId && !binding.workOwned && current.workTitle) {
@@ -169,7 +166,6 @@ export async function prepare(spaceId: string, payload: ItemPayload): Promise<Pr
       current,
       ...bound.binding,
       // 后面几步填
-      format: bound.binding.storedFormat ?? undefined,
       workAttributes: {},
       editionAttributes: {},
       reused: false,
@@ -179,7 +175,6 @@ export async function prepare(spaceId: string, payload: ItemPayload): Promise<Pr
       itemAttributes: {},
       relations: payload.relations,
       photos: [],
-      coverMediaId: undefined,
       areaId: null,
     },
   };

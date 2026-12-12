@@ -11,8 +11,8 @@ export function layerRows(
   layer: Layer,
   template: TemplateDef,
 ): [string, string][] {
-  const format = isFormat(detail.edition?.attributes.format)
-    ? detail.edition.attributes.format
+  const format = isFormat(detail.item.attributes.format)
+    ? detail.item.attributes.format
     : undefined;
   const attributes =
     layer === "work"

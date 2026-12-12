@@ -85,9 +85,11 @@ describe("模板的结构", () => {
     }
   });
 
-  it("有形态的模板，版本层第一项固定是形态，藏品层按形态各有一套", () => {
+  it("有形态的模板，藏品层第一项固定是形态，藏品层按形态各有一套", () => {
     for (const template of ALL.filter((item) => item.hasFormat)) {
-      expect(layerFields(template, "edition")[0].key).toBe(FORMAT_KEY);
+      expect(layerFields(template, "item", "physical")[0].key).toBe(FORMAT_KEY);
+      expect(layerFields(template, "item", "digital")[0].key).toBe(FORMAT_KEY);
+      expect(layerFields(template, "edition").map((field) => field.key)).not.toContain(FORMAT_KEY);
       if (Array.isArray(template.item)) {
         throw new Error(`${template.id} 的藏品层应该按形态分开`);
       }
@@ -97,10 +99,10 @@ describe("模板的结构", () => {
     }
   });
 
-  it("自带的模板在藏品层一个字段都没有：价格、新旧、放在哪儿都写在备注里，不再一项一项地填", () => {
+  it("自带的模板在藏品层只有形态这一个自带字段：价格、新旧、放在哪儿都写在备注里，不再一项一项地填", () => {
     for (const template of BUILT_IN_LIST) {
-      expect(layerFields(template, "item", "physical"), template.id).toEqual([]);
-      expect(layerFields(template, "item", "digital"), template.id).toEqual([]);
+      expect(layerFields(template, "item", "physical").map((field) => field.key), template.id).toEqual([FORMAT_KEY]);
+      expect(layerFields(template, "item", "digital").map((field) => field.key), template.id).toEqual([FORMAT_KEY]);
     }
   });
 
@@ -158,12 +160,11 @@ describe("模板的结构", () => {
         expect(layerFields(template, layer, "physical").some((own) => own.key === field.key), `${template.id}.${layer}.${field.key}`).toBe(true);
       }
     }
-    // 游戏的形态、平台、地区在版本层，都能筛；开发商在作品层，是文本，不能筛。
-    // 藏品层自带的没有字段，所以藏品层没什么可筛的
+    // 游戏的平台、地区在版本层，形态在藏品层，都能筛；开发商在作品层，是文本，不能筛。
     expect(filterableFields(BUILT_IN.game, "physical").map(({ layer, field }) => `${layer}.${field.key}`)).toEqual([
-      "edition.format",
       "edition.platform",
       "edition.region",
+      "item.format",
     ]);
   });
 

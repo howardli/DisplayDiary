@@ -55,15 +55,24 @@ export function matchingTags(
     .slice(0, 8);
 }
 
-/** 按关键词过滤多选候选项（不区分大小写，支持中文子串）。 */
+/**
+ * 按关键词过滤多选候选项（不区分大小写，支持中文子串）。
+ * 已选中但不在预设列表里的自定义值一并补进清单，确保用户随时能取消勾选。
+ */
 export function matchingOptions(
   options: readonly Option[],
   keyword: string,
+  selected: readonly string[] = [],
 ): readonly Option[] {
+  const known = new Set(options.map((option) => option.value));
+  const custom: Option[] = selected
+    .filter((value) => !known.has(value))
+    .map((value) => ({ value, label: value }));
+  const all = custom.length > 0 ? [...custom, ...options] : options;
   const needle = keyword.trim().toLowerCase();
   return needle === ""
-    ? options
-    : options.filter((option) => option.label.toLowerCase().includes(needle));
+    ? all
+    : all.filter((option) => option.label.toLowerCase().includes(needle));
 }
 
 /** 多选字段当前输入词能不能作为“自定义新选项”直接添加。 */

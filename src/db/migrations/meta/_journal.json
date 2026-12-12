@@ -204,6 +204,13 @@
       "when": 1797062966542,
       "tag": "0028_category_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797075691258,
+      "tag": "0029_item_format",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { squash } from "../core/text.ts";
 import { DEFAULT_FIELDS } from "./built-in.ts";
 import {
+  FORMAT_FIELD,
   type FieldDef,
   type FieldKind,
   type Format,
@@ -119,6 +120,9 @@ export function checkFields(
       DEFAULT_FIELDS.some((own) => sameLabel(own.label, label))
     ) {
       errors[at("label")] ??= `“${label}”是每个模板都有的，不用再加`;
+    }
+    if (input.hasFormat && field.layer === "item" && sameLabel(label, FORMAT_FIELD.label)) {
+      errors[at("label")] ??= `“${label}”已经由“区分实体和数字”自带了，不用再加`;
     }
 
     if (builtIn && field.layer !== "item") {

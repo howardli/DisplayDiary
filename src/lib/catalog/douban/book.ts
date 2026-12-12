@@ -6,7 +6,6 @@ import { normalizeDate } from "../../core/partial-date.ts";
 import { normalizeIsbn } from "../../core/isbn.ts";
 import { sanitizeAttributes } from "../sanitize.ts";
 import { BUILT_IN } from "../../templates/built-in.ts";
-import { FORMAT_KEY } from "../../templates/definition.ts";
 import { squash, toNumber } from "../../core/text.ts";
 import { infoLines, subjectIdFromUrl, toLargeCover } from "./subject-page.ts";
 
@@ -155,7 +154,6 @@ export function toBookAttributes(book: DoubanBook) {
     work: sanitizeAttributes({ author: book.author }, BUILT_IN.book, "work"),
     edition: sanitizeAttributes(
       {
-        [FORMAT_KEY]: "physical",
         publisher: book.publisher,
         translator: book.translator,
         publishDate: book.publishDate,

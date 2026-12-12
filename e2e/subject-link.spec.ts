@@ -278,15 +278,15 @@ test("封面没下到的，再贴一次链接：封面补上，版本上的资�
   expect(asked).toEqual([`/subject/${AGAIN_ID}/`]);
   await expect(workCard(page).locator("img")).toHaveAttribute("src", /^\/media\//);
 
-  // 版本上的资料按条目页上现在的换：出版日期是页面上写到年月的，出版社也换了；原始资料是全的，记着读过条目页
+  // 版本上的资料按条目页上现在的换：出版日期是页面上写到年月的，出版社也换了；公共目录不记形态
   const after = await storedBook(AGAIN_ID);
   expect(after.attributes).toMatchObject({
-    format: "physical",
     publisher: "贴链接出版社",
     publishDate: "2001-03",
     isbn: AGAIN_ISBN,
     binding: "hardcover",
   });
+  expect(after.attributes).not.toHaveProperty("format");
   expect(after.raw).toMatchObject({
     title: AGAIN_TITLE,
     author: AGAIN_AUTHOR,
@@ -315,15 +315,16 @@ test("添加页贴唱片的链接：收进目录，艺术家在作品层", async
   await expect(card.getByText(ALBUM_ARTIST)).toBeVisible();
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
   // 条目页上的介质、发行时间、出版者、条形码都记在这个版本上带出来了：同一套字段，带着值，只能看。
-  // CD 是实体的，形态也是带出来的，不用自己选，也就没有可填的媒体格式
+  // 形态记在藏品层，默认选实体、随时可以改
   await expect(existingVersion(page)).toBeVisible();
   await openDetails(page);
   await expect(brought(page, "mediaFormat")).toContainText("CD");
   await expect(brought(page, "releaseDate")).toContainText("2003-07-31");
   await expect(brought(page, "label")).toContainText("贴链接唱片公司");
-  await expect(brought(page, "format")).toContainText("实体");
+  await expect(brought(page, "format")).toHaveCount(0);
   await expect(page.getByLabel("媒体格式")).toHaveCount(0);
-  await expect(page.getByRole("radio", { name: "实体" })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "实体" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "数字" })).toBeEnabled();
   expect(asked).toEqual([`/music/subject/${ALBUM_ID}/`]);
 
   await page.getByRole("button", { name: "保存", exact: true }).click();

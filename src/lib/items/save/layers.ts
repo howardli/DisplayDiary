@@ -5,25 +5,17 @@ import "server-only";
 import { mergeErrors, parseLayer } from "../../templates/validation.ts";
 import { findSameEdition } from "../queries/same-edition.ts";
 import type { Saving } from "./context.ts";
-import { parseEditionLayerForSave } from "./rules.ts";
 
 export async function resolveLayers(saving: Saving): Promise<void> {
-  const { spaceId, template, payload } = saving;
-  const { fieldErrors } = saving;
+  const { spaceId, template, payload, fieldErrors } = saving;
 
   // ---------- 版本这一层 ----------
   // 版本还没有就是新建一个自己的：在已有的作品下自己填的，手填新建的，把旧藏品改成标品的，都在这里。
   // 在已有的作品下自己填的先看看它名下有没有资料一模一样的版本：有就用那个，不再建一个重复的
   if (template.hasEdition && saving.editionId === null) {
-    const edition = parseEditionLayerForSave({
-      rawEdition: payload.edition,
-      template,
-      creating: true,
-      storedFormat: saving.storedFormat,
-      fieldErrors,
-    });
-    saving.editionAttributes = edition.attributes;
-    saving.format = edition.format;
+    const edition = parseLayer(payload.edition, template, "edition");
+    if (edition.ok) saving.editionAttributes = edition.value;
+    else mergeErrors(fieldErrors, "edition", edition.errors);
 
     if (saving.workId !== null && Object.keys(fieldErrors).length === 0) {
       const same = await findSameEdition(spaceId, saving.workId, saving.editionAttributes);
@@ -31,22 +23,15 @@ export async function resolveLayers(saving: Saving): Promise<void> {
         // 和已有的版本一模一样：当它是选用了现成的版本，这一层不改
         saving.editionId = same.editionId;
         saving.editionOwned = same.owned;
-        saving.format = same.format ?? undefined;
         saving.reused = true;
         saving.note = "reused";
       }
     }
   } else if (template.hasEdition && saving.editionOwned) {
     // 自己填过的版本：按提交的内容更新。目录里的版本只能引用，不动它
-    const edition = parseEditionLayerForSave({
-      rawEdition: payload.edition,
-      template,
-      creating: false,
-      storedFormat: saving.storedFormat,
-      fieldErrors,
-    });
-    saving.editionAttributes = edition.attributes;
-    saving.format = edition.format;
+    const edition = parseLayer(payload.edition, template, "edition");
+    if (edition.ok) saving.editionAttributes = edition.value;
+    else mergeErrors(fieldErrors, "edition", edition.errors);
   }
 
   // ---------- 作品这一层 ----------

@@ -11,9 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { FieldDef, TemplateDef } from "@/lib/templates/definition";
+import { FORMAT_FIELD, type FieldDef, type TemplateDef } from "@/lib/templates/definition";
 import { SUGGESTED_TAGS_MAX } from "@/lib/templates/fields";
-import { layerFields } from "@/lib/templates/values";
 import { ChipsInput } from "@/components/item-form/fields/chips-input";
 import { LayerSection } from "./layer-section";
 import { DefaultFieldsNote, TemplateBasics } from "./template-basics";
@@ -131,13 +130,13 @@ function BuiltInFields({ template }: { template: TemplateDef }) {
   const item = Array.isArray(template.item)
     ? [["藏品", template.item] as const]
     : [
+        ...(template.hasFormat ? [["藏品", [FORMAT_FIELD]] as const] : []),
         ["藏品 · 实体", template.item.physical ?? []] as const,
         ["藏品 · 数字", template.item.digital ?? []] as const,
       ];
-  // 版本层第一项固定是形态，它不在 template.edition 里，所以从 layerFields 取
   const groups: [string, FieldDef[]][] = ([
     ["基本信息", template.work],
-    ["版本", layerFields(template, "edition")],
+    ["版本", template.edition],
     ...item,
   ] as [string, FieldDef[]][]).filter(([, fields]) => fields.length > 0);
   const count = groups.reduce((sum, [, fields]) => sum + fields.length, 0);

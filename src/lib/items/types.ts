@@ -113,10 +113,7 @@ export interface EditionLookup {
   siblings: number;
   // 作品的图：它最早的那个有封面的版本上的封面，没有时是 null。回到“选版本”那一步时显示它
   workCoverMediaId: string | null;
-  // 版本自己的封面，没有时是 null。coverMediaId 在版本没有封面时顶上作品的图，这个不会。
-  // 自己填的数字版带着封面时，表单要知道它原来就有，没换的话留着
-  ownCoverMediaId: string | null;
-  // 版本的来源：目录的只能引用，不能改，也不能换封面；自己填的能改（见 src/lib/items/source.ts）
+  // 版本的来源：目录的只能引用，不能改；自己填的能改（见 src/lib/items/source.ts）
   source: Source;
   // 作品的来源
   workSource: Source;

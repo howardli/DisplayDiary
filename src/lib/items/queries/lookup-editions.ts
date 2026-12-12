@@ -102,7 +102,6 @@ export async function editionRows(
       coverMediaId: row.ownCoverMediaId ?? row.workCoverMediaId,
       siblings: row.siblings,
       workCoverMediaId: row.workCoverMediaId,
-      ownCoverMediaId: row.ownCoverMediaId,
       source: sourceOf(row.editionOwnerId),
       workSource: sourceOf(row.workOwnerId),
     };

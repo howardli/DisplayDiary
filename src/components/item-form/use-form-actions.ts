@@ -19,7 +19,7 @@ import {
   choosingWhileEditing,
   editionPicked,
   editionPickedWhileEditing,
-  formatChosen,
+  formatChanged,
   newStarted,
   ownVersionStarted,
   switchStarted,
@@ -91,7 +91,7 @@ export function useFormActions({
     setForm(() => afterCategoryChange(form, id, next));
   };
 
-  const chooseFormat = (next: Format) => setForm(() => formatChosen(form, template, next));
+  const chooseFormat = (next: Format) => setForm(() => formatChanged(form, template, next));
 
   /**
    * 选用一个现成的版本：作品和版本的信息都从它那里来，照片重新开始。
@@ -120,13 +120,13 @@ export function useFormActions({
       setForm(() => choosingWhileEditing(form, work));
       return;
     }
-    set(workPicked(work, form));
+    set(workPicked(work));
   };
 
-  // 挑版本的那一步点了“自己填”：它读到的版本清单带过来，都是能照着填的
-  const newVersion = (bases: EditionBase[] = []) => set(ownVersionStarted(form, template, bases));
+  // 挑版本的那一步点了“自己填”：它读到的版本清单带过来，都是能照着填的（编辑时也支持，反悔可点“不换了”回来）
+  const newVersion = (bases: EditionBase[] = []) => set(ownVersionStarted(form, bases));
   const chooseBase = (baseId: string) => setForm(() => baseChosen(form, baseId));
-  const pickAnother = () => setForm(() => anotherPicked(form, template));
+  const pickAnother = () => setForm(() => anotherPicked(form));
 
   // 编辑时的“换成别的版本”：记下现在的样子，回到挑版本那一步。不换了就原样回来
   const swapVersion = () => {

@@ -4,7 +4,6 @@
 import { normalizeDate } from "../../core/partial-date.ts";
 import { squash } from "../../core/text.ts";
 import { BUILT_IN } from "../../templates/built-in.ts";
-import { FORMAT_KEY, type Format } from "../../templates/definition.ts";
 import type { Attributes } from "../../templates/validation.ts";
 import type { WorkNames } from "../../works/names.ts";
 import { normalizeKey } from "../../works/title-keys.ts";
@@ -69,7 +68,7 @@ function mediaOf(descriptors: readonly string[]) {
 /**
  * 说明里的介质换成模板里媒体格式的取值（见 BUILT_IN.music 的 mediaFormat）。对不上的介质不写。
  * 7 寸的是单曲；12 寸的写着单曲的才是单曲，别的是 LP（两种一样大，分不出来）。
- * 只写了数字的（哪怕是 EP）是数字发行，记数字：形态那一项是数字。
+ * 只写了数字的（哪怕是 EP）是数字发行，媒体格式记“数字专辑”。
  * EP 是专辑的类型，不是介质：CD 上的 EP 记 CD，什么介质都没写、只写了是 EP 的媒体格式留空
  * （是 EP 这件事记在作品层的专辑类型上，见下面的 albumType）。
  */
@@ -81,23 +80,12 @@ export function musicMediaFormat(descriptors: readonly string[]): string | undef
   return medium ?? undefined;
 }
 
-/**
- * 这张唱片是实体的还是数字的：说明里写了实体介质（CD、黑胶、磁带，还有 DVD 这些模板里没有的）就是实体，只写了数字就是数字，
- * 什么都没写就不替它选，留给录入的人。
- */
-export function musicFormat(descriptors: readonly string[]): Format | undefined {
-  const { physical, digital } = mediaOf(descriptors);
-  if (physical) return "physical";
-  return digital ? "digital" : undefined;
-}
-
-/** 一张唱片映射成唱片类别的版本层：形态、媒体格式、发行日期、厂牌、条形码。发行日期写成规范的写法（见 normalizeDate）。 */
+/** 一张唱片映射成唱片类别的版本层：媒体格式、发行日期、厂牌、条形码。发行日期写成规范的写法（见 normalizeDate）。 */
 export function toMusicEdition(
   music: Pick<DoubanMusic, "descriptors" | "releaseDate" | "label" | "barcode">,
 ): Attributes {
   return sanitizeAttributes(
     {
-      [FORMAT_KEY]: musicFormat(music.descriptors),
       mediaFormat: musicMediaFormat(music.descriptors),
       releaseDate: normalizeDate(music.releaseDate) ?? undefined,
       // 只有条目页上才有

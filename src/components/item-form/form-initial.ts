@@ -33,7 +33,6 @@ export function initialFromDetail(detail: ItemDetail): FormInitial {
       mediaId: photo.id,
       isCover: photo.isCover,
     })),
-    editionCoverMediaId: detail.editionCover?.id,
     // 作品卡上的图：作品的图，没有时用这个版本的封面
     coverMediaId: detail.workCover?.id ?? detail.editionCover?.id ?? null,
     // 作品和版本的来源：目录的只能引用，不能改；自己的能改
@@ -76,7 +75,6 @@ export function initialFromEdition(
     workCoverMediaId: edition.workCoverMediaId,
     workSource: edition.workSource,
     editionSource: edition.source,
-    // 封面：目录里的版本带着封面时只能看；自己填的数字版原来就有封面时能换，没换的话保存时原样带回去
     ...carriedOf(edition),
     common: {},
   };

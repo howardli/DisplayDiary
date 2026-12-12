@@ -6,13 +6,13 @@
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "cn";
 import { defaultFieldLabel } from "@/lib/templates/built-in";
-import { FORMAT_FIELD, type Layer, type TemplateDef } from "@/lib/templates/definition";
+import type { Layer, TemplateDef } from "@/lib/templates/definition";
 import type { FieldValue } from "@/components/item-form/fields/values";
 import type { ReactNode } from "react";
 import { editionSummary } from "@/lib/templates/values";
 import { suggestionsFor } from "@/lib/tags/suggestions";
 import { DateField } from "@/components/item-form/fields/date-field";
-import { Field, FieldGrid, FieldInputs, Group, LockedField, LockedFields } from "./form-bits";
+import { Field, FieldGrid, FieldInputs, Group, LockedFields } from "./form-bits";
 import { TagInput } from "@/components/item-form/fields/tag-input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RelationEditor } from "@/components/item-form/work/editors";
@@ -188,10 +188,11 @@ export function DetailsBody(props: BodyProps) {
 
       <EditionSection {...props} />
 
-      {/* 藏品层只有自己加的字段：自带的模板和自由添加在藏品层都没有字段 */}
-      {optional.item.length > 0 && (
+      {/* 藏品层：形态（收在“更多信息”里时）和自己加的字段 */}
+      {(layout.formatInDetails || optional.item.length > 0) && (
         <Group title="藏品">
           <FieldGrid>
+            {layout.formatInDetails && props.formatField}
             <FieldInputs
               layer="item"
               fields={optional.item}
@@ -208,12 +209,11 @@ export function DetailsBody(props: BodyProps) {
   );
 }
 
-/** 版本这一组：收在这里的形态（见 formatInDetails）、选填的字段；自己填版本时先选照着哪一个填。 */
+/** 版本这一组：选填的字段；自己填版本时先选照着哪一个填。 */
 function EditionSection(props: BodyProps) {
-  const { form, template, layout, sharedEditionCount, errorFor, formatField, setLayer, chooseBase } = props;
-  const { formatInDetails, formatLocked, optional, withBases } = layout;
-  // 形态只能看时它排在下面的目录资料里，这一组里就只剩选填的字段和“照着哪一个填”
-  if (!(withBases || optional.edition.length > 0 || (formatInDetails && !formatLocked))) return null;
+  const { form, template, layout, sharedEditionCount, errorFor, setLayer, chooseBase } = props;
+  const { optional, withBases } = layout;
+  if (!(withBases || optional.edition.length > 0)) return null;
   return (
     <Group
       title="版本"
@@ -246,10 +246,8 @@ function EditionSection(props: BodyProps) {
           )}
         />
       )}
-      {/* 选中的目录版本带着形态时，形态只能看，和别的目录资料排在一块儿（见下面的 CatalogData） */}
-      {(formatInDetails || optional.edition.length > 0) && (
+      {optional.edition.length > 0 && (
         <FieldGrid>
-          {formatInDetails && !layout.formatLocked && formatField}
           <FieldInputs
             layer="edition"
             fields={optional.edition}
@@ -268,13 +266,11 @@ function EditionSection(props: BodyProps) {
  * 列成一张小字的两列小表，放在最后，不占地方；要的时候查得到，不要的时候看不见。
  */
 function CatalogData({ form, layout }: BodyProps) {
-  const { locked, formatLocked, formatInDetails, format } = layout;
-  // 带出来的形态也可能是在这里出的那唯一一项（见 layoutOf 的 formatInDetails）
-  if (locked.work.length === 0 && locked.edition.length === 0 && !(formatLocked && formatInDetails)) return null;
+  const { locked } = layout;
+  if (locked.work.length === 0 && locked.edition.length === 0) return null;
   return (
     <Group title="目录里的资料">
       <dl className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-        {formatLocked && formatInDetails && <LockedField field={FORMAT_FIELD} value={format} />}
         <LockedFields fields={locked.work} values={form.work} />
         <LockedFields fields={locked.edition} values={form.edition} />
       </dl>

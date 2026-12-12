@@ -40,7 +40,7 @@ export function TemplateBasics({
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="text-[13px] font-medium">区分实体和数字</span>
             <span className="text-xs leading-relaxed text-muted-foreground">
-              开了之后版本多一项“形态”，藏品层的字段可以只给实体或只给数字用。
+              开了之后藏品多一项“形态”，藏品层的字段可以只给实体或只给数字用。
               录过东西之后就不能再改了
             </span>
           </span>

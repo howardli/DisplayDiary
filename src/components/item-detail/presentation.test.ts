@@ -35,7 +35,7 @@ const detail = (patch: Partial<ItemDetail> = {}): ItemDetail => ({
     category: "book",
     title: "三体",
     editionId: "edition-1",
-    attributes: {},
+    attributes: { format: "physical" },
     areaId: null,
     position: 0,
     acquiredAt: null,
@@ -50,7 +50,7 @@ const detail = (patch: Partial<ItemDetail> = {}): ItemDetail => ({
     id: "edition-1",
     workId: "work-1",
     ownerSpaceId: null,
-    attributes: { format: "physical" },
+    attributes: {},
     createdAt: time,
     updatedAt: time,
   },
@@ -86,7 +86,7 @@ const free = (): ItemDetail =>
     category: null,
     edition: null,
     work: null,
-    item: { ...detail().item, editionId: null, category: "other" },
+    item: { ...detail().item, editionId: null, category: "other", attributes: {} },
   });
 
 const book: TemplateInfo = {

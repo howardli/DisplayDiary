@@ -190,8 +190,8 @@ async function importGames(): Promise<void> {
     if (before > picked.length) console.log(`${before - picked.length} 个条目没有封面，不导。`);
   }
 
-  // 作品的编号在整份数据库里定，和这次选了哪些条目无关；电脑上的条目不写形态（见 catalogEditions）
-  const editions = catalogEditions(picked, all, known, categories);
+  // 作品的编号在整份数据库里定，和这次选了哪些条目无关
+  const editions = catalogEditions(picked, all, known);
   console.log(
     `${full ? "全量" : refresh ? "导过" : "选了"} ${picked.length} 个条目：${countWorks(picked)} 个作品、${editions.length} 个版本。`,
   );

@@ -54,8 +54,6 @@ export interface ItemFormUi extends FormActions {
   setLayer: (layer: Layer, key: string, value: FieldValue) => void;
   setCommon: (key: keyof FormState["common"], value: string) => void;
   setPhotos: (update: (previous: PhotoDraft[]) => PhotoDraft[]) => void;
-  // 数字版的版本封面。最多一张，传进来的更新函数拿到的是现在那一张（或者空的）
-  setEditionCover: (update: (previous: PhotoDraft[]) => PhotoDraft[]) => void;
   setCoverKey: (coverKey: string | null) => void;
   // 表单开始提交了：提交完页面藏起来时要把表单清干净
   markSubmitted: () => void;
@@ -172,11 +170,6 @@ export function useItemForm(
     setLayer,
     setCommon,
     setPhotos: (update) => setForm((previous) => ({ ...previous, photos: update(previous.photos) })),
-    setEditionCover: (update) =>
-      setForm((previous) => ({
-        ...previous,
-        editionCover: update(previous.editionCover ? [previous.editionCover] : [])[0] ?? null,
-      })),
     setCoverKey: (coverKey) => set({ coverKey }),
     markSubmitted: () => {
       submitted.current = true;

@@ -7,8 +7,6 @@ import { db } from "../../../db/index.ts";
 import { editions } from "../../../db/schema.ts";
 import type { Attributes } from "../../templates/validation.ts";
 import { sameAttributes } from "../../works/same-thing.ts";
-import { isFormat } from "../../templates/values.ts";
-import type { Format } from "../../templates/definition.ts";
 import { editionVisibleToSpace } from "./sql.ts";
 
 /** 一样东西名下那个资料一模一样的版本。 */
@@ -16,7 +14,6 @@ export interface SameEditionFound {
   editionId: string;
   // 归不归这个空间：目录里的版本不归，只能引用
   owned: boolean;
-  format: Format | null;
 }
 
 /**
@@ -42,6 +39,5 @@ export async function findSameEdition(
   return {
     editionId: same.id,
     owned: same.ownerId === spaceId,
-    format: isFormat(same.attributes.format) ? same.attributes.format : null,
   };
 }

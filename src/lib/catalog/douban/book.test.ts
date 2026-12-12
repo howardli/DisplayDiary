@@ -10,7 +10,6 @@ import {
 } from "./book.ts";
 import { normalizeKey } from "../../works/title-keys.ts";
 import { BUILT_IN } from "../../templates/built-in.ts";
-import { FORMAT_LABELS } from "../../templates/definition.ts";
 
 // 从真实的榜单页和条目页上裁下来的片段，只留了解析要用的部分。
 
@@ -245,18 +244,16 @@ describe("映射成书籍类别的字段", () => {
     votes: 931099,
   };
 
-  it("作者在作品层，其余在版本层，形态是实体", () => {
+  it("作者在作品层，其余在版本层，公共目录不写形态", () => {
     const { work, edition } = toBookAttributes(base);
 
     expect(work).toEqual({ author: "余华" });
     expect(edition).toEqual({
-      format: "physical",
       publisher: "作家出版社",
       publishDate: "2012-03",
       isbn: "9787506365437",
       binding: "paperback",
     });
-    expect(FORMAT_LABELS[edition.format as "physical"]).toBe("实体");
   });
 
   it("导出来的字段都能通过表单的校验", () => {
@@ -279,7 +276,7 @@ describe("映射成书籍类别的字段", () => {
     const { work, edition } = toBookAttributes({ ...base, author: null, isbn: null, binding: null, publishDate: null });
 
     expect(work).toEqual({});
-    expect(edition).toEqual({ format: "physical", publisher: "作家出版社" });
+    expect(edition).toEqual({ publisher: "作家出版社" });
   });
 });
 

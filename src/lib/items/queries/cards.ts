@@ -139,7 +139,7 @@ export async function listItems(
     )`);
   }
   if (filters.format) {
-    editionWhere.push(contains(editions.attributes, { format: filters.format }));
+    where.push(contains(items.attributes, { format: filters.format }));
   }
   for (const { layer, key, value } of filters.attributes) {
     // 只认这个模板里可以筛选的字段

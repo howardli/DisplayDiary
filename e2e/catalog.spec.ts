@@ -152,15 +152,16 @@ test("录入时能选到公共目录里的版本，卡片用的是目录里的�
   await openDetails(page);
   await expect(brought(page, "author")).toContainText(AUTHOR);
   await expect(brought(page, "publisher")).toContainText("乙出版社");
-  for (const key of ["author", "publisher", "format"]) {
+  for (const key of ["author", "publisher"]) {
     await expect(brought(page, key).locator("input, select, button, textarea")).toHaveCount(0);
   }
   await expect(page.getByLabel("作者")).toHaveCount(0);
   await expect(page.getByLabel("出版社")).toHaveCount(0);
   await expect(details).not.toContainText("关联");
-  // 目录里的版本带着形态（实体），已经定了：它也是带出来的，不是能点的那一排
-  await expect(brought(page, "format")).toContainText("实体");
-  await expect(shape(page)).toHaveCount(0);
+  // 公共目录不分实体和数字，形态记在藏品层，默认选实体、随时可以改成数字
+  await expect(brought(page, "format")).toHaveCount(0);
+  await expect(shape(page).getByRole("radio", { name: "实体" })).toBeChecked();
+  await expect(shape(page).getByRole("radio", { name: "数字" })).toBeEnabled();
   await page.getByLabel("备注", { exact: true }).fill("书房 A 架");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
@@ -189,6 +190,12 @@ test("公共目录里的条目只能引用，改不了", async ({ page }) => {
   await expect(page.getByLabel("出版社")).toHaveCount(0);
   await expect(workCard(page).getByText("来自公共目录", { exact: false })).toBeVisible();
 
+  // 形态记在藏品层：挂着公共目录的版本，编辑时照样能从实体改成数字
+  await openDetails(page);
+  await expect(shape(page).getByRole("radio", { name: "实体" })).toBeChecked();
+  await shape(page).getByRole("radio", { name: "数字" }).click();
+  await expect(shape(page).getByRole("radio", { name: "数字" })).toBeChecked();
+
   // 备注照常能改
   await page.getByLabel("备注", { exact: true }).fill("书房 B 架");
 
@@ -205,11 +212,12 @@ test("公共目录里的条目只能引用，改不了", async ({ page }) => {
   await page.getByRole("button", { name: "保存修改" }).click();
 
   await expect(page).toHaveURL(itemUrl);
-  // 标题还是目录里的，版本的信息也没变
+  // 标题还是目录里的，版本的信息也没变，藏品自己的形态已经改成了数字
   await expect(page.getByRole("heading", { level: 1, name: BOOK, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: renamed })).toHaveCount(0);
   await expect(fact(page, "书房 B 架")).toBeVisible();
   await expect(fact(page, "乙出版社")).toBeVisible();
+  await expect(fact(page, "数字")).toBeVisible();
 });
 
 test("删掉藏品后，公共目录里的条目和封面还在", async ({ page }) => {
@@ -251,13 +259,10 @@ test("录入唱片时能选到目录里的专辑：选上就行，封面用的�
   await expect(page.getByLabel("艺术家")).toHaveCount(0);
   await expect(page.getByLabel("媒体格式")).toHaveCount(0);
 
-  // 这个版本没带形态，形态那一排两个都不选；选了一个，就不再是用着现成的版本，
-  // 变成了在这个作品下填新版本：自己的版本，字段都能填
+  // 形态在藏品层默认选中“实体”，想自己补媒体格式时点“没有我这一版，自己填”新建自己的版本
   const shapePicker = shape(page);
-  await expect(shapePicker.getByRole("radio", { name: "实体" })).not.toBeChecked();
-  await expect(shapePicker.getByRole("radio", { name: "数字" })).not.toBeChecked();
-  await shapePicker.getByRole("radio", { name: "实体" }).click();
   await expect(shapePicker.getByRole("radio", { name: "实体" })).toBeChecked();
+  await existingVersion(page).getByRole("button", { name: "没有我这一版，自己填" }).click();
   await expect(existingVersion(page)).toHaveCount(0);
   await expect(page.getByText("下的新版本")).toBeVisible();
   // 自己填的版本，字段都能填了

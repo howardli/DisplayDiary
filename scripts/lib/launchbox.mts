@@ -17,7 +17,6 @@ import {
   type LaunchBoxGame,
 } from "../../src/lib/catalog/launchbox/metadata.ts";
 import {
-  COMPUTER_CATEGORY,
   detailLines,
   inFullScope,
   labelOf,
@@ -40,7 +39,6 @@ import {
   type ImportedState,
 } from "../../src/lib/catalog/store/state.ts";
 import type { ImportOptions } from "../../src/lib/catalog/store/types.ts";
-import { COMPUTER_PLATFORMS } from "../../src/lib/catalog/launchbox/platforms.ts";
 import { groupByTitle, toEditions, workIds } from "../../src/lib/catalog/launchbox/editions.ts";
 import { rememberUncovered, type Uncovered } from "../../src/lib/catalog/launchbox/sync-state.ts";
 
@@ -237,16 +235,11 @@ export function catalogEditions(
   picked: LaunchBoxEntry[],
   all: LaunchBoxEntry[],
   known: ImportedState,
-  categories: ReadonlyMap<string, string>,
 ): CatalogEditionInput[] {
   const groups = groupByTitle(picked);
   const works = resolveWorks(groups, known, workIds(all));
-  const computers = new Set([
-    ...COMPUTER_PLATFORMS,
-    ...[...categories].filter(([, category]) => category === COMPUTER_CATEGORY).map(([platform]) => platform),
-  ]);
   return groups.flatMap((group) =>
-    toEditions(group, works.get(titleKey(group[0].name)) ?? group[0].databaseId, computers),
+    toEditions(group, works.get(titleKey(group[0].name)) ?? group[0].databaseId),
   );
 }
 

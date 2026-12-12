@@ -11,7 +11,7 @@ const makeDetail = (overrides: Partial<ItemDetail> = {}): ItemDetail => ({
     category: "book",
     title: "三体",
     editionId: "ed-1",
-    attributes: {},
+    attributes: { format: "physical" },
     areaId: null,
     position: 0,
     acquiredAt: "2024-05",
@@ -26,7 +26,7 @@ const makeDetail = (overrides: Partial<ItemDetail> = {}): ItemDetail => ({
     id: "ed-1",
     workId: "work-1",
     ownerSpaceId: null,
-    attributes: { format: "physical", publisher: "重庆出版社", binding: "hardcover" },
+    attributes: { publisher: "重庆出版社", binding: "hardcover" },
     createdAt: time,
     updatedAt: time,
   },
@@ -59,14 +59,14 @@ const makeDetail = (overrides: Partial<ItemDetail> = {}): ItemDetail => ({
 describe("详情页资料行（fact-rows）", () => {
   const book = builtInTemplate("book")!;
 
-  it("按模板读取作品层和版本层填了内容的字段，没填的跳过", () => {
+  it("按模板读取作品层、版本层和藏品层填了内容的字段，没填的跳过", () => {
     const detail = makeDetail();
     expect(layerRows(detail, "work", book)).toEqual([["作者", "刘慈欣"]]);
     expect(layerRows(detail, "edition", book)).toEqual([
-      ["形态", "实体"],
       ["出版社", "重庆出版社"],
       ["装帧", "精装"],
     ]);
+    expect(layerRows(detail, "item", book)).toEqual([["形态", "实体"]]);
   });
 
   it("通用字段只列出填过的入手日期、失去日期和备注", () => {

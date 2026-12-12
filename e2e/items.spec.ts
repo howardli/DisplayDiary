@@ -92,13 +92,20 @@ const save = (page: Page) => page.getByRole("button", { name: "保存", exact: t
 const typing = (page: Page) =>
   page.locator("main input:not([type=hidden]):not([type=file]), main textarea, main select").filter({ visible: true });
 
-/** 照着电脑上的版本填一个数字版：录一件挂在它下面，上传的图是版本的封面。 */
-async function saveDigitalCopy(page: Page) {
+/** 照着电脑上的版本自己填一个限定版（数字版），方便验证编辑换走后孤儿自己填版本被回收。 */
+async function saveOwnDigitalCopy(page: Page) {
   await openForm(page, "category=game");
   await page.getByLabel("标题").fill(GAME);
   await gameRow(page).click();
-  await version(page, "PC").click();
+  await chooser(page).getByRole("button", { name: "没有我这一版，自己填" }).click();
   await openDetails(page);
+  const pcOption = await page
+    .getByLabel("照着哪一个填")
+    .locator("option", { hasText: "PC" })
+    .first()
+    .getAttribute("value");
+  await page.getByLabel("照着哪一个填").selectOption(pcOption!);
+  await page.getByLabel("版本名", { exact: true }).fill("豪华版");
   await page.getByRole("radio", { name: "数字" }).click();
   await page.locator("input[type=file]").setInputFiles(photo(3));
   await waitForUploads(page);
@@ -205,7 +212,7 @@ test("游戏先从目录里找：选中之后必填的都填好了，模板里�
   await expect(card.locator("img")).toHaveAttribute("src", /^\/media\//);
 });
 
-test("同一个游戏再录一个数字版：电脑上的版本没替人选形态，在“更多信息”里选，其余资料照它的", async ({
+test("同一个游戏再录一个数字版：公共目录不分实体和数字，直接在藏品层切到数字并上传自己的图", async ({
   page,
 }) => {
   await openForm(page, "category=game");
@@ -214,25 +221,17 @@ test("同一个游戏再录一个数字版：电脑上的版本没替人选形�
   await version(page, "PC").click();
   await expect(existingVersion(page)).toContainText("PC");
 
-  // 电脑上的版本没带形态：那一排两个都不选也能存。选了就是照着它填一个自己的版本，只改形态：
-  // 资料都带过来了，它是自己填的版本，照常能改；它也就是能照着填的那一个
+  // 形态记在藏品层：默认实体，切到数字后仍直接挂在这个目录版本下，不用另建自己的版本
   await openDetails(page);
   const shape = page.getByRole("radiogroup", { name: "形态" });
-  await expect(shape.getByRole("radio", { name: "实体" })).not.toBeChecked();
+  await expect(shape.getByRole("radio", { name: "实体" })).toBeChecked();
   await expect(shape.getByRole("radio", { name: "数字" })).toBeEnabled();
   await shape.getByRole("radio", { name: "数字" }).click();
   await expect(shape.getByRole("radio", { name: "数字" })).toBeChecked();
-  // 版本那一行换了一句：现在是《它》下的新版本
-  await expect(existingVersion(page)).toHaveCount(0);
-  await expect(page.getByText(`这是《${GAME}》下的新版本，和它别的版本不必一样。`)).toBeVisible();
-  await expect(page.getByLabel("照着哪一个填")).toBeVisible();
-  // 平台、发行商是从它那儿带过来的，是带着值的输入框
-  await expect(page.getByLabel("平台")).toBeVisible();
-  await expect(page.getByLabel("发行商", { exact: true })).toHaveValue("测试发行商");
-  await expect(brought(page, "publisher")).toHaveCount(0);
+  await expect(existingVersion(page)).toContainText("PC");
+  await expect(brought(page, "publisher")).toContainText("测试发行商");
 
-  // 数字版没有照片，传的是版本封面。数字版从前有的“购买的商店”“账号”两项没有了，写在备注里
-  await expect(page.getByText("照片", { exact: true })).toHaveCount(0);
+  // 数字版也可上传图片挂在藏品自己身上。数字版从前有的“购买的商店”“账号”两项没有了，写在备注里
   for (const gone of ["购买的商店", "账号"]) {
     await expect(page.getByLabel(gone)).toHaveCount(0);
   }
@@ -247,9 +246,7 @@ test("同一个游戏再录一个数字版：电脑上的版本没替人选形�
   await expect(page.getByRole("heading", { level: 1, name: GAME })).toBeVisible();
   await expect(badge(page, "数字")).toBeVisible();
   await expect(badge(page, "PC")).toBeVisible();
-  // 详情页上：来源写着版本是自己填的，东西是目录里的
-  await expect(page.getByText("版本资料是你自己填的")).toBeVisible();
-  await expect(page.getByText("这样东西是你自己录的")).toHaveCount(0);
+  await expect(page.getByText("版本资料是你自己填的")).toHaveCount(0);
   await expect(page.locator("main img").first()).toHaveAttribute("src", /^\/media\//);
 
   // 共用的测试盒子里同一个游戏有两张卡片，都有图
@@ -261,20 +258,16 @@ test("同一个游戏再录一个数字版：电脑上的版本没替人选形�
   }
 });
 
-test("录入时可以选用录过的版本；挑版本的地方有“没有我这一版，自己填”", async ({ page }) => {
+test("录入时可以选用目录版本；挑版本的地方有“没有我这一版，自己填”", async ({ page }) => {
   await openForm(page, "category=game");
   await page.getByLabel("标题").fill(GAME);
 
-  // 这个游戏现在有三个版本：目录里的两个，自己照着填的一个。联想里还是一行，点进去在卡片里挑
-  await expect(gameRow(page)).toContainText("3 个版本");
+  // 两个目录版本直接复用，联想里还是一行，点进去在卡片里挑
+  await expect(gameRow(page)).toContainText("2 个版本");
   await gameRow(page).click();
-  // 目录里的在前、自己填的在后，各带一行小标题；最后一格是“没有我这一版，自己填”
-  await expect(chooser(page).getByRole("button")).toHaveCount(4);
+  await expect(chooser(page).getByRole("button")).toHaveCount(3);
   await expect(chooser(page).getByText("目录里的版本")).toBeVisible();
-  await expect(chooser(page).getByText("你填的版本")).toBeVisible();
   await expect(chooser(page).getByRole("button", { name: "没有我这一版，自己填" })).toBeVisible();
-  // 自己填的版本记了平台 PC，卡片上就是平台
-  await expect(chooser(page).getByText("PC", { exact: true })).toHaveCount(2);
   await version(page, "Switch").click();
 
   await expect(existingVersion(page)).toContainText("Switch");
@@ -711,29 +704,28 @@ test("超大上传返回 413，非法 UUID 地址返回 404 而非服务器报�
   await expect(page.getByRole("heading", { name: "没有找到这个页面" })).toBeVisible();
 });
 
-test("编辑时能换成别的版本：藏品改挂在它下面，换走的自己填的版本没人用了就删掉", async ({ page }) => {
-  // 放在最后：换走以后数字版就没了，前面的“搜索和筛选”“删除藏品”还要用它。
-  // 数字版那一件删掉的时候，它空出来的版本跟着删了：这个东西现在只有目录里的两个版本、两件藏品。
-  // 再照着电脑上的版本填一个数字版（PC），录一件挂在它下面
-  await saveDigitalCopy(page);
+test("编辑时能换成别的版本：藏品改挂在它下面，形态留着，换走的自己填的版本没人用了就删掉", async ({ page }) => {
+  // 放在最后：先照着电脑上的版本自己填一个豪华版（数字版），录一件挂在它下面
+  await saveOwnDigitalCopy(page);
   const itemUrl = page.url();
 
-  // 这一件挂在数字版上（PC）。挑版本时目录里的在前，自己填的在后
+  // 这一件挂在自己填的版本上（PC · 豪华版）。挑版本时目录里的在前，自己填的在后
   await open(page, `${new URL(itemUrl).pathname}/edit`);
   const row = () => editingVersion(page);
   await expect(row()).toContainText("PC");
+  await expect(row()).toContainText("豪华版");
 
-  // 换到同一样东西下的别的版本：这里只列现成的，不出“自己填”；挑好之前不能保存
+  // 换到同一样东西下的别的版本：编辑页也支持“没有我这一版，自己填”；挑好之前不能保存
   await page.getByRole("button", { name: "换成别的版本" }).click();
   await expect(chooser(page).getByText("目录里的版本")).toBeVisible();
   await expect(chooser(page).getByText("你填的版本")).toBeVisible();
   await expect(version(page, "Switch")).toBeVisible();
-  await expect(chooser(page).getByRole("button", { name: "没有我这一版，自己填" })).toHaveCount(0);
+  await expect(chooser(page).getByRole("button", { name: "没有我这一版，自己填" })).toBeVisible();
   await expect(page.getByRole("button", { name: "保存修改" })).toBeDisabled();
 
   // 不换了就原样回去
   await page.getByRole("button", { name: "不换了" }).click();
-  await expect(row()).toContainText("PC");
+  await expect(row()).toContainText("豪华版");
 
   // 真的换：挂到 Switch 那个版本上
   await page.getByRole("button", { name: "换成别的版本" }).click();
@@ -743,11 +735,12 @@ test("编辑时能换成别的版本：藏品改挂在它下面，换走的自�
 
   await expect(page).toHaveURL(itemUrl);
   await expect(badge(page, "Switch")).toBeVisible();
-  await expect(badge(page, "数字")).toHaveCount(0);
+  // 形态记在藏品层，换版本不会丢掉数字形态
+  await expect(badge(page, "数字")).toBeVisible();
   // Switch 那个版本上原来有两件，现在三件
   await expect(page.getByText("还有 2 个藏品用的是同一个版本", { exact: false })).toBeVisible();
 
-  // 数字版换走了，没有藏品在用，跟着删了：这样东西名下只剩目录里的两个版本（联想里是它那一行和最底下的“新建”）
+  // 自己填的豪华版换走了，没有藏品在用，跟着删了：这样东西名下只剩目录里的两个版本（联想里是它那一行和最底下的“新建”）
   await openForm(page, "category=game");
   await page.getByLabel("标题").fill(GAME);
   await expect(gameRow(page)).toContainText("2 个版本");

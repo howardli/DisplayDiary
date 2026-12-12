@@ -5,19 +5,19 @@ export function isFormat(value: unknown): value is Format {
   return value === "physical" || value === "digital";
 }
 
-/** 某一层的字段清单。有形态的模板，版本层第一项固定是形态。 */
+/** 某一层的字段清单。有形态的模板，藏品层第一项固定是形态。 */
 export function layerFields(
   template: TemplateDef,
   layer: Layer,
   format?: Format,
 ): FieldDef[] {
   if (layer === "work") return template.work;
-  if (layer === "edition") {
-    return template.hasFormat ? [FORMAT_FIELD, ...template.edition] : template.edition;
-  }
-  if (Array.isArray(template.item)) return template.item;
-  // 区分形态的模板，没选形态之前先按实体显示。
-  return template.item[format ?? "physical"] ?? [];
+  if (layer === "edition") return template.edition;
+  const fields = Array.isArray(template.item)
+    ? template.item
+    : // 区分形态的模板，没选形态之前先按实体显示。
+      (template.item[format ?? "physical"] ?? []);
+  return template.hasFormat ? [FORMAT_FIELD, ...fields] : fields;
 }
 
 export function findField(

@@ -78,6 +78,7 @@ export function WorkSection({ ui, initial }: { ui: ItemFormUi; initial: FormInit
             layout={layout}
             onPickAnother={ui.pickAnother}
             onSwap={ui.swapVersion}
+            onKeep={ui.keepVersion}
           />
         )}
       </WorkCard>
@@ -98,15 +99,13 @@ export function WorkSection({ ui, initial }: { ui: ItemFormUi; initial: FormInit
 
 /** 照片那一条。已经拍了照片，或者就是来拍照的，放在最上面（photosFirst）。 */
 export function Photos({ ui }: { ui: ItemFormUi }) {
-  const { form, template, layout } = ui;
+  const { form, layout } = ui;
   return (
     <PhotoSection
-      template={template}
       layout={layout}
       form={form}
       onPhotosChange={ui.setPhotos}
       onCoverChange={ui.setCoverKey}
-      onEditionCoverChange={ui.setEditionCover}
     />
   );
 }

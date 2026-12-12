@@ -44,11 +44,11 @@ describe("导入前校验字段", () => {
 
   it("候选项里没有、又不许自填的取值被丢掉", () => {
     expect(
-      sanitizeAttributes({ format: "全息" }, BUILT_IN.book, "edition"),
+      sanitizeAttributes({ mediaFormat: "全息" }, BUILT_IN.music, "edition"),
     ).toEqual({});
     expect(
-      sanitizeAttributes({ format: "digital" }, BUILT_IN.book, "edition"),
-    ).toEqual({ format: "digital" });
+      sanitizeAttributes({ mediaFormat: "cd" }, BUILT_IN.music, "edition"),
+    ).toEqual({ mediaFormat: "cd" });
   });
 
   it("允许自填的字段，没见过的写法照原样留着", () => {

@@ -210,7 +210,7 @@ export const workRelations = pgTable(
 
 /**
  * 版本：作品的一次具体发行，比如 Switch 港中版、初版、再版。
- * 条码、平台、形态（实体/数字）等都在 attributes 里。
+ * 条码、平台、出版社、地区等都在 attributes 里；形态（实体/数字）记在藏品层。
  */
 export const editions = pgTable(
   "editions",

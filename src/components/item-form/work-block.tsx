@@ -7,7 +7,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { goldLinkClass, mutedLinkClass } from "@/components/shared/link-classes";
 import { mediaUrl } from "@/lib/images/url";
-import { FORMAT_LABELS, type TemplateDef } from "@/lib/templates/definition";
+import type { TemplateDef } from "@/lib/templates/definition";
 import { editionSummary } from "@/lib/templates/values";
 import { Label } from "@/components/ui/label";
 import type { EditionLookup } from "@/lib/items/types";
@@ -135,6 +135,7 @@ export function VersionLine({
   layout,
   onPickAnother,
   onSwap,
+  onKeep,
 }: {
   template: TemplateDef;
   form: FormState;
@@ -143,25 +144,36 @@ export function VersionLine({
   onPickAnother: () => void;
   // 编辑时的“换成别的版本”
   onSwap: () => void;
+  // 编辑时点了“自己填新版本”之后反悔，回到原来的版本
+  onKeep: () => void;
 }) {
-  const { editing, format } = layout;
-  // 在选中的作品下新填一个版本：没有现成的可选，只说明一句
+  const { editing } = layout;
+  // 在选中的作品下新填一个版本：没有现成的可选，只说明一句；编辑时可以退回原版本
   if (form.mode === "underWork") {
     return (
-      <p
+      <div
         data-slot="version-line"
         data-kind="new"
-        className="mt-2 text-[13px] leading-relaxed text-muted-foreground"
+        className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-relaxed text-muted-foreground"
       >
-        这是《{form.title}》下的新版本，和它别的版本不必一样。
-      </p>
+        <span>这是《{form.title}》下的新版本，和它别的版本不必一样。</span>
+        {editing && (
+          <button
+            type="button"
+            onClick={onKeep}
+            className="rounded text-[13px] text-muted-foreground underline decoration-border underline-offset-4 outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            不换了
+          </button>
+        )}
+      </div>
     );
   }
   // 用的不是一个现成的版本（比如版本层没有字段的模板）：不出这一行
   if (form.mode !== "existing" && !(editing && form.editionId)) return null;
 
-  // 版本的说明：平台、版本名、地区这些。什么都没记的版本写它是实体还是数字；连形态也没有的写“已有版本”
-  const summary = editionSummary(template, form.edition) || (format ? FORMAT_LABELS[format] : "") || "已有版本";
+  // 版本的说明：平台、版本名、地区这些。什么都没记的版本写“已有版本”
+  const summary = editionSummary(template, form.edition) || "已有版本";
   // data-kind 说的是这一行讲的是哪种版本：新录时选用的现成版本（existing），还是编辑的这一件挂着的版本（editing）
   return (
     <div
@@ -216,14 +228,11 @@ export function VersionChoice({
         // 从添加页进来时页面已经把版本读好了；后来在表单里另选的作品没有
         editions={initial.workId === form.workId ? initial.editions : undefined}
         onPick={editing ? repoint : pickEdition}
-        // 编辑时只是换到别的版本上，不在这里新填一个
-        onNew={editing ? undefined : (editions) => newVersion(editions.map(baseOf))}
+        // 新建和编辑时都可以照着已有版本在当前作品下新填一个自己的版本
+        onNew={(editions) => newVersion(editions.map(baseOf))}
       />
       {editing && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[13px] leading-relaxed text-muted-foreground">
-            换到形态不一样的版本上，照片和藏品这一层的字段按新形态重来。
-          </p>
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <button
             type="button"
             onClick={keepVersion}

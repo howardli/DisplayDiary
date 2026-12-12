@@ -6,7 +6,6 @@ import { expect, test, type Page } from "./test";
 import { solidPng } from "./images";
 import {
   brought,
-  editingVersion,
   existingVersion,
   fact,
   listen,
@@ -238,18 +237,16 @@ test("选中哪个版本，平台和封面就都是那个版本的", async ({ pa
   expect(await coverSrc(page).getAttribute("src")).not.toBe(handheldCover);
 });
 
-test("电脑上的版本没有替人选形态；发行商是每个版本自己的，记在版本上", async ({ page }) => {
+test("公共目录不分实体和数字，藏品默认实体；发行商是每个版本自己的，记在版本上", async ({ page }) => {
   await openChooser(page);
   await version(page, "PC").click();
   await expect(existingVersion(page)).toContainText("PC");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
 
-  // LaunchBox 分不出 Windows 上的条目是零售的盒装还是数字版：不选形态也能存，详情页上没有形态这一行
+  // 形态记在藏品层，默认选实体；开发商是作品自己的资料；发行商是版本自己的，跟着平台走
   await expect(fact(page, "PC")).toBeVisible();
-  await expect(fact(page, "实体")).toHaveCount(0);
-  await expect(fact(page, "数字")).toHaveCount(0);
-  // 开发商是作品自己的资料；发行商是版本自己的，跟着平台走
+  await expect(fact(page, "实体")).toBeVisible();
   await expect(fact(page, DEVELOPER)).toBeVisible();
   await expect(fact(page, "测试发行商")).toBeVisible();
 });
@@ -775,64 +772,65 @@ test("来源改了条目的名字：版本和中文名挪到该在的作品下�
   await expect(existingVersion(page)).toContainText("PS5");
 });
 
-test("目录里没带形态的版本，选了形态就是照着它填一个自己的版本：资料都带过来，只改形态", async ({ page }) => {
+test("选目录版本时在藏品层直接改数字版，编辑页也能随时在实体和数字之间切回；自己填版本时资料可照目录版本带过来", async ({ page }) => {
   await openChooser(page);
   await version(page, "PC").click();
   await expect(existingVersion(page)).toContainText("PC");
 
-  // 电脑上的版本没带形态，形态那一排能选
+  // 形态在藏品层：改成数字后仍直接挂在这个目录版本下，不用多建一个自己的版本
   await openDetails(page);
   await page.getByRole("radio", { name: "数字" }).click();
-
-  // 不再用现成的版本，成了在这个作品下自己填的一个。
-  // 平台、发行商这些资料是从它那儿带过来的，不是一个只有形态的空版本；“照着哪一个填”上选中的就是它
-  await expect(page.getByText("下的新版本")).toBeVisible();
-  await expect(page.getByLabel("照着哪一个填").locator("option:checked")).toContainText("PC");
-  await expect(page.getByLabel("发行商")).toHaveValue("测试发行商");
+  await expect(existingVersion(page)).toContainText("PC");
   await page.getByRole("button", { name: "保存", exact: true }).click();
 
   await expect(page).toHaveURL(ITEM_URL);
-  // 详情页上：形态是自己选的数字，平台、发行商还是目录里的资料；来源写着这是自己填的版本，东西是目录里的
   await expect(fact(page, "数字")).toBeVisible();
   await expect(fact(page, "PC")).toBeVisible();
   await expect(fact(page, "测试发行商")).toBeVisible();
-  await expect(page.getByText("版本资料是你自己填的")).toBeVisible();
-  await expect(page.getByText("这样东西是你自己录的")).toHaveCount(0);
+  await expect(page.getByText("版本资料是你自己填的")).toHaveCount(0);
   digitalUrl = page.url();
 
-  // 再录一件：挑版本时分两组，目录里的在前、自己填的在后。这样东西现在有 11 个版本了
-  await openForm(page, "category=game");
-  await page.getByLabel("标题").fill(GAME);
-  await page.getByRole("option").filter({ hasText: `${VERSIONS + 1} 个版本` }).click();
-  await expect(chooser(page)).toBeVisible();
-  const cards = chooser(page).getByRole("button").filter({ hasNotText: "没有我这一版" });
-  await expect(chooser(page).getByText("目录里的版本")).toBeVisible();
-  await expect(chooser(page).getByText("你填的版本")).toBeVisible();
-  await expect(cards).toHaveCount(VERSIONS + 1);
-  // 用过的那一个排在自己填的这一组的最前面，也就是最后一张
-  await expect(cards.last()).toContainText("已有 1 件");
+  // 编辑时随时可以切回实体，再切回数字
+  const path = new URL(digitalUrl).pathname;
+  await open(page, `${path}/edit`);
+  await openDetails(page);
+  await expect(page.getByRole("radio", { name: "数字" })).toBeChecked();
+  await page.getByRole("radio", { name: "实体" }).click();
+  await page.getByRole("button", { name: "保存修改" }).click();
+  await expect(page).toHaveURL(digitalUrl);
+  await expect(fact(page, "实体")).toBeVisible();
+  await expect(fact(page, "数字")).toHaveCount(0);
 });
 
-test("照着目录里的版本填出来的版本是自己的，编辑页上资料照常能改；换成目录里没带形态的版本后，形态那一排不出来", async ({
+test("编辑页换成别的版本时也能自己填一个新版本，并照着目录版本带出资料再改", async ({
   page,
 }) => {
   const path = new URL(digitalUrl).pathname;
   await open(page, `${path}/edit`);
-  await openDetails(page);
+  await page.getByRole("button", { name: "换成别的版本" }).click();
+  await chooser(page).getByRole("button", { name: "没有我这一版，自己填" }).click();
+  await expect(page.getByText("下的新版本")).toBeVisible();
 
-  // 平台、发行商是从目录里的版本带过来的，但它是自己填的版本：是带着值的输入框，改了能存
+  await openDetails(page);
+  // 照着 PC 目录版本填，平台和发行商预填进来，再改发行商保存成自己的版本
+  const pcOption = await page
+    .getByLabel("照着哪一个填")
+    .locator("option", { hasText: "PC" })
+    .first()
+    .getAttribute("value");
+  await page.getByLabel("照着哪一个填").selectOption(pcOption!);
   await expect(page.getByLabel("发行商")).toHaveValue("测试发行商");
-  await expect(brought(page, "publisher")).toHaveCount(0);
   await page.getByLabel("发行商").fill("别的发行商");
   await page.getByRole("button", { name: "保存修改" }).click();
+
   await expect(page).toHaveURL(digitalUrl);
   await expect(fact(page, "别的发行商")).toBeVisible();
+  await expect(page.getByText("版本资料是你自己填的")).toBeVisible();
 
-  // 换到目录里没带形态的那个版本上：编辑页上不能新填版本，形态那一排不出来（录入时才能选）
+  // 再打开编辑页，自己填的版本资料依然能改，且藏品层的形态依然随时能切
   await open(page, `${path}/edit`);
-  await page.getByRole("button", { name: "换成别的版本" }).click();
-  await version(page, "PC").first().click();
   await openDetails(page);
-  await expect(editingVersion(page)).toContainText("PC");
-  await expect(page.getByRole("radiogroup", { name: "形态" })).toHaveCount(0);
+  await expect(page.getByLabel("发行商")).toHaveValue("别的发行商");
+  await expect(brought(page, "publisher")).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "数字" })).toBeEnabled();
 });

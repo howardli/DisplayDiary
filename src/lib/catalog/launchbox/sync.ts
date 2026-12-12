@@ -35,8 +35,6 @@ export function labelOf(edition: CatalogEditionInput): string {
 const FULL_CATEGORIES: readonly string[] = ["Consoles", "Handhelds"];
 /** ……再加上电脑里的 Windows 和 Mac。别的电脑（C64、ZX Spectrum、MS-DOS……）、街机、手机、弹球不要。 */
 const FULL_PLATFORMS: readonly string[] = COMPUTER_PLATFORMS;
-/** Platforms.xml 里电脑的类别。这个类别上的条目不写形态（见 launchbox/platforms.ts 的 COMPUTER_PLATFORMS） */
-export const COMPUTER_CATEGORY = "Computers";
 
 /** 全量要的条目：正式发行的（没填类型的也算）、有封面的，平台是主机、掌机或者 Windows、Mac。 */
 export function inFullScope(

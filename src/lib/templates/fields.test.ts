@@ -329,7 +329,7 @@ describe("自带字段和自己加的字段合成一个模板", () => {
     expect(def.suggestedTags).toEqual(["想读", "在读", "已读", "想买"]);
   });
 
-  it("区分形态的自建模板：版本层第一项固定是形态，藏品层的字段按“给哪种形态用”分到两套里", () => {
+  it("区分形态的自建模板：藏品层第一项固定是形态，其余字段按“给哪种形态用”分到两套里", () => {
     const fields: OwnField[] = [
       stored(KEYS[0], { layer: "item", label: "说明" }),
       stored(KEYS[1], { layer: "item", label: " scratches", format: "physical" }),
@@ -343,7 +343,9 @@ describe("自带字段和自己加的字段合成一个模板", () => {
       suggestedTags: [],
     });
 
-    expect(layerFields(def, "edition").map((f) => f.key)).toEqual(["format"]);
+    expect(layerFields(def, "edition")).toEqual([]);
+    expect(layerFields(def, "item", "physical").map((f) => f.key)).toEqual(["format", KEYS[0], KEYS[1]]);
+    expect(layerFields(def, "item", "digital").map((f) => f.key)).toEqual(["format", KEYS[0], KEYS[2]]);
     const item = def.item as { physical: { key: string }[]; digital: { key: string }[] };
     expect(item.physical.map((f) => f.key)).toEqual([KEYS[0], KEYS[1]]);
     expect(item.digital.map((f) => f.key)).toEqual([KEYS[0], KEYS[2]]);

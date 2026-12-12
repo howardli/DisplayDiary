@@ -28,7 +28,7 @@ export function MultiSelect({
 
   const options = field.options ?? [];
   const keyword = search.trim();
-  const matches = matchingOptions(options, keyword);
+  const matches = matchingOptions(options, keyword, selected);
   const canAdd = canAddCustomOption(field.allowCustom, selected, keyword);
 
   const toggle = (value: string) =>

@@ -44,16 +44,12 @@ describe("作品卡与版本卡片文案计算", () => {
     );
   });
 
-  it("editionTileLines 缺角标时退回形态或“版本”", () => {
+  it("editionTileLines 缺角标时退回“版本”", () => {
     expect(
       editionTileLines(game, {
         editionAttributes: { platform: ["switch"], editionName: "标准版", region: "jp" },
       }),
     ).toEqual(["Switch", "标准版 · 日版"]);
-    expect(editionTileLines(game, { editionAttributes: { format: "digital" } })).toEqual([
-      "数字",
-      "",
-    ]);
     expect(editionTileLines(game, { editionAttributes: {} })).toEqual(["版本", ""]);
     expect(editionTileLines(undefined, { editionAttributes: {} })).toEqual(["版本", ""]);
   });

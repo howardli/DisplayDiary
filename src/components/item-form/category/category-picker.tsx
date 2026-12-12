@@ -136,11 +136,13 @@ export function CategoryPicker({
       )}
       {dialog === "manage" && (
         <ManageDialog
-          // 自由添加没有模板，也不归这里管
+          // 自由添加没有模板，也不归这里管；回调里把它拼回清单，免得管理完类别后“自由添加”消失
           categories={categories.filter((item) => !isFreeCategory(item))}
           templates={templates}
           onClose={() => setDialog(null)}
-          onCategoriesChange={onCategoriesChange}
+          onCategoriesChange={(managed) =>
+            onCategoriesChange(free ? [...managed, free] : managed)
+          }
           onTemplatesChange={onTemplatesChange}
           onEditTemplate={(target) => editTemplate(target, "manage")}
         />

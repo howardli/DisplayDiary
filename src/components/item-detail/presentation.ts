@@ -27,7 +27,7 @@ interface ItemPresentation {
 export function itemPresentation(detail: ItemDetail, templates: TemplateInfo[]): ItemPresentation {
   const template =
     templateOf(new TemplateSet(templates).forCategory(detail.category)) ?? FREE_TEMPLATE;
-  const format = isFormat(detail.edition?.attributes.format) ? detail.edition.attributes.format : null;
+  const format = isFormat(detail.item.attributes.format) ? detail.item.attributes.format : null;
   return { template, slot: slotRatioFor(template.id), format };
 }
 

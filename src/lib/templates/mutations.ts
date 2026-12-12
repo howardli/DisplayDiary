@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { isForeignKeyViolation, isUniqueViolation, nameTaken, visibleOwner } from "../../db/helpers.ts";
 import { db } from "../../db/index.ts";
-import { categories, editions, templateFields, templates, works } from "../../db/schema.ts";
+import { categories, items, templateFields, templates, works } from "../../db/schema.ts";
 import { fail } from "../core/result.ts";
 import { cleanName } from "../core/text.ts";
 import { cleanTagName } from "../tags/normalize.ts";
@@ -30,13 +30,13 @@ const templateNameTaken = (spaceId: string, name: string, exceptId?: string) =>
     exceptId,
   });
 
-/** 这个空间有没有按这个模板记过版本。改“区分实体和数字”之前要看一眼。 */
-async function hasEditions(spaceId: string, templateId: string): Promise<boolean> {
+/** 这个空间有没有按这个模板记过藏品。改“区分实体和数字”之前要看一眼。 */
+async function hasItems(spaceId: string, templateId: string): Promise<boolean> {
   const [row] = await db
-    .select({ id: editions.id })
-    .from(editions)
-    .innerJoin(works, eq(editions.workId, works.id))
-    .where(and(eq(works.templateId, templateId), eq(editions.ownerSpaceId, spaceId)))
+    .select({ id: items.id })
+    .from(items)
+    .innerJoin(categories, eq(items.category, categories.id))
+    .where(and(eq(categories.templateId, templateId), eq(items.spaceId, spaceId)))
     .limit(1);
   return Boolean(row);
 }
@@ -55,8 +55,8 @@ const saveSchema = templateFieldsSchema.extend({
  * 新建一个模板，或者改一个已有的：名字、自己加的字段、常用标签，一次存好。
  *
  * 自带的模板只能往上加字段，而且只能加在藏品上；名字和形态是定死的。
- * 自己建的模板三层都能加字段。已经有按它记的版本之后，“区分实体和数字”不能再改，
- * 不然已有的版本会对不上。存过的字段，类型和所在的层不能变。
+ * 自己建的模板三层都能加字段。已经有按它记的藏品之后，“区分实体和数字”不能再改，
+ * 不然已有的藏品会对不上。存过的字段，类型和所在的层不能变。
  */
 export async function saveTemplate(spaceId: string, raw: unknown): Promise<TemplateResult> {
   const parsed = saveSchema.safeParse(raw);
@@ -75,8 +75,8 @@ export async function saveTemplate(spaceId: string, raw: unknown): Promise<Templ
   if (!base && (await templateNameTaken(spaceId, name, existing?.id))) {
     return fail("已经有一个叫这个名字的模板了");
   }
-  if (existing && !base && existing.hasFormat !== hasFormat && (await hasEditions(spaceId, existing.id))) {
-    return fail("已经有按这个模板记的版本了，“区分实体和数字”不能再改");
+  if (existing && !base && existing.hasFormat !== hasFormat && (await hasItems(spaceId, existing.id))) {
+    return fail("已经有按这个模板记的藏品了，“区分实体和数字”不能再改");
   }
 
   const checked = checkFields(
