@@ -199,13 +199,13 @@ function EditionTile({
       onClick={() => onPick(edition)}
       className={cn(tileClass, "hover:bg-foreground/[0.04]")}
     >
-      <span className="relative flex aspect-[3/4] w-full items-end justify-center overflow-hidden rounded-2xl bg-foreground/[0.045] p-2.5 transition-colors group-hover:bg-foreground/[0.07]">
+      <span className="relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-2xl bg-foreground/[0.045] p-2.5 transition-colors group-hover:bg-foreground/[0.07]">
         {edition.coverMediaId && (
           <img
             src={mediaUrl(edition.coverMediaId, "thumb")}
             alt=""
             loading="lazy"
-            className="size-full object-contain object-bottom"
+            className="size-full object-contain object-center"
           />
         )}
         {edition.itemCount > 0 && (

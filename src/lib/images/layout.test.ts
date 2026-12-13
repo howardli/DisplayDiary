@@ -8,6 +8,7 @@ import {
   SHELF_ROW_CLASS,
   SLOT,
   cardSizes,
+  fitContainClass,
   frameSizes,
   peekSizes,
   planRow,
@@ -121,5 +122,20 @@ describe("盒子卡片上露出来的封面", () => {
   it("sizes 照露出来的高度写", () => {
     expect(peekSizes(0.75)).toBe("(max-width: 639px) 54px, 69px");
     expect(peekSizes(1)).toBe("(max-width: 639px) 72px, 92px");
+  });
+});
+
+describe("非标准比例图片在栏位/画框内居中贴合", () => {
+  it("横图、方图或同比例图优先撑满宽并居中；竖长图优先撑满高并居中", () => {
+    // 3:4 栏位里：横图（16:9）与方图（1:1）按宽撑满、垂直居中
+    expect(fitContainClass({ width: 1600, height: 900 }, 0.75)).toContain("w-full h-auto");
+    expect(fitContainClass({ width: 600, height: 600 }, 0.75)).toContain("w-full h-auto");
+    expect(fitContainClass({ width: 600, height: 800 }, 0.75)).toContain("w-full h-auto");
+    // 3:4 栏位里：更瘦的竖图（Switch 封面 352x570、200x300）按高撑满、水平居中
+    expect(fitContainClass({ width: 352, height: 570 }, 0.75)).toContain("h-full w-auto");
+    expect(fitContainClass({ width: 200, height: 300 }, 0.75)).toContain("h-full w-auto");
+    // 始终完整显示并居中，不沉底
+    expect(fitContainClass({ width: 1600, height: 900 }, 0.75)).toContain("object-contain object-center");
+    expect(fitContainClass({ width: 352, height: 570 }, 0.75)).toContain("object-contain object-center");
   });
 });

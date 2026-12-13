@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
-import { PEEK_CLASS, peekSizes } from "@/lib/images/layout";
+import { PEEK_CLASS, fitContainClass, peekSizes } from "@/lib/images/layout";
 import type { ItemCard } from "@/lib/items/types";
 import { CoverImage } from "@/components/shared/cover-image";
 import { SharedMark } from "@/components/shared/shared-mark";
@@ -46,7 +46,7 @@ export function BoxTile({ data, href }: { data: BoxTileData; href: string }) {
       className="group flex h-full flex-col rounded-3xl bg-foreground/[0.045] p-3 pt-4 outline-none transition-[transform,box-shadow,background-color] duration-300 ease-out hover:-translate-y-0.5 hover:bg-foreground/[0.07] hover:shadow-lg hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-4 sm:pt-5"
     >
       {/* 立在盒子里的那几件。下面一小截挡在盒子正面后面，所以像是在里面 */}
-      <div className={cn(PEEK_CLASS, "flex shrink-0 items-end justify-center gap-1 px-1")}>
+      <div className={cn(PEEK_CLASS, "flex shrink-0 items-center justify-center gap-1 px-1")}>
         {preview.length === 0 ? (
           <span
             aria-hidden="true"
@@ -74,7 +74,7 @@ export function BoxTile({ data, href }: { data: BoxTileData; href: string }) {
 }
 
 /**
- * 从盒子里露出上半截的一件：封面按自己的形状立着，底边对齐，完整显示、不裁切。
+ * 从盒子里露出上半截的一件：封面按自己的形状居中显示、完整不裁切。
  * 高度是这一排的 --peek，宽度按它和自己的形状算；一排放不下时整排一起变窄，图在各自的格子里跟着缩小。
  */
 function PeekingCover({ item, className }: { item: ItemCard; className?: string }) {
@@ -83,7 +83,10 @@ function PeekingCover({ item, className }: { item: ItemCard; className?: string 
   return (
     <span
       style={{ width: `calc(var(--peek) * ${item.slot})` } as CSSProperties}
-      className={cn("relative block h-full min-w-0 shrink overflow-hidden rounded-md", className)}
+      className={cn(
+        "relative flex h-full min-w-0 shrink items-center justify-center overflow-hidden rounded-md",
+        className,
+      )}
     >
       {/* 正分享着的：左上角一个记号，和列表里的卡片一样（见 collection/item-card.tsx） */}
       {item.shared && (
@@ -97,7 +100,11 @@ function PeekingCover({ item, className }: { item: ItemCard; className?: string 
           image={item.cover}
           fit="responsive"
           sizes={peekSizes(item.slot)}
-          className={cn("size-full object-contain object-bottom", lost && "opacity-55 grayscale")}
+          className={cn(
+            fitContainClass(item.cover, item.slot),
+            "rounded-md shadow-sm",
+            lost && "opacity-55 grayscale",
+          )}
         />
       ) : (
         // 没有封面的：一张素面的卡立在里面，正中是首字。盒子本身就是深浅相近的底色，所以给它描一圈边

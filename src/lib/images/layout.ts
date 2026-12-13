@@ -118,3 +118,18 @@ const FRAME_HEIGHT = 520;
 export function frameSizes(slot: number): string {
   return `(max-width: 1023px) 92vw, ${Math.round(FRAME_HEIGHT * slot)}px`;
 }
+
+/**
+ * 固定比例栏位或画框内按原比例完整居中展示图片时的宽高类名（配合外层 flex items-center justify-center）：
+ * 按图片与容器的宽高比决定优先撑满宽还是撑满高（不拉伸、不裁切，小图也能等比放大到贴合栏位），
+ * 让图片的圆角和阴影直接贴在真实轮廓上，列表里不同比例的图片放在一起更协调。
+ */
+export function fitContainClass(
+  image: { width: number; height: number },
+  slot: number,
+): string {
+  const ratio = image.height > 0 ? image.width / image.height : slot;
+  return ratio >= slot
+    ? "w-full h-auto max-h-full min-h-0 min-w-0 object-contain object-center"
+    : "h-full w-auto max-w-full min-h-0 min-w-0 object-contain object-center";
+}

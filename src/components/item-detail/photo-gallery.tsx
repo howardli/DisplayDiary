@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
-import { frameSizes } from "@/lib/images/layout";
+import { fitContainClass, frameSizes } from "@/lib/images/layout";
 import { CoverImage, type CoverRef } from "@/components/shared/cover-image";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -29,7 +29,7 @@ const arrowClass =
  * 电脑上高度固定（520 像素，屏高不够时取七成），在图片这一栏里居中。
  */
 const frameClass =
-  "relative mx-auto block w-[min(100cqw,calc(62dvh*var(--slot)))] max-w-full aspect-(--slot) overflow-hidden rounded-3xl bg-card shadow-[0_30px_70px_-42px_rgba(0,0,0,0.75)] ring-1 ring-border/80 lg:aspect-auto lg:h-[min(520px,70dvh)] lg:w-[calc(min(520px,70dvh)*var(--slot))]";
+  "relative mx-auto flex items-center justify-center w-[min(100cqw,calc(62dvh*var(--slot)))] max-w-full aspect-(--slot) overflow-hidden rounded-3xl bg-card p-3 sm:p-4 shadow-[0_30px_70px_-42px_rgba(0,0,0,0.75)] ring-1 ring-border/80 lg:aspect-auto lg:h-[min(520px,70dvh)] lg:w-[calc(min(520px,70dvh)*var(--slot))]";
 
 /**
  * 详情页的照片：一张大图，下面一排缩略图。点开大图可以一张张翻着看。
@@ -73,7 +73,7 @@ export function PhotoGallery({ photos: shown, title, slot, share }: PhotoGallery
         style={style}
         className={`${frameClass} group outline-none transition-shadow duration-300 hover:shadow-lg hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 lg:sticky lg:top-24`}
       >
-        {/* 整张放进去：图片比画框瘦就贴着上下两边，比画框胖就贴着左右两边。四周留一圈，不顶着画框的边 */}
+        {/* 整张居中放进去：图片比画框瘦就贴着上下两边，比画框胖就贴着左右两边。圆角与阴影贴在图片本身轮廓上 */}
         <CoverImage
           image={current}
           fit="responsive"
@@ -81,12 +81,12 @@ export function PhotoGallery({ photos: shown, title, slot, share }: PhotoGallery
           eager
           share={share}
           alt={title}
-          className="absolute inset-0 size-full object-contain p-3 sm:p-4"
+          className={`${fitContainClass(current, slot)} rounded-2xl shadow-[0_16px_36px_-16px_rgba(0,0,0,0.38)] ring-1 ring-black/[0.06] dark:ring-white/[0.08]`}
         />
       </button>
 
       {shown.length > 1 && (
-        <ul className="flex gap-2 overflow-x-auto pb-1" aria-label="全部照片">
+        <ul className="mx-auto flex max-w-full justify-center gap-2 overflow-x-auto pb-1" aria-label="全部照片">
           {shown.map((photo, position) => (
             <li key={photo.id}>
               <button
@@ -97,15 +97,15 @@ export function PhotoGallery({ photos: shown, title, slot, share }: PhotoGallery
                   setIndex(position);
                   setOpen(true);
                 }}
-                className="aspect-square w-16 shrink-0 overflow-hidden rounded-2xl bg-foreground/[0.04] ring-1 ring-foreground/10 outline-none transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:ring-2 aria-pressed:ring-gold"
+                className="flex aspect-square w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-foreground/[0.04] p-1 ring-1 ring-foreground/10 outline-none transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:ring-2 aria-pressed:ring-gold"
               >
-                {/* 缩略图也显示整张，不裁成正方形 */}
+                {/* 缩略图也显示整张并居中，不裁成正方形 */}
                 <CoverImage
                   image={photo}
                   fit="responsive"
                   sizes="64px"
                   share={share}
-                  className="size-full object-contain"
+                  className={`${fitContainClass(photo, 1)} rounded-lg`}
                 />
               </button>
             </li>
@@ -129,7 +129,7 @@ export function PhotoGallery({ photos: shown, title, slot, share }: PhotoGallery
             fit="full"
             share={share}
             alt={`${title} 第 ${index + 1} 张`}
-            className="mx-auto h-[88dvh] w-full object-contain"
+            className="mx-auto h-[88dvh] w-full object-contain object-center"
           />
           {shown.length > 1 && (
             <>

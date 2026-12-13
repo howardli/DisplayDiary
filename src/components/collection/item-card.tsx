@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { ImageIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
-import { cardSizes } from "@/lib/images/layout";
+import { cardSizes, fitContainClass } from "@/lib/images/layout";
 import { workNames } from "@/lib/works/names";
 import type { ItemCard as ItemCardData } from "@/lib/items/types";
 import { Button } from "@/components/ui/button";
@@ -17,8 +17,8 @@ const tagClass =
 const pillClass =
   "max-w-full truncate rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[11px] leading-4 text-muted-foreground";
 
-// 栏位：高度和同一行里的一样（--h），宽度按这一行栏位的形状（--slot）。一行里的栏位都一样大
-const slotClass = "relative h-(--h) w-[calc(var(--h)*var(--slot))]";
+// 栏位：高度和同一行里的一样（--h），宽度按这一行栏位的形状（--slot）。一行里的栏位都一样大，内部居中摆放封面
+const slotClass = "relative flex h-(--h) w-[calc(var(--h)*var(--slot))] items-center justify-center";
 
 // 没有封面时显示的占位块：栏位正中一个大大的首字，像书脊上的字。
 function Placeholder({ title, dim = false }: { title: string; dim?: boolean }) {
@@ -50,8 +50,8 @@ interface ItemCardProps {
 }
 
 /**
- * 网格和陈列架共用的卡片：一块固定大小的栏位，图片在里面完整显示、不裁切，底边对齐，
- * 像立在同一个架子上。封面上不压字，下面依次是标题、别名、平台或装帧的小标签、一行说明。
+ * 网格和陈列架共用的卡片：一块固定大小的栏位，图片在里面按原比例完整居中显示、不裁切，
+ * 让不同尺寸与长宽比的封面在同一排里看起来协调统一。封面上不压字，下面依次是标题、别名、平台或装帧的小标签、一行说明。
  */
 export function ItemCard({
   item,
@@ -82,11 +82,11 @@ export function ItemCard({
       <div
         className={cn(
           slotClass,
-          // 指到卡片上时轻轻托起来一点
+          // 网格里的封面浮在底色上，四周留一圈，不顶着栏位的边；指到卡片上时轻轻托起来一点
           variant === "tile" &&
-            "overflow-hidden rounded-2xl bg-foreground/[0.045] transition-[transform,box-shadow,background-color] duration-300 ease-out group-hover:-translate-y-0.5 group-hover:bg-foreground/[0.07] group-hover:shadow-lg group-hover:shadow-black/15",
+            "overflow-hidden rounded-2xl bg-foreground/[0.045] p-2.5 transition-[transform,box-shadow,background-color] duration-300 ease-out group-hover:-translate-y-0.5 group-hover:bg-foreground/[0.07] group-hover:shadow-lg group-hover:shadow-black/15 sm:p-3",
           variant === "shelf" &&
-            "transition-transform duration-300 ease-out group-hover:-translate-y-1",
+            "p-1.5 transition-transform duration-300 ease-out group-hover:-translate-y-1 sm:p-2",
         )}
       >
         {item.cover ? (
@@ -95,12 +95,13 @@ export function ItemCard({
             fit="responsive"
             sizes={cardSizes(slot)}
             className={cn(
-              // 整张放进去：图片比栏位瘦就贴着上下两边，比栏位胖就贴着左右两边，不拉伸、不裁切。
-              // 底边对齐，像立在架子上
-              "absolute inset-0 size-full object-contain object-bottom",
-              // 网格里的封面浮在底色上，四周留一圈，不顶着栏位的边；悬停时放大一点点，留白足够，不会伸出栏位
+              // 整张居中放进去：图片比栏位胖就贴着左右两边，比栏位瘦就贴着上下两边，不拉伸、不裁切。
+              // 圆角、细描边与轻阴影贴在图片真实轮廓上，让横图、方图、竖图在同一排里都显得协调
+              fitContainClass(item.cover, slot),
+              "rounded-lg ring-1 ring-black/[0.06] dark:ring-white/[0.08]",
               variant === "tile" &&
-                "p-2 transition-transform duration-500 ease-out group-hover:scale-[1.02] sm:p-2.5",
+                "shadow-[0_8px_20px_-8px_rgba(0,0,0,0.38)] transition-transform duration-500 ease-out group-hover:scale-[1.02]",
+              variant === "shelf" && "shadow-[0_12px_22px_-8px_rgba(0,0,0,0.45)]",
               lost && "opacity-55 grayscale",
             )}
           />

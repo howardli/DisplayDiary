@@ -57,7 +57,13 @@ interface CoverMetrics {
   // 图片能用的地方：栏位减去四周的留白
   innerWidth: number;
   innerHeight: number;
+  // 图片在栏位里的实际排版盒子（用于验证垂直与水平居中，不沉底）
+  imgLeft: number;
+  imgTop: number;
+  imgWidth: number;
+  imgHeight: number;
   objectFit: string;
+  objectPosition: string;
   src: string;
   srcSet: string;
 }
@@ -103,12 +109,18 @@ async function measureCovers(page: Page, scope: string, hrefs?: string[]): Promi
               naturalHeight: 0,
               innerWidth: 0,
               innerHeight: 0,
+              imgLeft: 0,
+              imgTop: 0,
+              imgWidth: 0,
+              imgHeight: 0,
               objectFit: "",
+              objectPosition: "",
               src: "",
               srcSet: "",
             };
           }
           const image = img as HTMLImageElement;
+          const slotStyle = getComputedStyle(slot);
           const style = getComputedStyle(image);
           return {
             href: card.getAttribute("href") ?? "",
@@ -119,10 +131,23 @@ async function measureCovers(page: Page, scope: string, hrefs?: string[]): Promi
             naturalWidth: image.naturalWidth,
             naturalHeight: image.naturalHeight,
             innerWidth:
-              slot.offsetWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+              slot.offsetWidth -
+              parseFloat(slotStyle.paddingLeft) -
+              parseFloat(slotStyle.paddingRight) -
+              parseFloat(style.paddingLeft) -
+              parseFloat(style.paddingRight),
             innerHeight:
-              slot.offsetHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+              slot.offsetHeight -
+              parseFloat(slotStyle.paddingTop) -
+              parseFloat(slotStyle.paddingBottom) -
+              parseFloat(style.paddingTop) -
+              parseFloat(style.paddingBottom),
+            imgLeft: image.offsetLeft,
+            imgTop: image.offsetTop,
+            imgWidth: image.offsetWidth,
+            imgHeight: image.offsetHeight,
             objectFit: style.objectFit,
+            objectPosition: style.objectPosition,
             src: image.currentSrc,
             srcSet: image.srcset,
           };
@@ -162,9 +187,19 @@ function expectFilled(cover: CoverMetrics) {
   expect(cover.hasImage, `${cover.href} 没有封面`).toBe(true);
   expect(cover.loaded, `${cover.href} 的封面没有加载出来`).toBe(true);
   expect(cover.objectFit, `${cover.href} 的封面不是整张放进去的`).toBe("contain");
+  expect(cover.objectPosition, `${cover.href} 的封面没有居中`).toBe("50% 50%");
   const ratio = cover.naturalWidth / cover.naturalHeight;
   const drawn = fit(ratio, cover.innerWidth, cover.innerHeight);
   const label = `${cover.href}：图 ${cover.naturalWidth}x${cover.naturalHeight}，栏位里能用的 ${cover.innerWidth.toFixed(0)}x${cover.innerHeight.toFixed(0)}`;
+  // 图片自身在栏位内水平与垂直居中，不沉底
+  expect(
+    Math.abs(cover.imgLeft + cover.imgWidth / 2 - cover.slotWidth / 2),
+    `${label}，水平未居中`,
+  ).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs(cover.imgTop + cover.imgHeight / 2 - cover.slotHeight / 2),
+    `${label}，垂直未居中`,
+  ).toBeLessThanOrEqual(2);
   // 有一边正好贴着
   expect(
     near(drawn.width, cover.innerWidth, 0.01) || near(drawn.height, cover.innerHeight, 0.01),
@@ -224,6 +259,7 @@ async function frameMetrics(page: Page) {
   await expect(element).toBeVisible();
   return element.evaluate((node) => {
     const box = node as HTMLElement;
+    const boxStyle = getComputedStyle(box);
     const image = box.querySelector("img") as HTMLImageElement | null;
     const style = image ? getComputedStyle(image) : null;
     const frameWidth = box.offsetWidth;
@@ -235,21 +271,43 @@ async function frameMetrics(page: Page) {
       naturalWidth: image?.naturalWidth ?? 0,
       naturalHeight: image?.naturalHeight ?? 0,
       innerWidth: image
-        ? frameWidth - parseFloat(style!.paddingLeft) - parseFloat(style!.paddingRight)
+        ? frameWidth -
+          parseFloat(boxStyle.paddingLeft) -
+          parseFloat(boxStyle.paddingRight) -
+          parseFloat(style!.paddingLeft) -
+          parseFloat(style!.paddingRight)
         : 0,
       innerHeight: image
-        ? frameHeight - parseFloat(style!.paddingTop) - parseFloat(style!.paddingBottom)
+        ? frameHeight -
+          parseFloat(boxStyle.paddingTop) -
+          parseFloat(boxStyle.paddingBottom) -
+          parseFloat(style!.paddingTop) -
+          parseFloat(style!.paddingBottom)
         : 0,
+      imgLeft: image?.offsetLeft ?? 0,
+      imgTop: image?.offsetTop ?? 0,
+      imgWidth: image?.offsetWidth ?? 0,
+      imgHeight: image?.offsetHeight ?? 0,
       src: image?.currentSrc ?? "",
       objectFit: style?.objectFit ?? "",
+      objectPosition: style?.objectPosition ?? "",
     };
   });
 }
 
-/** 画框里的图贴着长边或者宽边填满，另一边不超出去。 */
+/** 画框里的图贴着长边或者宽边填满，另一边不超出去，并且在画框内水平与垂直居中。 */
 function expectFillsFrame(image: Awaited<ReturnType<typeof frameMetrics>>, label: string) {
   expect(image.loaded, `${label}：主图没有加载出来`).toBe(true);
   expect(image.objectFit, `${label}：主图不是整张放进去的`).toBe("contain");
+  expect(image.objectPosition, `${label}：主图没有居中`).toBe("50% 50%");
+  expect(
+    Math.abs(image.imgLeft + image.imgWidth / 2 - image.frameWidth / 2),
+    `${label}：主图水平未居中`,
+  ).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs(image.imgTop + image.imgHeight / 2 - image.frameHeight / 2),
+    `${label}：主图垂直未居中`,
+  ).toBeLessThanOrEqual(2);
   const ratio = image.naturalWidth / image.naturalHeight;
   const drawn = fit(ratio, image.innerWidth, image.innerHeight);
   expect(
