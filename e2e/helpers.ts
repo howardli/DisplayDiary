@@ -21,6 +21,22 @@ export async function expectSignedOut(page: Page) {
 export const randomIp = () =>
   `10.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}.${1 + Math.floor(Math.random() * 253)}`;
 
+/**
+ * 每次运行给名字用的后缀，反复跑也不会互相干扰。只用字母：藏品搜索是把搜索词切开、每个词当子串去找的
+ * （见 src/lib/items/queries/search-sql.ts），后缀里带着数字的话，搜「专辑 1 abc123」时「1」会在
+ * 「专辑 2 abc123」的后缀里也找到，多出一张卡片。时间戳按 26 进制写出来，每一位是一个字母。
+ */
+export function runTag(): string {
+  let time = Date.now();
+  let tag = "";
+  // 九位：26 的九次方比毫秒级的时间戳大好几倍
+  for (let digit = 0; digit < 9; digit++) {
+    tag = String.fromCharCode(97 + (time % 26)) + tag;
+    time = Math.floor(time / 26);
+  }
+  return tag;
+}
+
 /** 让这个页面报一个固定的来源地址。“同一个来源试太多次”的用例用；平时用 login，它随机挑一个。 */
 export const reportIp = (page: Page, ip: string) =>
   page.setExtraHTTPHeaders({ "x-real-ip": ip });

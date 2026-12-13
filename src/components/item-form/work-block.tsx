@@ -52,8 +52,9 @@ export function WorkCard({ template, form, layout, searchLink, changeTitle, chil
       {/* 封面。没有封面时留一块同样大的地方，正中是首字 */}
       <span className="flex h-28 w-20 shrink-0 items-center justify-center sm:h-44 sm:w-32">
         {form.coverMediaId ? (
+          // 这块地方最大 176 点高，三倍屏上 528 像素，卡片那一档（640）就够，不用取中图
           <img
-            src={mediaUrl(form.coverMediaId, "medium")}
+            src={mediaUrl(form.coverMediaId, "card")}
             alt=""
             className="max-h-full w-auto max-w-full rounded-md object-contain drop-shadow-[0_18px_18px_rgba(0,0,0,0.45)]"
           />

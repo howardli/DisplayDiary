@@ -1,7 +1,7 @@
 import type { Browser } from "@playwright/test";
 import { expect, test, type Page } from "./test";
 import { E2E_BASE_URL } from "../playwright.config";
-import { createBox, escapeRegExp, expectSignedOut, open, openForm, waitForUploads } from "./helpers";
+import { createBox, escapeRegExp, expectSignedOut, open, openForm, runTag, waitForUploads } from "./helpers";
 import { photo } from "./images";
 
 // 分享：在详情页上生成一个链接，别人不用登录就能看到这一件的全部资料和照片；
@@ -9,11 +9,11 @@ import { photo } from "./images";
 // 来看的人用另开的一个没登录的浏览器上下文。
 
 // 每次运行用一个不一样的名字，反复跑也不会和上次的数据混在一起
-const stamp = Date.now().toString(36);
-const TITLE = `要分享的手办 ${stamp}`;
-const BOX = `分享用的盒子 ${stamp}`;
+const run = runTag();
+const TITLE = `要分享的手办 ${run}`;
+const BOX = `分享用的盒子 ${run}`;
 // 备注可以有好几行。分享页上藏品这一层也给人看，所以它也在
-const NOTES = `朋友送的生日礼物\n放在书架第二层 ${stamp}`;
+const NOTES = `朋友送的生日礼物\n放在书架第二层 ${run}`;
 
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 const TOKEN = "[A-Za-z0-9_-]{43}";
@@ -144,6 +144,7 @@ test("分享以后：别人不用登录就能看到资料和照片，卡片上�
   await expect(guest.getByRole("banner").getByRole("link", { name: "小物盒" })).toBeVisible();
 
   // 贴到聊天软件里的那张卡片：标题、一张图（带着令牌，来取的时候不用登录）。
+  // 图要的是现转的 JPEG：图片存的虽然是 WebP，聊天软件读预览卡片上的图时多半只认 JPEG、PNG
   // 来抓的时候 Next 会等标题齐了再回，所以标题在 <head> 里（外层布局给每页的标题都加了站点名）
   const crawled = await guest.request.get(firstLink, CRAWLER);
   expect(crawled.status()).toBe(200);
@@ -152,10 +153,12 @@ test("分享以后：别人不用登录就能看到资料和照片，卡片上�
   expect(head.match(/<title>([^<]*)<\/title>/)?.[1]).toBe(`${TITLE} · 小物盒`);
   await expect(guest.locator('meta[property="og:title"]')).toHaveAttribute("content", TITLE);
   const preview = await guest.locator('meta[property="og:image"]').getAttribute("content");
-  expect(preview).toMatch(new RegExp(`/media/${photoId}\\?size=\\w+&share=${TOKEN}$`));
+  expect(preview).toMatch(new RegExp(`/media/${photoId}\\?size=preview&share=${TOKEN}$`));
   const image = await guest.request.get(preview!);
   expect(image.status()).toBe(200);
-  expect(image.headers()["content-type"]).toMatch(/^image\//);
+  expect(image.headers()["content-type"]).toMatch(/^image\/jpeg\b/);
+  // 真的是一张 JPEG：文件开头两个字节是 ff d8
+  expect((await image.body()).subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
   // 不收录，也不把网址带给别的站
   await expect(guest.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await expect(guest.locator('meta[name="referrer"]')).toHaveAttribute("content", "no-referrer");

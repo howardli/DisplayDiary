@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./test";
-import { brought, openDetails, openForm, runScript, workCard } from "./helpers";
+import { brought, openDetails, openForm, runScript, runTag, workCard } from "./helpers";
 import { catalogAlbum, catalogBook, catalogGame, importCatalog } from "./fixtures";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,7 +10,7 @@ import path from "node:path";
 // 目录里的东西先走真实的导入脚本进公共目录。每次运行用不一样的名字和编号：公共目录是留着不清的。
 
 const stamp = Date.now();
-const run = stamp.toString(36);
+const run = runTag();
 const AUTHOR = `按作者找的作者 ${run}`;
 const OTHER_AUTHOR = `按作者找的另一个作者 ${run}`;
 const FIRST = `按作者找的书甲 ${run}`;

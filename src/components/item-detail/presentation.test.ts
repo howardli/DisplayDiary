@@ -18,6 +18,7 @@ const image = (id: string, extra: Partial<Image> = {}): Image => ({
   height: 800,
   originalKey: `${id}-original`,
   originalMime: "image/jpeg",
+  cardKey: `${id}-card`,
   mediumKey: `${id}-medium`,
   thumbKey: `${id}-thumb`,
   bytes: 100,
@@ -143,26 +144,24 @@ describe("相册里从哪一张起", () => {
 describe("贴到聊天软件里的预览卡片", () => {
   const token = "t".repeat(43);
 
-  it("相册的第一张当图。原图是 JPEG、PNG 的给原图，地址带着令牌", () => {
+  // 图片存的都是 WebP，聊天软件多半只认 JPEG、PNG：卡片上的图要的是接口现转的那一档 JPEG，地址带着令牌
+  it("相册的第一张当图，要的是现转的 JPEG", () => {
     expect(previewImage(detail({ photos: [image("photo-1", { itemId: "item-1" })] }), token)).toEqual({
-      path: `/media/photo-1?size=original&share=${token}`,
+      path: `/media/photo-1?size=preview&share=${token}`,
       type: "image/jpeg",
       width: 600,
       height: 800,
     });
   });
 
-  it("只存了中图的（目录里的封面是 WebP）给中图", () => {
-    const cover = image("cover", {
-      editionId: "edition-1",
-      originalKey: "cover-medium",
-      originalMime: "image/webp",
-    });
+  it("没有照片时是封面的；以前存的 JPEG 原图也一样，不再给原图", () => {
+    const cover = image("cover", { editionId: "edition-1", width: 3000, height: 2000 });
     expect(previewImage(detail({ editionCover: cover }), token)).toEqual({
-      path: `/media/cover?size=medium&share=${token}`,
-      type: "image/webp",
-      width: 600,
-      height: 800,
+      path: `/media/cover?size=preview&share=${token}`,
+      type: "image/jpeg",
+      // 中图的尺寸：长边缩到 1280
+      width: 1280,
+      height: 853,
     });
   });
 

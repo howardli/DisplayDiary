@@ -72,15 +72,15 @@ async function BoxContent({
 
   // 每张卡片准备两种样子：当前视图下的，以及整理时用的网格样式（那时卡片下面多一行控件，窄的卡片要留够宽度）。
   // 卡片上的栏位要用它所在那一行的形状：一个盒子里的栏位都一样大
-  const { ratio } = planRow(items);
+  const row = planRow(items);
   const cards: BoxCard[] = items.map((item) => ({
     id: item.id,
-    tile: <Card item={item} slot={ratio} arranged />,
+    tile: <Card item={item} row={row} arranged />,
     node:
       view === "shelf" ? (
-        <Card item={item} slot={ratio} variant="shelf" />
+        <Card item={item} row={row} variant="shelf" />
       ) : (
-        <Card item={item} slot={ratio} />
+        <Card item={item} row={row} />
       ),
     slot: item.slot,
   }));

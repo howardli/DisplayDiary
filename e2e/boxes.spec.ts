@@ -11,12 +11,13 @@ import {
   openDetails,
   openForm,
   pickDate,
+  runTag,
 } from "./helpers";
 import { wipeTestSpace } from "./wipe-test-space";
 import { catalogAlbum, catalogGame, importCatalog, pickFromCatalog } from "./fixtures";
 
 // 每次运行用不一样的名字，反复跑也不会互相干扰。
-const run = Date.now().toString(36);
+const run = runTag();
 const BOX = `唱片 ${run}`;
 const BOX_RENAMED = `黑胶 ${run}`;
 const BOX2 = `游戏 ${run}`;

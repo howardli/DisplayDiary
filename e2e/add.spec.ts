@@ -13,6 +13,7 @@ import {
   openForm,
   openSharedBox,
   runScript,
+  runTag,
   searchBox,
   sharedBox,
   visibleMain,
@@ -22,7 +23,7 @@ import { catalogGame, importCatalog, pickFromCatalog } from "./fixtures";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
-const run = stamp.toString(36);
+const run = runTag();
 const ALBUM = `添加测试专辑 ${run}`;
 const ARTIST = `添加测试歌手 ${run}`;
 const GAME = `添加测试游戏 ${run}`;

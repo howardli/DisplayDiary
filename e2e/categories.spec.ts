@@ -8,13 +8,14 @@ import {
   openFilters,
   openForm,
   openSharedBox,
+  runTag,
   sharedBox,
   workCard,
 } from "./helpers";
 import { catalogAlbum, catalogBook, importCatalog, pickFromCatalog } from "./fixtures";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
-const run = Date.now().toString(36);
+const run = runTag();
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 const BOOK = `分类测试书 ${run}`;
 const AUTHOR = `分类测试作者 ${run}`;

@@ -91,7 +91,7 @@ const ALLOWED: Record<string, readonly string[]> = {
   instrumentation: ["lib/mail", "lib/core", "lib/auth"],
   // 脚本：只拿领域里 node 能直接加载的那部分
   scripts: [
-    "scripts/lib", "db", "lib/storage", "lib/templates", "lib/works", "lib/catalog",
+    "scripts/lib", "db", "lib/storage", "lib/images", "lib/templates", "lib/works", "lib/catalog",
   ],
   "scripts/lib": ["db", "lib/works", "lib/catalog"],
 };

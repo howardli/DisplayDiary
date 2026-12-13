@@ -1,8 +1,8 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { SIZE_LIMITS } from "./config.ts";
+import { IMAGE_SIZES, SIZE_LIMITS } from "./config.ts";
 import { processImage } from "./pipeline.ts";
-import { fitInside, srcCandidates, srcSet, variantDims } from "./variants.ts";
+import { fitInside, srcCandidates, srcSet, variantDims, type StoredImage } from "./variants.ts";
 
 // 用纯色图当素材，生成快，也不依赖仓库里的文件
 const jpeg = (width: number, height: number) =>
@@ -26,7 +26,7 @@ const closeTo = (actual: { width: number; height: number }, expected: { width: n
 };
 
 describe("推出每一档的真实像素", () => {
-  // 书封、CD、游戏盒、横幅、小图、长条、大照片
+  // 书封、CD、游戏盒、横幅、小图、长条、大照片（横着拍的和竖着拍的手机照片都比大图那一档还大）
   const sizes: [number, number][] = [
     [347, 500],
     [352, 570],
@@ -37,6 +37,8 @@ describe("推出每一档的真实像素", () => {
     [1280, 720],
     [2500, 1600],
     [200, 100],
+    [4000, 3000],
+    [3000, 4000],
   ];
 
   for (const keepOriginal of [true, false]) {
@@ -44,16 +46,21 @@ describe("推出每一档的真实像素", () => {
       for (const [width, height] of sizes) {
         const image = await processImage(await jpeg(width, height), { keepOriginal });
         // 库里记的是原图一档的宽高；不存原图时记的是中图的
-        const stored = { width: image.width, height: image.height, originalIsMedium: !keepOriginal };
+        const stored: StoredImage = {
+          width: image.width,
+          height: image.height,
+          originalIsMedium: !image.stored.original,
+        };
         const derived = variantDims(stored);
         const label = `${width}x${height}`;
 
+        // 没有自己文件的那一档交出来的就是它借的那一档，推出来的像素也要和那一份对得上
         expect(derived.original, label).toEqual(
-          keepOriginal ? { width: image.width, height: image.height } : derived.medium,
+          image.stored.original ? { width: image.width, height: image.height } : derived.medium,
         );
-        await closeTo(await dimsOf(image.variants.thumb.data), derived.thumb);
-        await closeTo(await dimsOf(image.variants.medium.data), derived.medium);
-        if (keepOriginal) closeTo(await dimsOf(image.variants.original.data), derived.original);
+        for (const size of IMAGE_SIZES) {
+          closeTo(await dimsOf(image.variants[size]), derived[size]);
+        }
       }
     });
   }
@@ -69,18 +76,25 @@ describe("推出每一档的真实像素", () => {
 describe("交给浏览器挑的几档", () => {
   it("描述符写的是真实宽度，从窄到宽", () => {
     const candidates = srcCandidates({ width: 3000, height: 2000, originalIsMedium: false }, "abc");
-    expect(candidates.map((candidate) => candidate.width)).toEqual([320, 1280, 3000]);
+    expect(candidates.map((candidate) => candidate.width)).toEqual([320, 640, 1280, 3000]);
     expect(srcSet(candidates)).toBe(
-      "/media/abc?size=thumb 320w, /media/abc?size=medium 1280w, /media/abc?size=original 3000w",
+      "/media/abc?size=thumb 320w, /media/abc?size=card 640w, /media/abc?size=medium 1280w, /media/abc?size=original 3000w",
     );
   });
 
-  it("目录里的封面没有单独存原图：只列中图和缩略图，宽度按真实的写", () => {
+  it("目录里的封面没有单独存原图：只列中图、卡片图和缩略图，宽度按真实的写", () => {
     // 一张 347x500 的书封：中图就是来源上的大小，不是 1280
-    const candidates = srcCandidates({ width: 347, height: 500, originalIsMedium: true }, "abc");
-    expect(candidates.map(({ size, width }) => [size, width])).toEqual([
+    const cover = srcCandidates({ width: 347, height: 500, originalIsMedium: true }, "abc");
+    expect(cover.map(({ size, width }) => [size, width])).toEqual([
       ["thumb", 222],
       ["medium", 347],
+    ]);
+    // 一张 1000x800 的：卡片图和中图各有一份
+    const wide = srcCandidates({ width: 1000, height: 800, originalIsMedium: true }, "abc");
+    expect(wide.map(({ size, width }) => [size, width])).toEqual([
+      ["thumb", 320],
+      ["card", 640],
+      ["medium", 1000],
     ]);
   });
 
@@ -88,13 +102,13 @@ describe("交给浏览器挑的几档", () => {
     // 比 320 还小的图：缩略图和中图一样大
     const small = srcCandidates({ width: 200, height: 100, originalIsMedium: true }, "abc");
     expect(small.map(({ size, width }) => [size, width])).toEqual([["medium", 200]]);
-    // 自己传的一张小书封：三档一样宽，原图（JPEG）比中图（WebP）大，像素却一样多
+    // 以前自己传的一张小书封，单独存着原图：它和卡片图、中图一样宽，像素一样多
     const uploaded = srcCandidates({ width: 347, height: 500, originalIsMedium: false }, "abc");
     expect(uploaded.map(({ size, width }) => [size, width])).toEqual([
       ["thumb", 222],
       ["medium", 347],
     ]);
-    // 恰好 320 见方：三档全部一样宽
+    // 恰好 320 见方：四档全部一样宽
     const edge = srcCandidates({ width: 320, height: 320, originalIsMedium: false }, "abc");
     expect(edge.map(({ size, width }) => [size, width])).toEqual([["medium", 320]]);
   });

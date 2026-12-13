@@ -8,7 +8,7 @@ import type { Format, TemplateDef } from "../templates/definition.ts";
 
 /**
  * 一张封面：编号，加上它自己的像素尺寸（摆正之后的）。
- * originalIsMedium 为 true 表示没有单独存原图，记的宽高就是中图的（目录里的封面都是这样，见 src/lib/images/pipeline.ts）。
+ * originalIsMedium 为 true 表示没有单独存原图，记的宽高就是中图的（来源上的图不比中图大、目录里的封面不存原图时都是这样，见 src/lib/images/pipeline.ts）。
  */
 export interface CardCover {
   id: string;

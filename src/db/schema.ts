@@ -412,10 +412,12 @@ export const media = pgTable(
     // 摆正方向后的原始尺寸。
     width: integer("width").notNull(),
     height: integer("height").notNull(),
-    // 三档尺寸各自的存储 key，格式见 src/lib/images/pipeline.ts。
+    // 各档尺寸自己的存储 key，格式见 src/lib/images/pipeline.ts。哪一档没有自己的文件时，它的 key 和它借用的那一档相同
     originalKey: text("original_key").notNull(),
     originalMime: text("original_mime").notNull(),
     mediumKey: text("medium_key").notNull(),
+    // 列表里的卡片用的那一档
+    cardKey: text("card_key").notNull(),
     thumbKey: text("thumb_key").notNull(),
     bytes: integer("bytes").notNull(),
     // 从外部下载的封面记下来源地址，以后可以重新下载。自己上传的没有。

@@ -10,9 +10,10 @@ import {
   open,
   openDetails,
   openForm,
+  runTag,
+  type LocalServer,
   visibleMain,
   workCard,
-  type LocalServer,
 } from "./helpers";
 
 // 目录里新收录了一样东西，各空间自己录的同一样东西并不跟着并：目录只写它自己的东西。
@@ -23,7 +24,7 @@ import {
 
 // 每次运行用不一样的编号：公共目录是留着不清的
 const stamp = Date.now();
-const run = stamp.toString(36);
+const run = runTag();
 // 目录里的写法。手填的那次只差一个连字符
 const CATALOG_TITLE = `认亲的书 ${run}`;
 const OWN_TITLE = `认亲的书-${run}`;

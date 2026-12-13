@@ -12,6 +12,7 @@ import {
   openForm,
   openSharedBox,
   pickDate,
+  runTag,
   sharedBox,
   waitForUploads,
   workCard,
@@ -23,7 +24,7 @@ import { photo } from "./images";
 // 这里的游戏先走真实的导入脚本进公共目录，用例先从目录里选它，再试自己填的那几条路。
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
-const run = stamp.toString(36);
+const run = runTag();
 const GAME = `塞尔达传说 测试 ${run}`;
 // 另一个游戏，只有一个版本：试“没有我这一版，自己填”和绕开目录的“新建”
 const OTHER = `马力欧 测试 ${run}`;

@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { E2E_BASE_URL } from "../playwright.config";
-import { createBox, expectSignedIn, expectSignedOut, login, logout, open, randomIp, reportIp } from "./helpers";
+import { createBox, expectSignedIn, expectSignedOut, login, logout, open, randomIp, reportIp, runTag } from "./helpers";
 import { photo } from "./images";
 import { linkIn, lastMailTo, mailsTo } from "./mail";
 
@@ -8,7 +8,7 @@ import { linkIn, lastMailTo, mailsTo } from "./mail";
 // 这个文件自己管登录，不用那个自动登录的夹具。
 
 // 每次运行用不一样的邮箱，反复跑也不会和上次的数据混在一起
-const run = Date.now().toString(36);
+const run = runTag();
 const emailOf = (name: string) => `${name}-${run}@example.com`;
 const PASSWORD = "a-quiet-pine-42";
 const WRONG_PASSWORD = "definitely-wrong-password";

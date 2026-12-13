@@ -23,7 +23,7 @@ export async function wipeTestSpace(): Promise<void> {
     // 自己上传的图片都记着空间。公共目录里的封面不记，所以不会被动到。
     // 先把文件的钥匙记下来：记录删掉之后就不知道该删哪些文件了
     const files = await sql`
-      select original_key, medium_key, thumb_key from media where space_id is not null`;
+      select original_key, card_key, medium_key, thumb_key from media where space_id is not null`;
 
     // 藏品的照片、标签，版本跟着作品，都设了级联删除
     await sql`delete from items`;
@@ -52,7 +52,9 @@ export async function wipeTestSpace(): Promise<void> {
 
     const root = path.resolve(E2E_DATA_DIR);
     const results = await Promise.allSettled(
-      files.flatMap((file) => [file.original_key, file.medium_key, file.thumb_key]).map((key) =>
+      files
+        .flatMap((file) => [file.original_key, file.card_key, file.medium_key, file.thumb_key])
+        .map((key) =>
         rm(path.join(root, key), { force: true }),
       ),
     );

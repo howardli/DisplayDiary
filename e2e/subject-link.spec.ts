@@ -18,10 +18,11 @@ import {
   openDetails,
   openForm,
   runScript,
+  runTag,
   searchBox,
+  type LocalServer,
   visibleMain,
   workCard,
-  type LocalServer,
 } from "./helpers";
 
 // 贴一个豆瓣的条目链接，把书或唱片收录进公共目录。问的是一台假的豆瓣，不碰真的。
@@ -31,7 +32,7 @@ import {
 
 // 每次运行用不一样的编号。公共目录是留着不清的，所以条目也不能和上次的重样
 const stamp = Date.now();
-const run = stamp.toString(36);
+const run = runTag();
 
 const BOOK_ID = `${stamp}11`;
 const BOOK_TITLE = `贴链接的书 ${run}`;

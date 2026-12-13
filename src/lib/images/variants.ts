@@ -10,8 +10,8 @@ export interface Dims {
 
 /**
  * 库里记着的一张图：摆正之后的宽高，以及“原图”是不是就是中图。
- * 宽高记的是原图一档的；目录里的封面没有单独存原图，记的就是中图的（见 pipeline.ts）。
- * 所以原图和中图是同一个文件时，宽高得当成中图的来推缩略图。
+ * 宽高记的是最大那一档的；原图和中图是同一个文件时（来源上的图不比中图大，或者目录里的封面不存原图，见 pipeline.ts），
+ * 记的宽高就是中图的，得当成中图的来推缩略图。
  */
 export interface StoredImage {
   width: number;
@@ -31,11 +31,12 @@ export function fitInside(width: number, height: number, limit: number): Dims {
   };
 }
 
-/** 三档各自的真实像素。 */
+/** 四档各自的真实像素。 */
 export function variantDims(image: StoredImage): Record<ImageSize, Dims> {
   const medium = fitInside(image.width, image.height, SIZE_LIMITS.medium);
   return {
     thumb: fitInside(image.width, image.height, SIZE_LIMITS.thumb),
+    card: fitInside(image.width, image.height, SIZE_LIMITS.card),
     medium,
     // 没有单独存原图时，取“原图”的地址交出来的也是中图
     original: image.originalIsMedium ? medium : { width: image.width, height: image.height },
@@ -51,7 +52,7 @@ export interface SrcCandidate {
 
 /**
  * 这张图可以挑的几档，按宽度从小到大。share 是分享链接里的令牌（见 url.ts 的 mediaUrl），分享出去的公开页上要带。
- * 同一个文件只列一次；宽度一样的只留中图：比缩略图清楚，又比原图小。
+ * 同一个文件只列一次；宽度一样的只留中图：质量比缩略图、卡片图高，又比原图小。
  * 描述符写的是文件的真实宽度，浏览器才知道每一档够不够清楚。写死成一个数的话，
  * 一个 300 像素宽的封面会被当成 1280 的：浏览器以为它够清楚，其实显示出来是放大的；
  * 需要更大的时候还会绕过它去取原图，哪怕原图和中图是同一个文件。
@@ -59,7 +60,9 @@ export interface SrcCandidate {
 export function srcCandidates(image: StoredImage, id: string, share?: string): SrcCandidate[] {
   const dims = variantDims(image);
   // 中图排在最后：宽度一样时它把前面的换掉。原图和中图是同一个文件时不去取原图的地址
-  const sizes: ImageSize[] = image.originalIsMedium ? ["thumb", "medium"] : ["thumb", "original", "medium"];
+  const sizes: ImageSize[] = image.originalIsMedium
+    ? ["thumb", "card", "medium"]
+    : ["thumb", "card", "original", "medium"];
   const byWidth = new Map<number, SrcCandidate>();
   for (const size of sizes) {
     byWidth.set(dims[size].width, { size, url: mediaUrl(id, size, share), width: dims[size].width });

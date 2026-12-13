@@ -3,12 +3,12 @@
 // 原图占八成空间，界面上却只看中图和缩略图（见 src/lib/images/pipeline.ts 的 keepOriginal）。
 // 删法是先把“原图”一栏改成指向中图，再删原图的文件：中途断了顶多留下没人引用的文件，再运行一次就好。
 // 改完以后取“原图”的地址照样打得开，交出来的是中图。
-// 自己上传的照片不动，它们照旧三档都存。
+// 自己上传的照片不动，它们照旧每一档都存。
 //
 // 用法：
 //   npm run catalog:covers                 删掉目录里已有的原图
 //   npm run catalog:covers -- --dry-run    只算有多少、能腾出多少空间，不动手
-// 新导进来的封面本来就只有两档，不用管。可以重复运行：删过的不会再算。
+// 新导进来的封面本来就不存原图，不用管。可以重复运行：删过的不会再算。
 import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import { media } from "../src/db/schema.ts";
 import { getStorage } from "../src/lib/storage/index.ts";

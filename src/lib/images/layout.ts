@@ -100,14 +100,46 @@ export function peekSizes(slot: number): string {
 }
 
 /**
- * 列表卡片上的 sizes：各个屏宽下栏位最宽是多少（高度按上限算）。
- * 浏览器按它从 srcset 里挑一档，写小了会挑到不清楚的，所以宁可写大一点。
+ * sizes 里分几段写：每一段到多宽的屏为止，这一段上栏位高度的范围取 ROW 的哪一行。
+ * 640 和 1024 是高度范围变的那两处。手机上再多分一段：手机是最常用的一档屏，报得准一些，
+ * 一页里卡片多的时候浏览器才取得到卡片图（见 src/lib/images/config.ts 的 SIZE_LIMITS）。
  */
-export function cardSizes(slot: number): string {
+const VIEW_STEPS = [
+  { width: 479, range: "base" },
+  { width: 639, range: "base" },
+  { width: 1023, range: "sm" },
+] as const;
+
+/**
+ * 屏宽到 viewport 为止，这一行里栏位最宽是多少（CSS 像素）。
+ * 算法和 globals.css 里 .cover-row 给栏位定高度的一样，只是行宽按这一段里最宽的屏算：屏越窄，栏位只会越窄。
+ * 页边的留白、滚动条，还有陈列架两边的留白都没扣，算出来的只会比真正画出来的宽一点。
+ */
+function widestSlot(plan: RowPlan, viewport: number, range: Breakpoint, shelf: boolean): number {
+  const { hmin, hmax, gap } = ROW[range];
+  const filled = (viewport - (plan.n - 1) * gap) / (plan.n * plan.ratio) - 1;
+  const lowest = shelf && range === "base" ? SHELF_HMIN : hmin;
+  return Math.round(Math.min(hmax, Math.max(lowest, filled)) * plan.ratio);
+}
+
+/**
+ * 列表卡片上的 sizes：这一行的栏位在各个屏宽下最宽是多少。
+ * 浏览器按它从 srcset 里挑一档，写小了会挑到不清楚的，所以每一段都往大了报。
+ * 栏位的高度是按这一行的宽度现算的：卡片多时退回最小高度，卡片少时才撑大。所以要看这一行有几张卡片，
+ * 不能一律按最大的报：一页几十张时栏位就是最小的那个，照最大的报，手机上会去取中图。
+ * 电脑那一行没有屏宽上限，按高度的上限算。
+ */
+export function cardSizes(plan: RowPlan, variant: "tile" | "shelf" = "tile"): string {
+  const shelf = variant === "shelf";
+  const steps = VIEW_STEPS.map(({ width, range }) => ({
+    condition: `(max-width: ${width}px) `,
+    size: widestSlot(plan, width, range, shelf),
+  }));
+  // 前后两段报的一样宽的只留后面那一段：它的范围大，把前面那段包了进去
+  const kept = steps.filter((step, i) => steps[i + 1]?.size !== step.size);
   return [
-    `(max-width: 639px) ${px(ROW.base.hmax * slot)}`,
-    `(max-width: 1023px) ${px(ROW.sm.hmax * slot)}`,
-    px(ROW.lg.hmax * slot),
+    ...kept.map((step) => `${step.condition}${px(step.size)}`),
+    px(ROW.lg.hmax * plan.ratio),
   ].join(", ");
 }
 

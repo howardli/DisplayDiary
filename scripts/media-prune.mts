@@ -1,7 +1,7 @@
 // 删掉库里没有记录的图片文件。
 // 图片的记录（media 表）删掉时，文件平时会跟着删；可迁移直接删记录时文件留了下来
 // （见迁移 0018：挂在作品上的封面记录删了，封面只属于版本），删文件失败、写文件写到一半断了也会留下没人引用的文件。
-// 它们不碍事，只是占地方。只动存储目录（DATA_DIR，默认 data/media）里、media 表的三个 key 都没引用到的图片文件。
+// 它们不碍事，只是占地方。只动存储目录（DATA_DIR，默认 data/media）里、media 表的四个 key 都没引用到的图片文件。
 //
 // 用法：
 //   npm run media:prune                 只算有多少、能腾出多少空间，不动手
@@ -22,7 +22,7 @@ if (process.argv.slice(2).some((arg) => arg !== "--apply")) {
 
 // 存进来的图片文件的路径：图片编号/一档尺寸.扩展名（见 src/lib/images/pipeline.ts 的 storageKeys）。
 // 别的不是图片的文件（系统自己放的 .DS_Store 这些）不认识，不动，只报个数
-const IMAGE_KEY = /^[0-9a-f-]{36}\/(original|medium|thumb)\.\w+$/;
+const IMAGE_KEY = /^[0-9a-f-]{36}\/(original|card|medium|thumb)\.\w+$/;
 // 一次最多同时删这么多
 const BATCH = 500;
 
@@ -35,11 +35,14 @@ const referenced = async () => {
   const rows = await db
     .select({
       originalKey: media.originalKey,
+      cardKey: media.cardKey,
       mediumKey: media.mediumKey,
       thumbKey: media.thumbKey,
     })
     .from(media);
-  return new Set(rows.flatMap((row) => [row.originalKey, row.mediumKey, row.thumbKey]));
+  return new Set(
+    rows.flatMap((row) => [row.originalKey, row.cardKey, row.mediumKey, row.thumbKey]),
+  );
 };
 try {
   const used = await referenced();

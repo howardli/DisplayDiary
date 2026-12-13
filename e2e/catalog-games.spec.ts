@@ -13,6 +13,7 @@ import {
   openDetails,
   openForm,
   runScript,
+  runTag,
 } from "./helpers";
 import { importCatalog } from "./fixtures";
 
@@ -20,8 +21,9 @@ type Rgb = [number, number, number];
 
 // 每次运行用一个不一样的游戏名，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
-const GAME = `目录测试游戏 ${stamp.toString(36)}`;
-const DEVELOPER = `目录测试开发商 ${stamp.toString(36)}`;
+const run = runTag();
+const GAME = `目录测试游戏 ${run}`;
+const DEVELOPER = `目录测试开发商 ${run}`;
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
 // 同一个游戏在 10 个平台上，一个平台一个版本。
@@ -309,7 +311,7 @@ test("换了新的数据后刷新：变了资料或封面的更新，没变的�
       ...rest,
       {
         databaseId: `${stamp}99`,
-        name: `刷新时新出现的游戏 ${stamp.toString(36)}`,
+        name: `刷新时新出现的游戏 ${run}`,
         platform: "Nintendo Switch",
         covers: [{ region: "Japan", url: `${covers.base}/99-jp.png` }],
       },
@@ -351,7 +353,7 @@ test("预演：先报比对的结果，库里一点不动；只变了评分的�
   // 新的一份数据：Switch 上改了发行日期、换了封面的图，各个条目的评分数都多了一个，还多了一个新游戏
   const [switchVersion, ...rest] = games(covers.base);
   if (!switchVersion) throw new Error("测试数据里没有 Switch 的条目");
-  const newcomer = `预演时新出现的游戏 ${stamp.toString(36)}`;
+  const newcomer = `预演时新出现的游戏 ${run}`;
   const output = await importCatalog(
     "games",
     [
@@ -403,7 +405,7 @@ test("按名单导：一个作品在所有平台上的条目都要，没封面�
   page,
 }) => {
   if (!covers) throw new Error("封面的图片服务没有开起来");
-  const tag = stamp.toString(36);
+  const tag = run;
   const listed = `名单上的游戏 ${tag}`;
   const bare = `名单上没封面的游戏 ${tag}`;
   const unlisted = `名单外的游戏 ${tag}`;
@@ -465,7 +467,7 @@ test("中文名是目录自己的资料：新进来的作品列在待核对的�
   page,
 }) => {
   if (!covers) throw new Error("封面的图片服务没有开起来");
-  const tag = stamp.toString(36);
+  const tag = run;
   const title = `别名测试游戏 ${tag}`;
   const zh = `别名中文 ${tag}`;
   const short = `AB${tag}`;
@@ -558,7 +560,7 @@ test("只有英文缩写、没有中文名的游戏：缩写记成别名，界�
   page,
 }) => {
   if (!covers) throw new Error("封面的图片服务没有开起来");
-  const tag = stamp.toString(36);
+  const tag = run;
   const title = `缩写测试游戏 ${tag}`;
   const short = `BX${tag}`;
   const rows = [
@@ -600,7 +602,7 @@ test("只有英文缩写、没有中文名的游戏：缩写记成别名，界�
 
 test("封面的图弄不到：版本照样留在目录里，界面上显示无图，再导一遍也不删", async ({ page }) => {
   if (!covers) throw new Error("封面的图片服务没有开起来");
-  const tag = stamp.toString(36);
+  const tag = run;
   const title = `封面下不到的游戏 ${tag}`;
   const game = {
     databaseId: `${stamp}61`,
@@ -694,7 +696,7 @@ test("封面的图弄不到：版本照样留在目录里，界面上显示无�
 
 test("来源改了条目的名字：版本和中文名挪到该在的作品下，藏品跟着走，腾空的作品删掉", async ({ page }) => {
   if (!covers) throw new Error("封面的图片服务没有开起来");
-  const tag = stamp.toString(36);
+  const tag = run;
   const title = `改名测试游戏 ${tag}`;
   const remake = `${title}：重制版`;
   const zh = `改名中文名 ${tag}`;

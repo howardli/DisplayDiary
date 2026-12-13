@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { media, type Media } from "../../db/schema.ts";
-import { processImage, storageKeys } from "../images/pipeline.ts";
+import { imageFiles, processImage, storageKeys, WEBP } from "../images/pipeline.ts";
 import { getStorage } from "../storage/index.ts";
 import type { MediaFileKeys, PhotoInput } from "./types.ts";
 
@@ -13,6 +13,7 @@ type NewMedia = typeof media.$inferInsert;
 const fileKeys = {
   id: media.id,
   originalKey: media.originalKey,
+  cardKey: media.cardKey,
   mediumKey: media.mediumKey,
   thumbKey: media.thumbKey,
 } as const;
@@ -21,11 +22,13 @@ const fileKeys = {
  * 删掉这些图片的文件。要在数据库里的记录删掉之后再调用：
  * 文件删失败只会留下没人引用的垃圾文件，反过来做的话，
  * 失败时会出现指向不存在文件的记录。
+ * 没有自己文件的那几档，key 和借用的那一档相同，同一个文件删几次不要紧。
  */
 export async function deleteMediaFiles(rows: MediaFileKeys[]): Promise<void> {
   const storage = getStorage();
   const keys = rows.flatMap((row) => [
     row.originalKey,
+    row.cardKey,
     row.mediumKey,
     row.thumbKey,
   ]);
@@ -45,8 +48,8 @@ export async function insertMedia(row: NewMedia): Promise<Media> {
 }
 
 /**
- * 处理并保存一张用户上传的图片：转成三档尺寸写入存储，再记一条待关联的媒体记录。
- * 记库失败时把刚写进存储的三份文件删掉，不留孤儿文件。
+ * 处理并保存一张用户上传的图片：转成几档尺寸写入存储，再记一条待关联的媒体记录。
+ * 记库失败时把刚写进存储的文件删掉，不留孤儿文件。
  */
 export async function storeUploadedMedia(
   spaceId: string,
@@ -56,11 +59,9 @@ export async function storeUploadedMedia(
   const id = randomUUID();
   const keys = storageKeys(id, image);
   const storage = getStorage();
-  await Promise.all([
-    storage.put(keys.original, image.variants.original.data),
-    storage.put(keys.medium, image.variants.medium.data),
-    storage.put(keys.thumb, image.variants.thumb.data),
-  ]);
+  await Promise.all(
+    imageFiles(keys, image).map(([key, data]) => storage.put(key, data)),
+  );
 
   try {
     await insertMedia({
@@ -69,14 +70,21 @@ export async function storeUploadedMedia(
       width: image.width,
       height: image.height,
       originalKey: keys.original,
-      originalMime: image.variants.original.mime,
+      originalMime: WEBP.mime,
+      cardKey: keys.card,
       mediumKey: keys.medium,
       thumbKey: keys.thumb,
-      bytes: image.variants.original.data.length,
+      bytes: image.variants.original.length,
     });
   } catch (error) {
     await deleteMediaFiles([
-      { id, originalKey: keys.original, mediumKey: keys.medium, thumbKey: keys.thumb },
+      {
+        id,
+        originalKey: keys.original,
+        cardKey: keys.card,
+        mediumKey: keys.medium,
+        thumbKey: keys.thumb,
+      },
     ]);
     throw error;
   }

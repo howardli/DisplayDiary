@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { ImageIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
-import { cardSizes, fitContainClass } from "@/lib/images/layout";
+import { cardSizes, fitContainClass, type RowPlan } from "@/lib/images/layout";
 import { workNames } from "@/lib/works/names";
 import type { ItemCard as ItemCardData } from "@/lib/items/types";
 import { Button } from "@/components/ui/button";
@@ -38,9 +38,10 @@ function Placeholder({ title, dim = false }: { title: string; dim?: boolean }) {
 
 interface ItemCardProps {
   item: ItemCardData;
-  // 这一行卡片的栏位形状（宽高比，宽 ÷ 高）。栏位是固定大小的，同一行里都一样，按类别来定（见 layout.ts）；
-  // 图片不一定也是这个形状，在栏位里按比例缩放，贴着长边或者宽边尽量填满
-  slot: number;
+  // 这一行卡片的栏位：形状（宽高比，宽 ÷ 高）和这一行里有几张卡片，见 layout.ts 的 planRow。
+  // 栏位是固定大小的，同一行里都一样，按类别来定；图片不一定也是这个形状，在栏位里按比例缩放，贴着长边或者宽边尽量填满。
+  // 张数是给 sizes 用的：卡片多时栏位比卡片少时矮（见 layout.ts 的 cardSizes），浏览器才知道该取哪一档图
+  row: RowPlan;
   // tile 是网格里的卡片，栏位浮在一层很淡的底色上。
   // shelf 是陈列架里的卡片，没有底色，底下带一条搁板，像直接立在架子上。
   variant?: "tile" | "shelf";
@@ -55,10 +56,11 @@ interface ItemCardProps {
  */
 export function ItemCard({
   item,
-  slot,
+  row,
   variant = "tile",
   arranged = false,
 }: ItemCardProps) {
+  const slot = row.ratio;
   // 格子窄，标签最多两个
   const badges = item.badges.slice(0, 2);
   // 已经不在手里的：封面变灰，左上角标出来，一眼就能和还留着的分开。网格、陈列架、搜索结果都是这张卡片
@@ -93,7 +95,7 @@ export function ItemCard({
           <CoverImage
             image={item.cover}
             fit="responsive"
-            sizes={cardSizes(slot)}
+            sizes={cardSizes(row, variant)}
             className={cn(
               // 整张居中放进去：图片比栏位胖就贴着左右两边，比栏位瘦就贴着上下两边，不拉伸、不裁切。
               // 圆角、细描边与轻阴影贴在图片真实轮廓上，让横图、方图、竖图在同一排里都显得协调

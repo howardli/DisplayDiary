@@ -7,7 +7,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { media, type Media } from "../../../db/schema.ts";
 import type { Database } from "../../../db/types.ts";
 import { MAX_UPLOAD_BYTES } from "../../images/config.ts";
-import { imageFiles, processImage, storageKeys } from "../../images/pipeline.ts";
+import { imageFiles, processImage, storageKeys, WEBP } from "../../images/pipeline.ts";
 import { getStorage } from "../../storage/index.ts";
 import type { Storage } from "../../storage/storage.ts";
 import { FETCH_TIMEOUT_MS } from "../douban/throttle.ts";
@@ -16,7 +16,7 @@ import { findCover, findCoverId } from "./lookup.ts";
 import type { ImportOptions, ImportOutcome } from "./types.ts";
 
 /** 一张封面记录里指着文件的几栏。记录删掉时带出来，文件等事务提交之后再删。 */
-type CoverFiles = Pick<Media, "originalKey" | "mediumKey" | "thumbKey">;
+type CoverFiles = Pick<Media, "originalKey" | "cardKey" | "mediumKey" | "thumbKey">;
 
 /**
  * 图片服务器拒绝了这张封面（403 或 418）。
@@ -165,8 +165,8 @@ export async function downloadCover(
 /**
  * 把一张下载好的封面存成封面的记录，换掉原来的。
  * 做法和上传接口一样：先生成图片、写文件，最后才写数据库记录。
- * 目录里的封面只留中图和缩略图（见 src/lib/images/pipeline.ts 的 keepOriginal）：
- * 来源上的图多半比中图还小，原图占八成空间，界面上却只看中图和缩略图。
+ * 目录里的封面只留缩略图、卡片图和中图（见 src/lib/images/pipeline.ts 的 keepOriginal）：
+ * 来源上的图多半比中图还小，原图占八成空间，界面上却只看卡片图和缩略图。
  * “原图”一栏指向中图，取原图的地址照样打得开，只是交出来的是中图。
  */
 async function storeCover(
@@ -191,6 +191,7 @@ async function storeCover(
       .returning({
         id: media.id,
         originalKey: media.originalKey,
+        cardKey: media.cardKey,
         mediumKey: media.mediumKey,
         thumbKey: media.thumbKey,
       });
@@ -202,10 +203,11 @@ async function storeCover(
         width: image.width,
         height: image.height,
         originalKey: keys.original,
-        originalMime: image.variants.original.mime,
+        originalMime: WEBP.mime,
+        cardKey: keys.card,
         mediumKey: keys.medium,
         thumbKey: keys.thumb,
-        bytes: image.variants.original.data.length,
+        bytes: image.variants.original.length,
         sourceUrl,
       })
       .returning();
@@ -217,9 +219,11 @@ async function storeCover(
 
 /** 被换下来的封面的文件。记录删掉之后才轮到它们。 */
 async function removeFiles(storage: Storage, rows: CoverFiles[]): Promise<void> {
-  // 原图和中图可能是同一个文件，按路径去重
+  // 没有自己文件的那几档，key 和它借用的那一档是同一个文件，按路径去重
   const keys = [
-    ...new Set(rows.flatMap((row) => [row.originalKey, row.mediumKey, row.thumbKey])),
+    ...new Set(
+      rows.flatMap((row) => [row.originalKey, row.cardKey, row.mediumKey, row.thumbKey]),
+    ),
   ];
   const results = await Promise.allSettled(keys.map((key) => storage.delete(key)));
   results.forEach((result, index) => {

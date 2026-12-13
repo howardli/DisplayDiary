@@ -15,18 +15,20 @@ import {
   openForm,
   openSharedBox,
   runScript,
+  runTag,
   sharedBox,
   workCard,
 } from "./helpers";
 
 // 每次运行用一个不一样的书名，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
-const BOOK = `目录测试书 ${stamp.toString(36)}`;
-const AUTHOR = `目录测试作者 ${stamp.toString(36)}`;
-const ALBUM = `目录测试专辑 ${stamp.toString(36)}`;
-const ALBUM_ARTIST = `目录测试歌手 ${stamp.toString(36)}`;
-const RELEASES = `目录测试专辑的几个版本 ${stamp.toString(36)}`;
-const RELEASES_ARTIST = `目录测试歌手乙 ${stamp.toString(36)}`;
+const run = runTag();
+const BOOK = `目录测试书 ${run}`;
+const AUTHOR = `目录测试作者 ${run}`;
+const ALBUM = `目录测试专辑 ${run}`;
+const ALBUM_ARTIST = `目录测试歌手 ${run}`;
+const RELEASES = `目录测试专辑的几个版本 ${run}`;
+const RELEASES_ARTIST = `目录测试歌手乙 ${run}`;
 const ITEM_URL = /\/items\/[0-9a-f-]{36}$/;
 
 let itemUrl = "";
@@ -360,7 +362,7 @@ test("删掉藏品后，目录里的作品和封面还在", async ({ page }) => 
 });
 
 test("自己新建的类别用书籍的模板，也能搜到目录里的东西", async ({ page }) => {
-  const name = `画册 ${stamp.toString(36)}`;
+  const name = `画册 ${run}`;
 
   await openForm(page);
   await page.getByRole("button", { name: "新建类别" }).click();

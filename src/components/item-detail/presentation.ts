@@ -2,7 +2,7 @@
 // 相册里从哪一张起。纯函数，不依赖 React。自己的详情页和分享出去的公开页都用它，所以两边看到的是同一个样子。
 import { isFreeCategory } from "@/lib/categories/model";
 import { slotRatioFor } from "@/lib/images/layout";
-import { mediaUrl } from "@/lib/images/url";
+import { PREVIEW_SIZE, mediaUrl } from "@/lib/images/url";
 import { variantDims } from "@/lib/images/variants";
 import type { ItemDetail } from "@/lib/items/types";
 import { FREE_TEMPLATE } from "@/lib/templates/built-in";
@@ -66,20 +66,18 @@ interface PreviewImage {
 }
 
 /**
- * 聊天软件的预览卡片上的图：相册的第一张。地址要带着分享令牌，来取图的是聊天软件的服务器，没有登录
+ * 聊天软件的预览卡片上的图：相册的第一张，中图那么大。地址要带着分享令牌，来取图的是聊天软件的服务器，没有登录
  * （见 src/app/media/[id]/route.ts）。
- * 原图是 JPEG、PNG 的给原图，聊天软件对这两种格式最认；其余的（目录里的封面只存了 WebP）给中图。
+ * 要的是 preview 那一档：接口拿中图现转成 JPEG。图片存的都是 WebP，聊天软件读预览卡片上的图时多半只认 JPEG、PNG。
  */
 export function previewImage(detail: ItemDetail, token: string): PreviewImage | null {
   const image = leadImage(detail);
   if (!image) return null;
-  const stored = galleryPhoto(image);
-  const original =
-    !stored.originalIsMedium && /^image\/(jpeg|png)$/.test(image.originalMime);
-  const size = original ? "original" : "medium";
+  const { width, height } = variantDims(galleryPhoto(image)).medium;
   return {
-    path: mediaUrl(image.id, size, token),
-    type: original ? image.originalMime : "image/webp",
-    ...variantDims(stored)[size],
+    path: mediaUrl(image.id, PREVIEW_SIZE, token),
+    type: "image/jpeg",
+    width,
+    height,
   };
 }

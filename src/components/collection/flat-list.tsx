@@ -52,7 +52,7 @@ function Tiles({ view, items }: { view: "grid" | "shelf"; items: ItemCard[] }) {
     <Grid plan={plan}>
       {items.map((item) => (
         <li key={item.id} className={shelf ? "px-2" : undefined}>
-          <Card item={item} slot={plan.ratio} variant={shelf ? "shelf" : "tile"} />
+          <Card item={item} row={plan} variant={shelf ? "shelf" : "tile"} />
         </li>
       ))}
     </Grid>
