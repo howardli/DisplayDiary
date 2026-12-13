@@ -36,8 +36,23 @@ describe("联想列表的一行是按基本信息里的哪一项找到的", () =
     };
     expect(matchedBasic(BUILT_IN.game, zelda, "塞尔达")).toBeUndefined();
     expect(matchedBasic(BUILT_IN.game, zelda, "botw")).toBeUndefined();
+    // 多词、去掉冒号、罗马数字互通命中名字时，同样不显示“按基本信息找到”
+    expect(matchedBasic(BUILT_IN.game, zelda, "塞尔达 旷野之息")).toBeUndefined();
+    expect(matchedBasic(BUILT_IN.game, zelda, "塞尔达传说旷野之息")).toBeUndefined();
     // 名字对得上的时候，哪怕开发商里也有这段字也不说明
     expect(matchedBasic(BUILT_IN.game, zelda, "the")).toBeUndefined();
+  });
+
+  it("按基本信息找也支持多词与标点/重音折叠", () => {
+    const game = {
+      title: "Pokémon Scarlet",
+      chineseName: "宝可梦朱",
+      aliases: [],
+      attributes: { developer: "Game Freak" },
+    };
+    expect(matchedBasic(BUILT_IN.game, game, "pokemon")).toBeUndefined();
+    expect(matchedBasic(BUILT_IN.game, game, "gamefreak")).toBe("开发商：Game Freak");
+    expect(matchedBasic(BUILT_IN.book, BOOK, "艾萨克 阿西莫夫")).toBe("作者：[美] 艾萨克·阿西莫夫");
   });
 
   it("只看文字字段：数字、下拉选项里对得上不算；哪一项都对不上、模板已经不在了、什么都没打，都是没有", () => {

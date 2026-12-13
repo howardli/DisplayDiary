@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "./test";
-import { brought, openDetails, openForm, workCard } from "./helpers";
+import { brought, openDetails, openForm, runScript, workCard } from "./helpers";
 import { catalogAlbum, catalogBook, catalogGame, importCatalog } from "./fixtures";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 // 录入时找已经有的东西（见 src/lib/items/queries/lookup.ts 的 lookupWorks）：名字以外，还能按基本信息里的文字找
 // （书的作者、唱片的艺术家、游戏的开发商）；打的是一串 ISBN 时先精确找，对上的排在最前面。
@@ -152,3 +155,58 @@ test("关联作品的输入框也按作者找：打作者，列出他写的东�
   await matches.filter({ hasText: SECOND }).click();
   await expect(page.getByText(`《${SECOND}》`, { exact: true })).toBeVisible();
 });
+
+test("搜索容错与精确排位：多词、标点、重音、撇号、罗马数字互通，精确别名排在子串命中前面", async ({
+  page,
+}) => {
+  const gowTitle = `God of War II ${run}`;
+  const ow2Title = `Overwatch 2 ${run}`;
+  const bg3Title = `Baldur's Gate III ${run}`;
+  const pokeTitle = `Pokémon Red ${run}`;
+
+  await importCatalog("games", [
+    // gow2 热度更高，但别名是 GOW2；ow2 热度更低，但精确别名是 OW2
+    catalogGame(`${stamp}11`, gowTitle, "PlayStation 2", { ratingCount: 500 }),
+    catalogGame(`${stamp}12`, ow2Title, "PC", { ratingCount: 50 }),
+    catalogGame(`${stamp}13`, bg3Title, "PC", { ratingCount: 300 }),
+    catalogGame(`${stamp}14`, pokeTitle, "Game Boy", { ratingCount: 200 }),
+  ]);
+
+  const dir = await mkdtemp(path.join(tmpdir(), "display-diary-search-aliases-"));
+  const file = path.join(dir, "aliases.txt");
+  try {
+    await writeFile(
+      file,
+      [
+        `${gowTitle} = 战神2测试${run}, GOW2${run}`,
+        `${ow2Title} = 守望先锋2测试${run}, OW2${run}`,
+        `${bg3Title} = 博德之门3测试${run}`,
+        `${pokeTitle} = 宝可梦红测试${run}`,
+      ].join("\n"),
+    );
+    await runScript("scripts/catalog-aliases.mts", ["--apply", file]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+
+  // 精确别名排在子串命中之前（OW2 排在 GOW2 前面，哪怕 GOW2 热度高 10 倍）
+  await openForm(page, "category=game");
+  await page.getByLabel("标题").fill(`ow2${run}`);
+  await expect(rows(page).first()).toContainText(ow2Title);
+  await expect(row(page, gowTitle)).toBeVisible();
+
+  // 撇号 + 罗马数字互通：baldurs gate 3 命中 Baldur's Gate III
+  await openForm(page, "category=game");
+  await page.getByLabel("标题").fill(`baldurs gate 3 ${run}`);
+  await expect(rows(page).first()).toContainText(bg3Title);
+
+  // 拉丁重音折叠 + 多词标点容错：pokemon 与 宝可梦：红 都命中
+  await openForm(page, "category=game");
+  await page.getByLabel("标题").fill(`pokemon red ${run}`);
+  await expect(rows(page).first()).toContainText(pokeTitle);
+
+  await openForm(page, "category=game");
+  await page.getByLabel("标题").fill(`宝可梦：红测试${run}`);
+  await expect(rows(page).first()).toContainText(pokeTitle);
+});
+

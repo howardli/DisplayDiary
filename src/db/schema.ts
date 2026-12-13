@@ -161,9 +161,8 @@ export const works = pgTable(
     // 别名：简称、另外的叫法，比如“GTA5”“GTA V”“超级马里奥兄弟”。中文名不在这里，在 chineseName。
     // 游戏的别名是人工核对出来的（catalog:aliases）；唱片的别名是条目页上的“又名”，导入时照抄
     // （见 src/lib/catalog/douban/music-release.ts 的 toMusicWork）；书现在没有。
-    // 别名上不建索引：把数组拼成一串的 array_to_string 不是不可变的，进不了索引，查询时整张表扫一遍。
-    // 七万多个作品、只在一个模板里找时全扫一遍，连着比基本信息里的文字，大约五十毫秒，够快；
-    // 几乎全中的词、只有一个字母的要给几万个结果排名次，一百多到两百毫秒。真嫌慢了再给别名单独建一张表、加上索引
+    // 标题、中文名和别名通过 work_search_text / work_search_compact 拼成规范化文本建了三元组索引（迁移 0030），
+    // 支持忽略大小写、拉丁重音、撇号、空白与标点，以及多词和罗马数字互通搜索。
     aliases: text("aliases").array().notNull().default([]),
     // 中文名和别名是什么时候核对过的：空的是还没核对过，catalog:aliases 把它们列出来等着核对。
     // 只由 catalog:aliases --apply 写，写的时候记上这一笔；核对过、确认没有的也记上。
@@ -179,6 +178,15 @@ export const works = pgTable(
     index("works_template_idx").on(t.templateId),
     // 标题搜索用的三元组索引，中文子串也能命中。
     index("works_title_trgm_idx").using("gin", sql`${t.title} gin_trgm_ops`),
+    // 标题 + 中文名 + 别名的规范化搜索三元组索引（依赖迁移 0030 里的 work_search_text / work_search_compact）
+    index("works_search_text_trgm_idx").using(
+      "gin",
+      sql`work_search_text(${t.title}, ${t.chineseName}, ${t.aliases}) gin_trgm_ops`,
+    ),
+    index("works_search_compact_trgm_idx").using(
+      "gin",
+      sql`work_search_compact(${t.title}, ${t.chineseName}, ${t.aliases}) gin_trgm_ops`,
+    ),
   ],
 );
 

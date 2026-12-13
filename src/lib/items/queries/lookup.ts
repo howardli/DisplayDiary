@@ -2,22 +2,22 @@ import "server-only";
 // 录入时按关键字联想作品、或按编号读一个作品（版本层查询在同目录 lookup-editions.ts）。只能在服务器端使用。
 // 打的字按标题、中文名、别名找，基本信息里的文字（作者、艺术家、开发商这些）也找；打的是一串 ISBN 时先精确找（都见 match.ts）。
 // 显示用的文字（每个版本是哪一类、它的说明、这一行是按什么找到的）都在这里算好，浏览器组件不用再认模板。
-import { and, asc, eq, ilike, inArray, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, sql, type SQL } from "drizzle-orm";
 import { byTitle } from "../../../db/helpers.ts";
 import { db } from "../../../db/index.ts";
 import { editions, works } from "../../../db/schema.ts";
 import { normalizeIsbn } from "../../core/isbn.ts";
-import { escapeLike } from "../../core/text.ts";
 import { TemplateSet } from "../../templates/model.ts";
 import { listTemplates } from "../../templates/queries.ts";
 import { QUERY_MAX } from "../filters.ts";
 import { matchedBasic } from "../lookup-match.ts";
+import { parseSearchQuery } from "../search.ts";
 import { sourceOf } from "../source.ts";
 import type { EditionLookup, WorkCore, WorkLookup } from "../types.ts";
 import { EDITIONS_PER_WORK, editionRows, editionUseCount } from "./lookup-editions.ts";
 import { basicMatch, editionsByIsbn } from "./match.ts";
+import { workMatchRank, workSearchMatch } from "./search-sql.ts";
 import {
-  aliasText,
   editionVisibleToSpace,
   qualified,
   visibleToSpace,
@@ -135,15 +135,17 @@ export async function lookupWorks(
 ): Promise<WorkLookup[]> {
   const templates = new TemplateSet(await listTemplates(spaceId));
   const title = query.trim().slice(0, QUERY_MAX);
+  const parsed = parseSearchQuery(title);
   const where: SQL[] = [visibleToSpace(spaceId)];
-  if (title) {
-    const pattern = `%${escapeLike(title)}%`;
+  let matchRank: SQL | undefined;
+  if (parsed.tokens.length > 0) {
     const inScope = (templateIds ?? templates.list.map((template) => template.id)).flatMap(
       (id) => templates.def(id) ?? [],
     );
-    const byName = [ilike(works.title, pattern), ilike(aliasText(), pattern)];
-    const byBasic = basicMatch(inScope, pattern);
-    where.push(sql`(${sql.join(byBasic ? [...byName, byBasic] : byName, sql` or `)})`);
+    const byName = workSearchMatch(parsed);
+    const byBasic = basicMatch(inScope, parsed);
+    where.push(byBasic ? sql`(${byName} or ${byBasic})` : byName);
+    matchRank = workMatchRank(parsed, byName);
   }
   if (templateIds?.length) where.push(inArray(works.templateId, [...templateIds]));
   if (excludeId) where.push(sql`${works.id} <> ${excludeId}`);
@@ -159,8 +161,10 @@ export async function lookupWorks(
 
   // 用得多是指它的版本里被自己的藏品用得最多的那个
   const used = sql<number>`coalesce(max(${editionUseCount(spaceId)}), 0)`;
-  // 在它那个模板里排第几热门。热度的中位数是书四千多、唱片两千多、游戏三个，几个模板之间没法直接比
-  const hot = sql<number>`row_number() over (partition by ${works.templateId} order by ${works.popularity} desc nulls last, ${byTitle(works.title)})`;
+  // 在它那个模板（与同一相关度档位）里排第几热门。热度的中位数是书四千多、唱片两千多、游戏三个，几个模板之间没法直接比
+  const hot = matchRank
+    ? sql<number>`row_number() over (partition by ${works.templateId}, ${matchRank} order by ${works.popularity} desc nulls last, ${byTitle(works.title)})`
+    : sql<number>`row_number() over (partition by ${works.templateId} order by ${works.popularity} desc nulls last, ${byTitle(works.title)})`;
   const ranked = await db
     .select({ workId: works.id })
     .from(works)
@@ -169,6 +173,7 @@ export async function lookupWorks(
     .groupBy(works.id, works.templateId, works.popularity, works.title)
     .orderBy(
       sql`${used} desc`,
+      ...(matchRank ? [sql`${matchRank} asc`] : []),
       ...(templateIds && templateIds.length > 1 ? [sql`${hot} asc`] : []),
       sql`${works.popularity} desc nulls last`,
       byTitle(works.title),

@@ -1,6 +1,6 @@
 import "server-only";
 // 藏品的列表：一页卡片，按筛选条件和排序给出。首页、陈列架、盒子里的列表都用它。只能在服务器端使用。
-import { and, asc, count, desc, eq, ilike, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { byTitle } from "../../../db/helpers.ts";
 import { db } from "../../../db/index.ts";
 import {
@@ -16,15 +16,15 @@ import {
 import { TemplateSet } from "../../templates/model.ts";
 import { listTemplates } from "../../templates/queries.ts";
 import { toCard } from "../card-view.ts";
+import { parseSearchQuery } from "../search.ts";
 import { PAGE_SIZE, type CardCover, type ItemFilters, type ItemPage, type SortKey } from "../types.ts";
+import { itemSearchMatch } from "./search-sql.ts";
 import {
-  aliasText,
   contains,
   coverEdition,
   coverInfo,
   qualified,
 } from "./sql.ts";
-import { escapeLike } from "../../core/text.ts";
 import { findField } from "../../templates/values.ts";
 
 // 藏品所在类别用的模板。每张卡片都要靠它算角标和副标题，用子查询省得再连一张表
@@ -126,9 +126,11 @@ export async function listItems(
 
   if (filters.category) where.push(eq(items.category, filters.category));
   if (filters.q) {
-    const pattern = `%${escapeLike(filters.q)}%`;
-    // 自己填的标题里有，或者所用作品的中文名、别名里有。没有作品的藏品这两样是空的，只按标题找
-    where.push(sql`(${ilike(items.title, pattern)} or ${ilike(aliasText(), pattern)})`);
+    const parsed = parseSearchQuery(filters.q);
+    if (parsed.tokens.length > 0) {
+      // 自己填的标题里有，或者所用作品的中文名、别名里有（支持多词、重音折叠、标点/空格容错与罗马数字互通）。
+      where.push(itemSearchMatch(parsed));
+    }
   }
   if (filters.tag) {
     // 标签不分大小写

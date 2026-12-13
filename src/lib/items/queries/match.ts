@@ -2,11 +2,13 @@ import "server-only";
 // 按打进来的一段字找作品时的两条路，lookup.ts 的 lookupWorks 用。只能在服务器端使用。
 // 一是基本信息里的文字：书的作者、唱片的艺术家、游戏的开发商，记在作品层的资料里；
 // 二是打的字收拾出来正好是一个 ISBN（见 src/lib/core/isbn.ts）：先按它精确找，对上的排在最前面。
-import { and, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "../../../db/index.ts";
 import { editions, externalIds, works } from "../../../db/schema.ts";
 import type { TemplateDef } from "../../templates/definition.ts";
 import { ISBN_SOURCE } from "../../core/isbn.ts";
+import type { ParsedSearchQuery } from "../search.ts";
+import { textFieldMatch } from "./search-sql.ts";
 import { visibleToSpace } from "./sql.ts";
 
 /**
@@ -15,7 +17,11 @@ import { visibleToSpace } from "./sql.ts";
  * 字段存在 jsonb 里，没有索引：和名字那两个条件写在同一个“或者”里，扫的还是同一遍，只是每一行多比一项。
  * 这些模板的作品层一个文字字段都没有时是 undefined。
  */
-export function basicMatch(templates: readonly TemplateDef[], pattern: string): SQL | undefined {
+export function basicMatch(
+  templates: readonly TemplateDef[],
+  parsed: ParsedSearchQuery,
+): SQL | undefined {
+  if (parsed.tokens.length === 0) return undefined;
   const fields = templates
     .map((template) => ({
       templateId: template.id,
@@ -27,7 +33,14 @@ export function basicMatch(templates: readonly TemplateDef[], pattern: string): 
     ...fields.map(({ templateId, keys }) =>
       and(
         eq(works.templateId, templateId),
-        or(...keys.map((key) => ilike(sql`${works.attributes} ->> ${key}`, pattern))),
+        or(
+          ...keys.map((key) =>
+            and(
+              sql`${works.attributes} ? ${key}`,
+              textFieldMatch(sql`${works.attributes} ->> ${key}`, parsed),
+            ),
+          ),
+        ),
       ),
     ),
   );
