@@ -7,7 +7,7 @@ import { addHref, boxHref } from "@/lib/areas/links";
 import type { BoxCrumb, BoxOption } from "@/lib/areas/model";
 import { AREA_SORT_LABELS, AREA_SORTS, type AreaSort } from "@/lib/areas/order";
 import { NativeSelect } from "@/components/ui/native-select";
-import { PageHeading, pageShellClass } from "@/components/shared/page-bits";
+import { PageHeading, headingRowClass, pageShellClass } from "@/components/shared/page-bits";
 import { useCoarsePointer } from "@/components/shared/use-coarse-pointer";
 import { Button } from "@/components/ui/button";
 import { ArrangeBar, ArrangeButton } from "./arrange-bits";
@@ -101,43 +101,50 @@ export function BoxView({
   return (
     <main className={pageShellClass}>
       <ArrangeBar active={active}>
-        <PageHeading
-          title={box.name}
-          backHref={backHref}
-          breadcrumb={
-            box.ancestors.length > 0 ? <BoxBreadcrumb ancestors={box.ancestors} /> : undefined
-          }
-          subtitle={subtitle}
-        >
-          {items.sort !== null && !filtered && (
-            <AreaSortSelect name={box.name} sort={items.sort} onChange={items.changeSort} />
-          )}
-          {/* 录入和新建子盒只能在真的盒子里进行。“未装盒”只留着以前没装盒的旧藏品；筛选时子盒区不挂载，不画“新建子盒” */}
-          {box.id !== null && !active && (
-            <>
-              {!filtered && (
-                <Button variant="outline" onClick={() => setCreatingChild(true)}>
-                  <FolderPlusIcon />
-                  新建子盒
-                </Button>
-              )}
-              <Button asChild>
-                <Link href={addHref(box.id)}>
-                  <PlusIcon />
-                  录入
-                </Link>
-              </Button>
-            </>
-          )}
+        <div className={headingRowClass}>
+          {/* 手机上标题占满剩下的宽度：“整理”和它同一行，像 App 导航栏右边的那颗按钮（盒子名太长时截断）；排序、新建子盒、录入另起一行 */}
+          <PageHeading
+            className="max-sm:flex-1"
+            title={box.name}
+            backHref={backHref}
+            breadcrumb={
+              box.ancestors.length > 0 ? <BoxBreadcrumb ancestors={box.ancestors} /> : undefined
+            }
+            subtitle={subtitle}
+          />
           {canArrange && !filtered && (
             <ArrangeButton
+              // 电脑上排在最后：手机上排在标题旁边、另起一行的那一组前面
+              className="order-1 sm:order-2"
               active={active}
               saving={saving}
               onStart={startArranging}
               onStop={stopArranging}
             />
           )}
-        </PageHeading>
+          <div className="order-2 flex w-full flex-wrap items-center gap-1.5 sm:order-1 sm:w-auto">
+            {items.sort !== null && !filtered && (
+              <AreaSortSelect name={box.name} sort={items.sort} onChange={items.changeSort} />
+            )}
+            {/* 录入和新建子盒只能在真的盒子里进行。“未装盒”只留着以前没装盒的旧藏品；筛选时子盒区不挂载，不画“新建子盒” */}
+            {box.id !== null && !active && (
+              <>
+                {!filtered && (
+                  <Button variant="outline" onClick={() => setCreatingChild(true)}>
+                    <FolderPlusIcon />
+                    新建子盒
+                  </Button>
+                )}
+                <Button asChild>
+                  <Link href={addHref(box.id)}>
+                    <PlusIcon />
+                    录入
+                  </Link>
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
       </ArrangeBar>
 
       {toolbar}

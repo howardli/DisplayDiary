@@ -13,6 +13,7 @@ import {
 import { SortableContext, rectSortingStrategy } from "@dnd-kit/sortable";
 import { planRow } from "@/lib/images/layout";
 import { ShelfGrid, TileGrid } from "@/components/shared/card-layouts";
+import { EmptyState } from "@/components/shared/empty-state";
 import { DraggedTile } from "./arrange-bits";
 import type { MoveOption } from "./box-moves";
 import { MoveableCard, SortableCard } from "./sortable-card";
@@ -31,7 +32,7 @@ export interface BoxCard {
 
 /**
  * 盒子里的藏品区：搜索、筛选时是平铺的列表（flat）；
- * 空盒子（既没子盒子也没藏品）是一句说明；有子盒子但没有直接藏品时不占位；
+ * 空盒子（既没子盒子也没藏品）是一块说明；有子盒子但没有直接藏品时不占位；
  * 平时按网格或者陈列架排着；整理时卡片下带“移到…”，有自己顺序的盒子还能拖着排。
  */
 export function BoxContent({
@@ -81,11 +82,11 @@ export function BoxContent({
   } else if (shown.length === 0) {
     if (hasChildren) return null;
     return (
-      <p className="flex min-h-32 items-center justify-center rounded-3xl bg-foreground/[0.03] px-6 text-center text-sm leading-relaxed text-muted-foreground">
+      <EmptyState compact title={isBox ? "这个盒还是空的" : "没有还没装盒的藏品"}>
         {isBox
-          ? "这个盒还是空的。点“录入”把东西放进来，或点“新建子盒”在里面再分一层；别的盒子里的东西，整理时用“移到…”挪过来。"
-          : "没有还没装盒的藏品。"}
-      </p>
+          ? "点“录入”把东西放进来，或点“新建子盒”在里面再分一层；别的盒子里的东西，整理时用“移到…”挪过来。"
+          : undefined}
+      </EmptyState>
     );
   } else if (active && sortable) {
     content = (

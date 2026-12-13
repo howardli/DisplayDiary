@@ -5,6 +5,7 @@ import { createAreaAction, deleteAreaAction, renameAreaAction } from "@/lib/area
 import type { AreaResult, BoxOption } from "@/lib/areas/model";
 import { BOX_SORT_LABELS, BOX_SORTS, type BoxSort } from "@/lib/areas/order";
 import { deleteTargetsOf, reparentTargetsOf } from "@/lib/areas/tree";
+import { EmptyState } from "@/components/shared/empty-state";
 import { CollectionTop } from "@/components/shared/page-bits";
 import { useCoarsePointer } from "@/components/shared/use-coarse-pointer";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -161,12 +162,9 @@ export function BoxesHome({
 /** 一件藏品、一个盒子都没有时首页上的那一段：让人先建一个盒子。 */
 function EmptyHome() {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-3xl bg-foreground/[0.03] px-6 py-12 text-center">
-      <p className="font-serif text-2xl">还没有盒子</p>
-      <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-        先建一个盒子，再把喜欢的小物收进去。点开盒子，里面就能录入，也能再建子盒子。
-      </p>
-    </div>
+    <EmptyState title="还没有盒子">
+      先建一个盒子，再把喜欢的小物收进去。点开盒子，里面就能录入，也能再建子盒子。
+    </EmptyState>
   );
 }
 

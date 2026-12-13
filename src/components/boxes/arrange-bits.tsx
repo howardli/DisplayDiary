@@ -6,10 +6,13 @@ import type { ReactNode } from "react";
 import { CheckIcon, SlidersHorizontalIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-// 整理时顶上那一栏吸在表头下面：铺满整个宽度，格子从它下面滑过时隔着半透明的底色和虚化。
-// 页面顶上本来就留着一段空白（pageShellClass 的上边距），这一栏把它也盖住，内容不会从那条缝里露出来
+// 整理时顶上那一栏吸在表头下面：铺满整个屏幕的宽度（窄屏、宽屏都是），格子从它下面滑过时隔着半透明的底色和虚化。
+// 左右各伸出去 (50vw - 50%)：是这一栏到屏幕两边的距离，再用同样的数字做留白，里面的内容还留在原处。
+// 屏幕比内容的最大宽度宽时，两边露出来的底色要是只到内容的边上，会看得出一个比屏幕窄的方块。
+// 页面顶上本来就留着一段空白（pageShellClass 的上边距），这一栏把它也盖住，内容不会从那条缝里露出来。
+// 有滚动条时 50vw 连滚动条一起算，这一栏会比屏幕宽出小半个滚动条，由外面一层裁掉（见 src/app/(app)/layout.tsx）
 const stickyBarClass =
-  "sticky top-16 z-20 -mx-4 -mt-4 border-b border-border/70 bg-background/85 px-4 pt-4 pb-2 backdrop-blur-md sm:-mx-6 sm:-mt-8 sm:px-6 sm:pt-8 lg:-mx-8 lg:px-8";
+  "sticky top-16 z-20 -mx-[calc(50vw_-_50%)] -mt-4 border-b border-border/70 bg-background/85 px-[calc(50vw_-_50%)] pt-4 pb-2 backdrop-blur-md sm:-mt-8 sm:pt-8";
 
 /**
  * 整张卡片（首页的一格盒子）当把手：按住它就能拖着排顺序，不用去捏卡片下面的小图标。
@@ -36,22 +39,24 @@ export function ArrangeButton({
   saving,
   onStart,
   onStop,
+  className,
 }: {
   active: boolean;
   saving: boolean;
   onStart: () => void;
   onStop: () => void;
+  className?: string;
 }) {
   if (!active) {
     return (
-      <Button variant="ghost" onClick={onStart}>
+      <Button variant="ghost" onClick={onStart} className={className}>
         <SlidersHorizontalIcon />
         整理
       </Button>
     );
   }
   return (
-    <Button disabled={saving} onClick={onStop}>
+    <Button disabled={saving} onClick={onStop} className={className}>
       <CheckIcon />
       {saving ? "正在保存…" : "完成整理"}
     </Button>

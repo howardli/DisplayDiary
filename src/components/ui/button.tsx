@@ -12,9 +12,11 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
+        // 实心的那一颗带一道上沿的亮边和一小片影子，像一颗按得下去的键
+        default:
+          "bg-primary text-primary-foreground shadow-[0_1px_2px_rgb(0_0_0/0.25)] inset-shadow-[0_1px_0_rgb(255_255_255/0.28)] hover:bg-primary/90",
         outline:
-          "border-input bg-transparent hover:bg-muted/70 aria-expanded:bg-muted/70 aria-expanded:text-foreground",
+          "border-input bg-transparent hover:border-foreground/25 hover:bg-muted/70 aria-expanded:bg-muted/70 aria-expanded:text-foreground",
         ghost:
           "text-muted-foreground hover:bg-muted/70 hover:text-foreground aria-expanded:bg-muted/70 aria-expanded:text-foreground",
         destructive:

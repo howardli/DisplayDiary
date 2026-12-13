@@ -15,7 +15,7 @@ import type { FormNotice } from "./form-state";
 // 几个里挑一个的小按钮（选类别、选形态、筛版本）共用的样式：选中那一块亮起来。
 const chipClass =
   "h-8 rounded-full px-3.5 text-sm whitespace-nowrap transition-[background-color,color,box-shadow] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:min-h-10";
-const chipOnClass = "bg-background text-foreground shadow-sm";
+const chipOnClass = "bg-background text-foreground shadow-sm ring-1 ring-border/70";
 const chipOffClass = "text-muted-foreground hover:text-foreground";
 const chipTrackClass =
   "inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-full bg-foreground/[0.05] p-1";
@@ -78,7 +78,7 @@ export function ChipRadioGroup<T>({
 
 /** 联想列表、标签这些跟着输入框弹出来的那一块的外壳。各自再添滚动（max-h、overflow）。 */
 export const popupListClass =
-  "absolute top-full z-20 mt-2 rounded-2xl bg-popover p-1.5 text-sm shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ring-1 ring-border";
+  "absolute top-full z-20 mt-2 rounded-2xl bg-popover p-1.5 text-sm shadow-pop ring-1 ring-foreground/10 inset-shadow-[0_1px_0_var(--rim)]";
 
 /**
  * 选中作品或版本时带出来的一个字段：小字的标签，下面是它的值。

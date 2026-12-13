@@ -1,9 +1,8 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AddHub } from "@/components/item-form/add-hub";
 import { SavedNotice } from "@/components/item-form/saved-notice";
-import { FormSkeleton, PageHeading } from "@/components/shared/page-bits";
+import { FormSkeleton, PageContent, PageHeading } from "@/components/shared/page-bits";
 import { TITLE_MAX, parsePhotoIds } from "@/lib/add/flow";
 import { boxHref } from "@/lib/areas/links";
 import { requireEntryBox } from "@/lib/areas/queries";
@@ -18,9 +17,9 @@ export const metadata: Metadata = {
 // 在盒子里添加藏品的起点：搜一个现成的，拍照，或者从空表单开始。新录的藏品放进这个盒子。
 export default function AddPage({ searchParams }: PageProps<"/add">) {
   return (
-    <Suspense fallback={<FormSkeleton />}>
+    <PageContent fallback={<FormSkeleton />}>
       <AddContent searchParams={searchParams} />
-    </Suspense>
+    </PageContent>
   );
 }
 

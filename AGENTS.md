@@ -30,7 +30,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `src/types/` | 给没有自带类型定义的包补的声明 |
 | `src/lib/` | 领域，一个目录一个模块，见下一节 |
 | `src/components/ui/` | 基础控件（shadcn 生成的），不含业务，谁都能用。只留用到的部分；要用别的 `npx shadcn add <名字>` 再生成 |
-| `src/components/shared/` | 各处共用的小件：页头、分页、骨架屏、卡片的两种排法、封面、“已分享”记号、异步操作状态 `use-async-action.ts`。只依赖 `ui/`、`lib/core`、`lib/images`，不沾业务领域 |
+| `src/components/shared/` | 各处共用的小件：页头、分页、骨架屏、页面内容的外框 `PageContent`（读取时先画占位，内容到了浮上来）、卡片的两种排法、封面、空着时的说明 `empty-state.tsx`、左上角的记号 `brand-link.tsx`、“已分享”记号、异步操作状态 `use-async-action.ts`。只依赖 `ui/`、`lib/core`、`lib/images`，不沾业务领域 |
 | `src/components/<功能>/` | 界面，一个功能一个目录：`layout/` 表头，`auth/` 帐号的表单，`collection/` 平铺的藏品和搜索筛选，`boxes/` 盒子和整理，`item-form/` 录入表单（含添加入口 `add-hub.tsx` 与保存提示 `saved-notice.tsx`），`item-detail/` 一件藏品的内容（详情页和分享页共用）。整个 `components/` 不导入 `server-only` 文件和服务端包 |
 | `src/app/` | 路由和接线。`_views/`、`_view/` 是只给页面用的服务器组件（下划线开头的目录不成为路由）；`api/<名字>/route.ts`、`media/[id]/route.ts` 是接口；`s/[令牌]/` 是分享出去的公开页，不用登录。不直接导入 `src/db/`，一律通过领域模块读写数据 |
 | `src/proxy.ts` | 路由之前的乐观检查（没登录 cookie 就送去登录页）和不用登录的页面名单 |
@@ -87,9 +87,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **登录状态变了要清浏览器里的缓存。** 登录、退出、按邮件里的链接设密码、退出所有设备这几个操作里调 `next/cache` 的 `refresh()`，换一个人在同一个浏览器里登录之后看不到上一个人的页面。
 - **写数据库的代码只在三个地方**：各模块的 `mutations.ts`、保存藏品的最后一步（`items/save/write.ts`）、公共目录（`catalog/`，脚本往里导资料）。别处只读。
 - **接口是两个文件**：`src/app/api/<名字>/route.ts` 只做认参数、认登录、调领域；`src/lib/api/<名字>.ts` 是浏览器用的函数和返回值的类型。认登录和找空间用 `currentSpace()`，没登录时它交回 null，由接口自己回 401；按编号取东西要带上空间的条件，别只认登录。图片接口（`src/app/media/[id]/route.ts`）还认分享令牌（网址上的 `share=`）：对得上就按 `shares/model.ts` 的规矩给，对不上再按登录状态认。
-- **页面**（`src/app/**/page.tsx`）只读数据、拼组件。读数据之前先 `const spaceId = await requestSpace();`，放在 Suspense 边界里面；读数据的函数放领域的 `queries.ts`，不放组件里；页面自己用的服务器组件放它旁边的 `_view/`，几个页面共用的放 `src/app/(app)/_views/`。只要认登录的页面（账号页）直接用 `requireSession()`。唯一不用登录的页面是分享出去的公开页（`src/app/s/[token]/page.tsx`）：靠网址上的令牌找数据，读数据放在它旁边的 `_view/` 里，用 `cache` 包着，页面和它的 `generateMetadata` 共用一次查询。
-- **分享出去的公开页不缓存、不收录。** 每次请求现查（不加 `use cache`），主人关掉分享马上就打不开；带着 `robots: noindex` 和 `referrer: no-referrer`，因为网址本身就是通行证。它和别的页面一样先送外壳、内容放在 Suspense 里，所以关掉的链接状态码也是 200，和站里别的“没找到”一样要看页面里有什么。
+- **页面**（`src/app/**/page.tsx`）只读数据、拼组件。读数据之前先 `const spaceId = await requestSpace();`，读数据的组件包在 `PageContent` 里（`components/shared/page-bits.tsx`：它带着 Suspense 边界，还在读取时先画占位，内容到了换上去的那一下从下面轻轻浮上来）；读数据的函数放领域的 `queries.ts`，不放组件里；页面自己用的服务器组件放它旁边的 `_view/`，几个页面共用的放 `src/app/(app)/_views/`。只要认登录的页面（账号页）直接用 `requireSession()`。唯一不用登录的页面是分享出去的公开页（`src/app/s/[token]/page.tsx`）：靠网址上的令牌找数据，读数据放在它旁边的 `_view/` 里，用 `cache` 包着，页面和它的 `generateMetadata` 共用一次查询。
+- **分享出去的公开页不缓存、不收录。** 每次请求现查（不加 `use cache`），主人关掉分享马上就打不开；带着 `robots: noindex` 和 `referrer: no-referrer`，因为网址本身就是通行证。它和别的页面一样先送外壳、内容放在 `PageContent` 里，所以关掉的链接状态码也是 200，和站里别的“没找到”一样要看页面里有什么。
 - **注释用中文**，写“为什么”和“在哪儿被用”，不把代码念一遍。每个文件开头一两行说它管什么，提到别的文件写清路径。
+- **样子上的几样东西只有一份。** 两套主题的颜色、凸起来的东西上沿那道亮边（`--rim`）、几层阴影（`shadow-cover`、`shadow-lift`、`shadow-pop`、`shadow-float`）、陈列架的墙和搁板（`.shelf-wall`、`.shelf-plank`）、内容到了的动画（`.arrive`）都定义在 `src/app/globals.css`，界面里只引用，不另写一份；卡片、面板、弹窗这些凸起来的东西用 `inset-shadow-[0_1px_0_var(--rim)]` 画上沿的亮边。一块地方空着时用 `EmptyState`，不各写各的。
 - **常量只有一份。** 一条规矩的数字（名字最长多少个字、最多几张照片、密码至少几位、多长时间里最多试几次）定义在领域能被浏览器加载的文件里，输入框和服务器上的检查都用它。
 - **回给界面的几句话要认一认。** 登录、注册、找回密码这些地方，不能让人从回话、状态码或者快慢上试出哪些邮箱注册过：没注册和密码不对是同一句话，邮箱没注册时照样把密码算一遍（`auth/password.ts` 的 `DUMMY_HASH`），邮件发不出去时只记日志。
 

@@ -1,9 +1,8 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { saveItemAction } from "@/lib/items/actions";
 import { ItemForm } from "@/components/item-form/item-form";
-import { FormSkeleton, PageHeading } from "@/components/shared/page-bits";
+import { FormSkeleton, PageContent, PageHeading } from "@/components/shared/page-bits";
 import { listAreas } from "@/lib/areas/queries";
 import { listAllCategories } from "@/lib/categories/queries";
 import { isUuid } from "@/lib/core/text";
@@ -20,9 +19,9 @@ export const metadata: Metadata = {
 // 修改一个藏品，用的还是录入的那张表单。
 export default function EditItemPage({ params }: PageProps<"/items/[id]/edit">) {
   return (
-    <Suspense fallback={<FormSkeleton />}>
+    <PageContent fallback={<FormSkeleton />}>
       <EditItemContent params={params} />
-    </Suspense>
+    </PageContent>
   );
 }
 

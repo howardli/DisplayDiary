@@ -52,7 +52,9 @@ function Segmented({ label, children }: { label: string; children: ReactNode }) 
 const segmentClass = (on: boolean) =>
   cn(
     "flex h-7 items-center gap-1.5 rounded-full px-3 text-sm outline-none transition-[background-color,color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:h-9",
-    on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+    on
+      ? "bg-background text-foreground shadow-sm ring-1 ring-border/70"
+      : "text-muted-foreground hover:text-foreground",
   );
 
 interface PanelProps {
@@ -227,15 +229,19 @@ export function FilterDialog({
   return (
     <Dialog>
       <DialogTrigger asChild>
+        {/* 选了条件时细线变成金色、底色带一点金：不用点开也知道现在正筛着 */}
         <Button
           variant="outline"
-          className="shrink-0"
+          className={cn(
+            "shrink-0",
+            activeCount > 0 && "border-gold/45 bg-gold/[0.07] hover:bg-gold/[0.12]",
+          )}
           aria-label={activeCount > 0 ? `筛选，已选 ${activeCount} 项` : "筛选"}
         >
           <SlidersHorizontalIcon />
           筛选
           {activeCount > 0 && (
-            <span className="rounded-full bg-foreground/[0.08] px-1.5 leading-5 text-xs tabular-nums">
+            <span className="rounded-full bg-foreground/[0.08] px-1.5 leading-5 text-xs tabular-nums ring-1 ring-foreground/[0.06]">
               {activeCount}
             </span>
           )}

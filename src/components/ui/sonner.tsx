@@ -22,10 +22,14 @@ const Toaster = ({ ...props }: ToasterProps) => {
         {
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          // 一圈细线、和弹窗一样圆的角、和别的浮层一样的影子
+          "--normal-border": "color-mix(in oklch, var(--foreground) 10%, transparent)",
+          "--border-radius": "calc(var(--radius) * 1.8)",
         } as React.CSSProperties
       }
+      toastOptions={{
+        style: { boxShadow: "var(--shadow-pop), inset 0 1px 0 0 var(--rim)" },
+      }}
       {...props}
     />
   )

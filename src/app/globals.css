@@ -39,12 +39,17 @@
     --radius-2xl: calc(var(--radius) * 1.8);
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
+    /* 几层阴影（下面 :root 里定义的）：类名写成 shadow-cover、shadow-lift、shadow-pop、shadow-float */
+    --shadow-cover: var(--shadow-cover);
+    --shadow-lift: var(--shadow-lift);
+    --shadow-pop: var(--shadow-pop);
+    --shadow-float: var(--shadow-float);
 }
 
 /*
  * 两套颜色都是暖的，不用纯黑纯白：
  * 浅色像一张米色的纸，深色像夜里一间带咖啡色调的屋子。
- * 金色（--gold）只用在少数几个地方：焦点、选中的项、整理时的提示。
+ * 金色（--gold）只用在少数几个地方：焦点、选中的项、整理时的提示、左上角的记号。
  */
 :root {
     --background: oklch(0.977 0.011 85);
@@ -71,6 +76,15 @@
     --glow: oklch(0.88 0.1 80 / 0.36);
     /* 背景上那层很淡的纸纹 */
     --grain: 0.16;
+    /* 凸起来的东西上沿那一道亮边，像灯光落在边上的反光（inset-shadow-[0_1px_0_var(--rim)]）。
+       浅色里落在白的面上要亮才看得见，深色里淡一点 */
+    --rim: rgb(255 255 255 / 0.85);
+    /* 几层阴影各管一样东西，写得软：封面浮在底上（cover）、指上去托起来（lift）、弹出来的面板（pop）、
+       弹窗（float）。两套主题都用半透明的黑，所以只写一遍 */
+    --shadow-cover: 0 1px 2px rgb(0 0 0 / 0.22), 0 10px 22px -12px rgb(0 0 0 / 0.6);
+    --shadow-lift: 0 2px 5px rgb(0 0 0 / 0.16), 0 24px 40px -18px rgb(0 0 0 / 0.65);
+    --shadow-pop: 0 18px 44px -16px rgb(0 0 0 / 0.55);
+    --shadow-float: 0 28px 70px -24px rgb(0 0 0 / 0.6);
 }
 
 .dark {
@@ -96,6 +110,7 @@
     --glow: oklch(0.78 0.1 70 / 0.12);
     /* 深色底上纸纹再浓就发灰了 */
     --grain: 0.12;
+    --rim: rgb(255 255 255 / 0.07);
 }
 
 @layer base {
@@ -198,6 +213,47 @@
 }
 
 /*
+ * 内容到了：页面还在读取时先画着占位块，真正的内容来了换上去的那一下，新内容从下面轻轻浮上来
+ * （各页 page.tsx 里 PageContent 包着的 <ViewTransition enter="arrive">）。
+ * 浏览器自己会把旧画面（占位块）淡出，这里只管新内容；系统里关了动画的人看到的直接是画好的样子。
+ * 动画播完之前页面照常能点：这层盖在页面上的动画不拦点击。
+ */
+::view-transition {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(.arrive),
+  ::view-transition-image-pair(.arrive) {
+    animation-duration: 0.5s;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  ::view-transition-new(.arrive) {
+    animation: arrive 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/*
  * 列表里的一行封面（见 src/components/shared/card-layouts.tsx）：每张封面同一高度，宽度按各自的比例，
  * 像真的立在同一个架子上。高度 --h 按这一行能用的宽度现算：东西少时把这一行撑满（不超过 --hmax），
  * 东西多时退回 --hmin，放不下的换到下一行。
@@ -211,4 +267,35 @@
     calc((100cqw - (var(--n) - 1) * var(--gap) - var(--n) * var(--pad)) / var(--units) - 1px),
     var(--hmax)
   );
+}
+
+/*
+ * 陈列架后面的那面墙（见 src/components/shared/card-layouts.tsx 的 ShelfGrid）：
+ * 上面亮、往下渐暗，顶上一团暖光，像一盏灯从上面打下来；四边一道很淡的细线。
+ * 深浅两套主题都是拿前景色（--foreground）往背景里调出来的，所以不用各写一遍。
+ */
+.shelf-wall {
+  background:
+    radial-gradient(90% 60% at 50% 0%, color-mix(in oklch, var(--gold) 11%, transparent), transparent 72%),
+    linear-gradient(
+      to bottom,
+      color-mix(in oklch, var(--foreground) 7%, transparent),
+      color-mix(in oklch, var(--foreground) 2.5%, transparent) 42%,
+      transparent
+    );
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 7%, transparent);
+}
+
+/*
+ * 陈列架上的一条搁板（见 src/components/collection/item-card.tsx）：木头色的板子，上沿一道亮边，
+ * 是灯光落在板子前缘上的反光；板子底下压着一道影子，东西才像立在架子上。
+ * 写在 globals.css 里而不是类名上：渐变有两层，写进类名读不出来。
+ */
+.shelf-plank {
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.42) 0, rgb(255 255 255 / 0.1) 1px, transparent 2px),
+    linear-gradient(to bottom, #b98b5c, #8a6240 58%, #5b3f27);
+  box-shadow:
+    0 1px 0 rgb(0 0 0 / 0.3),
+    0 12px 16px -8px rgb(0 0 0 / 0.6);
 }

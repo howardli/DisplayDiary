@@ -13,7 +13,7 @@ import { CollectionTop, pageShellClass } from "@/components/shared/page-bits";
 /**
  * 首页和陈列架。
  * 首页平时是一个个盒子，搜索、筛选时是跨所有盒子的一个平铺列表；陈列架也是平铺的。
- * 调用方要把它放在 Suspense 边界里面。
+ * 调用方要把它放在 PageContent 里面（见 page-bits.tsx）。
  */
 export async function CollectionView({
   view,

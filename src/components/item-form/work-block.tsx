@@ -47,7 +47,7 @@ export function WorkCard({ template, form, layout, searchLink, changeTitle, chil
   return (
     <div
       data-slot="work-card"
-      className="motion-safe:rise-in relative flex gap-4 rounded-3xl bg-card p-4 shadow-[0_30px_70px_-42px_rgba(0,0,0,0.75)] ring-1 ring-border/80 sm:gap-6 sm:p-6"
+      className="motion-safe:rise-in relative flex gap-4 rounded-3xl bg-card p-4 shadow-[0_30px_70px_-42px_rgba(0,0,0,0.75)] ring-1 ring-border/80 inset-shadow-[0_1px_0_var(--rim)] sm:gap-6 sm:p-6"
     >
       {/* 封面。没有封面时留一块同样大的地方，正中是首字 */}
       <span className="flex h-28 w-20 shrink-0 items-center justify-center sm:h-44 sm:w-32">
@@ -56,7 +56,7 @@ export function WorkCard({ template, form, layout, searchLink, changeTitle, chil
           <img
             src={mediaUrl(form.coverMediaId, "card")}
             alt=""
-            className="max-h-full w-auto max-w-full rounded-md object-contain drop-shadow-[0_18px_18px_rgba(0,0,0,0.45)]"
+            className="max-h-full w-auto max-w-full rounded-md object-contain ring-1 ring-black/[0.06] drop-shadow-[0_18px_18px_rgba(0,0,0,0.45)] dark:ring-white/[0.08]"
           />
         ) : (
           <span className="flex size-full items-center justify-center rounded-2xl bg-foreground/[0.05] font-serif text-3xl text-muted-foreground/50 select-none">
@@ -155,7 +155,7 @@ export function VersionLine({
       <div
         data-slot="version-line"
         data-kind="new"
-        className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-relaxed text-muted-foreground"
+        className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/70 pt-3 text-[13px] leading-relaxed text-muted-foreground"
       >
         <span>这是《{form.title}》下的新版本，和它别的版本不必一样。</span>
         {editing && (
@@ -180,7 +180,8 @@ export function VersionLine({
     <div
       data-slot="version-line"
       data-kind={editing ? "editing" : "existing"}
-      className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-relaxed"
+      // 上面一道细线：这一行是卡片底下的一栏，和上面的标题、资料分开
+      className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/70 pt-3 text-[13px] leading-relaxed"
     >
       <span className="shrink-0 text-muted-foreground">版本</span>
       <span className="min-w-0 font-medium">{summary}</span>

@@ -48,8 +48,8 @@ export function TileGrid({ plan, children }: RowProps) {
  */
 export function ShelfGrid({ plan, children }: RowProps) {
   return (
-    // 背景当成一面墙，上面的光亮一些，搁板立在前面
-    <div className="perspective-[3200px] rounded-3xl bg-gradient-to-b from-foreground/[0.05] via-foreground/[0.02] to-transparent px-3 pt-10 pb-6">
+    // 背景当成一面墙（globals.css 的 .shelf-wall），搁板立在前面
+    <div className="shelf-wall perspective-[3200px] rounded-3xl px-3 pt-10 pb-6">
       <div className="transform-3d rotate-x-4 origin-top">
         <CoverRow plan={plan} className={cn(SHELF_ROW_CLASS, "gap-x-(--gap) gap-y-10")}>
           {children}

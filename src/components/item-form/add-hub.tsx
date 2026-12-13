@@ -13,7 +13,7 @@ import { uploadPhoto } from "@/lib/api/upload";
 
 // 另外两条路的一块：左边一个圆的图标，右边名字和一句说明。是“或者”，不是主角，所以只有一层很淡的底色
 const tileClass =
-  "flex items-center gap-3.5 rounded-2xl border border-border/80 bg-foreground/[0.025] px-4 py-3.5 text-left outline-none transition-[border-color,background-color] duration-200 hover:border-foreground/25 hover:bg-foreground/[0.05] focus-visible:ring-3 focus-visible:ring-ring/50";
+  "flex items-center gap-3.5 rounded-2xl border border-border/80 bg-foreground/[0.025] px-4 py-3.5 text-left inset-shadow-[0_1px_0_var(--rim)] outline-none transition-[border-color,background-color] duration-200 hover:border-foreground/25 hover:bg-foreground/[0.05] focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99]";
 
 const tileIconClass =
   "flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground transition-colors group-hover:text-foreground";

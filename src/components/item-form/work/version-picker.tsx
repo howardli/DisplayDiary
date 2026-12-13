@@ -199,17 +199,18 @@ function EditionTile({
       onClick={() => onPick(edition)}
       className={cn(tileClass, "hover:bg-foreground/[0.04]")}
     >
-      <span className="relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-2xl bg-foreground/[0.045] p-2.5 transition-colors group-hover:bg-foreground/[0.07]">
+      {/* 和列表里的卡片一样的底子：一圈细线、上沿一道亮边，指上去细线变成金色 */}
+      <span className="relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-2xl bg-foreground/[0.045] p-2.5 ring-1 ring-foreground/[0.05] inset-shadow-[0_1px_0_var(--rim)] transition-[background-color,box-shadow] group-hover:bg-foreground/[0.06] group-hover:ring-gold/25">
         {edition.coverMediaId && (
           <img
             src={mediaUrl(edition.coverMediaId, "thumb")}
             alt=""
             loading="lazy"
-            className="size-full object-contain object-center"
+            className="max-h-full max-w-full rounded-lg object-contain ring-1 ring-black/[0.06] shadow-cover dark:ring-white/[0.08]"
           />
         )}
         {edition.itemCount > 0 && (
-          <span className="absolute top-1.5 right-1.5 rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground backdrop-blur-md">
+          <span className="absolute top-1.5 right-1.5 rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground ring-1 ring-foreground/[0.06] backdrop-blur-md">
             已有 {edition.itemCount} 件
           </span>
         )}

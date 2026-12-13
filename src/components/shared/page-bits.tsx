@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { Suspense, ViewTransition, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
@@ -50,6 +50,21 @@ export function Pagination({
 /** 首页那一栏内容的外框。真正的页面和加载时的占位都用它，免得内容到了版式跳一下。 */
 export const pageShellClass =
   "mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 pt-4 pb-12 sm:gap-8 sm:px-6 sm:py-8 lg:px-8";
+
+/**
+ * 每一页的内容都放在它里面。还在读取时先显示占位（fallback），内容到了换上去的那一下，新内容从下面轻轻浮上来
+ * （globals.css 里 .arrive 那段动画），比一闪换成另一个样子顺眼。各页 page.tsx 都用它，
+ * 读登录状态（requestSpace）和读数据的代码照旧放在它里面。表头里读邮箱的那一小块不用它：表头不该动。
+ */
+export function PageContent({ fallback, children }: { fallback: ReactNode; children: ReactNode }) {
+  return (
+    <Suspense fallback={fallback}>
+      <ViewTransition enter="arrive" default="none">
+        {children}
+      </ViewTransition>
+    </Suspense>
+  );
+}
 
 /** 只有几句话的页面（出错了、没找到）用的外框。 */
 export const messageShellClass =
@@ -158,7 +173,18 @@ export function FormSkeleton() {
   );
 }
 
-/** 页面顶上的返回、标题和操作按钮。kicker 是标题上面的一行小字，比如藏品的类别；breadcrumb 是层级路径；subtitle 是标题下面的一行小字。 */
+/** 页头那一行：标题在左，操作在右；放不下时操作整组换到标题下面。PageHeading 自己用，盒子页要把操作分开排时也用它（见 boxes/box-page.tsx）。 */
+export const headingRowClass = "flex flex-wrap items-end justify-between gap-x-3 gap-y-3 sm:gap-x-6";
+
+// 返回的箭头。按得到的地方比看上去大一圈
+const backLinkClass =
+  "-ml-2 shrink-0 rounded-full p-2 text-muted-foreground outline-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50";
+
+/**
+ * 页面顶上的返回、标题和操作按钮。kicker 是标题上面的一行小字，比如藏品的类别；breadcrumb 是层级路径；subtitle 是标题下面的一行小字。
+ * size 是 large 时这一页就是在看这一样东西（藏品的详情页）：标题大一号、自己占满一行，再长也只是换行，不截断；
+ * 返回和 kicker 并成标题上面的一行，操作排在标题下面，标题长短都不挪地方。
+ */
 export function PageHeading({
   title,
   backHref,
@@ -166,6 +192,7 @@ export function PageHeading({
   breadcrumb,
   subtitle,
   size = "default",
+  className,
   children,
 }: {
   title: string;
@@ -175,18 +202,20 @@ export function PageHeading({
   subtitle?: React.ReactNode;
   // large：这一页就是在看这一样东西（藏品的详情页），标题写大一号
   size?: "default" | "large";
+  className?: string;
   children?: React.ReactNode;
 }) {
+  const large = size === "large";
   const hasAbove = Boolean(kicker || breadcrumb);
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    <div className={cn(headingRowClass, large && "flex-col items-stretch", className)}>
       <div className="flex min-w-0 items-start gap-2">
-        {backHref && (
+        {backHref && !large && (
           <Link
             href={backHref}
             aria-label="返回"
             className={cn(
-              "-ml-2 shrink-0 rounded-full p-2 text-muted-foreground outline-none transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+              backLinkClass,
               // 标题上面有小字或面包屑时，箭头对齐到标题那一行
               hasAbove ? "mt-[1.625rem]" : "mt-0.5 self-start",
             )}
@@ -194,7 +223,7 @@ export function PageHeading({
             <ArrowLeftIcon className="size-4" />
           </Link>
         )}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           {breadcrumb && (
             <nav
               aria-label="盒子路径"
@@ -203,14 +232,35 @@ export function PageHeading({
               {breadcrumb}
             </nav>
           )}
-          {kicker && <p className="label-caps mb-2">{kicker}</p>}
-          <h1 className={cn(size === "large" ? pageTitleLargeClass : pageTitleClass, "truncate")}>
-            {title}
-          </h1>
-          {subtitle && <p className="mt-1 truncate text-sm text-muted-foreground">{subtitle}</p>}
+          {large ? (
+            <>
+              {backHref || kicker ? (
+                <div className="mb-3 flex items-center gap-3">
+                  {backHref && (
+                    <Link href={backHref} aria-label="返回" className={backLinkClass}>
+                      <ArrowLeftIcon className="size-4" />
+                    </Link>
+                  )}
+                  {kicker && <p className="label-caps">{kicker}</p>}
+                </div>
+              ) : null}
+              <h1 className={cn(pageTitleLargeClass, "text-balance break-words")}>{title}</h1>
+              {subtitle && (
+                <p className="mt-2 text-sm leading-relaxed break-words text-muted-foreground">{subtitle}</p>
+              )}
+            </>
+          ) : (
+            <>
+              {kicker && <p className="label-caps mb-2">{kicker}</p>}
+              <h1 className={cn(pageTitleClass, "truncate")}>{title}</h1>
+              {subtitle && <p className="mt-1 truncate text-sm text-muted-foreground">{subtitle}</p>}
+            </>
+          )}
         </div>
       </div>
-      {children && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}
+      {children && (
+        <div className={cn("flex flex-wrap items-center gap-1.5", large && "mt-5")}>{children}</div>
+      )}
     </div>
   );
 }

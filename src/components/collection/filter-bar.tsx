@@ -111,7 +111,7 @@ function SearchBox({
         onCompositionStart={() => setComposing(true)}
         onCompositionEnd={() => setComposing(false)}
         onChange={(event) => setSearch(event.target.value)}
-        className="h-10 w-full rounded-full bg-foreground/[0.05] pr-10 pl-10 text-base outline-none transition-[box-shadow,background-color] placeholder:text-muted-foreground/80 focus-visible:bg-foreground/[0.07] focus-visible:ring-3 focus-visible:ring-ring/30 md:text-sm pointer-coarse:h-11"
+        className="h-10 w-full rounded-full bg-foreground/[0.05] pr-10 pl-10 text-base ring-1 ring-transparent outline-none transition-[box-shadow,background-color] placeholder:text-muted-foreground/80 hover:bg-foreground/[0.07] hover:ring-foreground/[0.06] focus-visible:bg-foreground/[0.07] focus-visible:ring-3 focus-visible:ring-ring/30 md:text-sm pointer-coarse:h-11"
       />
       {pending ? (
         <Loader2Icon className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />

@@ -17,9 +17,9 @@ function Facts({ rows }: { rows: [string, string][] }) {
     // 一行一条，行与行之间一道很淡的细线：资料多的时候也一行行看得清
     <dl className="divide-y divide-border/70 text-sm leading-relaxed">
       {rows.map(([label, value], index) => (
-        <div key={index} className="grid grid-cols-[5.5em_1fr] gap-x-5 py-2 first:pt-0 last:pb-0">
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
+        <div key={index} className="grid grid-cols-[5.5em_1fr] gap-x-5 py-2.5 first:pt-0.5 last:pb-0">
+          <dt className="text-[13px] leading-6 text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words whitespace-pre-wrap tabular-nums">{value}</dd>
         </div>
       ))}
     </dl>

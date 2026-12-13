@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
@@ -10,7 +9,7 @@ import {
   type FormInitial,
   type FormNotice,
 } from "@/components/item-form/form-state";
-import { FormSkeleton, PageHeading } from "@/components/shared/page-bits";
+import { FormSkeleton, PageContent, PageHeading } from "@/components/shared/page-bits";
 import { SAVED_PARAMS, TITLE_MAX, parseEntry, parsePhotoIds, type FormEntry } from "@/lib/add/flow";
 import { addHref, newItemsHref } from "@/lib/areas/links";
 import { listAreas, requireEntryBox } from "@/lib/areas/queries";
@@ -40,9 +39,9 @@ const againFrom = (boxId: string): Record<FormEntry, { href: string; label: stri
 
 export default function NewItemPage({ searchParams }: PageProps<"/items/new">) {
   return (
-    <Suspense fallback={<FormSkeleton />}>
+    <PageContent fallback={<FormSkeleton />}>
       <NewItemContent searchParams={searchParams} />
-    </Suspense>
+    </PageContent>
   );
 }
 

@@ -1,8 +1,8 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PencilIcon } from "lucide-react";
+import { PageContent } from "@/components/shared/page-bits";
 import { DeleteItemButton } from "@/components/item-detail/delete-item-button";
 import { ItemBody, ItemBodySkeleton } from "@/components/item-detail/item-body";
 import { ItemNotice } from "@/components/item-detail/item-notice";
@@ -23,9 +23,9 @@ export const metadata: Metadata = {
 
 export default function ItemPage({ params, searchParams }: PageProps<"/items/[id]">) {
   return (
-    <Suspense fallback={<ItemBodySkeleton />}>
+    <PageContent fallback={<ItemBodySkeleton />}>
       <ItemContent params={params} searchParams={searchParams} />
-    </Suspense>
+    </PageContent>
   );
 }
 

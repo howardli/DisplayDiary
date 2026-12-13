@@ -1,6 +1,6 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageContent } from "@/components/shared/page-bits";
 import { ItemBody, ItemBodySkeleton } from "@/components/item-detail/item-body";
 import { itemSummary, previewImage } from "@/components/item-detail/presentation";
 import { BrandLink } from "@/components/shared/brand-link";
@@ -12,7 +12,7 @@ import { loadSharedItem } from "@/app/s/[token]/_view/load";
  * 分享出去的一件藏品（链接见 src/lib/shares/links.ts）。不用登录：拿着链接的人都能看。
  * 读的是藏品现在的样子，不是分享那时候的：主人改了资料、换了照片，刷新就是新的。
  * 每次请求现查、不缓存，主人关掉分享以后马上就打不开。
- * 和别的页面一样先送一个外壳出去，内容放在 Suspense 里现出；关掉的链接和站里别的“没找到”一样，
+ * 和别的页面一样先送一个外壳出去，内容放在 PageContent 里现出；关掉的链接和站里别的“没找到”一样，
  * 外壳的状态码还是 200，要看的是页面里有没有这件藏品。
  */
 export default function SharePage({ params }: PageProps<"/s/[token]">) {
@@ -25,15 +25,15 @@ export default function SharePage({ params }: PageProps<"/s/[token]">) {
         </div>
       </header>
       <div className="flex-1">
-        <Suspense fallback={<ItemBodySkeleton />}>
+        <PageContent fallback={<ItemBodySkeleton />}>
           <SharedItem params={params} />
-        </Suspense>
+        </PageContent>
       </div>
     </div>
   );
 }
 
-// 读网址上的令牌要等到请求进来，所以放在 Suspense 里面
+// 读网址上的令牌要等到请求进来，所以放在 PageContent 里面
 async function SharedItem({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const shared = await loadSharedItem(token);

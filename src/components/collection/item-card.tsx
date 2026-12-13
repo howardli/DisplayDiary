@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { ImageIcon } from "lucide-react";
+import { ImageIcon, SearchXIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
 import { cardSizes, fitContainClass, type RowPlan } from "@/lib/images/layout";
@@ -7,11 +7,12 @@ import { workNames } from "@/lib/works/names";
 import type { ItemCard as ItemCardData } from "@/lib/items/types";
 import { Button } from "@/components/ui/button";
 import { CoverImage } from "@/components/shared/cover-image";
+import { EmptyState } from "@/components/shared/empty-state";
 import { SharedMark } from "@/components/shared/shared-mark";
 
-// 压在图片上的小标签：已失去、已分享和照片张数。淡淡的底色加虚化，压在图片上也看得清。
+// 压在图片上的小标签：已失去、已分享和照片张数。淡淡的底色加虚化，压在图片上也看得清；一圈细线，浅色封面上也分得清。
 const tagClass =
-  "rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground backdrop-blur-md";
+  "rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground ring-1 ring-foreground/[0.06] backdrop-blur-md";
 
 // 标题下面的小标签：平台、媒体格式、装帧这些版本上的字段。不在图片上，不用半透明和虚化，一层很淡的底色就够。
 const pillClass =
@@ -20,17 +21,18 @@ const pillClass =
 // 栏位：高度和同一行里的一样（--h），宽度按这一行栏位的形状（--slot）。一行里的栏位都一样大，内部居中摆放封面
 const slotClass = "relative flex h-(--h) w-[calc(var(--h)*var(--slot))] items-center justify-center";
 
-// 没有封面时显示的占位块：栏位正中一个大大的首字，像书脊上的字。
+// 没有封面时显示的：一块素面的卡，细线围一圈，正中是首字、首字下面一小段金线，像一张藏书票。
 function Placeholder({ title, dim = false }: { title: string; dim?: boolean }) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center">
+    <div className="absolute inset-2 flex items-center justify-center rounded-xl bg-foreground/[0.03] ring-1 ring-border/80 sm:inset-3">
       <span
         className={cn(
-          "font-serif text-5xl text-muted-foreground/40 select-none",
+          "flex flex-col items-center gap-2 font-serif text-5xl leading-none text-muted-foreground/60 select-none",
           dim && "opacity-40",
         )}
       >
-        {title.trim().charAt(0) || "？"}
+        <span>{title.trim().charAt(0) || "？"}</span>
+        <span aria-hidden="true" className="h-px w-4 bg-gold/50" />
       </span>
     </div>
   );
@@ -84,11 +86,12 @@ export function ItemCard({
       <div
         className={cn(
           slotClass,
-          // 网格里的封面浮在底色上，四周留一圈，不顶着栏位的边；指到卡片上时轻轻托起来一点
+          // 网格里的封面浮在一块底子上，四周留一圈，不顶着栏位的边。指到卡片上时整块轻轻托起来，
+          // 按下去又落回原处：像伸手去拿，又放回去
           variant === "tile" &&
-            "overflow-hidden rounded-2xl bg-foreground/[0.045] p-2.5 transition-[transform,box-shadow,background-color] duration-300 ease-out group-hover:-translate-y-0.5 group-hover:bg-foreground/[0.07] group-hover:shadow-lg group-hover:shadow-black/15 sm:p-3",
+            "overflow-hidden rounded-2xl bg-foreground/[0.045] ring-1 ring-foreground/[0.05] inset-shadow-[0_1px_0_var(--rim)] p-2.5 transition-[transform,box-shadow,background-color,ring-color] duration-300 ease-out group-hover:-translate-y-1 group-hover:bg-foreground/[0.06] group-hover:shadow-lift group-hover:ring-gold/25 group-active:translate-y-0 sm:p-3",
           variant === "shelf" &&
-            "p-1.5 transition-transform duration-300 ease-out group-hover:-translate-y-1 sm:p-2",
+            "p-1.5 transition-transform duration-300 ease-out group-hover:-translate-y-1 group-active:translate-y-0 sm:p-2",
         )}
       >
         {item.cover ? (
@@ -102,8 +105,9 @@ export function ItemCard({
               fitContainClass(item.cover, slot),
               "rounded-lg ring-1 ring-black/[0.06] dark:ring-white/[0.08]",
               variant === "tile" &&
-                "shadow-[0_8px_20px_-8px_rgba(0,0,0,0.38)] transition-transform duration-500 ease-out group-hover:scale-[1.02]",
-              variant === "shelf" && "shadow-[0_12px_22px_-8px_rgba(0,0,0,0.45)]",
+                "shadow-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]",
+              // 架子上的封面：影子落在紧挨着的搁板上
+              variant === "shelf" && "shadow-[0_8px_14px_-6px_rgb(0_0_0/0.65)]",
               lost && "opacity-55 grayscale",
             )}
           />
@@ -142,7 +146,7 @@ export function ItemCard({
       {variant === "shelf" && (
         <span
           aria-hidden="true"
-          className="-mx-2 block h-2.5 rounded-[2px] bg-gradient-to-b from-[#c99c68] via-[#8b6540] to-[#583d26] shadow-[0_14px_18px_-8px_rgba(0,0,0,0.5)]"
+          className="shelf-plank -mx-2 block h-2.5 rounded-[2px]"
         />
       )}
 
@@ -190,16 +194,18 @@ export function ItemCard({
  */
 export function EmptyCollection({ filtered }: { filtered: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-4 rounded-3xl bg-foreground/[0.03] px-6 py-20 text-center">
-      <p className="font-serif text-2xl">{filtered ? "没有符合条件的藏品" : "还没有藏品"}</p>
-      <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
-        {filtered ? "换个关键词，或者放宽筛选条件试试。" : "回到盒子里，点开一个盒子就能录入。"}
-      </p>
-      {!filtered && (
-        <Button asChild variant="outline" className="mt-2">
-          <Link href="/">回盒子</Link>
-        </Button>
-      )}
-    </div>
+    <EmptyState
+      icon={filtered ? <SearchXIcon className="size-5" /> : undefined}
+      title={filtered ? "没有符合条件的藏品" : "还没有藏品"}
+      action={
+        !filtered ? (
+          <Button asChild variant="outline">
+            <Link href="/">回盒子</Link>
+          </Button>
+        ) : undefined
+      }
+    >
+      {filtered ? "换个关键词，或者放宽筛选条件试试。" : "回到盒子里，点开一个盒子就能录入。"}
+    </EmptyState>
   );
 }

@@ -85,7 +85,7 @@ export function SaveBar({
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-background via-background/85 to-transparent px-3 pt-8 pb-[max(0.625rem,env(safe-area-inset-bottom))] sm:bottom-5 sm:bg-none sm:p-0">
       <div
         className={cn(
-          "pointer-events-auto flex w-auto items-center gap-1.5 rounded-full border border-border bg-popover py-1.5 pr-1.5 pl-4 shadow-[0_18px_44px_-16px_rgba(0,0,0,0.6)] backdrop-blur-md",
+          "pointer-events-auto flex w-auto items-center gap-1.5 rounded-full border border-border/80 bg-popover py-1.5 pr-1.5 pl-4 shadow-pop inset-shadow-[0_1px_0_var(--rim)] backdrop-blur-md",
           continueHref ? "max-w-[min(100%,37rem)]" : "max-w-[min(100%,26rem)]",
         )}
       >

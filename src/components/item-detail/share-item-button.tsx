@@ -26,7 +26,11 @@ export function ShareItemButton({ itemId, token }: { itemId: string; token: stri
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="ghost">
+        {/* 正分享着的带一点金色：哪一件正在分享，一眼看得出 */}
+        <Button
+          variant="ghost"
+          className={token ? "bg-gold/10 text-gold hover:bg-gold/15 hover:text-gold" : undefined}
+        >
           <LinkIcon />
           {token ? "已分享" : "分享"}
         </Button>

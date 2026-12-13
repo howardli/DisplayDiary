@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BOX_ID, UNASSIGNED_ID, boxHref } from "@/lib/areas/links";
@@ -12,7 +11,7 @@ import { FilterBar } from "@/components/collection/filter-bar";
 import { FlatList } from "@/components/collection/flat-list";
 import { readFilters } from "@/lib/items/queries/filters";
 import { ItemCard as Card } from "@/components/collection/item-card";
-import { ListSkeleton } from "@/components/shared/page-bits";
+import { ListSkeleton, PageContent } from "@/components/shared/page-bits";
 import { listItems } from "@/lib/items/queries/cards";
 
 export const metadata: Metadata = {
@@ -25,9 +24,9 @@ export default function BoxPage({
   searchParams,
 }: PageProps<"/boxes/[id]">) {
   return (
-    <Suspense fallback={<ListSkeleton />}>
+    <PageContent fallback={<ListSkeleton />}>
       <BoxContent params={params} searchParams={searchParams} />
-    </Suspense>
+    </PageContent>
   );
 }
 

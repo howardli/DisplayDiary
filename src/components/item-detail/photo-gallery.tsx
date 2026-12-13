@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, XIcon, ZoomInIcon } from "lucide-react";
 import { fitContainClass, frameSizes } from "@/lib/images/layout";
 import { CoverImage, type CoverRef } from "@/components/shared/cover-image";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -19,17 +19,21 @@ interface PhotoGalleryProps {
   share?: string;
 }
 
+// 放大查看里压在图上的几个小按钮（上一张、下一张、关闭）和写着第几张的那一块：一层半透明的黑加虚化、一圈细线，压在什么图上都看得清。
+// 字写死成浅色：底永远是深的，不能跟着主题走（浅色主题的字是深色的，压在这块深底上看不见）
+const glassClass =
+  "rounded-full bg-black/45 text-white ring-1 ring-white/15 backdrop-blur-md outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-white/60";
 // 触屏上放大到 48 点，手指才点得中
-const arrowClass =
-  "absolute top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-white/60 disabled:opacity-30 pointer-coarse:p-3";
+const arrowClass = `absolute top-1/2 -translate-y-1/2 ${glassClass} p-2 disabled:opacity-30 pointer-coarse:p-3`;
 
 /**
  * 画框：固定大小，形状按类别来定（--slot）。图片在里面按比例缩放，贴着长边或者宽边尽量填满，不拉伸、不裁切。
  * 手机上占满一栏的宽度，高度不超过屏幕的六成，下面还看得见标题；
  * 电脑上高度固定（520 像素，屏高不够时取七成），在图片这一栏里居中。
  */
+// 像美术馆里衬着卡纸的画框：一圈留白（p），上沿一道亮边，底下一大片软影子。指上去时框的细线变成金色
 const frameClass =
-  "relative mx-auto flex items-center justify-center w-[min(100cqw,calc(62dvh*var(--slot)))] max-w-full aspect-(--slot) overflow-hidden rounded-3xl bg-card p-3 sm:p-4 shadow-[0_30px_70px_-42px_rgba(0,0,0,0.75)] ring-1 ring-border/80 lg:aspect-auto lg:h-[min(520px,70dvh)] lg:w-[calc(min(520px,70dvh)*var(--slot))]";
+  "relative mx-auto flex items-center justify-center w-[min(100cqw,calc(62dvh*var(--slot)))] max-w-full aspect-(--slot) overflow-hidden rounded-3xl bg-card p-3 sm:p-4 shadow-[0_30px_70px_-42px_rgba(0,0,0,0.75)] ring-1 ring-border/80 inset-shadow-[0_1px_0_var(--rim)] lg:aspect-auto lg:h-[min(520px,70dvh)] lg:w-[calc(min(520px,70dvh)*var(--slot))]";
 
 /**
  * 详情页的照片：一张大图，下面一排缩略图。点开大图可以一张张翻着看。
@@ -71,8 +75,17 @@ export function PhotoGallery({ photos: shown, title, slot, share }: PhotoGallery
         aria-label="放大查看"
         onClick={() => setOpen(true)}
         style={style}
-        className={`${frameClass} group outline-none transition-shadow duration-300 hover:shadow-lg hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 lg:sticky lg:top-24`}
+        className={`${frameClass} group cursor-zoom-in outline-none transition-[box-shadow] duration-300 hover:ring-gold/40 hover:shadow-[0_36px_80px_-42px_rgba(0,0,0,0.85)] focus-visible:ring-3 focus-visible:ring-ring/50 lg:sticky lg:top-24`}
       >
+        {/* 指上来时右上角浮出一小块“放大”，提示点一下能看大图。只是给人看的；触屏上没有“指上来”，
+            也不一直画着：会盖住封面的一角，何况点一下图片看大图本来就是大家都熟的办法 */}
+        <span
+          aria-hidden="true"
+          className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground ring-1 ring-foreground/[0.06] backdrop-blur-md opacity-0 transition-opacity duration-300 group-hover:opacity-100 pointer-coarse:hidden"
+        >
+          <ZoomInIcon className="size-3" />
+          放大
+        </span>
         {/* 整张居中放进去：图片比画框瘦就贴着上下两边，比画框胖就贴着左右两边。圆角与阴影贴在图片本身轮廓上 */}
         <CoverImage
           image={current}
@@ -97,7 +110,7 @@ export function PhotoGallery({ photos: shown, title, slot, share }: PhotoGallery
                   setIndex(position);
                   setOpen(true);
                 }}
-                className="flex aspect-square w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-foreground/[0.04] p-1 ring-1 ring-foreground/10 outline-none transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:ring-2 aria-pressed:ring-gold"
+                className="flex aspect-square w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-foreground/[0.04] p-1 ring-1 ring-foreground/10 outline-none transition-[box-shadow,transform,background-color] duration-200 hover:-translate-y-0.5 hover:bg-foreground/[0.06] hover:shadow-md hover:shadow-black/15 focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-y-0 active:scale-95 aria-pressed:ring-2 aria-pressed:ring-gold"
               >
                 {/* 缩略图也显示整张并居中，不裁成正方形 */}
                 <CoverImage
@@ -116,7 +129,8 @@ export function PhotoGallery({ photos: shown, title, slot, share }: PhotoGallery
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
-          className="max-w-[min(96vw,1600px)] rounded-3xl bg-[oklch(0.14_0.012_55/0.97)] p-2 text-foreground sm:max-w-[min(96vw,1600px)]"
+          // 弹窗自带的那圈细线和亮边在这里不要：这一块本来就是压在图外面的深色边
+          className="max-w-[min(96vw,1600px)] rounded-3xl bg-[oklch(0.14_0.012_55/0.97)] p-2 text-[oklch(0.95_0.01_80)] ring-0 inset-shadow-none sm:max-w-[min(96vw,1600px)]"
           onKeyDown={(event) => {
             if (event.key === "ArrowLeft") step(-1);
             if (event.key === "ArrowRight") step(1);
@@ -149,7 +163,7 @@ export function PhotoGallery({ photos: shown, title, slot, share }: PhotoGallery
               >
                 <ChevronRightIcon className="size-6" />
               </button>
-              <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-sm tabular-nums">
+              <span className={`absolute bottom-3 left-1/2 -translate-x-1/2 ${glassClass} px-3 py-1 text-sm tabular-nums`}>
                 {index + 1} / {shown.length}
               </span>
             </>
@@ -158,7 +172,7 @@ export function PhotoGallery({ photos: shown, title, slot, share }: PhotoGallery
             type="button"
             aria-label="关闭"
             onClick={() => setOpen(false)}
-            className="absolute top-4 right-4 rounded-full bg-black/50 p-2 text-white outline-none transition-colors hover:bg-black/70 focus-visible:ring-3 focus-visible:ring-white/60 pointer-coarse:p-3"
+            className={`absolute top-4 right-4 ${glassClass} p-2 pointer-coarse:p-3`}
           >
             <XIcon className="size-5" />
           </button>
