@@ -12,7 +12,7 @@ import { LinkImportRow } from "./link-import-row";
 import { WorkRow, newRowClass } from "./suggest-rows";
 import type { LinkProgress } from "./use-link-import";
 
-/** 搜不到的时候指的一条路：去豆瓣找（新标签页），找到后把条目页的地址贴回来就能收录（见 LinkImportRow）。 */
+/** 目录里没找到想要的条目时指的一条路：去豆瓣找（新标签页），找到后把条目页的地址贴回来就能收录（见 LinkImportRow）。 */
 function DoubanSearchRow({
   keyword,
   templateId,
@@ -23,7 +23,7 @@ function DoubanSearchRow({
   inputRef: RefObject<HTMLInputElement | null>;
 }) {
   return (
-    // 搜不到的时候指一条路：目录里没有的，去豆瓣找到它的条目页，把地址贴回来就能收进来（见上面的“从豆瓣收录”）。
+    // 目录里没有想要的条目（哪怕带出了别的相似结果）时指一条路：去豆瓣找到条目页，把地址贴回来就能收进来（见上面的“从豆瓣收录”）。
     // 豆瓣在新标签页里打开，这一页不动；点下去的同时把关键词选中，贴回来的链接就替掉了它。
     // 这一行不是可以选的项，所以不给 option 的角色
     <li>
@@ -51,19 +51,25 @@ function DoubanSearchRow({
   );
 }
 
-/** 贴在列表最底下的那一行：新建《关键词》。已经有同名的了，它就变成“给《关键词》加一个自己的版本”，上面再贴一行“不是它？新建”。 */
-function NewRow({
+/** 贴在列表最底下的操作区：书、唱片或跨类别搜索时带“去豆瓣找”，底下是“新建《关键词》”（已有同名时变成加版本 + “不是它？新建”）。 */
+function FooterRows({
   keyword,
+  templateId,
+  showDouban,
   sameName,
   nothingFound,
+  inputRef,
   onPickWork,
   onCreateNew,
   collapse,
 }: {
   keyword: string;
+  templateId: string | undefined;
+  showDouban: boolean;
   // 结果里同名的那个作品（只差写法的算同名）
   sameName: WorkLookup | undefined;
   nothingFound: boolean;
+  inputRef: RefObject<HTMLInputElement | null>;
   onPickWork: (work: WorkLookup) => void;
   // 点“新建《关键词》”时调用。不给就只是把联想列表收起来
   onCreateNew?: (keyword: string) => void;
@@ -76,14 +82,21 @@ function NewRow({
     collapse();
   };
   return (
-    // 两行一起贴在列表的底边上：结果再多，不用滚动也能新建。包在同一层里贴住，上面那行（“不是它？新建”）
-    // 不会被下面那行盖住；被盖住的是结果的最后几行，往上滚就看得见。外层两层只是排版，读屏软件只听得到里面的项
-    <li role="none" className="sticky bottom-0 border-t border-border bg-popover">
+    // 一起贴在列表的底边上：结果再多（哪怕带出了不相关的条目），不用滚动也能去豆瓣找或新建。
+    // 包在同一层里贴住，上面的行不会被下面盖住；被盖住的是结果的最后几行，往上滚就看得见。
+    // 外层两层只是排版，读屏软件只听得到里面的项
+    <li
+      role="none"
+      className={cn("sticky bottom-0 bg-popover", !nothingFound && "border-t border-border")}
+    >
       <ul role="none">
+        {showDouban && (
+          <DoubanSearchRow keyword={keyword} templateId={templateId} inputRef={inputRef} />
+        )}
         {sameName && (
           // 名字一样、其实是另一样东西的（同名的书、别的机器上的游戏）也从这儿新建，不被“加一个自己的版本”那一行挡住。
           // 这一行不是可以选的项，所以不给 option 的角色
-          <li>
+          <li className={cn(showDouban && "border-t border-border")}>
             <button
               type="button"
               onMouseDown={(event) => {
@@ -97,7 +110,11 @@ function NewRow({
             </button>
           </li>
         )}
-        <li role="option" aria-selected={false}>
+        <li
+          role="option"
+          aria-selected={false}
+          className={cn(showDouban && !sameName && "border-t border-border")}
+        >
           {sameName ? (
             // 进了表单当是在它下面新增版本：基本信息用已有的，只填版本自己的
             <button
@@ -173,13 +190,14 @@ export function SuggestionList({
   onCreateNew?: (keyword: string) => void;
   collapse: () => void;
 }) {
+  const showDouban = !template || onDouban(template.id);
   return (
     // 列表里的按钮用 onMouseDown 响应，这样在输入框失焦之前就已经处理完了。
-    // 底下不留 padding：最后一行（新建）贴着列表底边，下面不会露出别的行
+    // 底下不留 padding：底栏（去豆瓣找、新建）贴着列表底边，下面不会露出别的行
     <ul
       role="listbox"
       aria-label="已经录过的"
-      className={cn(popupListClass, "w-full max-h-80 overflow-y-auto pb-0")}
+      className={cn(popupListClass, "w-full max-h-80 overflow-y-auto pb-0 sm:max-h-96")}
     >
       {link.ok && (
         <LinkImportRow link={link.link} state={linkState} onStart={onStartImport} />
@@ -209,15 +227,14 @@ export function SuggestionList({
           />
         ))}
 
-      {!isLink && !loading && nothingFound && hasEditions && (template ? onDouban(template.id) : true) && (
-        <DoubanSearchRow keyword={keyword} templateId={template?.id} inputRef={inputRef} />
-      )}
-
       {!isLink && !loading && hasEditions && (
-        <NewRow
+        <FooterRows
           keyword={keyword}
+          templateId={template?.id}
+          showDouban={showDouban}
           sameName={sameName}
           nothingFound={nothingFound}
+          inputRef={inputRef}
           onPickWork={onPickWork}
           onCreateNew={onCreateNew}
           collapse={collapse}

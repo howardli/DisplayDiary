@@ -411,6 +411,37 @@ test("搜不到的时候有一行带你去豆瓣找：新标签页里打开豆�
   await expect(importRow(page, "这本书")).toBeVisible();
 });
 
+test("搜出了别的结果时，底栏依然有一行带你去豆瓣找；游戏模板不出这一行", async ({ page }) => {
+  // 添加页跨类别搜：用前面已经收录进目录的关键字，列表里有命中条目，底栏照样保留去豆瓣找
+  const partial = `贴链接的 ${run}`;
+  await openAdd(page);
+  await searchBox(page).fill(partial);
+  const list = page.getByRole("listbox", { name: "已经录过的" });
+  await expect(list.getByRole("option", { name: new RegExp(BOOK_TITLE) })).toBeVisible();
+  const hint = list.getByRole("link", { name: /目录里没有？去豆瓣找/ }).filter({ visible: true });
+  await expect(hint).toBeVisible();
+  await expect(hint).toHaveAttribute(
+    "href",
+    `https://www.douban.com/search?${new URLSearchParams({ q: partial })}`,
+  );
+
+  // 书籍表单里搜到已有书时，依然保留去豆瓣找，且带上书籍分类参数 cat=1001
+  await openForm(page, "category=book");
+  await page.getByLabel("标题").fill(BOOK_TITLE);
+  await expect(list.getByRole("option", { name: new RegExp(`^${BOOK_TITLE} `) })).toBeVisible();
+  await expect(hint).toBeVisible();
+  await expect(hint).toHaveAttribute(
+    "href",
+    `https://www.douban.com/search?${new URLSearchParams({ cat: "1001", q: BOOK_TITLE })}`,
+  );
+
+  // 游戏模板没有豆瓣来源，不出这一行
+  await openForm(page, "category=game");
+  await page.getByLabel("标题").fill(`不存在的游戏 ${run}`);
+  await expect(list.getByRole("option", { name: new RegExp(`新建《不存在的游戏 ${run}》`) })).toBeVisible();
+  await expect(hint).toHaveCount(0);
+});
+
 test("豆瓣的地址，但不是书或唱片的条目页：说一声只认条目页，不去问它", async ({ page }) => {
   asked.length = 0;
   await openAdd(page);
