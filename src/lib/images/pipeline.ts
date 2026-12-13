@@ -21,18 +21,19 @@ export interface ProcessedImage {
   // 摆正之后的尺寸
   width: number;
   height: number;
-  // 每一档交出去的文件，都是 WebP。没有自己文件的那一档（见下面的 stored），这里就是它借用的那一档的同一份
+  // 每一档交出去的文件，都是 WebP。没有自己文件的那一档，这里就是它借用的那一档的同一份
   variants: Record<ImageSize, Buffer>;
-  // 哪几档有自己的文件。一张图不比上一档大时，这一档就不另存，两档的存储路径指同一个文件（见 storageKeys）；
-  // 不存原图（目录里的封面）时，原图那一档也是借中图的
-  stored: Record<ImageSize, boolean>;
+  // 每一档用的是哪一档的文件：有自己的文件的就是它自己，没有的就是它借用的那一档（怎么借见 processImage）
+  fileOf: Record<ImageSize, ImageSize>;
 }
 
-/** 图片存成哪几档。 */
+/** 图片存成哪几档，看这张图是哪儿来的。 */
 export interface ProcessOptions {
-  // 要不要单独存原图，默认存。目录里的封面不存：来源上的图多半比中图还小，原图占八成空间，
-  // 界面上却只看中图和缩略图（见 src/lib/catalog/store/covers.ts 的 storeCover）
-  keepOriginal?: boolean;
+  // photo（默认）是自己上传的照片：四档都可能存。
+  // cover 是目录里的封面（从豆瓣、LaunchBox 下载的）：只存缩略图和中图，和以前一样
+  // （见 src/lib/catalog/store/covers.ts 的 storeCover）。不存原图是因为来源上的图多半比中图还小，原图占八成空间；
+  // 不存卡片图是因为来源多半不到一千像素，卡片图比中图小不了多少，存了不划算
+  kind?: "photo" | "cover";
 }
 
 /** 上传的不是能处理的图片，或者文件已经损坏。 */
@@ -52,14 +53,14 @@ const fit = (limit: number) => ({
 });
 
 /**
- * 把图片转成四档尺寸（原图、中图、卡片图、缩略图），keepOriginal 为 false 时不存原图。
+ * 把图片转成四档尺寸（原图、中图、卡片图、缩略图）；目录里的封面（kind 为 cover）只存缩略图和中图。
  * 输出一律按拍摄方向摆正，并且不带任何元数据：EXIF（连同拍摄时间和定位）、XMP、IPTC、ICC 配置文件都不会写进输出，
  * 每一档都是重新编码出来的文件。颜色一律是 sRGB：JPEG、PNG、WebP 上带着配置文件的（比如 iPhone 的 Display P3）
  * 由 sharp 换算，HEIC 由 heic.ts 换算。
  */
 export async function processImage(
   input: Buffer,
-  { keepOriginal = true }: ProcessOptions = {},
+  { kind = "photo" }: ProcessOptions = {},
 ): Promise<ProcessedImage> {
   try {
     // 每一档都要重新起一条处理流水线，所以用函数来创建。
@@ -108,25 +109,45 @@ export async function processImage(
       return { data, width: info.width, height: info.height };
     };
 
-    // 从小到大一档一档地转。这一张图不比上一档大（它的长边本来就装得进上一档）时，这一档就不另存：
-    // 像素一样多，接着用上一档的文件。缩略图最小，一定有；不存原图时，原图那一档也是借中图的。
-    const [smallest, ...larger] = IMAGE_SIZES;
-    let last = await encode(smallest);
-    const variants = { [smallest]: last.data } as Record<ImageSize, Buffer>;
-    const stored = { [smallest]: true } as Record<ImageSize, boolean>;
-    // 到现在为止最近存下来的一档的长边
-    let edge = Math.min(longEdge, SIZE_LIMITS[smallest]);
-    for (const size of larger) {
-      const own = Math.min(longEdge, SIZE_LIMITS[size]) > edge && (keepOriginal || size !== "original");
-      if (own) {
-        last = await encode(size);
-        edge = Math.min(longEdge, SIZE_LIMITS[size]);
-      }
-      variants[size] = last.data;
-      stored[size] = own;
+    // 每一档的长边：这张图本身没那么大时就是它自己的长边（不放大）
+    const edgeOf = (size: ImageSize) => Math.min(longEdge, SIZE_LIMITS[size]);
+
+    // 哪几档有自己的文件。缩略图最小，一定有。目录里的封面照它一直以来的样子另有中图一份，哪怕和缩略图一样大；
+    // 自己上传的照片每一档都看：这一张图不比已经存下来的那一档大时，这一档就不另存，接着用那一档的文件
+    const own = { thumb: true } as Record<ImageSize, boolean>;
+    let storedEdge = edgeOf("thumb");
+    for (const size of IMAGE_SIZES) {
+      if (size === "thumb") continue;
+      own[size] = kind === "cover" ? size === "medium" : edgeOf(size) > storedEdge;
+      if (own[size]) storedEdge = edgeOf(size);
     }
-    // 记的是最大那一档的尺寸
-    return { width: last.width, height: last.height, variants, stored };
+
+    // 有自己文件的各档，从小到大一档一档地转。记的是最大那一档的尺寸
+    const files = {} as Record<ImageSize, Buffer>;
+    let width = 0;
+    let height = 0;
+    for (const size of IMAGE_SIZES) {
+      if (!own[size]) continue;
+      const encoded = await encode(size);
+      files[size] = encoded.data;
+      width = encoded.width;
+      height = encoded.height;
+    }
+
+    // 没有自己文件的档用哪一档的文件。取这一档的人要的是不小于这一档的图，所以用下一个有文件的档的
+    // （封面的卡片图、原图只是不存，不是图不够大）；后面没有了，说明这张图本来就只有这么大，用前面最后一个有文件的档的
+    const fileOf = {} as Record<ImageSize, ImageSize>;
+    let previous: ImageSize = "thumb";
+    for (const [index, size] of IMAGE_SIZES.entries()) {
+      if (own[size]) previous = size;
+      fileOf[size] = own[size]
+        ? size
+        : (IMAGE_SIZES.slice(index + 1).find((later) => own[later]) ?? previous);
+    }
+
+    const variants = {} as Record<ImageSize, Buffer>;
+    for (const size of IMAGE_SIZES) variants[size] = files[fileOf[size]];
+    return { width, height, variants, fileOf };
   } catch (error) {
     if (error instanceof UnsupportedImageError) throw error;
     throw new UnsupportedImageError("无法识别这张图片", { cause: error });
@@ -146,8 +167,8 @@ export async function previewJpeg(medium: Buffer): Promise<Buffer> {
 }
 
 /**
- * 从一张存着的中图里压出卡片那一档。新存进来的图片在 processImage 里就有了这一档；
- * 这里是给以前的图片补的（见 scripts/media-cards.mts）。
+ * 从一张存着的中图里压出卡片那一档。新上传的照片在 processImage 里就有了这一档；
+ * 这里是给以前上传的照片补的（见 scripts/media-cards.mts）。
  */
 export async function cardTier(medium: Buffer): Promise<Buffer> {
   return sharp(medium).resize(fit(SIZE_LIMITS.card)).webp({ quality: QUALITY.card }).toBuffer();
@@ -159,18 +180,14 @@ export function tierKey(id: string, size: ImageSize): string {
 }
 
 /**
- * 每一档在存储里的路径。没有自己文件的那一档，路径就是它下面最近那一档的。
+ * 每一档在存储里的路径。没有自己文件的那一档，路径就是它借用的那一档的。
  */
 export function storageKeys(
   id: string,
   image: ProcessedImage,
 ): Record<ImageSize, string> {
   const keys = {} as Record<ImageSize, string>;
-  let previous = "";
-  for (const size of IMAGE_SIZES) {
-    if (image.stored[size]) previous = tierKey(id, size);
-    keys[size] = previous;
-  }
+  for (const size of IMAGE_SIZES) keys[size] = tierKey(id, image.fileOf[size]);
   return keys;
 }
 

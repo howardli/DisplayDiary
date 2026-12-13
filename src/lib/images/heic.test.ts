@@ -373,7 +373,7 @@ describe("真机器上转出来的 HEIC", () => {
     expect(image).toMatchObject({
       width: 200,
       height: 400,
-      stored: { thumb: true, card: true, medium: false, original: false },
+      fileOf: { thumb: "thumb", card: "card", medium: "card", original: "card" },
     });
     for (const [size, variant] of Object.entries(image.variants)) {
       expect((await sharp(variant).metadata()).format, size).toBe("webp");

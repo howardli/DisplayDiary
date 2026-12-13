@@ -58,7 +58,8 @@ export const coverInfo = (where: SQL, order: SQL[] = []) =>
       'id', ${qualified(media, "id")},
       'width', ${qualified(media, "width")},
       'height', ${qualified(media, "height")},
-      'originalIsMedium', ${qualified(media, "original_key")} = ${qualified(media, "medium_key")}
+      'originalIsMedium', ${qualified(media, "original_key")} = ${qualified(media, "medium_key")},
+      'cardIsMedium', ${qualified(media, "card_key")} = ${qualified(media, "medium_key")}
     )
     from ${media}
     where ${where}

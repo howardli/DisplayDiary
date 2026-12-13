@@ -17,6 +17,7 @@ import { catalogAlbum, catalogBook, importCatalog, pickFromCatalog } from "./fix
 // - 图片在栏位里按比例缩放，贴着长边或者宽边尽量填满，不拉伸、不裁切。详情页的画框同理。
 // - 东西不多时栏位撑大，东西多时退回最小高度、换行。
 // - 交给浏览器的尺寸是如实的：srcset 写每一档的真实像素，sizes 按这一行有几张卡片算栏位有多宽，浏览器才知道该取哪一档。
+//   卡片图（长边 640）只有自己上传的照片才有；目录里的封面只存缩略图和中图。
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
 const stamp = Date.now();
@@ -642,13 +643,14 @@ test("srcset 里写的是每一档的真实宽度", async ({ page }) => {
   await coversLoaded(page, CARD_SCOPE);
   const srcSetOf = async (key: string) => (await measureCovers(page, cardOf(key)))[0].srcSet;
 
-  // 方形的 600x600：不是以前写死的 320w 和 1280w。卡片图就是 600，和中图一样大，只列中图
+  // 这几件都是从目录里选的。目录里的封面只存缩略图和中图，不存卡片图。
+  // 方形的 600x600：不是以前写死的 320w 和 1280w，中图就是 600
   expect(widthsOf(await srcSetOf("Xbox One"))).toEqual(["320w", "600w"]);
-  // 窄长的 352x570：缩略图按最长的一边缩到 320，宽是 198；卡片图就是来源上的 352，和中图一样大
+  // 窄长的 352x570：缩略图按最长的一边缩到 320，宽是 198；中图就是来源上的 352
   expect(widthsOf(await srcSetOf("Switch"))).toEqual(["198w", "352w"]);
-  // 横版的 1600x900：缩略图 320 宽、卡片图 640 宽，中图缩到了 1280
-  expect(widthsOf(await srcSetOf("PC"))).toEqual(["320w", "640w", "1280w"]);
-  // 来源上只有 200x300：四档一样大，只列一档
+  // 横版的 1600x900：中图缩到了 1280，两档之间没有别的
+  expect(widthsOf(await srcSetOf("PC"))).toEqual(["320w", "1280w"]);
+  // 来源上只有 200x300：缩略图和中图一样大，只列一档
   expect(widthsOf(await srcSetOf("PS5"))).toEqual(["200w"]);
 
   // 最窄的那一档用缩略图的地址，留给不支持 srcset 的浏览器
@@ -659,72 +661,24 @@ test("srcset 里写的是每一档的真实宽度", async ({ page }) => {
   expect(await sizesOf("Switch")).toBe(await sizesOf("Xbox One"));
 });
 
-test("列表里的卡片取的是铺得满栏位的最窄一档：电脑一倍屏是缩略图，两倍屏和手机是卡片图", async ({ page, browser }) => {
-  // 横版的 1600x900 四档都有：缩略图 320 宽，卡片图 640，中图 1280。
-  // 另开几个屏幕不一样的浏览器，带着这一页的登录状态
-  const tierOn = async (screen: { viewport: { width: number; height: number }; deviceScaleFactor: number }) => {
-    const device = await browser.newContext({
-      ...screen,
-      storageState: await page.context().storageState(),
-    });
-    try {
-      const other = await device.newPage();
-      await open(other, GAME_QUERY);
-      await coversLoaded(other, cardOf("PC"));
-      const cover = (await measureCovers(other, cardOf("PC")))[0];
-      // 卡片上那张图取到的是哪一个文件：另起一个不带 srcset 的 <img> 读它的宽度，就是文件的像素宽度
-      // （卡片自己那个 <img> 的 naturalWidth 是按 sizes 折算过的，不是文件的宽度）
-      const fileWidth = await other.evaluate(
-        (src) =>
-          new Promise<number>((resolve, reject) => {
-            const image = new Image();
-            image.onload = () => resolve(image.naturalWidth);
-            image.onerror = () => reject(new Error(`取不到 ${src}`));
-            image.src = src;
-          }),
-        cover.src,
-      );
-      return { src: cover.src, fileWidth };
-    } finally {
-      await device.close();
-    }
-  };
-
-  // 电脑上（1280 宽）栏位最宽 225 点：一倍屏要 225 像素，缩略图就够；两倍屏要 450，取卡片图
-  expect(await tierOn({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 })).toEqual({
-    src: expect.stringContaining("size=thumb"),
-    fileWidth: 320,
-  });
-  expect(await tierOn({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 })).toEqual({
-    src: expect.stringContaining("size=card"),
-    fileWidth: 640,
-  });
-  // 手机上（390 宽，三倍屏）一行放三张，栏位 111 点宽，要 333 像素：缩略图不够，卡片图够，不用取中图
-  expect(await tierOn({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 })).toEqual({
-    src: expect.stringContaining("size=card"),
-    fileWidth: 640,
-  });
-});
-
 test("详情页的画框固定大小、形状按类别来定，图片贴着长边或者宽边填满", async ({ page }) => {
-  // 电脑上（1280x720）：高度是 min(520, 屏高的七成) = 504，宽度按形状来。
-  // 取的是够铺满画框的那几档里最窄的一档（屏幕是一倍屏）：几本都不大的就是中图；
-  // 横版的 1600x900 画框只有 378 宽，卡片图（640）就够，不用取中图
-  const withImage: [string, number, number, string][] = [
+  // 电脑上（1280x720）：高度是 min(520, 屏高的七成) = 504，宽度按形状来
+  const withImage: [string, number, number][] = [
     // 游戏 3:4
-    ["Xbox One", 378, 504, "medium"],
-    ["Switch", 378, 504, "medium"],
-    ["PS5", 378, 504, "medium"],
-    ["PC", 378, 504, "card"],
+    ["Xbox One", 378, 504],
+    ["Switch", 378, 504],
+    ["PS5", 378, 504],
+    ["PC", 378, 504],
     // 唱片是方的
-    ["唱片", 504, 504, "medium"],
+    ["唱片", 504, 504],
   ];
-  for (const [key, width, height, tier] of withImage) {
+  for (const [key, width, height] of withImage) {
     await open(page, itemUrls.get(key)!);
     const image = await frameMetrics(page);
     expectFrameSize(image, key, width, height);
     expectFillsFrame(image, key);
-    expect(image.src, key).toContain(`size=${tier}`);
+    // 取的是中图：目录里的封面和这么大的照片都没有更合适的一档
+    expect(image.src, key).toContain("size=medium");
   }
   // 来源上只有 200x300 的那一张也是贴着画框上下两边的：画框是固定的，小的图放大了放进去
   await open(page, itemUrls.get("PS5")!);
@@ -823,6 +777,69 @@ test("自己拍的照片放在 3:4 的栏位里：横的贴着左右，竖的贴
   expectFillsFrame(image, "横");
   const drawn = fit(image.naturalWidth / image.naturalHeight, image.innerWidth, image.innerHeight);
   expect(near(drawn.width, image.innerWidth, 0.01)).toBe(true);
+});
+
+test("列表里的卡片取的是铺得满栏位的最窄一档：一倍屏是缩略图；两倍屏和手机上，上传的照片取卡片图，目录的封面只有中图", async ({ page, browser }) => {
+  // 横版的 1600x900 是目录里的封面：只有缩略图（320 宽）和中图（1280）。
+  // 横的那张 800x600 是自己上传的照片：缩略图 320 宽、卡片图 640 宽、中图 800 宽。
+  // 另开几个屏幕不一样的浏览器，带着这一页的登录状态
+  const tierOn = async (
+    screen: { viewport: { width: number; height: number }; deviceScaleFactor: number },
+    key: string,
+    listPage: (target: Page) => Promise<void>,
+  ) => {
+    const device = await browser.newContext({
+      ...screen,
+      storageState: await page.context().storageState(),
+    });
+    try {
+      const other = await device.newPage();
+      await listPage(other);
+      await coversLoaded(other, cardOf(key));
+      const cover = (await measureCovers(other, cardOf(key)))[0];
+      // 卡片上那张图取到的是哪一个文件：另起一个不带 srcset 的 <img> 读它的宽度，就是文件的像素宽度
+      // （卡片自己那个 <img> 的 naturalWidth 是按 sizes 折算过的，不是文件的宽度）
+      const fileWidth = await other.evaluate(
+        (src) =>
+          new Promise<number>((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image.naturalWidth);
+            image.onerror = () => reject(new Error(`取不到 ${src}`));
+            image.src = src;
+          }),
+        cover.src,
+      );
+      return { src: cover.src, fileWidth };
+    } finally {
+      await device.close();
+    }
+  };
+  const games = (target: Page) => open(target, GAME_QUERY);
+  const photo = (target: Page) => openSharedBox(target);
+
+  // 电脑上（1280 宽）栏位最宽 225 点：一倍屏要 225 像素，缩略图就够
+  expect(await tierOn({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 }, "PC", games)).toEqual({
+    src: expect.stringContaining("size=thumb"),
+    fileWidth: 320,
+  });
+  expect(await tierOn({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 }, "横", photo)).toEqual({
+    src: expect.stringContaining("size=thumb"),
+    fileWidth: 320,
+  });
+  // 两倍屏要 450 像素：照片有卡片图，取卡片图；封面没有，只能取中图
+  expect(await tierOn({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 }, "横", photo)).toEqual({
+    src: expect.stringContaining("size=card"),
+    fileWidth: 640,
+  });
+  expect(await tierOn({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 }, "PC", games)).toEqual({
+    src: expect.stringContaining("size=medium"),
+    fileWidth: 1280,
+  });
+  // 手机上（390 宽，三倍屏）卡片多，栏位 111 点宽，要 333 像素：缩略图不够，照片取卡片图，不用取中图
+  expect(await tierOn({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 }, "横", photo)).toEqual({
+    src: expect.stringContaining("size=card"),
+    fileWidth: 640,
+  });
 });
 
 test("多张照片的藏品：缩略图也显示整张，点哪张放大哪张", async ({ page }) => {

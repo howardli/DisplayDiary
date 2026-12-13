@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp, { type Sharp } from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { IMAGE_SIZES, SIZE_LIMITS } from "./config.ts";
+import { IMAGE_SIZES, SIZE_LIMITS, type ImageSize } from "./config.ts";
 import {
   cardTier,
   imageFiles,
@@ -117,7 +117,11 @@ describe("图片转码", () => {
     // 竖着拍的手机照片，一千两百万像素
     const image = await processImage(await jpeg(3024, 4032));
 
-    expect(image).toMatchObject({ width: 1920, height: 2560, stored: { thumb: true, card: true, medium: true, original: true } });
+    expect(image).toMatchObject({
+      width: 1920,
+      height: 2560,
+      fileOf: { thumb: "thumb", card: "card", medium: "medium", original: "original" },
+    });
     for (const variant of Object.values(image.variants)) expect(isWebp(variant)).toBe(true);
     for (const [size, height] of [
       ["original", SIZE_LIMITS.original],
@@ -136,29 +140,31 @@ describe("图片转码", () => {
     expect((await dimensions(image.variants.original)).width).toBe(SIZE_LIMITS.original);
   });
 
-  // 每一行：素材的长边，和它自己有文件的几档。一张图不比上一档大时，这一档就不另存：
-  // 长边不到 320 的只有缩略图，320 到 640 的多一张卡片图，640 到 1280 的再多一张中图，再大的四档都有
-  for (const [edge, stored] of [
-    [4032, { thumb: true, card: true, medium: true, original: true }],
-    [2000, { thumb: true, card: true, medium: true, original: true }],
-    [1281, { thumb: true, card: true, medium: true, original: true }],
-    [1280, { thumb: true, card: true, medium: true, original: false }],
-    [1000, { thumb: true, card: true, medium: true, original: false }],
-    [641, { thumb: true, card: true, medium: true, original: false }],
-    [640, { thumb: true, card: true, medium: false, original: false }],
-    [321, { thumb: true, card: true, medium: false, original: false }],
-    [320, { thumb: true, card: false, medium: false, original: false }],
+  // 每一行：素材的长边，和每一档用的是哪一档的文件。一张图不比上一档大时，这一档就不另存，用像素一样多的那一档的：
+  // 长边不到 320 的只有缩略图；320 到 640 的多一张卡片图，中图和原图都用它的；640 到 1280 的再多一张中图，原图用它的；再大的四档都有
+  const ALL = { thumb: "thumb", card: "card", medium: "medium", original: "original" } as const;
+  for (const [edge, fileOf] of [
+    [4032, ALL],
+    [2000, ALL],
+    [1281, ALL],
+    [1280, { ...ALL, original: "medium" }],
+    [1000, { ...ALL, original: "medium" }],
+    [641, { ...ALL, original: "medium" }],
+    [640, { thumb: "thumb", card: "card", medium: "card", original: "card" }],
+    [321, { thumb: "thumb", card: "card", medium: "card", original: "card" }],
+    [320, { thumb: "thumb", card: "thumb", medium: "thumb", original: "thumb" }],
   ] as const) {
-    it(`长边 ${edge} 的图`, async () => {
+    it(`长边 ${edge} 的照片`, async () => {
       const image = await processImage(await jpeg(edge, Math.round(edge / 2)));
 
-      expect(image.stored).toEqual(stored);
-      // 没有自己文件的那一档，交出来的就是它借用的那一档的同一份；尺寸记的是最大那一档的
-      let largest: keyof typeof image.variants = "thumb";
+      expect(image.fileOf).toEqual(fileOf);
+      // 借用的那几档，交出来的就是被借那一档的同一份
       for (const size of IMAGE_SIZES) {
-        if (stored[size]) largest = size;
-        else expect(image.variants[size], size).toBe(image.variants[largest]);
+        expect(image.variants[size], size).toBe(image.variants[fileOf[size]]);
       }
+      // 尺寸记的是最大那一档的
+      let largest: ImageSize = "thumb";
+      for (const size of IMAGE_SIZES) if (fileOf[size] === size) largest = size;
       expect(await dimensions(image.variants[largest])).toMatchObject({ width: image.width, height: image.height });
     });
   }
@@ -166,7 +172,11 @@ describe("图片转码", () => {
   it("不比上一档大的图也不会被放大", async () => {
     const image = await processImage(await jpeg(200, 100));
 
-    expect(image).toMatchObject({ width: 200, height: 100, stored: { thumb: true, card: false, medium: false, original: false } });
+    expect(image).toMatchObject({
+      width: 200,
+      height: 100,
+      fileOf: { thumb: "thumb", card: "thumb", medium: "thumb", original: "thumb" },
+    });
     for (const variant of Object.values(image.variants)) {
       expect(await dimensions(variant)).toMatchObject({ width: 200, height: 100 });
     }
@@ -249,11 +259,12 @@ describe("图片转码", () => {
     expect(imageFiles(keys, image).map(([key]) => key)).toEqual(["abc/thumb.webp", "abc/card.webp"]);
   });
 
-  it("不保留原图时只留中图、卡片图和缩略图：“原图”就是中图，存储路径指的也是同一个文件", async () => {
+  it("目录里的封面只留缩略图和中图：“原图”“卡片图”都用中图的文件，存储路径指的也是同一个文件", async () => {
     // 3000x2000 的图，中图缩到最长边 1280
-    const image = await processImage(await jpeg(3000, 2000), { keepOriginal: false });
+    const image = await processImage(await jpeg(3000, 2000), { kind: "cover" });
 
-    expect(image.stored).toEqual({ thumb: true, card: true, medium: true, original: false });
+    expect(image.fileOf).toEqual({ thumb: "thumb", card: "medium", medium: "medium", original: "medium" });
+    expect(image.variants.card).toBe(image.variants.medium);
     expect(image.variants.original).toBe(image.variants.medium);
     expect(isWebp(image.variants.original)).toBe(true);
     // 尺寸记的也是中图的
@@ -263,19 +274,33 @@ describe("图片转码", () => {
     expect(keys).toEqual({
       original: "abc/medium.webp",
       medium: "abc/medium.webp",
-      card: "abc/card.webp",
+      card: "abc/medium.webp",
       thumb: "abc/thumb.webp",
     });
     // 写文件时同一个路径只写一次
-    expect(imageFiles(keys, image).map(([key]) => key)).toEqual([
-      "abc/thumb.webp",
-      "abc/card.webp",
-      "abc/medium.webp",
-    ]);
+    expect(imageFiles(keys, image).map(([key]) => key)).toEqual(["abc/thumb.webp", "abc/medium.webp"]);
   });
+
+  // 书封、游戏盒、横幅、小图、大图（中图缩到了 1280）
+  for (const [width, height] of [[347, 500], [600, 900], [1000, 700], [1600, 900], [200, 300], [3000, 2000]] as const) {
+    it(`封面 ${width}x${height}：缩略图和中图各一份，照它一直以来的做法转`, async () => {
+      // 目录里的封面照它一直以来的样子存：缩略图（长边 320，质量 80）和中图（长边 1280，质量 82）各一份，图再小也是。
+      // 这两样没跟着上传照片的改动变过
+      const input = await jpeg(width, height);
+      const cover = await processImage(input, { kind: "cover" });
+      const fit = (limit: number) => ({ width: limit, height: limit, fit: "inside" as const, withoutEnlargement: true });
+
+      expect(cover.fileOf).toEqual({ thumb: "thumb", card: "medium", medium: "medium", original: "medium" });
+      expect(cover.variants.thumb.equals(await sharp(input).rotate().resize(fit(SIZE_LIMITS.thumb)).webp({ quality: 80 }).toBuffer())).toBe(true);
+      expect(cover.variants.medium.equals(await sharp(input).rotate().resize(fit(SIZE_LIMITS.medium)).webp({ quality: 82 }).toBuffer())).toBe(true);
+      // 记的是中图的尺寸
+      const medium = await dimensions(cover.variants.medium);
+      expect(cover).toMatchObject({ width: medium.width, height: medium.height });
+    });
+  }
 });
 
-describe("给以前的图片补卡片那一档", () => {
+describe("给以前上传的照片补卡片那一档", () => {
   const mediumOf = async (width: number, height: number) => (await processImage(await jpeg(width, height))).variants;
 
   it("从中图里压出来，长边不超过 640；中图本来就不大的原样转", async () => {

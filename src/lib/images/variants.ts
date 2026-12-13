@@ -9,14 +9,15 @@ export interface Dims {
 }
 
 /**
- * 库里记着的一张图：摆正之后的宽高，以及“原图”是不是就是中图。
+ * 库里记着的一张图：摆正之后的宽高，以及“原图”“卡片图”是不是就是中图那个文件。
  * 宽高记的是最大那一档的；原图和中图是同一个文件时（来源上的图不比中图大，或者目录里的封面不存原图，见 pipeline.ts），
- * 记的宽高就是中图的，得当成中图的来推缩略图。
+ * 记的宽高就是中图的，得当成中图的来推缩略图。卡片图只有自己上传的照片、长边超过 640 的才有自己的文件。
  */
 export interface StoredImage {
   width: number;
   height: number;
   originalIsMedium: boolean;
+  cardIsMedium: boolean;
 }
 
 /**
@@ -36,7 +37,8 @@ export function variantDims(image: StoredImage): Record<ImageSize, Dims> {
   const medium = fitInside(image.width, image.height, SIZE_LIMITS.medium);
   return {
     thumb: fitInside(image.width, image.height, SIZE_LIMITS.thumb),
-    card: fitInside(image.width, image.height, SIZE_LIMITS.card),
+    // 没有单独存卡片图时，取“卡片图”的地址交出来的也是中图
+    card: image.cardIsMedium ? medium : fitInside(image.width, image.height, SIZE_LIMITS.card),
     medium,
     // 没有单独存原图时，取“原图”的地址交出来的也是中图
     original: image.originalIsMedium ? medium : { width: image.width, height: image.height },

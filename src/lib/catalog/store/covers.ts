@@ -165,9 +165,9 @@ export async function downloadCover(
 /**
  * 把一张下载好的封面存成封面的记录，换掉原来的。
  * 做法和上传接口一样：先生成图片、写文件，最后才写数据库记录。
- * 目录里的封面只留缩略图、卡片图和中图（见 src/lib/images/pipeline.ts 的 keepOriginal）：
- * 来源上的图多半比中图还小，原图占八成空间，界面上却只看卡片图和缩略图。
- * “原图”一栏指向中图，取原图的地址照样打得开，只是交出来的是中图。
+ * 目录里的封面只留缩略图和中图，不存卡片图和原图（见 src/lib/images/pipeline.ts 的 ProcessOptions）：
+ * 来源上的图多半比中图还小，原图占八成空间；卡片图又比中图小不了多少。
+ * “原图”“卡片图”两栏都指向中图，取它们的地址照样打得开，只是交出来的是中图。
  */
 async function storeCover(
   db: Database,
@@ -175,7 +175,7 @@ async function storeCover(
   input: Buffer,
   sourceUrl: string,
 ): Promise<Media> {
-  const image = await processImage(input, { keepOriginal: false });
+  const image = await processImage(input, { kind: "cover" });
   const id = randomUUID();
   const keys = storageKeys(id, image);
   const storage = getStorage();

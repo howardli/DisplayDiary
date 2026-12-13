@@ -39,8 +39,14 @@ const leadImage = (detail: ItemDetail): Image | null =>
   detail.photos[0] ?? detail.editionCover ?? detail.workCover;
 
 /** 相册里的一张图：编号和它自己的像素尺寸。放大查看时取哪一档，由图片自己的记录决定。 */
-function galleryPhoto({ id, width, height, originalKey, mediumKey }: Image): GalleryPhoto {
-  return { id, width, height, originalIsMedium: originalKey === mediumKey };
+function galleryPhoto({ id, width, height, originalKey, mediumKey, cardKey }: Image): GalleryPhoto {
+  return {
+    id,
+    width,
+    height,
+    originalIsMedium: originalKey === mediumKey,
+    cardIsMedium: cardKey === mediumKey,
+  };
 }
 
 /** 相册里从第一张起的图：藏品自己的照片；一张照片都没有时是 leadImage 挑出来的那张封面。 */

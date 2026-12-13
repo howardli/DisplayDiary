@@ -7,14 +7,14 @@ import type { Source } from "./source.ts";
 import type { Format, TemplateDef } from "../templates/definition.ts";
 
 /**
- * 一张封面：编号，加上它自己的像素尺寸（摆正之后的）。
- * originalIsMedium 为 true 表示没有单独存原图，记的宽高就是中图的（来源上的图不比中图大、目录里的封面不存原图时都是这样，见 src/lib/images/pipeline.ts）。
+ * 一张封面：编号，加上它自己的像素尺寸（摆正之后的）。它要带的几个标记见 src/lib/images/variants.ts 的 StoredImage。
  */
 export interface CardCover {
   id: string;
   width: number;
   height: number;
   originalIsMedium: boolean;
+  cardIsMedium: boolean;
 }
 
 /**
