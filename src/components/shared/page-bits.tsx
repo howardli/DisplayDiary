@@ -124,15 +124,15 @@ export function ListSkeleton() {
       <ToolbarSkeleton />
       <TileGrid plan={plan}>
         {Array.from({ length: 6 }, (_, index) => (
-          // 和真卡片一样宽
+          // 和真卡片一样宽、同样的两行文字节奏（标题 + 信息行）
           <li
             key={index}
             style={{ "--slot": plan.ratio } as CSSProperties}
-            className="flex w-[calc(var(--h)*var(--slot))] flex-col gap-2.5"
+            className="flex w-[calc(var(--h)*var(--slot))] flex-col"
           >
             <Skeleton className="h-(--h) w-full rounded-2xl" />
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="h-3 w-1/2" />
+            <Skeleton className="mt-2.5 h-5 w-3/4" />
+            <Skeleton className="mt-1 h-5 w-1/2" />
           </li>
         ))}
       </TileGrid>

@@ -10,7 +10,7 @@ import { BoxView } from "@/components/boxes/box-page";
 import { FilterBar } from "@/components/collection/filter-bar";
 import { FlatList } from "@/components/collection/flat-list";
 import { readFilters } from "@/lib/items/queries/filters";
-import { ItemCard as Card } from "@/components/collection/item-card";
+import { ItemCard as Card, hasCardMeta } from "@/components/collection/item-card";
 import { ListSkeleton, PageContent } from "@/components/shared/page-bits";
 import { listItems } from "@/lib/items/queries/cards";
 
@@ -70,16 +70,17 @@ async function BoxContent({
   const items = page ? [] : box ? box.items : await getUnassigned(spaceId, filters.sort);
 
   // 每张卡片准备两种样子：当前视图下的，以及整理时用的网格样式（那时卡片下面多一行控件，窄的卡片要留够宽度）。
-  // 卡片上的栏位要用它所在那一行的形状：一个盒子里的栏位都一样大
+  // 卡片上的栏位要用它所在那一行的形状：一个盒子里的栏位都一样大；次要信息行也按整盒统一决定，保证整盒卡片完全对齐
   const row = planRow(items);
+  const showMeta = items.some(hasCardMeta);
   const cards: BoxCard[] = items.map((item) => ({
     id: item.id,
-    tile: <Card item={item} row={row} arranged />,
+    tile: <Card item={item} row={row} arranged showMeta={showMeta} />,
     node:
       view === "shelf" ? (
-        <Card item={item} row={row} variant="shelf" />
+        <Card item={item} row={row} variant="shelf" showMeta={showMeta} />
       ) : (
-        <Card item={item} row={row} />
+        <Card item={item} row={row} showMeta={showMeta} />
       ),
     slot: item.slot,
   }));

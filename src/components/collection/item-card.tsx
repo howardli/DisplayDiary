@@ -14,9 +14,16 @@ import { SharedMark } from "@/components/shared/shared-mark";
 const tagClass =
   "rounded-full bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground ring-1 ring-foreground/[0.06] backdrop-blur-md";
 
-// 标题下面的小标签：平台、媒体格式、装帧这些版本上的字段。不在图片上，不用半透明和虚化，一层很淡的底色就够。
+// 标题下面信息行里的小标签：平台、媒体格式、装帧这些版本上的字段。和后面的文字排在同一行，不折行，整行卡片才能对齐。
 const pillClass =
-  "max-w-full truncate rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[11px] leading-4 text-muted-foreground";
+  "max-w-full truncate rounded-full bg-foreground/[0.06] px-1.5 py-0.5 text-[11px] leading-4 text-muted-foreground";
+
+/** 这张卡片在标题下面有没有可显示的次要信息（角标、中文名/别名或副标题）。列表用它决定要不要统一留出第二行。 */
+export function hasCardMeta(
+  item: Pick<ItemCardData, "badges" | "subtitle" | "chineseName" | "aliases">,
+): boolean {
+  return item.badges.length > 0 || workNames(item).length > 0 || item.subtitle !== "";
+}
 
 // 栏位：高度和同一行里的一样（--h），宽度按这一行栏位的形状（--slot）。一行里的栏位都一样大，内部居中摆放封面
 const slotClass = "relative flex h-(--h) w-[calc(var(--h)*var(--slot))] items-center justify-center";
@@ -50,21 +57,29 @@ interface ItemCardProps {
   // 整理的时候用：整张卡片要当拖着排顺序的把手，下面还有一行“移到…”，太窄的卡片按不住，卡片要保证一个最小的宽度。
   // 栏位还是那么大，多出来的宽度留给标题和下面那一行
   arranged?: boolean;
+  // 这一组卡片里有没有任何一张带次要信息（角标、中文名/别名或副标题）。
+  // 有的话每张卡片都留出同一高度的一行，有和没有的混排在一起也完全对齐；一整组都是纯自由添加、谁也没有时才省掉这一行
+  showMeta?: boolean;
 }
 
 /**
  * 网格和陈列架共用的卡片：一块固定大小的栏位，图片在里面按原比例完整居中显示、不裁切，
- * 让不同尺寸与长宽比的封面在同一排里看起来协调统一。封面上不压字，下面依次是标题、别名、平台或装帧的小标签、一行说明。
+ * 让不同尺寸与长宽比的封面在同一排里看起来协调统一。封面上不压字，下面固定为标题加一行次要信息
+ * （平台/介质/装帧小标签与中文名、副标题排在同一行），保证有没有标签、有没有中文名的卡片高度完全一致。
  */
 export function ItemCard({
   item,
   row,
   variant = "tile",
   arranged = false,
+  showMeta = true,
 }: ItemCardProps) {
   const slot = row.ratio;
   // 格子窄，标签最多两个
   const badges = item.badges.slice(0, 2);
+  // 中文名/别名与副标题拼成同一段，和角标排在标题下面那一行
+  const names = workNames(item).join(" / ");
+  const meta = [names, item.subtitle].filter(Boolean).join(" · ");
   // 已经不在手里的：封面变灰，左上角标出来，一眼就能和还留着的分开。网格、陈列架、搜索结果都是这张卡片
   const lost = item.lostAt !== null;
 
@@ -152,38 +167,33 @@ export function ItemCard({
 
       <div
         className={cn(
-          "truncate text-sm font-medium",
+          "truncate text-sm leading-5 font-medium",
           variant === "shelf" ? "mt-3" : "mt-2.5",
           lost && "text-muted-foreground",
         )}
       >
         {item.title}
       </div>
-      {/* 中文名和别名：标题是外文原名时靠它认。有才占一行，没有的卡片不占，同一行里的高矮才整齐 */}
-      {workNames(item).length > 0 && (
-        <div className="truncate text-xs text-muted-foreground">{workNames(item).join(" / ")}</div>
-      )}
-      {/* 平台、媒体格式、装帧：同一个作品有好几个版本时，靠它们分清是哪一个，所以紧跟着标题，
-          排在说明那一行前面，和挑版本时的写法（editionSummary）一样。
-          放不下时换一行，不截字；一个标签自己就比格子宽时才省略 */}
-      {badges.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1">
-          {badges.map((badge) => (
-            <span key={badge} className={pillClass}>
-              {badge}
+      {/* 次要信息统一收在这一行里（固定高度 h-5、不折行）：平台/介质/装帧的小标签在前，中文名与副标题跟在后面。
+          不管这一张有没有装帧标签、有没有中文名，和同一行里的其它卡片永远在同一条水平线上 */}
+      {showMeta && (
+        <div className="mt-1 flex h-5 items-center gap-1.5 overflow-hidden">
+          {badges.length > 0 && (
+            <span className="flex max-w-full shrink-0 items-center gap-1 overflow-hidden">
+              {badges.map((badge) => (
+                <span key={badge} className={pillClass}>
+                  {badge}
+                </span>
+              ))}
             </span>
-          ))}
+          )}
+          {meta && (
+            <span className="min-w-0 flex-1 truncate text-xs leading-5 text-muted-foreground">
+              {meta}
+            </span>
+          )}
         </div>
       )}
-      <div
-        className={cn(
-          "h-4 truncate text-xs text-muted-foreground",
-          // 上面是标签时隔开一点，标签自己的留白不够
-          badges.length > 0 && "mt-1",
-        )}
-      >
-        {item.subtitle}
-      </div>
     </Link>
   );
 }

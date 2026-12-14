@@ -81,6 +81,8 @@ export function WorkRow({
           {kind && (
             <span className="shrink-0 text-xs text-muted-foreground">{kind}</span>
           )}
+          {/* 多版本那一行最右边有右箭头；跨类别混排时这里留出同宽空位，让类别名上下对齐 */}
+          {kind && <span aria-hidden="true" className="size-4 shrink-0" />}
         </button>
       </li>
     );

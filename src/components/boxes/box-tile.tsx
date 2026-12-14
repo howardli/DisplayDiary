@@ -55,8 +55,8 @@ export function BoxTile({ data, href }: { data: BoxTileData; href: string }) {
           />
         ) : (
           preview.map((item, index) => (
-            // 手机上一格放不下三张，只露前两件
-            <PeekingCover key={item.id} item={item} className={index === 2 ? "hidden sm:block" : undefined} />
+            // 手机上一格放不下三张，只露前两件；电脑上仍用 flex 保持封面贴底对齐
+            <PeekingCover key={item.id} item={item} className={index === 2 ? "hidden sm:flex" : undefined} />
           ))
         )}
       </div>
@@ -132,7 +132,7 @@ export function NewBoxTile({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="group flex min-h-34 w-full flex-col items-center justify-center gap-2.5 rounded-3xl border border-dashed border-border text-sm text-muted-foreground outline-none transition-[border-color,background-color,color] hover:border-gold/50 hover:bg-gold/[0.04] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99] sm:min-h-43"
+      className="group flex min-h-34 w-full flex-1 flex-col items-center justify-center gap-2.5 rounded-3xl border border-dashed border-border text-sm text-muted-foreground outline-none transition-[border-color,background-color,color] hover:border-gold/50 hover:bg-gold/[0.04] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-[0.99] sm:min-h-43"
     >
       <span className="grid size-9 place-items-center rounded-full bg-foreground/[0.06] text-foreground transition-colors group-hover:bg-gold/15 group-hover:text-gold">
         <PlusIcon className="size-4.5" />

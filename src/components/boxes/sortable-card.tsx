@@ -22,7 +22,7 @@ function MoveTo({
   // 下拉框的宽度要定死：浏览器按它里面最长的那一项算宽度（“移到「某某盒子」”可以很长），不定死会把卡片撑宽。
   // 整个往左挪一点（-ml），抵掉它自己的左留白，“移到…”这几个字和上面的标题左边对齐
   return (
-    <div className="mt-1.5 flex">
+    <div className="mt-auto flex pt-1.5">
       <NativeSelect
         quiet
         aria-label="移到…"
@@ -68,7 +68,7 @@ export function SortableCard({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn("flex flex-col", isDragging && "opacity-30")}
     >
-      <div ref={setActivatorNodeRef} {...attributes} {...listeners} className={dragSurfaceClass}>
+      <div ref={setActivatorNodeRef} {...attributes} {...listeners} className={cn(dragSurfaceClass, "grow")}>
         {children}
       </div>
       <MoveTo moveOptions={moveOptions} onMove={onMove} />

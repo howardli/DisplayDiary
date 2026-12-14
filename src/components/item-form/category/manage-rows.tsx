@@ -124,6 +124,8 @@ export function CategoryRow({
 }) {
   const { busy, renaming, setRenaming, confirming, setConfirming, run, replace, move } = actions;
   const disabled = busy !== null;
+  // 清单里有自建类别时，内置行右边补两颗等宽空位，让上移、下移、隐藏三颗按钮整列对齐
+  const hasCustom = categories.some((entry) => !isBuiltInCategory(entry.id));
 
   return (
     <li className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 transition-colors hover:bg-muted/60">
@@ -188,7 +190,7 @@ export function CategoryRow({
             {item.hidden ? <EyeIcon /> : <EyeOffIcon />}
           </Button>
 
-          {!isBuiltInCategory(item.id) && (
+          {!isBuiltInCategory(item.id) ? (
             <>
               <Button
                 type="button"
@@ -218,7 +220,12 @@ export function CategoryRow({
                 }
               />
             </>
-          )}
+          ) : hasCustom ? (
+            <>
+              <span aria-hidden="true" className="size-7 shrink-0" />
+              <span aria-hidden="true" className="size-7 shrink-0" />
+            </>
+          ) : null}
         </>
       )}
     </li>
@@ -243,6 +250,8 @@ export function TemplateRow({
   actions: CategoryActions;
 }) {
   const { busy, confirming, setConfirming, run } = actions;
+  // 清单里有自建模板时，自带模板右边补一颗等宽空位，让“字段”按钮整列对齐
+  const hasCustom = templates.some((entry) => !entry.builtIn);
 
   // 删掉一个模板。删不掉的原因由服务器给出，显示在弹窗底下
   const removeTemplate = () =>
@@ -274,7 +283,7 @@ export function TemplateRow({
       >
         字段
       </Button>
-      {!template.builtIn && (
+      {!template.builtIn ? (
         <DeleteControl
           ariaLabel={`删除模板“${template.name}”`}
           confirming={confirming === template.id}
@@ -283,7 +292,9 @@ export function TemplateRow({
           onCancel={() => setConfirming(null)}
           onConfirm={removeTemplate}
         />
-      )}
+      ) : hasCustom ? (
+        <span aria-hidden="true" className="size-7 shrink-0" />
+      ) : null}
     </li>
   );
 }

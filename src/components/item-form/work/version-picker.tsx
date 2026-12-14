@@ -86,6 +86,12 @@ export function VersionPicker({ workId, template, editions: given, onPick, onNew
   // 选中的标签在重新取数后没有了，就回到“全部”
   const current = filter && choices.some((choice) => choice.value === filter) ? filter : null;
   const shown = field ? editions.filter((edition) => matchesFilter(field, edition, current)) : editions;
+  // 先算好每张卡片的两行字；只要任意一张有第二行，整组每张都留出第二行高度，同一行里的卡片才对齐
+  const rows = shown.map((edition) => {
+    const [first, second] = editionTileLines(template, edition);
+    return { edition, first, second, name: second ? `${first} · ${second}` : first };
+  });
+  const showSecond = rows.some((row) => row.second !== "");
 
   return (
     <div className="flex flex-col gap-4">
@@ -112,7 +118,11 @@ export function VersionPicker({ workId, template, editions: given, onPick, onNew
       {state.status === "loading" && (
         <div aria-label="版本" role="status" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[0, 1, 2, 3].map((index) => (
-            <Skeleton key={index} className="aspect-[3/4] rounded-2xl" />
+            <div key={index} className="flex flex-col gap-2 p-2">
+              <Skeleton className="aspect-[3/4] w-full rounded-2xl" />
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-4 w-1/2" />
+            </div>
           ))}
           <span className="sr-only">正在读版本</span>
         </div>
@@ -134,11 +144,9 @@ export function VersionPicker({ workId, template, editions: given, onPick, onNew
 
       {state.status === "ready" && (
         <div role="group" aria-label="版本" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {shown.map((edition, index) => {
-            const [first, second] = editionTileLines(template, edition);
-            const name = second ? `${first} · ${second}` : first;
+          {rows.map(({ edition, first, second, name }, index) => {
             // 换了来源就出一行小标题（目录里的排在自己填的前面，见 lookup-editions.ts 的 lookupWorkEditions）
-            const headed = index === 0 || shown[index - 1].source !== edition.source;
+            const headed = index === 0 || rows[index - 1].edition.source !== edition.source;
             return (
               <Fragment key={edition.editionId}>
                 {headed && (
@@ -151,23 +159,26 @@ export function VersionPicker({ workId, template, editions: given, onPick, onNew
                   name={name}
                   first={first}
                   second={second}
+                  showSecond={showSecond}
                   onPick={onPick}
                 />
               </Fragment>
             );
           })}
           {onNew && (
+            // 和版本卡片用同一个 3:4 封面框和底部文字占位：跟版本并排或自己另起一行时，上下边都对齐
             <button
               type="button"
               onClick={startOwn}
-              className={cn(
-                tileClass,
-                "items-center justify-center border border-dashed border-border p-6 text-center text-sm text-muted-foreground",
-                "hover:border-foreground/25 hover:bg-foreground/[0.03] hover:text-foreground",
-              )}
+              className={cn(tileClass, "active:scale-[0.99]")}
             >
-              <PlusIcon className="size-6" />
-              没有我这一版，自己填
+              <span className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground transition-[border-color,background-color,color] group-hover:border-gold/50 group-hover:bg-gold/[0.04] group-hover:text-foreground">
+                <span className="grid size-9 place-items-center rounded-full bg-foreground/[0.06] text-foreground transition-colors group-hover:bg-gold/15 group-hover:text-gold">
+                  <PlusIcon className="size-4.5" />
+                </span>
+                没有我这一版，自己填
+              </span>
+              <span aria-hidden="true" className={showSecond ? "h-9.5" : "h-5"} />
             </button>
           )}
         </div>
@@ -182,6 +193,7 @@ function EditionTile({
   name,
   first,
   second,
+  showSecond,
   onPick,
 }: {
   edition: EditionLookup;
@@ -189,6 +201,8 @@ function EditionTile({
   name: string;
   first: string;
   second: string;
+  // 这一组里只要有任意一张有第二行，每张都留出同一高度的第二行，卡片才对齐
+  showSecond: boolean;
   onPick: (edition: EditionLookup) => void;
 }) {
   return (
@@ -216,8 +230,10 @@ function EditionTile({
         )}
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-sm font-medium">{first}</span>
-        {second && <span className="truncate text-xs text-muted-foreground">{second}</span>}
+        <span className="truncate text-sm leading-5 font-medium">{first}</span>
+        {showSecond && (
+          <span className="h-4 truncate text-xs leading-4 text-muted-foreground">{second}</span>
+        )}
       </span>
     </button>
   );
