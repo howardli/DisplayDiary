@@ -123,6 +123,21 @@ export function subtitleLabel(
 }
 
 /**
+ * 卡片上的署名：模板点名的作品层字段（作者、艺术家、开发商，见 definition.ts 的 byline）的取值，用“ · ”连起来。
+ * 模板没有点名的（自建的模板）、或者作品上没有这个取值时是空串，卡片上那一行就不写署名。
+ */
+export function bylineLabel(
+  template: TemplateDef,
+  work?: Record<string, unknown> | null,
+): string {
+  if (!template.byline || !work) return "";
+  return template.byline
+    .map((key) => attrLabel(template, "work", work, key))
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/**
  * 一个版本的说明：角标的字段在前，副标题在后，字段之间用“ · ”隔开，
  * 同一个字段的几个取值用顿号连着，比如“PS5、Steam · 标准版 · 港中版”。
  */

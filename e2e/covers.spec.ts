@@ -14,7 +14,8 @@ import { catalogAlbum, catalogBook, importCatalog, pickFromCatalog } from "./fix
 
 // 封面的显示规矩：
 // - 栏位是固定大小的：一行里的栏位都一样，形状按类别来定（书 7:10、唱片方、其余 3:4；混着几类的一行用 3:4）。
-// - 图片在栏位里按比例缩放，贴着长边或者宽边尽量填满，不拉伸、不裁切。详情页的画框同理。
+// - 图片在栏位里按比例缩放，贴着长边或者宽边尽量填满，不拉伸、不裁切：网格里上下居中；陈列架上站在搁板上，栏位只有封面那么高。
+// - 详情页的画框跟着图自己的形状走，图正好填满，没有多出来的卡纸。
 // - 东西不多时栏位撑大，东西多时退回最小高度、换行。
 // - 交给浏览器的尺寸是如实的：srcset 写每一档的真实像素，sizes 按这一行有几张卡片算栏位有多宽，浏览器才知道该取哪一档。
 //   卡片图（长边 640）只有自己上传的照片才有；目录里的封面只存缩略图和中图。
@@ -45,6 +46,8 @@ const GAME_LABELS = Object.values(SHAPES).map((entry) => entry.label);
 const SLOT_BOOK = 0.7;
 const SLOT_MUSIC = 1;
 const SLOT_DEFAULT = 0.75;
+// 和 src/lib/images/layout.ts 里的 SHELF_HMIN 一致：手机上陈列架那一行最低是多少
+const SHELF_HMIN = 120;
 
 /** 一张卡片上的栏位和它里面的图。 */
 interface CoverMetrics {
@@ -59,7 +62,7 @@ interface CoverMetrics {
   // 图片能用的地方：栏位减去四周的留白
   innerWidth: number;
   innerHeight: number;
-  // 图片在栏位里的实际排版盒子（用于验证垂直与水平居中，不沉底）
+  // 图片在栏位里的实际排版盒子（用于验证水平居中，网格里垂直居中、陈列架上站在搁板上）
   imgLeft: number;
   imgTop: number;
   imgWidth: number;
@@ -184,8 +187,9 @@ function fit(ratio: number, width: number, height: number) {
  * 图片在栏位里显示得完整、填得尽量满：
  * 图加载了，是整张放进去的（contain，不裁切），贴着长边或者宽边（有一边正好是栏位里能用的宽或高），另一边不超出去。
  * 图和栏位的形状差不多（相差不到 5%）时，空着的地方不该超过一成。
+ * 横方向上始终居中。竖方向上，网格里居中；standing 是陈列架上的：下沿贴着栏位的下沿，站在紧挨着的搁板上，不悬空。
  */
-function expectFilled(cover: CoverMetrics) {
+function expectFilled(cover: CoverMetrics, { standing = false } = {}) {
   expect(cover.hasImage, `${cover.href} 没有封面`).toBe(true);
   expect(cover.loaded, `${cover.href} 的封面没有加载出来`).toBe(true);
   expect(cover.objectFit, `${cover.href} 的封面不是整张放进去的`).toBe("contain");
@@ -193,15 +197,20 @@ function expectFilled(cover: CoverMetrics) {
   const ratio = cover.naturalWidth / cover.naturalHeight;
   const drawn = fit(ratio, cover.innerWidth, cover.innerHeight);
   const label = `${cover.href}：图 ${cover.naturalWidth}x${cover.naturalHeight}，栏位里能用的 ${cover.innerWidth.toFixed(0)}x${cover.innerHeight.toFixed(0)}`;
-  // 图片自身在栏位内水平与垂直居中，不沉底
+  // 图片自身在栏位内水平居中
   expect(
     Math.abs(cover.imgLeft + cover.imgWidth / 2 - cover.slotWidth / 2),
     `${label}，水平未居中`,
   ).toBeLessThanOrEqual(2);
-  expect(
-    Math.abs(cover.imgTop + cover.imgHeight / 2 - cover.slotHeight / 2),
-    `${label}，垂直未居中`,
-  ).toBeLessThanOrEqual(2);
+  if (standing) {
+    // 站在搁板上：下沿就是栏位的下沿。比栏位矮的图（横着的照片）量的是图片自己那一块，不是栏位
+    expect(Math.abs(cover.imgTop + cover.imgHeight - cover.slotHeight), `${label}，没有站在搁板上`).toBeLessThanOrEqual(2);
+  } else {
+    expect(
+      Math.abs(cover.imgTop + cover.imgHeight / 2 - cover.slotHeight / 2),
+      `${label}，垂直未居中`,
+    ).toBeLessThanOrEqual(2);
+  }
   // 有一边正好贴着
   expect(
     near(drawn.width, cover.innerWidth, 0.01) || near(drawn.height, cover.innerHeight, 0.01),
@@ -218,12 +227,20 @@ function expectFilled(cover: CoverMetrics) {
   }
 }
 
-/** 这一行里的栏位都一样大；给了形状时，还是这个形状。 */
-function expectUniformSlots(covers: CoverMetrics[], slotRatio?: number) {
+/** 这一行里的栏位都一样宽。 */
+function expectUniformWidths(covers: CoverMetrics[]) {
   expect(covers.length).toBeGreaterThan(0);
   const widths = covers.map((cover) => cover.slotWidth);
-  const heights = covers.map((cover) => cover.slotHeight);
   expect(Math.max(...widths) - Math.min(...widths), "栏位不一样宽").toBeLessThanOrEqual(1);
+}
+
+/**
+ * 网格里这一行的栏位都一样大；给了形状时，还是这个形状。
+ * 陈列架上的栏位只有封面那么高，高矮各不相同，只查宽（见陈列架那个用例）。
+ */
+function expectUniformSlots(covers: CoverMetrics[], slotRatio?: number) {
+  expectUniformWidths(covers);
+  const heights = covers.map((cover) => cover.slotHeight);
   expect(Math.max(...heights) - Math.min(...heights), "栏位不一样高").toBeLessThanOrEqual(1);
   if (slotRatio !== undefined) {
     for (const cover of covers) {
@@ -245,13 +262,14 @@ function measureRow(page: Page, selector: string) {
     return {
       width: list.clientWidth,
       used: last.right - first.left,
-      rows: new Set(items.map((item) => item.offsetTop)).size,
+      // 数行数看下沿：陈列架上每张卡片的栏位只有自己封面那么高，同一行里的卡片贴着底边对齐，上沿不在同一条线上，下沿总在
+      rows: new Set(items.map((item) => Math.round(item.offsetTop + item.offsetHeight))).size,
     };
   });
 }
 
 /** 详情页的画框：有图时是一个点开能放大的按钮，没有图时是一块带首字的占位。 */
-const frame = (page: Page) => page.locator('main [class*="aspect-(--slot)"]');
+const frame = (page: Page) => page.locator('main [data-slot="frame"]');
 /** 详情页的主图：画框里的那一张。 */
 const hero = (page: Page) => page.getByRole("button", { name: "放大查看" });
 
@@ -320,7 +338,7 @@ function expectFillsFrame(image: Awaited<ReturnType<typeof frameMetrics>>, label
   expect(drawn.height, `${label}：主图超出了画框`).toBeLessThanOrEqual(image.innerHeight * 1.01);
 }
 
-/** 画框的大小（固定值）：宽和高各自差不到 1%。 */
+/** 画框的大小：宽和高各自差不到 1%。 */
 function expectFrameSize(
   image: Awaited<ReturnType<typeof frameMetrics>>,
   label: string,
@@ -607,35 +625,55 @@ test("栏位的形状按类别来定：书 7:10，唱片是方的，混着几类
   expectUniformSlots(await measureCovers(page, CARD_SCOPE), SLOT_MUSIC);
 });
 
-test("陈列架上的栏位同样大小，封面照样填满，搁板不压住封面", async ({ page }) => {
+test("陈列架上封面站在搁板上，栏位只有封面那么高，一整行是一条搁板", async ({ page }) => {
   await open(page, search("/shelf", GAME));
   await expect(page.locator(CARD_SCOPE)).toHaveCount(4);
   await coversLoaded(page, CARD_SCOPE);
   const measured = await measureCovers(page, CARD_SCOPE);
-  expectUniformSlots(measured, SLOT_DEFAULT);
-  for (const cover of measured) expectFilled(cover);
+  // 栏位一样宽。高矮不一样了：每张卡片的栏位只有自己封面那么高，加上面那一圈留白
+  expectUniformWidths(measured);
+  // 封面填得和网格里一样满，但是站在搁板上
+  for (const cover of measured) expectFilled(cover, { standing: true });
+  // 矮的封面（横着的）上头不空出一大截：封面的上沿离栏位的上沿只有那一圈留白（电脑上是 8 像素）
+  for (const cover of measured) {
+    expect(cover.imgTop, `${cover.href}，封面上头空出一大截`).toBeLessThanOrEqual(9);
+  }
 
-  // 搁板紧贴在栏位的下面：不压住封面，也不留出看得见的缝
-  const gaps = await page.locator(CARD_SCOPE).evaluateAll((elements) =>
+  const planks = await page.locator(CARD_SCOPE).evaluateAll((elements) =>
     elements.map((card) => {
-      const slot = card.firstElementChild!.getBoundingClientRect();
+      const image = card.querySelector("img")!.getBoundingClientRect();
       const lip = card.querySelector(':scope > span[aria-hidden="true"]')!.getBoundingClientRect();
-      return lip.top - slot.bottom;
+      return { imageBottom: image.bottom, lipTop: lip.top, lipLeft: lip.left, lipRight: lip.right };
     }),
   );
-  for (const gap of gaps) {
+  // 横着的、方的、竖着的下沿在同一条线上：这一行的卡片贴着底边对齐，搁板也是
+  const bottoms = planks.map((plank) => plank.imageBottom);
+  expect(Math.max(...bottoms) - Math.min(...bottoms), "封面的下沿不在同一条线上").toBeLessThanOrEqual(2);
+  // 搁板紧贴在封面的下面：不压住封面，也不留出看得见的缝
+  for (const plank of planks) {
+    const gap = plank.lipTop - plank.imageBottom;
     expect(gap, "搁板压住了封面").toBeGreaterThanOrEqual(-0.5);
     expect(gap, "搁板和封面之间有缝").toBeLessThan(2);
   }
+  // 相邻的两块搁板接得上，中间没有断开：后一块的左边不比前一块的右边更靠右
+  for (let i = 1; i < planks.length; i += 1) {
+    expect(planks[i].lipLeft, `第 ${i + 1} 块搁板和前一块之间断开了`).toBeLessThanOrEqual(
+      planks[i - 1].lipRight + 0.5,
+    );
+  }
 
-  // 手机上（390 宽）陈列架的三本书还在同一行里，栏位是书的形状
+  // 手机上（390 宽）陈列架的三本书还在同一行里。这一行的高度不比手机上的最小高度矮：栏位的宽就是它乘书的形状
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, search("/shelf", BOOK));
   await expect(page.locator(CARD_SCOPE)).toHaveCount(3);
   const books = await measureCovers(page, CARD_SCOPE);
-  expectUniformSlots(books, SLOT_BOOK);
+  expectUniformWidths(books);
+  for (const cover of books) {
+    expect(cover.slotWidth / SLOT_BOOK, `${cover.href}：这一行太矮了`).toBeGreaterThanOrEqual(
+      SHELF_HMIN - 1,
+    );
+  }
   expect((await measureRow(page, "main ul.cover-row")).rows).toBe(1);
-  for (const cover of books) expect(cover.slotHeight).toBeGreaterThanOrEqual(119);
 });
 
 test("srcset 里写的是每一档的真实宽度", async ({ page }) => {
@@ -661,50 +699,67 @@ test("srcset 里写的是每一档的真实宽度", async ({ page }) => {
   expect(await sizesOf("Switch")).toBe(await sizesOf("Xbox One"));
 });
 
-test("详情页的画框固定大小、形状按类别来定，图片贴着长边或者宽边填满", async ({ page }) => {
-  // 电脑上（1280x720）：高度是 min(520, 屏高的七成) = 504，宽度按形状来
-  const withImage: [string, number, number][] = [
-    // 游戏 3:4
-    ["Xbox One", 378, 504],
-    ["Switch", 378, 504],
-    ["PS5", 378, 504],
-    ["PC", 378, 504],
-    // 唱片是方的
-    ["唱片", 504, 504],
+/**
+ * 照详情页画框的规矩（见 src/components/item-detail/photo-gallery.tsx）算出画框多大：
+ * 图贴着自己的形状，宽取“这一栏的宽减去两圈留白”和“能给的高减去两圈留白，再乘形状”里小的那个；画框是图加上四周的留白。
+ */
+function frameSize(ratio: number, column: number, cap: number, pad: number): [number, number] {
+  const image = Math.min(column - 2 * pad, (cap - 2 * pad) * ratio);
+  return [image + 2 * pad, image / ratio + 2 * pad];
+}
+
+test("详情页的画框跟着图自己的形状走：横的又宽又扁，竖的又窄又高，图正好填满", async ({ page }) => {
+  // 电脑上（1280x720）：放画框的那一栏宽 544，最高是 min(520, 屏高的七成) = 504，四周留白 16
+  const desktop = (ratio: number) => frameSize(ratio, 544, 504, 16);
+  const withImage: [string, number][] = [
+    // 游戏的四种封面：方的、窄长的 352x570、横版的 1600x900、来源上只有 200x300 的
+    ["Xbox One", 1],
+    ["Switch", 352 / 570],
+    ["PC", 1600 / 900],
+    ["PS5", 200 / 300],
+    // 唱片：方形的照片
+    ["唱片", 1],
   ];
-  for (const [key, width, height] of withImage) {
+  for (const [key, ratio] of withImage) {
     await open(page, itemUrls.get(key)!);
     const image = await frameMetrics(page);
+    const [width, height] = desktop(ratio);
     expectFrameSize(image, key, width, height);
+    // 画框是贴着图做的：里面那一块的形状就是图的形状，上下（或者左右）没有多出来的卡纸
+    expect(near(image.innerWidth / image.innerHeight, ratio, 0.01), `${key} 的画框不是图的形状`).toBe(true);
     expectFillsFrame(image, key);
     // 取的是中图：目录里的封面和这么大的照片都没有更合适的一档
     expect(image.src, key).toContain("size=medium");
   }
-  // 来源上只有 200x300 的那一张也是贴着画框上下两边的：画框是固定的，小的图放大了放进去
-  await open(page, itemUrls.get("PS5")!);
-  const small = await frameMetrics(page);
-  const drawnSmall = fit(small.naturalWidth / small.naturalHeight, small.innerWidth, small.innerHeight);
-  expect(near(drawnSmall.height, small.innerHeight, 0.01)).toBe(true);
+  // 横版的又宽又扁（以前放进按类别定的 3:4 画框里，上下各空出一大块）；窄长的又窄又高
+  const [wideWidth, wideHeight] = desktop(1600 / 900);
+  expect(wideWidth).toBeGreaterThan(wideHeight);
+  const [tallWidth, tallHeight] = desktop(352 / 570);
+  expect(tallHeight / tallWidth).toBeGreaterThan(1.5);
 
   // 书没有封面：画框照样是书的形状，里面是一块带首字的占位
   await open(page, itemUrls.get("书一")!);
   const book = await frameMetrics(page);
-  expectFrameSize(book, "书", 352.8, 504);
+  const [bookWidth, bookHeight] = desktop(SLOT_BOOK);
+  expectFrameSize(book, "书", bookWidth, bookHeight);
   expect(book.loaded).toBe(false);
 
-  // 手机上（390x844）：画框占满一栏的宽度（358），高度按形状来
+  // 手机上（390x844）：放画框的那一栏宽 358，最高是屏幕的六成多（62dvh），四周留白 12
   await page.setViewportSize({ width: 390, height: 844 });
-  const phoneCases: [string, number, number][] = [
-    ["Xbox One", 358, 477],
-    ["书一", 358, 511],
-    ["唱片", 358, 358],
+  const phone = (ratio: number) => frameSize(ratio, 358, 844 * 0.62, 12);
+  const phoneCases: [string, number][] = [
+    ["Xbox One", 1],
+    ["书一", SLOT_BOOK],
+    ["唱片", 1],
+    ["PC", 1600 / 900],
   ];
-  for (const [key, width, height] of phoneCases) {
+  for (const [key, ratio] of phoneCases) {
     await open(page, itemUrls.get(key)!);
+    const [width, height] = phone(ratio);
     expectFrameSize(await frameMetrics(page), key, width, height);
   }
-  await open(page, itemUrls.get("Xbox One")!);
-  expectFillsFrame(await frameMetrics(page), "手机上的 Xbox One");
+  await open(page, itemUrls.get("PC")!);
+  expectFillsFrame(await frameMetrics(page), "手机上的横版封面");
 });
 
 test("放大查看真的放大了，取的是最好的那一档", async ({ page }) => {
@@ -718,7 +773,11 @@ test("放大查看真的放大了，取的是最好的那一档", async ({ page 
   expect(zoomed.src).toContain("size=medium");
   expect(zoomed.objectFit).toBe("contain");
   expect(zoomed.alt).toBe(`${GAME} 第 1 张`);
-  // 框尽量放满这一屏：高到屏幕的八成八
+  // 放大查看铺满整个屏幕：深色的底把页面全盖住，四边不留缝、没有圆角
+  const screen = (await page.getByRole("dialog").boundingBox())!;
+  expect([Math.round(screen.x), Math.round(screen.y)]).toEqual([0, 0]);
+  expect([Math.round(screen.width), Math.round(screen.height)]).toEqual([1280, 720]);
+  // 图尽量放满这一屏：高到屏幕的八成八
   expect(zoomed.boxHeight).toBeGreaterThanOrEqual(720 * 0.88 - 1);
   // 画出来的图比页面上的主图大
   expect(drawnHeight(zoomed.boxWidth, zoomed.boxHeight, zoomed.ratio)).toBeGreaterThan(
@@ -770,13 +829,13 @@ test("自己拍的照片放在 3:4 的栏位里：横的贴着左右，竖的贴
   expect(widthsOf(landscape.srcSet)).toEqual(["320w", "640w", "800w"]);
   expect(widthsOf(portrait.srcSet)).toEqual(["240w", "480w", "600w"]);
 
-  // 详情页里横的照片也是放在 3:4 的画框里，贴着左右两边
+  // 详情页里横的照片（4:3）配的是横的画框：宽到放画框的那一栏（544），上下没有多出来的卡纸
   await open(page, itemUrls.get("横")!);
   const image = await frameMetrics(page);
-  expectFrameSize(image, "横", 378, 504);
+  const [width, height] = frameSize(4 / 3, 544, 504, 16);
+  expectFrameSize(image, "横", width, height);
   expectFillsFrame(image, "横");
-  const drawn = fit(image.naturalWidth / image.naturalHeight, image.innerWidth, image.innerHeight);
-  expect(near(drawn.width, image.innerWidth, 0.01)).toBe(true);
+  expect(near(image.innerWidth / image.innerHeight, 4 / 3, 0.01)).toBe(true);
 });
 
 test("列表里的卡片取的是铺得满栏位的最窄一档：一倍屏是缩略图；两倍屏和手机上，上传的照片取卡片图，目录的封面只有中图", async ({ page, browser }) => {
@@ -866,6 +925,27 @@ test("多张照片的藏品：缩略图也显示整张，点哪张放大哪张",
   expect(second.src).toContain("size=medium");
   expect(second.alt).toBe(`${title} 第 2 张`);
   await page.keyboard.press("Escape");
+
+  // 翻到哪张，画框就是那张的形状：横的又宽又扁，竖的又窄又高。
+  // 放画框的那一块高度不变，缩略图不跟着上下挪
+  const layout = () =>
+    page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      return {
+        thumbsTop: Math.round(box('[aria-label="全部照片"]').top * 10) / 10,
+        width: Math.round(box('[data-slot="frame"]').width),
+        height: Math.round(box('[data-slot="frame"]').height),
+      };
+    });
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const tall = await layout();
+  await thumbs.nth(0).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  const wide = await layout();
+  expect(tall.height).toBeGreaterThan(tall.width);
+  expect(wide.width).toBeGreaterThan(wide.height);
+  expect(wide.thumbsTop).toBe(tall.thumbsTop);
 
   // 列表的卡片右上角标着照片的张数
   await openSharedBox(page);

@@ -9,8 +9,8 @@ import {
   SHELF_ROW_CLASS,
   SLOT,
   cardSizes,
-  fitContainClass,
   frameSizes,
+  imageAspect,
   peekSizes,
   planRow,
   rowSlotRatio,
@@ -161,9 +161,13 @@ describe("一行卡片的数字", () => {
     });
   });
 
-  it("详情页画框的 sizes：手机上差不多占满一栏，电脑上宽度按形状来", () => {
+  it("详情页画框的 sizes：手机上差不多占满一栏，电脑上按图的形状来，横的图最宽到这一栏的宽度", () => {
     expect(frameSizes(0.75)).toBe("(max-width: 1023px) 92vw, 390px");
+    // 方图：画框最高 520，宽度就是 520
     expect(frameSizes(1)).toBe("(max-width: 1023px) 92vw, 520px");
+    // 横图（16:9）宽到那一栏（544）就到头了；比它再横的也一样
+    expect(frameSizes(16 / 9)).toBe("(max-width: 1023px) 92vw, 544px");
+    expect(frameSizes(3)).toBe("(max-width: 1023px) 92vw, 544px");
   });
 });
 
@@ -185,17 +189,16 @@ describe("盒子卡片上露出来的封面", () => {
   });
 });
 
-describe("非标准比例图片在栏位/画框内居中贴合", () => {
-  it("横图、方图或同比例图优先撑满宽并居中；竖长图优先撑满高并居中", () => {
-    // 3:4 栏位里：横图（16:9）与方图（1:1）按宽撑满、垂直居中
-    expect(fitContainClass({ width: 1600, height: 900 }, 0.75)).toContain("w-full h-auto");
-    expect(fitContainClass({ width: 600, height: 600 }, 0.75)).toContain("w-full h-auto");
-    expect(fitContainClass({ width: 600, height: 800 }, 0.75)).toContain("w-full h-auto");
-    // 3:4 栏位里：更瘦的竖图（Switch 封面 352x570、200x300）按高撑满、水平居中
-    expect(fitContainClass({ width: 352, height: 570 }, 0.75)).toContain("h-full w-auto");
-    expect(fitContainClass({ width: 200, height: 300 }, 0.75)).toContain("h-full w-auto");
-    // 始终完整显示并居中，不沉底
-    expect(fitContainClass({ width: 1600, height: 900 }, 0.75)).toContain("object-contain object-center");
-    expect(fitContainClass({ width: 352, height: 570 }, 0.75)).toContain("object-contain object-center");
+describe("一张图自己的形状", () => {
+  it("宽 ÷ 高", () => {
+    expect(imageAspect({ width: 347, height: 500 }, 0.7)).toBeCloseTo(0.694, 5);
+    expect(imageAspect({ width: 1600, height: 900 }, 0.75)).toBeCloseTo(16 / 9, 5);
+    expect(imageAspect({ width: 600, height: 600 }, 0.75)).toBe(1);
+  });
+
+  it("库里没记着尺寸（宽或高是 0）时用给的那个形状：高是 0 会除出个无穷大，宽是 0 画出来什么都看不见", () => {
+    expect(imageAspect({ width: 0, height: 0 }, 0.7)).toBe(0.7);
+    expect(imageAspect({ width: 300, height: 0 }, 0.75)).toBe(0.75);
+    expect(imageAspect({ width: 0, height: 400 }, 0.75)).toBe(0.75);
   });
 });

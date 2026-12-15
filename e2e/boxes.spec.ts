@@ -468,9 +468,22 @@ test("用“移到…”把卡片挪到别的盒子；“移到…”里没有�
 test("手机上用“移到…”和手指拖动", async ({ page }) => {
   const { phone, mobile } = await openOnPhone(page);
   try {
-    // “移到…”里只有别的盒子：在自己的盒子里调先后是拖着排，没有“本盒最前、最后”
+    // 手机上盒子页的表头只有两行：标题那一行是返回、名字、录入（一颗加号）和“整理”，下面是搜索和筛选。
+    // 排序和“新建子盒”收在“整理”里（和首页的排序一样）：平时不画，点了“整理”才出来
     await openBox(mobile, BOX2);
+    const add = mobile.getByRole("link", { name: "录入", exact: true });
+    await expect(add).toHaveAttribute("href", /\/add\?box=[0-9a-f-]{36}$/);
+    await expect(mobile.getByRole("combobox", { name: `${BOX2}的排序` })).toHaveCount(0);
+    await expect(mobile.getByRole("button", { name: "新建子盒" })).toHaveCount(0);
+    // 第一张卡片从屏幕上面四分之一刚过一点就开始。表头多一行的时候要到将近三分之一才见得到藏品
+    const firstCard = mobile.locator("main ul.cover-row > li").first();
+    expect((await firstCard.boundingBox())!.y).toBeLessThan(844 / 4 + 20);
     await mobile.getByRole("button", { name: "整理", exact: true }).tap();
+    await expect(mobile.getByRole("combobox", { name: `${BOX2}的排序` })).toBeVisible();
+    await expect(mobile.getByRole("button", { name: "新建子盒" })).toBeVisible();
+    await expect(add).toHaveCount(0);
+
+    // “移到…”里只有别的盒子：在自己的盒子里调先后是拖着排，没有“本盒最前、最后”
     const move = cardOf(mobile, ALBUM(2)).getByRole("combobox", { name: "移到…" });
     await expect(move.getByRole("option", { name: "本盒最前" })).toHaveCount(0);
     await expect(move.getByRole("option", { name: "本盒最后" })).toHaveCount(0);

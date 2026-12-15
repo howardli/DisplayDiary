@@ -265,6 +265,8 @@ describe("自带字段和自己加的字段合成一个模板", () => {
     expect(def.subtitle).toEqual([KEYS[0], KEYS[1]]);
     expect(def.badges).toEqual([]);
     expect(def.preference).toEqual([]);
+    // 自己建的模板没有说哪个字段是“谁做的”，卡片上没有署名
+    expect(def.byline).toBeUndefined();
     expect(hasEditionFields(def)).toBe(false);
   });
 
@@ -324,6 +326,8 @@ describe("自带字段和自己加的字段合成一个模板", () => {
     ]);
     expect(def.badges).toEqual(BUILT_IN.book.badges);
     expect(def.subtitle).toEqual(BUILT_IN.book.subtitle);
+    // 署名沿用自带的（书的作者）；自己往作品层加的字段不算署名
+    expect(def.byline).toEqual(BUILT_IN.book.byline);
     expect(def.hint).toBe(BUILT_IN.book.hint);
     // 重复的不重复列
     expect(def.suggestedTags).toEqual(["想读", "在读", "已读", "想买"]);

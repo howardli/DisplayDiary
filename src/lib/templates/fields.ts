@@ -268,6 +268,8 @@ export function composeTemplate({
       (base && hasEditionFields(base)) || onEdition.length > 0
         ? [...(base?.subtitle ?? []), ...onEdition.filter(inSubtitle).map((field) => field.key)]
         : onWork.filter(inSubtitle).map((field) => field.key),
+    // 署名只用自带的那一个（书的作者、唱片的艺术家）。自己加在作品层的字段说不准哪个算“谁做的”，不当署名
+    ...(base?.byline ? { byline: [...base.byline] } : {}),
     preference: [
       ...(base?.preference ?? []),
       ...onEdition.filter(isChoice).map((field) => field.key),

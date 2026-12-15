@@ -53,11 +53,15 @@ export function planRow(cards: ReadonlyArray<{ slot: number } | null | undefined
 
 type Breakpoint = "base" | "sm" | "lg";
 
-/** 各个屏宽下栏位高度的范围，以及卡片之间的间隔，单位是 CSS 像素。 */
+/**
+ * 各个屏宽下栏位高度的范围，以及卡片之间的间隔，单位是 CSS 像素。
+ * 电脑上最小的高度比平板高出一截：屏宽了，栏位不再撑大，东西多的盒子每一张都是这个高度。
+ * 一张书封面在电脑上是 144x216 像素，再小就像在翻目录卡片，不像在看自己心爱的东西。
+ */
 export const ROW: Record<Breakpoint, { hmin: number; hmax: number; gap: number }> = {
   base: { hmin: 148, hmax: 260, gap: 8 },
   sm: { hmin: 180, hmax: 280, gap: 12 },
-  lg: { hmin: 210, hmax: 300, gap: 12 },
+  lg: { hmin: 240, hmax: 300, gap: 12 },
 };
 
 /**
@@ -68,7 +72,7 @@ export const ROW: Record<Breakpoint, { hmin: number; hmax: number; gap: number }
 export const ROW_CLASS = [
   "[--hmin:148px] [--hmax:260px] [--gap:8px] [--pad:0px]",
   "sm:[--hmin:180px] sm:[--hmax:280px] sm:[--gap:12px]",
-  "lg:[--hmin:210px] lg:[--hmax:300px]",
+  "lg:[--hmin:240px] lg:[--hmax:300px]",
 ].join(" ");
 
 // 陈列架手机上栏位的最小高度：每张卡片外面还占 16 像素的留白，最小高度比网格里低，三张卡片才放得下同一行
@@ -80,7 +84,7 @@ export const SHELF_HMIN = 120;
  * 和 ROW_CLASS 一样必须把完整的类名写在这里，不能拼出来：Tailwind 只认写在源码里的完整类名。
  */
 export const SHELF_ROW_CLASS =
-  "[--hmin:120px] [--hmax:260px] [--gap:8px] [--pad:16px] sm:[--hmin:180px] sm:[--hmax:280px] sm:[--gap:12px] lg:[--hmin:210px] lg:[--hmax:300px]";
+  "[--hmin:120px] [--hmax:260px] [--gap:8px] [--pad:16px] sm:[--hmin:180px] sm:[--hmax:280px] sm:[--gap:12px] lg:[--hmin:240px] lg:[--hmax:300px]";
 
 const px = (value: number) => `${Math.round(value)}px`;
 
@@ -143,25 +147,24 @@ export function cardSizes(plan: RowPlan, variant: "tile" | "shelf" = "tile"): st
   ].join(", ");
 }
 
-// 电脑上详情页画框的高度，和 photo-gallery.tsx 里写在类名上的那个数要一致
+// 电脑上详情页画框最高多少，和 photo-gallery.tsx 里写在类名上的那个数要一致
 const FRAME_HEIGHT = 520;
+// 电脑上放画框的那一栏有多宽：item-body.tsx 的外框最宽是 72rem，两边各留 2rem，图片这一栏占一半
+const FRAME_WIDTH = 544;
 
-/** 详情页画框的 sizes：手机上画框差不多占满一栏（最宽 92vw）；电脑上高度固定，宽度按形状来。 */
-export function frameSizes(slot: number): string {
-  return `(max-width: 1023px) 92vw, ${Math.round(FRAME_HEIGHT * slot)}px`;
+/**
+ * 详情页画框里那张图的 sizes：手机上画框差不多占满一栏（最宽 92vw）；
+ * 电脑上画框贴着图、按图的形状来，横的图最宽就是这一栏；方的和竖的图宽不到这一栏，是画框最高的那个高度乘形状。
+ */
+export function frameSizes(aspect: number): string {
+  return `(max-width: 1023px) 92vw, ${Math.round(Math.min(FRAME_WIDTH, FRAME_HEIGHT * aspect))}px`;
 }
 
 /**
- * 固定比例栏位或画框内按原比例完整居中展示图片时的宽高类名（配合外层 flex items-center justify-center）：
- * 按图片与容器的宽高比决定优先撑满宽还是撑满高（不拉伸、不裁切，小图也能等比放大到贴合栏位），
- * 让图片的圆角和阴影直接贴在真实轮廓上，列表里不同比例的图片放在一起更协调。
+ * 一张图自己的形状（宽高比，宽 ÷ 高）。列表的卡片（collection/item-card.tsx）、首页盒子里露出来的封面（boxes/box-tile.tsx）
+ * 和详情页的画框（item-detail/photo-gallery.tsx）都按它给图定大小：图放在正好是它自己形状的一层里，圆角、细线和影子贴着图的轮廓。
+ * 库里没记着尺寸（宽或高是 0）时用 fallback，比如栏位的形状。
  */
-export function fitContainClass(
-  image: { width: number; height: number },
-  slot: number,
-): string {
-  const ratio = image.height > 0 ? image.width / image.height : slot;
-  return ratio >= slot
-    ? "w-full h-auto max-h-full min-h-0 min-w-0 object-contain object-center"
-    : "h-full w-auto max-w-full min-h-0 min-w-0 object-contain object-center";
+export function imageAspect(image: { width: number; height: number }, fallback: number): number {
+  return image.width > 0 && image.height > 0 ? image.width / image.height : fallback;
 }

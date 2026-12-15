@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type FieldDef, type TemplateDef } from "./definition.ts";
-import { BUILT_IN } from "./built-in.ts";
-import { isFormat, layerFields, valueLabel, fieldValueLabel, badgeLabels, subtitleLabel, editionSummary } from "./values.ts";
+import { BUILT_IN, FREE_TEMPLATE } from "./built-in.ts";
+import { isFormat, layerFields, valueLabel, fieldValueLabel, badgeLabels, bylineLabel, subtitleLabel, editionSummary } from "./values.ts";
 
 describe("取值的显示文字", () => {
   const platform = layerFields(BUILT_IN.game, "edition").find((f) => f.key === "platform")!;
@@ -56,6 +56,18 @@ describe("卡片和联想上怎么显示", () => {
     expect(subtitleLabel(byWork, { developer: "Nintendo" }, edition)).toBe("Nintendo");
     // 版本的说明里不带上作品层的副标题
     expect(editionSummary(byWork, edition)).toBe("PS5、Steam");
+  });
+
+  it("署名是作品层上的取值：书的作者、唱片的艺术家、游戏的开发商；没填、没有作品时没有署名", () => {
+    expect(bylineLabel(BUILT_IN.book, { author: ["刘慈欣"] })).toBe("刘慈欣");
+    // 几个作者用顿号连着
+    expect(bylineLabel(BUILT_IN.book, { author: ["刘慈欣", "姚海军"] })).toBe("刘慈欣、姚海军");
+    expect(bylineLabel(BUILT_IN.music, { artist: "周杰伦" })).toBe("周杰伦");
+    expect(bylineLabel(BUILT_IN.game, { developer: "Square" })).toBe("Square");
+    expect(bylineLabel(BUILT_IN.book, {})).toBe("");
+    expect(bylineLabel(BUILT_IN.book, null)).toBe("");
+    // 自建的模板、自由添加没有说哪个字段是署名：作品上就算有作者也不当署名
+    expect(bylineLabel(FREE_TEMPLATE, { author: "刘慈欣" })).toBe("");
   });
 
   it("没有版本、没有取值时什么都不显示", () => {

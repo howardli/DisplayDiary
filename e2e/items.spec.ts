@@ -182,11 +182,20 @@ test("游戏先从目录里找：选中之后必填的都填好了，模板里�
   await expect(page).toHaveURL(ITEM_URL);
   physicalUrl = page.url();
   await expect(page.getByRole("heading", { level: 1, name: GAME })).toBeVisible();
-  // 主机上的版本是实体的；平台是小标签，详情页上也有单独的一行
-  await expect(badge(page, "实体")).toBeVisible();
-  await expect(badge(page, "Switch")).toBeVisible();
+  // 主机上的版本是实体的：形态和平台都是资料表里的一行。标题下面那一行只放所在的盒和标签，
+  // 资料不再重复一遍成徽标
+  await expect(fact(page, "实体")).toBeVisible();
   await expect(fact(page, "Switch")).toBeVisible();
+  await expect(badge(page, "实体")).toHaveCount(0);
+  await expect(badge(page, "Switch")).toHaveCount(0);
   await expect(fact(page, DEVELOPER)).toBeVisible();
+  // 列表的卡片上，标题下面先写谁做的（开发商）；平台是前面的小标签
+  await open(page, `/?q=${encodeURIComponent(GAME)}`);
+  await expect(
+    page.locator(`main ul.cover-row > li > a[href="${new URL(physicalUrl).pathname}"]`),
+  ).toContainText(DEVELOPER);
+  await open(page, physicalUrl);
+
   // 备注照写的样子显示，换行也在
   await expect(note(page, "标准版")).toHaveText(
     "标准版，港中版\n2023 年首发\n全新未拆，429 元\n书房 A 架",
@@ -245,8 +254,8 @@ test("同一个游戏再录一个数字版：公共目录不分实体和数字�
   await expect(page).toHaveURL(ITEM_URL);
   digitalUrl = page.url();
   await expect(page.getByRole("heading", { level: 1, name: GAME })).toBeVisible();
-  await expect(badge(page, "数字")).toBeVisible();
-  await expect(badge(page, "PC")).toBeVisible();
+  await expect(fact(page, "数字")).toBeVisible();
+  await expect(fact(page, "PC")).toBeVisible();
   await expect(page.getByText("版本资料是你自己填的")).toHaveCount(0);
   await expect(page.locator("main img").first()).toHaveAttribute("src", /^\/media\//);
 
@@ -735,9 +744,9 @@ test("编辑时能换成别的版本：藏品改挂在它下面，形态留着�
   await page.getByRole("button", { name: "保存修改" }).click();
 
   await expect(page).toHaveURL(itemUrl);
-  await expect(badge(page, "Switch")).toBeVisible();
+  await expect(fact(page, "Switch")).toBeVisible();
   // 形态记在藏品层，换版本不会丢掉数字形态
-  await expect(badge(page, "数字")).toBeVisible();
+  await expect(fact(page, "数字")).toBeVisible();
   // Switch 那个版本上原来有两件，现在三件
   await expect(page.getByText("还有 2 个藏品用的是同一个版本", { exact: false })).toBeVisible();
 

@@ -139,9 +139,17 @@ describe("模板的结构", () => {
       for (const key of template.subtitle) {
         expect(subtitle.has(key), `${template.id} 的副标题 ${key}`).toBe(true);
       }
+      // 署名引用的也是作品层里真实存在的字段
+      const work = new Set(layerFields(template, "work").map((field) => field.key));
+      for (const key of template.byline ?? []) {
+        expect(work.has(key), `${template.id} 的署名 ${key}`).toBe(true);
+      }
     }
-    // 自带的三个，副标题都在版本层
+    // 自带的三个，副标题都在版本层；卡片上都写着谁做的：书的作者、唱片的艺术家、游戏的开发商
     for (const template of BUILT_IN_LIST) expect(template.subtitleLayer).toBe("edition");
+    expect(BUILT_IN_LIST.map((template) => template.byline)).toEqual([["author"], ["artist"], ["developer"]]);
+    // 自由添加没有作品，也就没有署名
+    expect(FREE_TEMPLATE.byline).toBeUndefined();
   });
 
   it("能放进筛选栏的字段都有候选项，自由添加除外", () => {

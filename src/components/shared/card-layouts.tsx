@@ -24,7 +24,10 @@ function CoverRow({ plan, className, children }: RowProps & { className?: string
     <div className="@container">
       <ul
         className={cn("cover-row flex flex-wrap", className)}
-        style={{ "--n": plan.n, "--units": plan.units } as CSSProperties}
+        // --ratio 是这一行栏位的形状：换行时按它算这一行放得下几栏（见 globals.css 的 .cover-row）
+        style={
+          { "--n": plan.n, "--units": plan.units, "--ratio": plan.ratio } as CSSProperties
+        }
       >
         {children}
       </ul>
@@ -45,13 +48,15 @@ export function TileGrid({ plan, children }: RowProps) {
  * 陈列架：卡片按行排开，每张下面一条搁板，带一点透视。
  * 卡片自己带一段和栏位同宽的搁板，相邻的卡片接起来就是一条。
  * 卡片外面（li 上）左右各留 8 像素，所以这一行的留白比网格多。
+ * 栏位只有封面那么高（见 collection/item-card.tsx），各张卡片贴着这一行的底边对齐，同一行的搁板才在同一条线上；
+ * 这一行就只有最高的那张封面那么高，行和行之间隔得一样远。
  */
 export function ShelfGrid({ plan, children }: RowProps) {
   return (
     // 背景当成一面墙（globals.css 的 .shelf-wall），搁板立在前面
     <div className="shelf-wall perspective-[3200px] rounded-3xl px-3 pt-10 pb-6">
       <div className="transform-3d rotate-x-4 origin-top">
-        <CoverRow plan={plan} className={cn(SHELF_ROW_CLASS, "gap-x-(--gap) gap-y-10")}>
+        <CoverRow plan={plan} className={cn(SHELF_ROW_CLASS, "items-end gap-x-(--gap) gap-y-10")}>
           {children}
         </CoverRow>
       </div>

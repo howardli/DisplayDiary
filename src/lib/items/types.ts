@@ -38,7 +38,9 @@ export interface ItemCard extends WorkNames {
   photoCount: number;
   // 标题下面的小标签，比如平台、媒体格式、装帧
   badges: string[];
-  // 标题下面的一行说明，比如版本名、地区
+  // 标题下面的一行署名：谁做的（作者、艺术家、开发商）。所在类别的模板没有署名、或者没填时是空串
+  byline: string;
+  // 标题下面的一行说明，比如版本名、地区。排在署名的后面
   subtitle: string;
 }
 

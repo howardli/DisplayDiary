@@ -70,7 +70,9 @@
     --border: oklch(0.35 0.04 50 / 12%);
     --input: oklch(0.35 0.04 50 / 18%);
     --ring: oklch(0.66 0.12 62);
-    --gold: oklch(0.58 0.12 60);
+    /* 浅色里的金色要够深：它有时是字（“已分享”），压在底色和淡金色的底上都要到 4.5:1。
+       亮度 0.58 时“已分享”只有 3.8:1，0.52 时指上去（底色更深一层）是 4.35:1；0.5 才都够 */
+    --gold: oklch(0.5 0.12 60);
     --radius: 0.75rem;
     /* 页面顶上的一团暖光，像灯光打在墙上 */
     --glow: oklch(0.88 0.1 80 / 0.36);
@@ -260,13 +262,30 @@
  * --n 是张数，--units 是各张宽度（以高度为 1）的和，--gap 是卡片之间的间隔，--pad 是每张封面四周的留白。
  * 外面要有一个 @container，100cqw 才是这一行的宽度。末尾减掉一像素：浏览器排子像素时有取整，
  * 不留这一点余量，正好撑满的那一行会把最后一张挤到下一行去。
+ *
+ * 放不下、要换行的那一行居中：栏位退到最小高度以后，一行里往往放不下整数栏，靠左排的话右边会多出一段
+ * （1440 宽的屏幕上书的格子，右边比左边多空出一百多像素）。所以这时按整数栏给这一行定宽，多出来的平分到两边。
+ * 正好撑满的一行、东西少到撑到上限的那一行都不限宽，照旧靠左。
  */
 .cover-row {
-  --h: clamp(
-    var(--hmin),
-    calc((100cqw - (var(--n) - 1) * var(--gap) - var(--n) * var(--pad)) / var(--units) - 1px),
-    var(--hmax)
+  /* --fit 是正好撑满一行时的高度：东西少时把这一行撑大（不超过 --hmax），东西多时退回 --hmin */
+  --fit: calc((100cqw - (var(--n) - 1) * var(--gap) - var(--n) * var(--pad)) / var(--units) - 1px);
+  --h: clamp(var(--hmin), var(--fit), var(--hmax));
+  /* --ratio 是这一行栏位的形状（见 src/components/shared/card-layouts.tsx 的 CoverRow），--unit 是一栏连着卡片外面留白的宽 */
+  --unit: calc(var(--h) * var(--ratio) + var(--pad));
+  /* 下面两条要把两个长度相除。CSS 里长度除不了长度，round() 也只认数：tan(atan2(a, b)) 就是 a ÷ b，是个数。
+     atan2()、tan()、round() 要 Chrome 125、Safari 15.4、Firefox 118 以后；更老的浏览器算不出来，max-width 就是 none，和以前一样靠左 */
+  /* 这一行放得下几栏，还没取整 */
+  --room: tan(atan2(100cqw + var(--gap), var(--unit) + var(--gap)));
+  /* 向下取整。取整以前多算千分之一：正好是整数时浏览器排子像素会有舍入，不留这一点会把正好放得下的那一栏挤到下一行 */
+  --cols: round(down, calc(var(--room) + 0.001));
+  /* 是不是放不下（1）：正好撑满时的高度 --fit 还不到最小高度，说明东西多，栏位退到了最小还是放不下一行。
+     乘一个很大的数再夹在 0 和 1 之间：只留“正、零、负”这三种结果 */
+  --wrapped: clamp(0, calc(tan(atan2(var(--hmin) - var(--fit), 1px)) * 1000000), 1);
+  max-width: calc(
+    (1 - var(--wrapped)) * 100cqw + var(--wrapped) * (var(--cols) * var(--unit) + (var(--cols) - 1) * var(--gap))
   );
+  margin-inline: auto;
 }
 
 /*

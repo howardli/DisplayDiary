@@ -6,9 +6,8 @@ import { PREVIEW_SIZE, mediaUrl } from "@/lib/images/url";
 import { variantDims } from "@/lib/images/variants";
 import type { ItemDetail } from "@/lib/items/types";
 import { FREE_TEMPLATE } from "@/lib/templates/built-in";
-import type { Format, TemplateDef } from "@/lib/templates/definition";
+import type { TemplateDef } from "@/lib/templates/definition";
 import { TemplateSet, templateOf, type TemplateInfo } from "@/lib/templates/model";
-import { isFormat } from "@/lib/templates/values";
 import { workNames } from "@/lib/works/names";
 import type { GalleryPhoto } from "./photo-gallery";
 
@@ -18,17 +17,16 @@ export type Viewer = "owner" | "guest";
 interface ItemPresentation {
   // 所在的类别用的模板。自由添加的没有，按 FREE_TEMPLATE 走，这样下面读字段的代码只有一套
   template: TemplateDef;
-  // 画框的形状跟着类别用的模板走，和列表里这个类别的栏位一个形状（见 layout.ts 的 slotRatioFor）
+  // 没有图时那块占位的形状，跟着类别用的模板走，和列表里这个类别的栏位一个形状（见 layout.ts 的 slotRatioFor）。
+  // 有图时画框按图自己的形状来，不用它
   slot: number;
-  format: Format | null;
 }
 
 /** templates 是这个空间能用的模板。detail 的主人是谁，就传谁的：自己建的类别和加的字段只有他那儿认得出来。 */
 export function itemPresentation(detail: ItemDetail, templates: TemplateInfo[]): ItemPresentation {
   const template =
     templateOf(new TemplateSet(templates).forCategory(detail.category)) ?? FREE_TEMPLATE;
-  const format = isFormat(detail.item.attributes.format) ? detail.item.attributes.format : null;
-  return { template, slot: slotRatioFor(template.id), format };
+  return { template, slot: slotRatioFor(template.id) };
 }
 
 /** 藏品的一张图（照片或者封面）在库里的一行。界面不从表结构里拿类型，所以从 ItemDetail 上取。 */

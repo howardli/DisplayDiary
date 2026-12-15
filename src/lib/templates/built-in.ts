@@ -72,6 +72,7 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     badges: ["platform"],
     subtitle: ["editionName", "region"],
     subtitleLayer: "edition",
+    byline: ["developer"],
   },
   music: {
     id: "music",
@@ -139,6 +140,7 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     // 版本名排第一：同一张专辑的几个版本靠它分得开。目录里的唱片带着发行日期和厂牌，自己录的多半只写地区和压盘版本
     subtitle: ["editionName", "releaseDate", "label", "region", "pressing"],
     subtitleLayer: "edition",
+    byline: ["artist"],
   },
   book: {
     id: "book",
@@ -198,6 +200,7 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     badges: ["binding"],
     subtitle: ["publisher", "publishDate", "translator"],
     subtitleLayer: "edition",
+    byline: ["author"],
   },
 };
 

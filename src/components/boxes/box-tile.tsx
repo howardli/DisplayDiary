@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
-import { PEEK_CLASS, fitContainClass, peekSizes } from "@/lib/images/layout";
+import { PEEK_CLASS, imageAspect, peekSizes } from "@/lib/images/layout";
 import type { ItemCard } from "@/lib/items/types";
 import { CoverImage } from "@/components/shared/cover-image";
 import { SharedMark } from "@/components/shared/shared-mark";
@@ -99,17 +99,27 @@ function PeekingCover({ item, className }: { item: ItemCard; className?: string 
         />
       )}
       {item.cover ? (
-        <CoverImage
-          image={item.cover}
-          fit="responsive"
-          sizes={peekSizes(item.slot)}
-          className={cn(
-            fitContainClass(item.cover, item.slot),
-            // 影子落在盒底上，一圈细线让深色的封面也分得清
-            "rounded-md ring-1 ring-black/[0.06] shadow-[0_6px_12px_-4px_rgb(0_0_0/0.55)] dark:ring-white/[0.08]",
-            lost && "opacity-55 grayscale",
-          )}
-        />
+        // 这一层正好是封面显示出来的大小：宽取格子的宽和“这一排的高 × 封面自己的形状”里面小的那个，高按形状算。
+        // 和列表里的卡片一个办法（见 collection/item-card.tsx）：细线和影子贴着封面，和格子差不多形状的封面外面不再多出一圈
+        <span
+          className="block shrink-0"
+          style={{
+            width: `min(100%, calc(var(--peek) * ${imageAspect(item.cover, item.slot)}))`,
+            aspectRatio: String(imageAspect(item.cover, item.slot)),
+          }}
+        >
+          <CoverImage
+            image={item.cover}
+            fit="responsive"
+            sizes={peekSizes(item.slot)}
+            className={cn(
+              "h-full w-full object-contain object-center",
+              // 影子落在盒底上，一圈细线让深色的封面也分得清
+              "rounded-md ring-1 ring-black/[0.06] shadow-[0_6px_12px_-4px_rgb(0_0_0/0.55)] dark:ring-white/[0.08]",
+              lost && "opacity-55 grayscale",
+            )}
+          />
+        </span>
       ) : (
         // 没有封面的：一张素面的卡立在里面，正中是首字。盒子本身就是深浅相近的底色，所以给它描一圈边
         <span

@@ -45,7 +45,7 @@ export function ItemBody({
   notice,
 }: ItemBodyProps) {
   const { item, work } = detail;
-  const { template, slot, format } = itemPresentation(detail, templates);
+  const { template, slot } = itemPresentation(detail, templates);
 
   return (
     <main className={detailShellClass}>
@@ -69,7 +69,7 @@ export function ItemBody({
 
         {notice}
 
-        <ItemBadges detail={detail} template={template} format={format} viewer={viewer} />
+        <ItemBadges detail={detail} viewer={viewer} />
 
         <ItemFacts detail={detail} template={template} viewer={viewer} />
       </div>

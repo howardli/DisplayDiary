@@ -100,18 +100,16 @@ const book: TemplateInfo = {
 };
 
 describe("一件藏品在详情页上怎么摆", () => {
-  it("所在的类别用书籍模板：按它读字段，画框是书的形状，版本的形态也带上", () => {
-    const { template, slot, format } = itemPresentation(detail(), [book]);
+  it("所在的类别用书籍模板：按它读字段，没有图时那块占位是书的形状", () => {
+    const { template, slot } = itemPresentation(detail(), [book]);
     expect(template.id).toBe("book");
     expect(slot).toBe(SLOT.book);
-    expect(format).toBe("physical");
   });
 
-  it("自由添加的没有类别和模板：按 FREE_TEMPLATE 走，画框是默认的形状，没有形态", () => {
-    const { template, slot, format } = itemPresentation(free(), []);
+  it("自由添加的没有类别和模板：按 FREE_TEMPLATE 走，占位是默认的形状", () => {
+    const { template, slot } = itemPresentation(free(), []);
     expect(template).toBe(FREE_TEMPLATE);
     expect(slot).toBe(SLOT.default);
-    expect(format).toBeNull();
   });
 });
 
