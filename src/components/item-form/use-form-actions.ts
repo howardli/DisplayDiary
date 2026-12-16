@@ -11,7 +11,7 @@ import {
 import type { EditionLookup, WorkLookup } from "@/lib/items/types";
 import { FREE_TEMPLATE } from "@/lib/templates/built-in";
 import type { Format, TemplateDef } from "@/lib/templates/definition";
-import type { TemplateSet } from "@/lib/templates/model";
+import { templateOf, type TemplateInfo, type TemplateSet } from "@/lib/templates/model";
 import {
   afterCategoryChange,
   anotherPicked,
@@ -31,8 +31,12 @@ import type { EditionBase, FormState } from "./form-state";
 
 /** 表单上几种会牵动多处内容的操作，怎么变见 form-transitions.ts。 */
 export interface FormActions {
-  /** 换类别。null 是自由添加。 */
-  changeCategory: (target: CategoryInfo | null) => void;
+  /**
+   * 换类别。null 是自由添加。
+   * fresh 是刚新建的那个类别用的模板：这次渲染手里的模板清单里还没有它，所以一起交过来
+   * （见 category-picker.tsx 新建类别存好以后那一段）。
+   */
+  changeCategory: (target: CategoryInfo | null, fresh?: TemplateInfo) => void;
   // 在“形态”里选了一个。选中的目录版本没带形态时，选了就是照着它填一个自己的版本
   chooseFormat: (next: Format) => void;
   pickEdition: (edition: EditionLookup) => void;
@@ -71,23 +75,17 @@ export function useFormActions({
   set: (patch: Partial<FormState>) => void;
   setForm: (update: (previous: FormState) => FormState) => void;
 }): FormActions {
-  const editing = form.id !== undefined;
   // 编辑时回到挑版本那一步之前的样子：不换了就原样回来（见 swapVersion、pickWork）
   const beforeSwap = useRef<FormState | null>(null);
   // 编辑时这件东西还没挂着作品：自由添加的正要改成书、唱片、游戏。也能从联想里选一个挂上去
   const attaching = (state: FormState) => state.id !== undefined && state.workId === undefined;
 
-  const changeCategory = (target: CategoryInfo | null) => {
+  // 一个类别一个模板，换了类别就是换了一套字段，表单从头来，只留下两边都有的那几样（见 afterCategoryChange）
+  const changeCategory = (target: CategoryInfo | null, fresh?: TemplateInfo) => {
     const id = target?.id ?? FREE_CATEGORY_ID;
     if (id === form.category) return;
-    // 刚新建的类别还没进清单，所以模板跟着类别一起传进来
-    const next = templateSet.def(target?.templateId) ?? FREE_TEMPLATE;
-
-    // 编辑时在用同一个模板的类别之间换，作品和版本都还能用，只改类别就行
-    if (editing && target && selected?.templateId === target.templateId) {
-      set({ category: id });
-      return;
-    }
+    // 清单里还没有的（刚连着类别一起建的）从交过来的那个算：表单从新类别重新开始，要按它的字段来
+    const next = templateSet.def(target?.templateId) ?? templateOf(fresh) ?? FREE_TEMPLATE;
     setForm(() => afterCategoryChange(form, id, next));
   };
 

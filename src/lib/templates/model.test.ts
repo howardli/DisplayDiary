@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TemplateSet, sortTemplates, templateOf, type TemplateInfo } from "./model.ts";
+import { TemplateSet, sortTemplates, templateOf, withTemplate, type TemplateInfo } from "./model.ts";
 import type { OwnField } from "./fields.ts";
 import { BUILT_IN, FREE_TEMPLATE } from "./built-in.ts";
 
@@ -37,6 +37,21 @@ describe("模板的先后", () => {
       "游戏",
       "电影",
       "手办",
+    ]);
+  });
+});
+
+describe("把一个模板放进清单", () => {
+  it("不在里面的加进去，已经在里面的换成它，先后照 sortTemplates", () => {
+    const book = info("book", "书籍", true);
+    const figure = info("t-figure", "手办");
+    expect(withTemplate([book], figure).map((template) => template.id)).toEqual(["book", "t-figure"]);
+    const renamed = { ...figure, name: "公仔" };
+    expect(withTemplate([book, figure], renamed)).toEqual([book, renamed]);
+    // 新加的也按名字排进自己建的那一段
+    expect(withTemplate([figure], info("t-film", "电影")).map((template) => template.id)).toEqual([
+      "t-film",
+      "t-figure",
     ]);
   });
 });

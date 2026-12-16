@@ -1,9 +1,11 @@
 "use client";
 
-// 新建或修改模板的表单内容（见 template-dialog.tsx）：名字、区分不区分形态、各层的字段、常用标签，
-// 连同怎么改它们、怎么交出去存。纯计算（同层移动、错误提取、提交组装）在 draft-model.ts。
+// 一个类别的字段那张表单的内容（见 template-dialog.tsx）：新建类别时连名字一起填，或者改一个已有类别的字段。
+// 内容是名字、区分不区分形态、各层的字段、常用标签，连同怎么改它们、怎么交出去存。纯计算在 draft-model.ts。
 import { useState } from "react";
 import { useAsyncAction } from "@/components/shared/use-async-action";
+import { createCategoryAction } from "@/lib/categories/actions";
+import type { CategoryInfo } from "@/lib/categories/model";
 import { saveTemplateAction } from "@/lib/templates/actions";
 import { builtInTemplate } from "@/lib/templates/built-in";
 import type { Layer, TemplateDef } from "@/lib/templates/definition";
@@ -15,12 +17,13 @@ import {
   layersOf,
   moveDraftField,
   neighborOf,
+  newRowId,
   removedFieldCount,
   type DraftRow,
 } from "./draft-model";
 
 const newField = (layer: Layer): DraftRow => ({
-  uid: crypto.randomUUID(),
+  uid: newRowId(),
   layer,
   label: "",
   kind: "text",
@@ -31,15 +34,22 @@ const newField = (layer: Layer): DraftRow => ({
 
 const rowOf = (field: OwnFieldDraft): DraftRow => ({
   ...field,
-  uid: field.key ?? crypto.randomUUID(),
+  uid: field.key ?? newRowId(),
 });
 
-/** 模板表单的内容和改它的办法。 */
+/** 存好以后交给外面的：改的是它的模板；新建类别时连刚建好的类别一起。 */
+export interface SavedFields {
+  template: TemplateInfo;
+  category?: CategoryInfo;
+}
+
+/** 类别字段表单的内容和改它的办法。 */
 export interface TemplateDraft {
-  // 自带的那个部分，没有就是自己建的模板
+  // 内置的类别（书籍、唱片、游戏）：只能往藏品上加字段，名字和形态是定死的
   builtIn: TemplateDef | undefined;
   // 能加字段的层
   layers: Layer[];
+  // 类别的名字。只有新建类别时能填：已有的类别改名在“管理类别”里
   name: string;
   setName: (name: string) => void;
   hasFormat: boolean;
@@ -62,10 +72,10 @@ export interface TemplateDraft {
   submit: () => Promise<void>;
 }
 
-/** template 是要改的模板，不给是新建。存好了调用 onSaved。 */
+/** template 是要改的那个类别的模板，不给是新建类别。存好了调用 onSaved。 */
 export function useTemplateDraft(
   template: TemplateInfo | undefined,
-  onSaved: (template: TemplateInfo) => void,
+  onSaved: (saved: SavedFields) => void,
 ): TemplateDraft {
   const builtIn = template?.builtIn ? builtInTemplate(template.id) : undefined;
   const [name, setName] = useState(template?.name ?? "");
@@ -98,7 +108,7 @@ export function useTemplateDraft(
 
   const submit = async () => {
     setFieldErrors({});
-    const input = buildTemplateInput({ template, builtIn, name, hasFormat, fields, suggestedTags });
+    const input = buildTemplateInput({ builtIn, name, hasFormat, fields, suggestedTags });
     // 先在这里按同一套规则查一遍，错了马上指出来；服务器还会再查一遍
     const local = checkFields(input, { builtIn, previous: template?.fields });
     if (!local.ok) {
@@ -106,13 +116,31 @@ export function useTemplateDraft(
       setFieldErrors(local.errors);
       return;
     }
-    const result = await run(() => saveTemplateAction(input), { log: "模板没有保存成功" });
-    if (!result) return;
-    if (result.ok) onSaved(result.template);
-    else {
-      setError(result.error ?? "没有保存成功，请稍后再试");
-      setFieldErrors(result.fieldErrors ?? {});
+    const part = {
+      hasFormat: input.hasFormat,
+      fields: input.fields,
+      suggestedTags: input.suggestedTags,
+    };
+    const show = (why: { error?: string; fieldErrors?: Record<string, string> }) => {
+      setError(why.error ?? "没有保存成功，请稍后再试");
+      setFieldErrors(why.fieldErrors ?? {});
+    };
+    // 新建类别时连它的模板一起建；已有的只改它的字段
+    if (!template) {
+      const result = await run(() => createCategoryAction({ name, ...part }), {
+        log: "新建类别没有成功",
+      });
+      if (!result) return;
+      if (result.ok) onSaved({ template: result.template, category: result.category });
+      else show(result);
+      return;
     }
+    const result = await run(() => saveTemplateAction({ id: template.id, ...part }), {
+      log: "类别的字段没有保存成功",
+    });
+    if (!result) return;
+    if (result.ok) onSaved({ template: result.template });
+    else show(result);
   };
 
   return {

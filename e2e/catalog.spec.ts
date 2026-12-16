@@ -5,13 +5,11 @@ import { expect, test, type Page } from "./test";
 import { solidPng } from "./images";
 import {
   brought,
-  closeFilters,
   existingVersion,
   fact,
   imageServer,
   open,
   openDetails,
-  openFilters,
   openForm,
   openSharedBox,
   runScript,
@@ -359,43 +357,4 @@ test("删掉藏品后，目录里的作品和封面还在", async ({ page }) => 
   expect(coverSrc).not.toBeNull();
   const image = await page.request.get(coverSrc ?? "");
   expect(image.status()).toBe(200);
-});
-
-test("自己新建的类别用书籍的模板，也能搜到目录里的东西", async ({ page }) => {
-  const name = `画册 ${run}`;
-
-  await openForm(page);
-  await page.getByRole("button", { name: "新建类别" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("名字").fill(name);
-  await dialog.getByLabel("模板").selectOption({ label: "书籍" });
-  await dialog.getByRole("button", { name: "新建", exact: true }).click();
-  await expect(dialog).toBeHidden();
-
-  // 新建的类别选好了，用的是书籍的模板：标题联想里也有目录里的书。
-  // 用的是书籍的模板，和“书籍”一样一开头只出标题：先从目录里找
-  await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
-  await page.getByLabel("标题").fill(BOOK);
-  await expect(catalogBookOption(page, "乙出版社")).toBeVisible();
-
-  // 目录里没有的：点联想底下的“新建”，书籍模板的字段才出来，自己填
-  const own = `${name} 里的书`;
-  await page.getByLabel("标题").fill(own);
-  const list = page.getByRole("listbox", { name: "已经录过的" });
-  await list.getByRole("option", { name: new RegExp(`^新建《${own.replaceAll(" ", "\\s")}》`) }).click();
-  await openDetails(page);
-  await expect(page.getByLabel("作者")).toBeVisible();
-  await page.getByLabel("作者").fill("某人");
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-
-  await expect(page).toHaveURL(ITEM_URL);
-  await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
-  await expect(fact(page, "某人")).toBeVisible();
-
-  // 筛选面板里有这个类别
-  await open(page, "/");
-  await openFilters(page);
-  await page.getByRole("combobox", { name: "类别" }).selectOption({ label: name });
-  await closeFilters(page);
-  await expect(page.getByRole("link", { name: `${name} 里的书` })).toHaveCount(1);
 });

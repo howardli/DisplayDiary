@@ -1,34 +1,68 @@
 import "server-only";
-// 模板的改动：新建、修改、删除，连同各自的检查。只能在服务器端使用。
+// 模板的改动：改自己加的字段、常用标签和“区分实体和数字”。只能在服务器端使用。
+// 一个类别一个模板：模板跟着类别建、跟着类别改名和删除，那三处是 categories/mutations.ts 的事，
+// 这里给它们留三个小块（insertTemplate、renameTemplate、dropTemplate），往 templates 表里写的只有这个文件。
 // 行的样子和“哪些模板是这个空间能用的”在 queries.ts，这里从那边拿。
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { isForeignKeyViolation, isUniqueViolation, nameTaken, visibleOwner } from "../../db/helpers.ts";
 import { db } from "../../db/index.ts";
-import { categories, items, templateFields, templates, works } from "../../db/schema.ts";
+import type { DbExecutor } from "../../db/types.ts";
+import { categories, items, templateFields, templates } from "../../db/schema.ts";
 import { fail } from "../core/result.ts";
-import { cleanName } from "../core/text.ts";
 import { cleanTagName } from "../tags/normalize.ts";
-import { TEMPLATE_NAME_MAX, assignKeys, checkFields } from "./fields.ts";
+import { builtInTemplate } from "./built-in.ts";
+import { assignKeys, checkFields, type FieldsContext, type OwnField } from "./fields.ts";
 import type { TemplateInfo } from "./model.ts";
 import { templateFieldsSchema } from "./schema.ts";
-import { builtInTemplate, isBuiltInTemplate } from "./built-in.ts";
-import { findTemplate, rowsOf, toInfo, visibleToSpace } from "./queries.ts";
+import { findTemplate } from "./queries.ts";
 
 export type TemplateResult =
   | { ok: true; template: TemplateInfo }
   | { ok: false; error?: string; fieldErrors?: Record<string, string> };
 
-// 名字不能和这个空间能用的任何一个模板重名，自带的也算，不分大小写。
-const templateNameTaken = (spaceId: string, name: string, exceptId?: string) =>
-  nameTaken(db, templates, {
-    scope: visibleToSpace(spaceId),
-    id: templates.id,
-    name: templates.name,
-    value: name,
-    exceptId,
-  });
+/** 一个类别上，这个空间自己定的那部分：区分不区分形态、各层自己加的字段、常用标签。存进 template_fields 的就是它。 */
+export interface OwnPart {
+  hasFormat: boolean;
+  fields: OwnField[];
+  suggestedTags: string[];
+}
+
+/** 自己定的那部分没过关：要么整体不对（一句说明），要么是某个字段没填好（交回每个字段自己的错）。 */
+export type OwnPartFail = { ok: false; error?: string; fieldErrors?: Record<string, string> };
+
+export type OwnPartResult = { ok: true; value: OwnPart } | OwnPartFail;
+
+// 常用标签按小写去重，留下先填的那个写法
+const uniqueTags = (tags: string[]): string[] => [
+  ...new Map(
+    tags
+      .map((tag) => cleanTagName(tag))
+      .filter(Boolean)
+      .map((tag) => [tag.toLowerCase(), tag] as const),
+  ).values(),
+];
+
+/**
+ * 把表单交上来的“自己定的那部分”查一遍、整理好：结构、字段本身合不合规、给新字段补上键、常用标签去重。
+ * 新建类别和改类别的字段两处都用它，规矩只有这一份。context 的意思见 checkFields。
+ */
+export function prepareOwnPart(raw: unknown, context: FieldsContext = {}): OwnPartResult {
+  const parsed = templateFieldsSchema.safeParse(raw);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "提交的内容不对");
+  const checked = checkFields(parsed.data, context);
+  if (!checked.ok) {
+    return { ok: false, error: "有字段没填好，请检查标红的地方", fieldErrors: checked.errors };
+  }
+  return {
+    ok: true,
+    value: {
+      hasFormat: parsed.data.hasFormat,
+      fields: assignKeys(checked.value, () => randomBytes(4).toString("hex")),
+      suggestedTags: uniqueTags(parsed.data.suggestedTags),
+    },
+  };
+}
 
 /** 这个空间有没有按这个模板记过藏品。改“区分实体和数字”之前要看一眼。 */
 async function hasItems(spaceId: string, templateId: string): Promise<boolean> {
@@ -42,123 +76,85 @@ async function hasItems(spaceId: string, templateId: string): Promise<boolean> {
 }
 
 const saveSchema = templateFieldsSchema.extend({
-  // 不带编号是新建
-  id: z.string().min(1).max(64).optional(),
-  name: z
-    .string({ error: "请给模板起个名字" })
-    .trim()
-    .min(1, { error: "请给模板起个名字" })
-    .max(TEMPLATE_NAME_MAX, { error: `名字最多 ${TEMPLATE_NAME_MAX} 个字` }),
+  // 只改已有的：模板是跟着类别一起建的，这里不新建
+  id: z.string().min(1).max(64),
 });
 
 /**
- * 新建一个模板，或者改一个已有的：名字、自己加的字段、常用标签，一次存好。
+ * 改一个类别的字段：各层自己加的字段、常用标签，自己建的类别还有“区分实体和数字”，一次存好。
  *
- * 自带的模板只能往上加字段，而且只能加在藏品上；名字和形态是定死的。
- * 自己建的模板三层都能加字段。已经有按它记的藏品之后，“区分实体和数字”不能再改，
- * 不然已有的藏品会对不上。存过的字段，类型和所在的层不能变。
+ * 内置的类别（书籍、唱片、游戏）只能往藏品上加字段，形态是定死的。自己建的三层都能加字段。
+ * 已经有按它记的藏品之后，“区分实体和数字”不能再改，不然已有的藏品会对不上。
+ * 存过的字段，类型和所在的层不能变。
  */
 export async function saveTemplate(spaceId: string, raw: unknown): Promise<TemplateResult> {
   const parsed = saveSchema.safeParse(raw);
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "提交的内容不对");
-  const input = parsed.data;
+  const { id, ...part } = parsed.data;
 
-  const existing = input.id ? await findTemplate(spaceId, input.id) : null;
-  if (input.id && !existing) return fail("这个模板不存在了，请刷新页面");
-
-  const base = existing?.builtIn ? builtInTemplate(existing.id) : undefined;
-  const hasFormat = base ? base.hasFormat : input.hasFormat;
-  // 自带的模板名字是定死的，不改
-  const cleaned = base ? existing!.name : cleanName(input.name, TEMPLATE_NAME_MAX);
-  if (!base && !cleaned) return fail(`名字要在 1 到 ${TEMPLATE_NAME_MAX} 个字之间`);
-  const name = cleaned!;
-  if (!base && (await templateNameTaken(spaceId, name, existing?.id))) {
-    return fail("已经有一个叫这个名字的模板了");
-  }
-  if (existing && !base && existing.hasFormat !== hasFormat && (await hasItems(spaceId, existing.id))) {
-    return fail("已经有按这个模板记的藏品了，“区分实体和数字”不能再改");
+  const existing = await findTemplate(spaceId, id);
+  if (!existing) return fail("这个类别不存在了，请刷新页面");
+  const base = existing.builtIn ? builtInTemplate(existing.id) : undefined;
+  const hasFormat = base ? base.hasFormat : part.hasFormat;
+  if (!base && existing.hasFormat !== hasFormat && (await hasItems(spaceId, existing.id))) {
+    return fail("已经有按这个类别记的藏品了，“区分实体和数字”不能再改");
   }
 
-  const checked = checkFields(
-    { ...input, hasFormat },
-    { builtIn: base, previous: existing?.fields },
-  );
-  if (!checked.ok) {
-    return { ok: false, error: "有字段没填好，请检查标红的地方", fieldErrors: checked.errors };
-  }
-  const fields = assignKeys(checked.value, () => randomBytes(4).toString("hex"));
-  const suggestedTags = [
-    ...new Map(
-      input.suggestedTags
-        .map((tag) => cleanTagName(tag))
-        .filter(Boolean)
-        .map((tag) => [tag.toLowerCase(), tag] as const),
-    ).values(),
-  ];
+  const prepared = prepareOwnPart({ ...part, hasFormat }, { builtIn: base, previous: existing.fields });
+  if (!prepared.ok) return prepared;
+  const value = prepared.value;
 
-  const id = existing?.id ?? randomUUID();
-  const template: TemplateInfo = {
-    id,
-    name,
-    builtIn: Boolean(base),
-    hasFormat,
-    fields,
-    suggestedTags,
-  };
   try {
-    await db.transaction(async (tx) => {
-      if (!existing) {
-        await tx.insert(templates).values({ id, ownerSpaceId: spaceId, name });
-      } else if (!base && name !== existing.name) {
-        await tx.update(templates).set({ name }).where(eq(templates.id, id));
-      }
-      await tx
-        .insert(templateFields)
-        .values({ templateId: id, spaceId, hasFormat, fields, suggestedTags })
-        .onConflictDoUpdate({
-          target: [templateFields.templateId, templateFields.spaceId],
-          set: { hasFormat, fields, suggestedTags },
-        });
-    });
+    await db
+      .insert(templateFields)
+      .values({ templateId: id, spaceId, ...value })
+      .onConflictDoUpdate({
+        target: [templateFields.templateId, templateFields.spaceId],
+        set: value,
+      });
   } catch (error) {
-    // 两个请求同时建了同名的，数据库拦下了后到的这个（23505 是 Postgres 的“违反唯一约束”）
-    if (isUniqueViolation(error)) return fail("已经有一个叫这个名字的模板了");
-    console.error("模板没有保存成功", error);
+    console.error("类别的字段没有保存成功", error);
     return fail("没有保存成功，请稍后再试");
   }
-  return { ok: true, template };
+  return { ok: true, template: { ...existing, ...value } };
 }
 
-/** 删除自己建的模板。还有类别或作品在用它时不能删。 */
-export async function deleteTemplate(spaceId: string, id: string): Promise<TemplateResult> {
-  if (isBuiltInTemplate(id)) return fail("自带的模板不能删除");
-  const [row] = await rowsOf(spaceId)
-    .where(and(eq(templates.id, id), eq(templates.ownerSpaceId, spaceId)))
-    .limit(1);
-  if (!row) return fail("这个模板不能删除，它可能是自带的，或者已经不存在了");
+/**
+ * 新建一个自己建的模板，连同这个空间在它上面定的那部分。只在新建类别时用，在调用方的事务里写：
+ * 类别和它的模板要么都建成，要么都不建。
+ */
+export async function insertTemplate(
+  tx: DbExecutor,
+  spaceId: string,
+  template: { id: string; name: string } & OwnPart,
+): Promise<void> {
+  await tx.insert(templates).values({
+    id: template.id,
+    ownerSpaceId: spaceId,
+    name: template.name,
+  });
+  await tx.insert(templateFields).values({
+    templateId: template.id,
+    spaceId,
+    hasFormat: template.hasFormat,
+    fields: template.fields,
+    suggestedTags: template.suggestedTags,
+  });
+}
 
-  const [usingCategory] = await db
-    .select({ id: categories.id })
-    .from(categories)
-    .where(and(eq(categories.templateId, id), visibleOwner(categories.ownerSpaceId, spaceId)))
-    .limit(1);
-  if (usingCategory) return fail(`还有类别在用“${row.name}”这个模板，先把那些类别删掉`);
+/** 给模板改名。只在类别改名时用：一个类别一个模板，两个名字始终一样。在调用方的事务里写。 */
+export async function renameTemplate(
+  tx: DbExecutor,
+  templateId: string,
+  name: string,
+): Promise<void> {
+  await tx.update(templates).set({ name }).where(eq(templates.id, templateId));
+}
 
-  const [usingWork] = await db
-    .select({ id: works.id })
-    .from(works)
-    .where(and(eq(works.templateId, id), visibleOwner(works.ownerSpaceId, spaceId)))
-    .limit(1);
-  if (usingWork) return fail(`还有藏品的作品记录在用“${row.name}”这个模板，暂时不能删`);
-
-  try {
-    await db.delete(templates).where(eq(templates.id, id));
-  } catch (error) {
-    if (isForeignKeyViolation(error)) {
-      return fail(`还有类别或藏品在用“${row.name}”这个模板，暂时不能删`);
-    }
-    console.error("模板没有删除成功", error);
-    return fail("没有删除成功，请稍后再试");
-  }
-  return { ok: true, template: toInfo(row) };
+/**
+ * 删模板。只在类别删除时用，在调用方的事务里写：类别没有藏品了才能删，模板跟着它一起没了。
+ * 还有作品按它记着时数据库不让删（works.template_id），调用方接住这句话告诉人。
+ */
+export async function dropTemplate(tx: DbExecutor, templateId: string): Promise<void> {
+  await tx.delete(templates).where(eq(templates.id, templateId));
 }

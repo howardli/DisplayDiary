@@ -16,21 +16,21 @@ import { SUGGESTED_TAGS_MAX } from "@/lib/templates/fields";
 import { ChipsInput } from "@/components/item-form/fields/chips-input";
 import { LayerSection } from "./layer-section";
 import { DefaultFieldsNote, TemplateBasics } from "./template-basics";
-import { useTemplateDraft } from "./use-template-draft";
+import { useTemplateDraft, type SavedFields } from "./use-template-draft";
 
 interface TemplateDialogProps {
-  // 要改的模板。不给是新建
+  // 要改的那个类别用的模板。不给是新建类别
   template?: TemplateInfo;
   onClose: () => void;
-  onSaved: (template: TemplateInfo) => void;
+  onSaved: (saved: SavedFields) => void;
 }
 
 /**
- * 新建一个模板，或者改一个模板自己加的字段。名字、区分不区分实体和数字、各层的字段、常用标签，
- * 一次存好。
+ * 一个类别的字段。新建类别时它就是“新建类别”的表单：起个名字，想加字段就在这儿加，点“新建”，
+ * 模板跟着类别一起建好（一个类别一个模板）。以后从“管理类别”里点“字段”来改：没有名字那一栏，其余一样。
  *
- * 自带的模板只能往藏品上加字段，名字和形态是定死的，它自带的字段折在一行里只给人看。
- * 自己建的模板三层都能加。字段放在哪一组就记在哪一层，不用另外选。
+ * 内置的类别（书籍、唱片、游戏）只能往藏品上加字段，形态是定死的，它自带的字段折在一块里只给人看。
+ * 自己建的类别三层都能加。字段放在哪一组就记在哪一层，不用另外选。
  */
 export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogProps) {
   const draft = useTemplateDraft(template, onSaved);
@@ -48,62 +48,67 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
     pending,
     submit,
   } = draft;
-  const isNew = !template;
+  const creating = !template;
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+      {/* 表头和最下面那一排按钮留在原处，中间的内容自己滚：表单再长，“新建”也一伸手就够得着 */}
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-xl">
         {/* 只在打开时才渲染，所以每次打开都是一份新的表单 */}
         <DialogHeader>
-          <DialogTitle>{isNew ? "新建模板" : `${template.name}的字段`}</DialogTitle>
+          <DialogTitle>{creating ? "新建类别" : `${template.name}的字段`}</DialogTitle>
           <DialogDescription>
-            模板决定录一件东西时要填什么，分基本信息、版本、藏品三组。名称、入手日期、失去日期、备注是每个
-            模板都有的，不用加。
-            {isNew && "想不出来的先空着，以后随时能加。"}
+            {creating
+              ? "起个名字就能用。字段决定录一件东西时要填什么，分基本信息、版本、藏品三组，想不出来的先空着，以后随时能加。"
+              : builtIn
+                ? "字段决定录一件东西时要填什么。内置的类别只能往藏品上加，自带的字段不能改。"
+                : "字段决定录一件东西时要填什么，分基本信息、版本、藏品三组。"}
           </DialogDescription>
         </DialogHeader>
 
         <form
-          className="flex flex-col gap-6"
+          className="flex min-h-0 flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          {!builtIn && (
-            <TemplateBasics
-              name={name}
-              setName={setName}
-              hasFormat={hasFormat}
-              setHasFormat={setHasFormat}
-              isNew={isNew}
-            />
-          )}
+          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain pr-1">
+            {!builtIn && (
+              <TemplateBasics
+                creating={creating}
+                name={name}
+                setName={setName}
+                hasFormat={hasFormat}
+                setHasFormat={setHasFormat}
+              />
+            )}
 
-          <DefaultFieldsNote />
+            <DefaultFieldsNote />
 
-          {builtIn && <BuiltInFields template={builtIn} />}
+            {builtIn && <BuiltInFields template={builtIn} />}
 
-          {layers.map((layer) => (
-            <LayerSection key={layer} layer={layer} draft={draft} />
-          ))}
+            {layers.map((layer) => (
+              <LayerSection key={layer} layer={layer} draft={draft} />
+            ))}
 
-          <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-medium">常用标签</span>
-            <ChipsInput
-              aria-label="常用标签"
-              value={suggestedTags}
-              onChange={setSuggestedTags}
-              placeholder="打标签时点一下就能加上的，回车添加"
-              max={SUGGESTED_TAGS_MAX}
-            />
+            <div className="flex flex-col gap-2">
+              <span className="text-[13px] font-medium">常用标签</span>
+              <ChipsInput
+                aria-label="常用标签"
+                value={suggestedTags}
+                onChange={setSuggestedTags}
+                placeholder="打标签时点一下就能加上的，回车添加"
+                max={SUGGESTED_TAGS_MAX}
+              />
+            </div>
+
+            {removed > 0 && (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                删掉了 {removed} 个字段。填过的内容不再显示，那些藏品下次保存时清掉。
+              </p>
+            )}
           </div>
-
-          {removed > 0 && (
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              删掉了 {removed} 个字段。填过的内容不再显示，那些藏品下次保存时清掉。
-            </p>
-          )}
 
           {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -111,9 +116,9 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
             <Button type="button" variant="outline" onClick={onClose}>
               取消
             </Button>
-            <Button type="submit" disabled={pending || (!builtIn && name.trim() === "")}>
+            <Button type="submit" disabled={pending || (creating && name.trim() === "")}>
               {pending && <Loader2Icon className="animate-spin" />}
-              保存
+              {creating ? "新建" : "保存"}
             </Button>
           </DialogFooter>
         </form>

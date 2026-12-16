@@ -13,7 +13,10 @@ import {
   type FormState,
 } from "./form-state";
 
-/** 换类别之后的状态。编辑时在用同一个模板的类别之间换的，作品和版本都还能用，调用方只改类别就行。 */
+/**
+ * 换类别之后的状态。一个类别一个模板，换了类别字段就全不一样了，作品和版本也留不住：
+ * 所以编辑时记着作品和版本的不能换类别（见 lib/categories/model.ts 的 categoryChangeError）。
+ */
 export function afterCategoryChange(
   previous: FormState,
   id: string,

@@ -35,14 +35,11 @@ describe("类别和模板", () => {
     expect(isFreeCategory(undefined)).toBe(true);
   });
 
-  it("按模板挑一个类别：没藏起来的优先，都藏起来了就用排在前面的，没有就挑不出来", () => {
+  it("按模板找它那个类别：一个类别一个模板，藏起来了也还是它；没有就找不到", () => {
     const book = info("book", "book", "书籍");
-    const album = info("c1", "book", "画册");
-    const hiddenAlbum: CategoryInfo = { ...info("c2", "book", "图鉴"), hidden: true };
-    // 几个类别可以共用一个模板
-    expect(categoryForTemplate([book, hiddenAlbum, album], "book")?.id).toBe("book");
-    expect(categoryForTemplate([hiddenAlbum, album], "book")?.id).toBe("c1");
-    expect(categoryForTemplate([hiddenAlbum], "book")?.id).toBe("c2");
+    const figure: CategoryInfo = { ...info("c9", "t-figure", "手办"), hidden: true };
+    expect(categoryForTemplate([book, figure], "book")?.id).toBe("book");
+    expect(categoryForTemplate([book, figure], "t-figure")?.id).toBe("c9");
     expect(categoryForTemplate([book], "music")).toBeUndefined();
     expect(categoryForTemplate([], "book")).toBeUndefined();
   });
@@ -60,7 +57,6 @@ describe("类别和模板", () => {
 
 describe("编辑时能不能换类别", () => {
   const book = info("book", "book", "书籍");
-  const album = info("c1", "book", "画册");
   const music = info("music", "music", "唱片");
   const free = info("other", null, "其他");
   const figure = info("c9", "t-figure", "手办");
@@ -71,12 +67,8 @@ describe("编辑时能不能换类别", () => {
     expect(categoryChangeError(free, figure, false)).toBeNull();
   });
 
-  it("用同一个模板的类别之间可以互换", () => {
-    expect(categoryChangeError(book, album, true)).toBeNull();
-    expect(categoryChangeError(album, book, true)).toBeNull();
-  });
-
-  it("记了作品和版本的，不能换成用别的模板的类别，也不能改回自由添加", () => {
+  // 一个类别一个模板：记了作品和版本的，换到哪个别的类别都对不上
+  it("记了作品和版本的，不能换成别的类别，也不能改回自由添加", () => {
     expect(categoryChangeError(book, music, true)).toContain("丢掉");
     expect(categoryChangeError(book, figure, true)).toContain("丢掉");
     expect(categoryChangeError(book, free, true)).toContain("丢掉");

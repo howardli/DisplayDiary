@@ -94,8 +94,6 @@ export interface TemplateDef {
   preference?: readonly string[];
   /** 打标签时点一下就能加上的几个 */
   suggestedTags: readonly string[];
-  /** 新建类别、挑模板时，每个模板旁边的一句说明 */
-  hint: string;
 }
 
 /** 版本层有没有要填的东西。都没有时保存会自动建一个默认版本，录入时不出“版本”这一步。 */

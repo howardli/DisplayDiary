@@ -32,7 +32,7 @@ export function CategoryRow({ ui }: { ui: ItemFormUi }) {
       onTemplatesChange={ui.setTemplateList}
       value={layout.free ? null : form.category}
       onChange={ui.changeCategory}
-      // 编辑时，记了作品和版本的标品只能换成字段相同的类别
+      // 编辑时，记了作品和版本的不能换成别的类别（一个类别一个模板，换了就对不上）
       blocked={
         layout.editing
           ? (target) => categoryChangeError(ui.selected, target, Boolean(form.editionId))

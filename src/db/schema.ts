@@ -18,7 +18,8 @@ import { attributes, createdAt, id, spaces, updatedAt } from "./base.ts";
 
 /**
  * 模板：一套字段，分作品、版本、藏品三层，决定按它来记的东西要填什么。
- * 它和类别是两回事：类别是录入时选的分类，用哪个模板由类别自己挑；几个类别可以共用一个模板。
+ * 它和类别是一对一的：类别是录入时选的分类，每个类别有一个自己的模板，名字相同，跟着类别建、改名、删除
+ * （见 src/lib/categories/mutations.ts）。
  * 作品认的是模板：同一个模板下的作品都放在一起，公共目录里的作品也是按模板归类的。
  * 归属的空间留空的是自带的（书籍、唱片、游戏）：所有空间都能用，但没有哪个空间能改它的名字或删它。
  */
@@ -77,7 +78,7 @@ export const templateFields = pgTable(
 
 /**
  * 类别：录入时可以选的分类，比如书籍、唱片、游戏，自己也可以新建。
- * 每个类别用一个模板（template_id），模板决定要填哪些字段。类别和模板各自独立，几个类别可以共用一个模板。
+ * 每个类别有一个自己的模板（template_id），模板决定要填哪些字段：一个类别一个模板，一起建、一起改名、一起删除。
  * 归属的空间留空的是内置的：所有空间都能用，但没有哪个空间能改它或删它。
  * other 这一个表示“自由添加”：没有选类别的藏品都记在它下面，它没有模板。
  */
@@ -89,7 +90,7 @@ export const categories = pgTable(
     ownerSpaceId: uuid("owner_space_id").references(() => spaces.id, {
       onDelete: "cascade",
     }),
-    // 自由添加（other）没有模板，所以可以是空的。还有类别在用的模板删不掉
+    // 自由添加（other）没有模板，所以可以是空的。内置的类别用自带的模板，自己建的用它自己那一个
     templateId: text("template_id").references(() => templates.id, {
       onDelete: "restrict",
     }),

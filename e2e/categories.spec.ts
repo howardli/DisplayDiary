@@ -43,12 +43,11 @@ async function startHandFilling(page: Page, title: string) {
     .click();
 }
 
-/** 在录入表单里新建一个类别，建好之后它就选上了。template 是它用的模板的名字。 */
-async function createCategory(page: Page, name: string, template: string) {
+/** 在录入表单里新建一个类别，先不加字段。建好之后它就选上了。 */
+async function createCategory(page: Page, name: string) {
   await page.getByRole("button", { name: "新建类别" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("名字").fill(name);
-  await dialog.getByLabel("模板").selectOption({ label: template });
   await dialog.getByRole("button", { name: "新建", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
@@ -91,7 +90,7 @@ test("自由添加的藏品，编辑时可以改成标品：从目录里选一�
   await expect(fact(page, AUTHOR)).toBeVisible();
   await expect(page.getByText("书籍", { exact: true }).first()).toBeVisible();
 
-  // 记了作品和版本之后，只能换成字段相同的类别
+  // 记了作品和版本之后，别的类别都换不了（一个类别一个模板）
   await open(page, `${new URL(url).pathname}/edit`);
   await expect(page.getByRole("radio", { name: "游戏" })).toBeDisabled();
   await expect(page.getByRole("radio", { name: "游戏" })).toHaveAttribute(
@@ -124,7 +123,7 @@ test("自由添加的藏品，编辑时也能自己填成标品：标题框里�
   await expect(page.getByText("这样东西是你自己录的", { exact: false })).toBeVisible();
 });
 
-test("字段相同的类别之间可以互换，作品和版本的信息都留着", async ({ page }) => {
+test("编辑一件记着作品和版本的藏品时，新建的类别只进清单，不换过去", async ({ page }) => {
   const category = `黑胶 ${run}`;
   await openForm(page, "category=music");
   await pickFromCatalog(page, ALBUM);
@@ -134,18 +133,22 @@ test("字段相同的类别之间可以互换，作品和版本的信息都留�
   const path = new URL(page.url()).pathname;
 
   await open(page, `${path}/edit`);
-  await createCategory(page, category, "唱片");
-  // 目录里带出来的字段都在（只能看），收在“更多信息”里；换过去之后什么都没有丢，不用重新填
-  await expect(page.getByLabel("艺术家")).toHaveCount(0);
+  await page.getByRole("button", { name: "新建类别" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("名字").fill(category);
+  await dialog.getByRole("button", { name: "新建", exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  // 还在唱片上：换不了类别的藏品，新建的那个只进清单，和别的类别一样灰着。目录里带出来的资料都还在（只能看）
+  await expect(page.getByRole("radio", { name: "唱片" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radio", { name: category })).toBeDisabled();
   await openDetails(page);
   await expect(brought(page, "artist")).toContainText(ARTIST);
-  await expect(brought(page, "mediaFormat")).toContainText("LP");
   await page.getByRole("button", { name: "保存修改" }).click();
 
   await expect(page).toHaveURL(new RegExp(`${path}$`));
-  await expect(page.getByText(category, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("唱片", { exact: true }).first()).toBeVisible();
   await expect(fact(page, ARTIST)).toBeVisible();
-  await expect(fact(page, "LP")).toBeVisible();
 });
 
 test("管理类别：藏起来、放出来、改名，里面有藏品时不能删", async ({ page }) => {
@@ -153,11 +156,9 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
   const renamed = `期刊 ${run}`;
   const title = `某本杂志 ${run}`;
   await openForm(page);
-  await createCategory(page, name, "书籍");
-  // 用书籍模板的自建的类别也是先从目录里找：目录里没有的，点“新建”自己填
-  await startHandFilling(page, title);
-  await openDetails(page);
-  await page.getByLabel("作者").fill("某编辑部");
+  await createCategory(page, name);
+  // 自己建的类别不连目录：打上名字就能存
+  await page.getByLabel("标题").fill(title);
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
 

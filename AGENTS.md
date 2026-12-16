@@ -53,7 +53,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `tags/` | 标签 | `db` |
 | `works/` | 作品：中文名和别名、“是不是同一样东西”的判断 | `templates` |
 | `templates/` | 模板：字段的结构、自带的三个、校验、读值 | `core`、`db`、`tags`、`spaces` |
-| `categories/` | 类别（一个类别用一个模板） | `db`、`core`、`templates`、`spaces` |
+| `categories/` | 类别：录入时选的分类，一个类别一个模板，连着模板一起建、改名、删除 | `db`、`core`、`templates`、`spaces` |
 | `media/` | 图片的数据库记录，上传落盘、删除时连文件一起删 | `db`、`images`、`storage` |
 | `mail/` | 发邮件：SMTP 和写成本地文件两种实现 | — |
 | `auth/` | 帐号和登录：规矩、密码的哈希、限流、会话、要发的几封邮件。`types.ts`、`model.ts`、`cookie.ts` 浏览器也能用 | `db`、`core`、`mail` |

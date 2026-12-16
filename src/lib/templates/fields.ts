@@ -49,7 +49,6 @@ export const LAYER_LABELS: Record<Layer, string> = {
   item: "藏品",
 };
 
-export const TEMPLATE_NAME_MAX = 40;
 export const FIELD_LABEL_MAX = 30;
 export const OPTION_MAX = 40;
 export const OPTIONS_MAX = 50;
@@ -119,14 +118,14 @@ export function checkFields(
       sameLabel(label, "标题") ||
       DEFAULT_FIELDS.some((own) => sameLabel(own.label, label))
     ) {
-      errors[at("label")] ??= `“${label}”是每个模板都有的，不用再加`;
+      errors[at("label")] ??= `“${label}”是每个类别都有的，不用再加`;
     }
     if (input.hasFormat && field.layer === "item" && sameLabel(label, FORMAT_FIELD.label)) {
       errors[at("label")] ??= `“${label}”已经由“区分实体和数字”自带了，不用再加`;
     }
 
     if (builtIn && field.layer !== "item") {
-      errors[at("layer")] = "自带的模板连着公共目录，基本信息和版本不能动，只能在藏品上加字段";
+      errors[at("layer")] = "内置的类别连着公共目录，基本信息和版本不能动，只能在藏品上加字段";
     } else if (builtIn) {
       const taken = [
         ...(Array.isArray(builtIn.item) ? [builtIn.item] : Object.values(builtIn.item)),
@@ -275,6 +274,5 @@ export function composeTemplate({
       ...onEdition.filter(isChoice).map((field) => field.key),
     ],
     suggestedTags: [...new Set([...(base?.suggestedTags ?? []), ...suggestedTags])],
-    hint: base?.hint ?? "自己建的模板，三层都能加字段",
   };
 }

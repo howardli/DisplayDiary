@@ -65,7 +65,7 @@ export function TitlePicker({
   const isLink = link.ok || link.reason === "unsupported";
   const hasEditions = template?.hasEdition !== false;
   const lookupEnabled = keyword !== "" && hasEditions && !isLink;
-  // 一边输入一边找已经录过的作品。只在一个模板里找时带上它：共用这个模板的类别，搜到的是同一批作品
+  // 一边输入一边找已经录过的作品。只在这个类别录过的东西里找时带上它的模板
   const { works, loading } = useWorkLookup(keyword, {
     template: template?.id,
     enabled: lookupEnabled,

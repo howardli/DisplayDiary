@@ -103,11 +103,11 @@ describe("字段合不合规", () => {
     }
   });
 
-  it("名称、标题、入手日期、失去日期、备注每个模板都有，自己加的字段不能叫这个名字，自建的模板也不行", () => {
+  it("名称、标题、入手日期、失去日期、备注每个类别都有，自己加的字段不能叫这个名字，自建的类别也不行", () => {
     for (const label of ["名称", "标题", "入手日期", "失去日期", "备注", " 入手日期 "]) {
       const result = checkFields(input([field({ layer: "work", label })]));
       expect(result.ok, label).toBe(false);
-      if (!result.ok) expect(result.errors["0.label"], label).toContain("每个模板都有");
+      if (!result.ok) expect(result.errors["0.label"], label).toContain("每个类别都有");
     }
     // 自带的模板上也是一样
     expect(
@@ -328,7 +328,6 @@ describe("自带字段和自己加的字段合成一个模板", () => {
     expect(def.subtitle).toEqual(BUILT_IN.book.subtitle);
     // 署名沿用自带的（书的作者）；自己往作品层加的字段不算署名
     expect(def.byline).toEqual(BUILT_IN.book.byline);
-    expect(def.hint).toBe(BUILT_IN.book.hint);
     // 重复的不重复列
     expect(def.suggestedTags).toEqual(["想读", "在读", "已读", "想买"]);
   });

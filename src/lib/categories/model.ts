@@ -1,7 +1,7 @@
 // 类别和模板之间的关系。服务器页面、浏览器组件共用，都是不查数据库的纯函数。
 //
-// 类别是录入时选的分类，存在 categories 表里；每个类别用一个模板，模板决定要填哪些字段。
-// 两样东西各自独立：几个类别可以共用一个模板，改了模板的字段，用它的类别都跟着变。
+// 类别是录入时选的分类，存在 categories 表里；每个类别有一个自己的模板，模板决定要填哪些字段。
+// 一个类别一个模板：新建类别时连模板一起建，两个名字始终一样，改了类别也就改了它的模板（见 mutations.ts）。
 // 模板本身见 src/lib/templates/。
 // 其余的东西没有类别，自由添加，记在 other 这一个下面，没有模板。
 
@@ -15,7 +15,7 @@ export const CATEGORY_NAME_MAX = 40;
 export interface CategoryInfo {
   id: string;
   name: string;
-  // 用哪个模板。自由添加没有模板
+  // 用哪个模板。一个类别一个自己的模板；自由添加没有模板
   templateId: string | null;
   hidden: boolean;
 }
@@ -35,16 +35,15 @@ export const isFreeCategory = (
 ): boolean => !category || category.id === FREE_CATEGORY_ID || category.templateId === null;
 
 /**
- * 用某个模板的类别里挑一个：没藏起来的、排在最前的那个；都藏起来了就用排在最前的那个。
- * 从添加页搜到一个作品或版本、带着它进表单时用：作品认的是模板，表单要的是类别。
- * 没有用这个模板的类别时返回 undefined。
+ * 用某个模板的那个类别。从添加页搜到一个作品或版本、带着它进表单时用：作品认的是模板，表单要的是类别。
+ * 一个类别一个模板，用它的类别最多只有一个；藏起来了也还是它（表单里正在用的那个类别，藏起来了照样显示）。
+ * 没有时返回 undefined。
  */
 export function categoryForTemplate(
   categories: readonly CategoryInfo[],
   templateId: string,
 ): CategoryInfo | undefined {
-  const using = categories.filter((category) => category.templateId === templateId);
-  return using.find((category) => !category.hidden) ?? using[0];
+  return categories.find((category) => category.templateId === templateId);
 }
 
 /** 按先后的顺序排好：自由添加永远排在最后。 */
@@ -63,9 +62,8 @@ export function sortCategories<T extends { id: string; sortOrder: number; name: 
  * 编辑时能不能把一件藏品从 from 这个类别换到 to 这个类别。
  * 能换时返回 null，不能时返回一句说明。
  *
- * 自由添加的没有作品和版本，换成什么都行。选了类别的都有作品和版本，
- * 作品是按模板记的，所以只有用同一个模板的类别之间才能互换（比如“书籍”和“画册”），
- * 换成别的会丢掉已经记好的作品和版本。
+ * 自由添加的没有作品和版本，换成什么都行。选了类别的都有作品和版本，而作品是按模板记的、一个类别一个模板，
+ * 所以记了作品和版本的不能换到别的类别：换了，已经记好的作品和版本就对不上，会丢掉。
  */
 export function categoryChangeError(
   from: CategoryInfo | undefined,
@@ -79,6 +77,5 @@ export function categoryChangeError(
   if (!from || isFreeCategory(from)) {
     return `这件藏品记着版本，不能换成“${to.name}”`;
   }
-  if (from.templateId === to.templateId) return null;
   return `这件藏品已经按“${from.name}”记了基本信息和版本，换成“${to.name}”会丢掉这些信息。`;
 }

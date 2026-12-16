@@ -1,5 +1,5 @@
-// 表单交上来的“模板上自己定的部分”的结构校验。服务器用它把关，浏览器组件不加载这个文件。
-// 结构之外的事（名字重不重复、自带的模板只能往藏品上加）在 fields.ts 的 checkFields 里。
+// 表单交上来的“类别上自己定的部分”（各层自己加的字段这些）的结构校验。服务器用它把关，浏览器组件不加载这个文件。
+// 结构之外的事（字段的名字重不重复、内置的类别只能往藏品上加）在 fields.ts 的 checkFields 里。
 
 import { z } from "zod";
 import {
@@ -39,12 +39,12 @@ const ownFieldSchema = z.object({
   format: z.enum(["physical", "digital"]).optional(),
 }) satisfies z.ZodType<OwnFieldInput>;
 
-/** 一个模板上，一个空间自己定的那部分。 */
+/** 一个类别上，一个空间自己定的那部分。新建类别和改它的字段都交这个形状。 */
 export const templateFieldsSchema = z.object({
   hasFormat: z.boolean(),
   fields: z
     .array(ownFieldSchema)
-    .max(OWN_FIELDS_MAX, { error: `一个模板最多加 ${OWN_FIELDS_MAX} 个字段` }),
+    .max(OWN_FIELDS_MAX, { error: `一个类别最多加 ${OWN_FIELDS_MAX} 个字段` }),
   suggestedTags: z
     .array(
       z

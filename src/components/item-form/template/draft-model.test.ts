@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildTemplateInput,
   errorsAt,
   layersOf,
   moveDraftField,
   neighborOf,
+  newRowId,
   removedFieldCount,
   type DraftRow,
 } from "./draft-model";
@@ -48,7 +49,6 @@ describe("模板草稿纯计算（draft-model）", () => {
 
   it("提交前过滤掉全空的新增行并剥离 uid", () => {
     const input = buildTemplateInput({
-      template: undefined,
       builtIn: undefined,
       name: "手办",
       hasFormat: false,
@@ -61,5 +61,22 @@ describe("模板草稿纯计算（draft-model）", () => {
     expect(input.fields).toHaveLength(1);
     expect(input.fields[0]).not.toHaveProperty("uid");
     expect(input.fields[0].label).toBe("比例");
+  });
+});
+
+describe("新加的行在界面上用的编号", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("是 32 位的十六进制，两次造出来的不一样", () => {
+    const first = newRowId();
+    expect(first).toMatch(/^[0-9a-f]{32}$/);
+    expect(newRowId()).not.toBe(first);
+  });
+
+  it("不靠 crypto.randomUUID：用局域网的地址打开页面时它不存在，照样要造得出来", () => {
+    // 照那种页面上的样子：crypto 上只有 getRandomValues
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    expect(crypto.randomUUID).toBeUndefined();
+    expect(() => newRowId()).not.toThrow();
   });
 });

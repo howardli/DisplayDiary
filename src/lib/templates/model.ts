@@ -40,6 +40,18 @@ export function templateOf(template: TemplateInfo | undefined | null): TemplateD
   return def;
 }
 
+/**
+ * 把一个模板放进清单：已经在里面的换成它，不在的加进去，先后照 sortTemplates。
+ * 新建类别、改了字段、类别改名之后，浏览器里留的那份清单跟着变，用的都是它。
+ */
+export function withTemplate<T extends TemplateInfo>(list: readonly T[], template: T): T[] {
+  return sortTemplates(
+    list.some((item) => item.id === template.id)
+      ? list.map((item) => (item.id === template.id ? template : item))
+      : [...list, template],
+  );
+}
+
 /** 按先后排好：自带的三个按书、唱片、游戏的顺序在前，自己建的按名字排在后面。 */
 export function sortTemplates<T extends { id: string; name: string; builtIn: boolean }>(
   list: readonly T[],

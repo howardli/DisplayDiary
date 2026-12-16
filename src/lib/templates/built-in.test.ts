@@ -41,10 +41,9 @@ describe("自带的模板", () => {
     expect(BUILT_IN_LIST.map((template) => template.label)).toEqual(["书籍", "唱片", "游戏"]);
   });
 
-  it("每个都有名字、说明、常用标签，而且区分实体和数字", () => {
+  it("每个都有名字、常用标签，而且区分实体和数字", () => {
     for (const template of BUILT_IN_LIST) {
       expect(template.label.length, template.id).toBeGreaterThan(0);
-      expect(template.hint.length, template.id).toBeGreaterThan(0);
       expect(template.suggestedTags.length, template.id).toBeGreaterThan(0);
       expect(template.hasFormat, template.id).toBe(true);
       expect(template.hasEdition, template.id).toBe(true);

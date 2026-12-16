@@ -23,35 +23,30 @@ test.describe.configure({ mode: "serial" });
 const detailsBox = (page: Page) =>
   page.getByText("更多信息", { exact: true }).locator("xpath=ancestor::details[1]");
 
-/** 打开“管理类别和模板”，里面分两段：类别和模板。 */
+/** 打开“管理类别”：一个类别一行。 */
 async function openManage(page: Page) {
   await openForm(page);
-  await page.getByRole("button", { name: "管理类别和模板" }).click();
+  await page.getByRole("button", { name: "管理类别" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "管理类别和模板" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "管理类别" })).toBeVisible();
   return dialog;
 }
 
-/** 管理里模板的那一行。自带的和自建的都在，按名字开头找。 */
-const templateRow = (page: Page, name: string) =>
-  page
-    .getByRole("dialog")
-    .getByRole("listitem")
-    // 有“字段”按钮的是模板的行，类别的那一段没有
-    .filter({ has: page.getByRole("button", { name: "字段" }) })
-    .filter({ hasText: new RegExp(`^${name}`) });
+/** 管理里某个类别的那一行，按名字开头找。 */
+const categoryRow = (page: Page, name: string) =>
+  page.getByRole("dialog").getByRole("listitem").filter({ hasText: new RegExp(`^${name}`) });
 
-/** 打开某个模板的字段弹窗：从管理里点它那一行的“字段”。 */
-async function openTemplateFields(page: Page, name: string) {
+/** 打开某个类别的字段：从管理里点它那一行的“字段”。 */
+async function openFields(page: Page, name: string) {
   await openManage(page);
-  await templateRow(page, name).getByRole("button", { name: "字段" }).click();
+  await categoryRow(page, name).getByRole("button", { name: "字段" }).click();
   const editor = page.getByRole("dialog");
   await expect(editor.getByRole("heading", { name: `${name}的字段` })).toBeVisible();
   return editor;
 }
 
-/** 模板弹窗里的第几组：自建的模板是 0 基本信息、1 版本、2 藏品；自带的只有藏品一组。 */
-const layerOf = (editor: Locator, index: number) => editor.locator("form > section").nth(index);
+/** 字段表单里的第几组：自己建的类别是 0 基本信息、1 版本、2 藏品；内置的只有藏品一组。 */
+const layerOf = (editor: Locator, index: number) => editor.locator("form section").nth(index);
 
 /**
  * 在某一组里加一个字段。choices 是单选、多选的候选项。
@@ -76,10 +71,7 @@ async function addField(
   }
 }
 
-/**
- * 保存模板的字段，等到这个弹窗关掉。
- * 存好之后会回到原来打开它的那个弹窗（新建类别，或者管理），所以看的是“保存”这个按钮没了。
- */
+/** 保存类别的字段，等到这个弹窗关掉。存好之后回到管理，所以看的是“保存”这个按钮没了。 */
 async function saveFields(editor: Locator) {
   await editor.getByRole("button", { name: "保存", exact: true }).click();
   await expect(
@@ -87,37 +79,36 @@ async function saveFields(editor: Locator) {
   ).toHaveCount(0);
 }
 
-/** 新建一个自建的模板，再建一个用它的类别，建好之后类别就选上了。 */
-async function createOwnTemplate(page: Page, name: string) {
+/** 打开“新建类别”的表单，名字先填上，字段还没加。 */
+async function startCategory(page: Page, name: string) {
   await openForm(page);
   await page.getByRole("button", { name: "新建类别" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "新建一个模板" }).click();
   const editor = page.getByRole("dialog");
-  await expect(editor.getByRole("heading", { name: "新建模板" })).toBeVisible();
+  await expect(editor.getByRole("heading", { name: "新建类别" })).toBeVisible();
+  // 没有名字时建不了。名称、入手日期、失去日期、备注每个类别都有，新建的也有
+  await expect(editor.getByRole("button", { name: "新建", exact: true })).toBeDisabled();
   await editor.getByLabel("名字").fill(name);
-  // 名称、入手日期、失去日期、备注每个模板都有，刚建的也有
   await expect(editor.getByText("名称、入手日期、失去日期、备注", { exact: true })).toBeVisible();
   return editor;
 }
 
-test("自建的模板三层都能加字段；版本层空着时录入不出“版本”这一步", async ({ page }) => {
+/** 点“新建”，等到表单关掉，新建的类别选上了。 */
+async function finishCategory(page: Page, editor: Locator, name: string) {
+  await editor.getByRole("button", { name: "新建", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+}
+
+test("自己建的类别三层都能加字段；版本层空着时录入不出“版本”这一步", async ({ page }) => {
   const name = `手办 ${run}`;
   const work = `雷姆 ${run}`;
 
-  const editor = await createOwnTemplate(page, name);
+  const editor = await startCategory(page, name);
   await addField(editor, 0, "角色", "文本", { required: true });
   await addField(editor, 0, "厂商", "单选", { choices: ["Good Smile", "ALTER"] });
   // 版本层不加字段
   await addField(editor, 2, "开盒了吗", "是否");
-  await saveFields(editor);
-
-  // 存好之后回到新建类别，刚建的模板已经替人选上了
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("模板").locator("option:checked")).toHaveText(`${name}（自建）`);
-  await dialog.getByLabel("名字").fill(name);
-  await dialog.getByRole("button", { name: "新建", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+  await finishCategory(page, editor, name);
 
   // 作品和藏品都有自己加的字段。必填的（角色）在明面上，选填的收在“更多信息”里；
   // 版本层是空的，所以“更多信息”里没有“版本”这一组（顶上那一组叫“版本”，只是用它认出录的是哪一个）
@@ -182,17 +173,39 @@ test("自建的模板三层都能加字段；版本层空着时录入不出“�
   await expect(page.getByRole("link", { name: work })).toHaveCount(0);
 });
 
-test("版本层空着的模板后来加了字段，就能在同一个作品下分版本", async ({ page }) => {
+test("新建类别时开了“区分实体和数字”：建好以后录的东西默认是实体，藏品层的字段能只给一种形态用", async ({
+  page,
+}) => {
+  const name = `游戏机 ${run}`;
+  const editor = await startCategory(page, name);
+  await editor.getByRole("switch").click();
+  await addField(editor, 2, "激活码", "文本");
+  await layerOf(editor, 2).getByLabel("用于哪种形态").selectOption("digital");
+  await finishCategory(page, editor, name);
+
+  // 形态记在藏品层，默认是实体（类别是刚建的，它的模板还没进表单手里的清单，也要认得出它区分形态）；
+  // 只有数字才填的“激活码”在实体下不出
+  await page.getByLabel("标题").fill(`某台游戏机 ${run}`);
+  await openDetails(page);
+  const shape = page.getByRole("radiogroup", { name: "形态" });
+  await expect(shape.getByRole("radio", { name: "实体" })).toBeChecked();
+  await expect(page.getByLabel("激活码")).toHaveCount(0);
+  await shape.getByRole("radio", { name: "数字" }).click();
+  await page.getByLabel("激活码").fill("XXXX-9999");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+
+  await expect(page).toHaveURL(ITEM_URL);
+  await expect(fact(page, "数字")).toBeVisible();
+  await expect(fact(page, "XXXX-9999")).toBeVisible();
+});
+
+test("版本层空着的类别后来加了字段，就能在同一个作品下分版本", async ({ page }) => {
   const name = `球鞋 ${run}`;
   const work = `Air Force 1 ${run}`;
 
-  const creating = await createOwnTemplate(page, name);
+  const creating = await startCategory(page, name);
   await addField(creating, 0, "品牌", "文本");
-  await saveFields(creating);
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("名字").fill(name);
-  await dialog.getByRole("button", { name: "新建", exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await finishCategory(page, creating, name);
 
   await page.getByLabel("标题").fill(work);
   await openDetails(page);
@@ -202,7 +215,7 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   const first = new URL(page.url()).pathname;
 
   // 给版本层加一个“配色”
-  const editor = await openTemplateFields(page, name);
+  const editor = await openFields(page, name);
   await addField(editor, 1, "配色", "单选", { choices: ["黑白", "纯白"] });
   await saveFields(editor);
 
@@ -232,18 +245,16 @@ test("版本层空着的模板后来加了字段，就能在同一个作品下�
   await expect(cards.filter({ hasText: "纯白" })).toHaveCount(1);
 });
 
-test("自建模板里的日期字段也从面板上选：可以只选到年或者年月，回头换年份留得住的留着", async ({ page }) => {
+test("自己建的类别里的日期字段也从面板上选：可以只选到年或者年月，回头换年份留得住的留着", async ({
+  page,
+}) => {
   const name = `影碟 ${run}`;
-  const creating = await createOwnTemplate(page, name);
+  const creating = await startCategory(page, name);
   await addField(creating, 1, "发行日期", "日期");
-  await saveFields(creating);
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("名字").fill(name);
-  await dialog.getByRole("button", { name: "新建", exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await finishCategory(page, creating, name);
 
   await page.getByLabel("标题").fill(`某部电影 ${run}`);
-  // 模板里的日期字段收在“更多信息”里，一样从面板上选。只选到年月
+  // 类别里的日期字段收在“更多信息”里，一样从面板上选。只选到年月
   await openDetails(page);
   const released = page.getByLabel("发行日期", { exact: true });
   await expect(released).toHaveText("选择日期");
@@ -285,13 +296,9 @@ test("自建模板里的日期字段也从面板上选：可以只选到年或�
 
 test("“更多信息”里写得不对时它自己摊开；收起来之后，入口上写着", async ({ page }) => {
   const name = `模型 ${run}`;
-  const creating = await createOwnTemplate(page, name);
+  const creating = await startCategory(page, name);
   await addField(creating, 1, "发行年份", "数字");
-  await saveFields(creating);
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("名字").fill(name);
-  await dialog.getByRole("button", { name: "新建", exact: true }).click();
-  await expect(dialog).toBeHidden();
+  await finishCategory(page, creating, name);
 
   await page.getByLabel("标题").fill(`某套模型 ${run}`);
   await openDetails(page);
@@ -319,8 +326,8 @@ test("“更多信息”里写得不对时它自己摊开；收起来之后，�
   await expect(fact(page, "2023")).toBeVisible();
 });
 
-test("自带的模板只能往藏品上加字段，加了之后用它的类别都能填", async ({ page }) => {
-  const editor = await openTemplateFields(page, "书籍");
+test("内置的类别只能往藏品上加字段，自带的字段不能动", async ({ page }) => {
+  const editor = await openFields(page, "书籍");
 
   // 自带的字段折在一起只给人看，能加字段的只有藏品一组
   await expect(editor.getByRole("button", { name: "加一个字段" })).toHaveCount(1);
@@ -338,84 +345,59 @@ test("自带的模板只能往藏品上加字段，加了之后用它的类别�
   await addField(editor, 0, "入手日期", "文本");
   await addField(editor, 0, "备注", "文本");
   await editor.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(editor.getByText("“入手日期”是每个模板都有的，不用再加")).toBeVisible();
-  await expect(editor.getByText("“备注”是每个模板都有的，不用再加")).toBeVisible();
+  await expect(editor.getByText("“入手日期”是每个类别都有的，不用再加")).toBeVisible();
+  await expect(editor.getByText("“备注”是每个类别都有的，不用再加")).toBeVisible();
   const remove = layerOf(editor, 0).getByRole("button", { name: "删掉这个字段" });
   await remove.first().click();
   await remove.first().click();
 
   await addField(editor, 0, "书衣状态", "单选", { choices: ["完好", "磨损"] });
-  // 自带的模板在藏品层已经没有字段了：想要一个能筛的“成色”，自己加一个就是
+  // 内置的类别在藏品层已经没有字段了：想要一个能筛的“成色”，自己加一个就是
   await addField(editor, 0, "成色", "文本");
   await saveFields(editor);
 
-  // 内置的“书籍”类别里有这两个字段。它们是选填的，收在“更多信息”里
+  // “书籍”里有这两个字段。它们是选填的，收在“更多信息”里
   await openForm(page, "category=book");
   await expect(page.getByLabel("书衣状态")).toBeHidden();
   await openDetails(page);
   await expect(page.getByLabel("书衣状态")).toBeVisible();
   await expect(page.getByLabel("成色", { exact: true })).toBeVisible();
 
-  // 自己新建的、也用书籍模板的类别里也有
-  await openForm(page);
-  await page.getByRole("button", { name: "新建类别" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("名字").fill(`画册 ${run}`);
-  await dialog.getByLabel("模板").selectOption({ label: "书籍" });
-  await expect(dialog.getByText("作者、出版社、出版年、ISBN。能搜到目录里的书")).toBeVisible();
-  await dialog.getByRole("button", { name: "新建", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await openDetails(page);
-  await expect(page.getByLabel("书衣状态")).toBeVisible();
-
   // 存过的字段类型不能改
-  const again = await openTemplateFields(page, "书籍");
+  const again = await openFields(page, "书籍");
   await expect(layerOf(again, 0).getByLabel("字段的类型").last()).toBeDisabled();
 });
 
-test("模板的名字不能重复；自带的不能删，自建的还有类别在用时不能删", async ({ page }) => {
+test("类别的名字就是它字段的名字：改名跟着改；类别删掉以后字段跟着没了，同一个名字还能再建", async ({
+  page,
+}) => {
   const name = `电影 ${run}`;
-  const dialog = await openManage(page);
+  const renamed = `动画片 ${run}`;
+  const editor = await startCategory(page, name);
+  await addField(editor, 0, "导演", "文本");
+  await finishCategory(page, editor, name);
 
-  // 自带的三个排在前面，标着“自带”，没有删除
-  await expect(templateRow(page, "书籍")).toContainText("自带");
-  await expect(dialog.getByRole("button", { name: "删除模板“书籍”" })).toHaveCount(0);
-
-  await dialog.getByRole("button", { name: "新建模板" }).click();
-  const editor = page.getByRole("dialog");
-  await editor.getByLabel("名字").fill("书籍");
-  await editor.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(editor.getByText("已经有一个叫这个名字的模板了")).toBeVisible();
-  await editor.getByLabel("名字").fill(name);
-  await saveFields(editor);
-
-  // 存好之后回到管理，新建的排在自带的后面
-  await expect(templateRow(page, name)).toContainText("自建");
-
-  // 建一个用它的类别
-  await page.getByRole("dialog").getByRole("button", { name: "完成" }).click();
-  await page.getByRole("button", { name: "新建类别" }).click();
-  const creating = page.getByRole("dialog");
-  await creating.getByLabel("名字").fill(`蓝光 ${run}`);
-  await creating.getByLabel("模板").selectOption({ label: `${name}（自建）` });
-  // 还没有字段的模板会提醒一句
-  await expect(
-    creating.getByText("这个模板还没有字段，录的时候只有名字、两个日期和照片。"),
-  ).toBeVisible();
-  await creating.getByRole("button", { name: "新建", exact: true }).click();
-  await expect(creating).toBeHidden();
-
-  // 有类别在用的模板删不掉
+  // 管理里改了类别的名字：它的字段弹窗跟着换了名字，加过的字段还在
   const manage = await openManage(page);
-  await manage.getByRole("button", { name: `删除模板“${name}”` }).click();
-  await manage.getByRole("button", { name: "确认删除" }).click();
-  await expect(manage.getByText(`还有类别在用“${name}”这个模板，先把那些类别删掉`)).toBeVisible();
+  await manage.getByRole("button", { name: `给“${name}”改名` }).click();
+  await manage.getByLabel("新的名字").fill(renamed);
+  await manage.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(manage.getByText(renamed, { exact: true })).toBeVisible();
+  await manage.getByRole("button", { name: "完成" }).click();
+  const fields = await openFields(page, renamed);
+  await expect(layerOf(fields, 0).getByLabel("字段的名称")).toHaveValue("导演");
+  await fields.getByRole("button", { name: "取消" }).click();
 
-  // 类别删掉之后就能删了
-  await manage.getByRole("button", { name: `删除“蓝光 ${run}”` }).click();
-  await manage.getByRole("button", { name: "确认删除" }).click();
-  await expect(manage.getByText(`蓝光 ${run}`, { exact: true })).toHaveCount(0);
-  await manage.getByRole("button", { name: `删除模板“${name}”` }).click();
-  await manage.getByRole("button", { name: "确认删除" }).click();
-  await expect(manage.getByText(name, { exact: true })).toHaveCount(0);
+  // 删掉这个类别（里面还没有藏品），清单里就没有它了
+  const again = await openManage(page);
+  await again.getByRole("button", { name: `删除“${renamed}”` }).click();
+  await again.getByRole("button", { name: "确认删除" }).click();
+  await expect(again.getByText(renamed, { exact: true })).toHaveCount(0);
+  await again.getByRole("button", { name: "完成" }).click();
+  await expect(page.getByRole("radio", { name: renamed })).toHaveCount(0);
+
+  // 同一个名字还能再建：新的是一张白纸，没有上一次加的字段
+  const fresh = await startCategory(page, name);
+  await expect(fresh.getByLabel("字段的名称")).toHaveCount(0);
+  await finishCategory(page, fresh, name);
 });

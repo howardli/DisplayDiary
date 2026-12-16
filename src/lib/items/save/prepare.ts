@@ -53,7 +53,7 @@ async function loadCurrentItem(
     editionOwned: row.edition?.ownerSpaceId === spaceId,
     areaId: row.item.areaId,
   };
-  // 换类别有限制：记了作品和版本的标品只能换成字段相同的类别
+  // 换类别有限制：记了作品和版本的不能再换到别的类别（一个类别一个模板，换了就对不上）
   const changeError = categoryChangeError(
     current.category ?? undefined,
     target,
@@ -139,7 +139,7 @@ export async function prepare(spaceId: string, payload: ItemPayload): Promise<Pr
   const templates = new TemplateSet(await listTemplates(spaceId));
   // 自由添加没有模板，按 FREE_TEMPLATE 来记，这样下面读取字段的代码只有一套
   const info = templates.forCategory(target);
-  if (target.templateId && !info) return refuse("这个类别用的模板已经不在了，请换一个类别");
+  if (target.templateId && !info) return refuse("这个类别用不了了，请换一个类别");
   const template = templateOf(info) ?? FREE_TEMPLATE;
 
   // 标签没传表示不改

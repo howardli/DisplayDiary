@@ -6,22 +6,22 @@ import { isFreeCategory, type CategoryInfo } from "@/lib/categories/model";
 import type { TemplateInfo } from "@/lib/templates/model";
 import { ChipRadioGroup, type ChipRadioOption } from "@/components/item-form/form-bits";
 import { mutedLinkClass } from "@/components/shared/link-classes";
-import { ManageDialog, NewCategoryDialog } from "./category-dialogs";
+import { ManageDialog } from "./category-dialogs";
 import { TemplateDialog } from "@/components/item-form/template/template-dialog";
 import { useCategoryDialogs } from "./use-category-dialogs";
 
 interface CategoryPickerProps {
   // 这个空间能用的类别，藏起来的也在里面
   categories: CategoryInfo[];
-  // 这个空间能用的模板，连同自己加的字段
+  // 这些类别各自的模板，连同它们的字段
   templates: TemplateInfo[];
   // 清单变了之后告诉外面，比如新建了一个、改了名
   onCategoriesChange: (next: CategoryInfo[]) => void;
   onTemplatesChange: (next: TemplateInfo[]) => void;
   // 选中的类别编号。null 表示自由添加
   value: string | null;
-  // 选了哪个类别。刚新建的那个还没进清单，所以把类别本身交出去，外面就知道它用什么模板
-  onChange: (category: CategoryInfo | null) => void;
+  // 选了哪个类别。刚新建的那个用的模板还没进清单，所以连同它的模板一起交出去
+  onChange: (category: CategoryInfo | null, template?: TemplateInfo) => void;
   // 编辑时有的类别不能换：返回一句说明，能换时返回 null。不传表示都能换
   blocked?: (category: CategoryInfo) => string | null;
   // 类别下面一行小字，说清现在这条路怎么走。不给就不出：编辑一件挂着作品和版本的，类别那几格是灰的，没什么好交代的
@@ -29,8 +29,8 @@ interface CategoryPickerProps {
 }
 
 /**
- * 选类别。类别是录入时选的分类，每个类别用一个模板，模板决定要填哪些字段；都不选就是自由添加。
- * 新建类别、管理类别和模板也在这里：新建类别时挑一个模板，没有合适的就现建一个。
+ * 选类别。类别是录入时选的分类，每个类别有自己的模板，模板决定要填哪些字段；都不选就是自由添加。
+ * 新建类别、管理类别也在这里：新建类别和改它的字段是同一张表单，一个类别一个模板，不用另外挑模板。
  */
 export function CategoryPicker({
   categories,
@@ -43,14 +43,13 @@ export function CategoryPicker({
   hint,
 }: CategoryPickerProps) {
   const {
-    dialog,
-    setDialog,
+    managing,
+    setManaging,
     editing,
-    freshTemplate,
-    setFreshTemplate,
+    newCategory,
     editTemplate,
-    closeTemplate,
-    savedTemplate,
+    closeFields,
+    savedFields,
   } = useCategoryDialogs({ templates, onTemplatesChange });
 
   // 藏起来的不显示，正在用的那个除外。自由添加排在最后，也是一格：点它就是“不为难，起个名字就行”
@@ -97,7 +96,7 @@ export function CategoryPicker({
         />
         <button
           type="button"
-          onClick={() => setDialog("new")}
+          onClick={newCategory}
           className="inline-flex h-9 items-center gap-1 rounded-full border border-dashed border-border px-3.5 text-[13px] text-muted-foreground outline-none transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-10"
         >
           <PlusIcon className="size-4" />
@@ -110,50 +109,40 @@ export function CategoryPicker({
         {hint}
         <button
           type="button"
-          onClick={() => setDialog("manage")}
+          onClick={() => setManaging(true)}
           className={cn(mutedLinkClass, "whitespace-nowrap")}
         >
-          管理类别和模板
+          管理类别
         </button>
       </p>
 
-      {dialog === "new" && (
-        <NewCategoryDialog
-          templates={templates}
-          preferred={freshTemplate}
-          onClose={() => {
-            setDialog(null);
-            setFreshTemplate(null);
-          }}
-          onCreate={(category) => {
-            setDialog(null);
-            setFreshTemplate(null);
-            onCategoriesChange([...categories, category]);
-            onChange(category);
-          }}
-          onEditTemplate={(target) => editTemplate(target, "new")}
-        />
-      )}
-      {dialog === "manage" && (
+      {managing && (
         <ManageDialog
           // 自由添加没有模板，也不归这里管；回调里把它拼回清单，免得管理完类别后“自由添加”消失
           categories={categories.filter((item) => !isFreeCategory(item))}
           templates={templates}
-          onClose={() => setDialog(null)}
+          onClose={() => setManaging(false)}
           onCategoriesChange={(managed) =>
             onCategoriesChange(free ? [...managed, free] : managed)
           }
           onTemplatesChange={onTemplatesChange}
-          onEditTemplate={(target) => editTemplate(target, "manage")}
+          onEditTemplate={editTemplate}
         />
       )}
       {editing && (
         <TemplateDialog
-          // 换一个模板就重新挂载，表单从头来
+          // 换一个类别就重新挂载，表单从头来
           key={editing === "new" ? "new" : editing.id}
           template={editing === "new" ? undefined : editing}
-          onClose={closeTemplate}
-          onSaved={savedTemplate}
+          onClose={closeFields}
+          onSaved={(saved) => {
+            // 刚新建的类别进清单。能换的就选上它；编辑一件记着作品和版本的换不了类别，只进清单，那一格和别的格一样灰着
+            if (saved.category) {
+              onCategoriesChange([...categories, saved.category]);
+              if (!blocked?.(saved.category)) onChange(saved.category, saved.template);
+            }
+            savedFields(saved);
+          }}
         />
       )}
     </div>

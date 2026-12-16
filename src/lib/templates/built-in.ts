@@ -22,7 +22,6 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
   game: {
     id: "game",
     label: "游戏",
-    hint: "平台、版本名、地区。能搜到目录里的游戏",
     hasFormat: true,
     hasEdition: true,
     suggestedTags: ["想玩", "在玩", "已通关"],
@@ -77,7 +76,6 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
   music: {
     id: "music",
     label: "唱片",
-    hint: "艺术家、专辑类型、流派、媒体格式、厂牌。能搜到目录里的唱片",
     hasFormat: true,
     hasEdition: true,
     suggestedTags: ["想听", "常听"],
@@ -145,7 +143,6 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
   book: {
     id: "book",
     label: "书籍",
-    hint: "作者、出版社、出版年、ISBN。能搜到目录里的书",
     hasFormat: true,
     hasEdition: true,
     suggestedTags: ["想读", "在读", "已读"],
@@ -225,7 +222,6 @@ export function builtInTemplate(id: string | undefined | null): TemplateDef | un
 export const FREE_TEMPLATE: TemplateDef = {
   id: "",
   label: "其他",
-  hint: "",
   hasFormat: false,
   hasEdition: false,
   work: [],
