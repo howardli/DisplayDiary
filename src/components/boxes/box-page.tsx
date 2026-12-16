@@ -212,9 +212,12 @@ function BoxHeading({
   const isBox = id !== null;
   return (
     <div className={headingRowClass}>
-      {/* 手机上标题占满剩下的宽度，录入和“整理”跟它同一行，像 App 导航栏右边的那两颗按钮（盒子名太长时截断） */}
+      {/*
+        手机上标题占满剩下的宽度，录入和“整理”跟它同一行，像 App 导航栏右边的那两颗按钮，盒子名太长时截断。
+        min-w-0 不能少：不写的话标题那一块最窄也缩到名字的全宽（min-width 是 auto），名字一宽，两颗按钮就被挤到下一行去
+      */}
       <PageHeading
-        className="max-sm:flex-1"
+        className="max-sm:min-w-0 max-sm:flex-1"
         title={name}
         backHref={backHref}
         breadcrumb={ancestors.length > 0 ? <BoxBreadcrumb ancestors={ancestors} /> : undefined}
