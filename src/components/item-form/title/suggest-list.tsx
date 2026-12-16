@@ -1,7 +1,8 @@
 "use client";
 
 // 标题输入框下面的联想列表（见 title-picker.tsx）：“从豆瓣收录”那一行、正在找、找到的作品、去豆瓣找、新建。
-import type { RefObject } from "react";
+// 哪几块该出在 suggest-model.ts 里算；这里是样子。
+import { useEffect, useState, type RefObject } from "react";
 import { ExternalLinkIcon, Link2Icon, Loader2Icon, PlusIcon } from "lucide-react";
 import { cn } from "cn";
 import { doubanSearchUrl, onDouban, type DoubanLinkParse } from "@/lib/catalog/douban/link";
@@ -9,8 +10,46 @@ import type { EditionLookup, WorkLookup } from "@/lib/items/types";
 import type { TemplateDef } from "@/lib/templates/definition";
 import { popupListClass } from "@/components/item-form/form-bits";
 import { LinkImportRow } from "./link-import-row";
+import { WAIT_LONG, suggestPartsOf } from "./suggest-model";
 import { WorkRow, newRowClass } from "./suggest-rows";
 import type { LinkProgress } from "./use-link-import";
+
+// 结果再多也只占这么高，里面自己滚；底下不留 padding，贴在底边的那一栏下面不会露出别的行
+const listClass = cn(popupListClass, "w-full max-h-80 overflow-y-auto pb-0 sm:max-h-96");
+
+/**
+ * 这一回等结果算不算久。挂上来开始计时，超过 WAIT_LONG 才是 true；
+ * 每换一个关键词重新挂一个（用的地方带着 key），结果一到就卸掉
+ */
+function useWaitingLong(): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), WAIT_LONG);
+    return () => clearTimeout(timer);
+  }, []);
+  return slow;
+}
+
+const loadingItem = (
+  <li className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
+    <Loader2Icon className="size-4 animate-spin" />
+    正在找…
+  </li>
+);
+
+/** 列表里别的行已经有了：“正在找…”等得久才加在最上面 */
+function LoadingRow() {
+  return useWaitingLong() ? loadingItem : null;
+}
+
+/** 别的什么都没有、只是在等：等得久才弹出整个列表，免得一打字就先闪出一个空盒子 */
+function LoadingList() {
+  return useWaitingLong() ? (
+    <ul role="listbox" aria-label="已经录过的" className={listClass}>
+      {loadingItem}
+    </ul>
+  ) : null;
+}
 
 /** 目录里没找到想要的条目时指的一条路：去豆瓣找（新标签页），找到后把条目页的地址贴回来就能收录（见 LinkImportRow）。 */
 function DoubanSearchRow({
@@ -56,6 +95,7 @@ function FooterRows({
   keyword,
   templateId,
   showDouban,
+  results,
   sameName,
   nothingFound,
   inputRef,
@@ -66,6 +106,8 @@ function FooterRows({
   keyword: string;
   templateId: string | undefined;
   showDouban: boolean;
+  // 上面有没有列出来的作品：有才和它们隔一道线
+  results: boolean;
   // 结果里同名的那个作品（只差写法的算同名）
   sameName: WorkLookup | undefined;
   nothingFound: boolean;
@@ -87,7 +129,7 @@ function FooterRows({
     // 外层两层只是排版，读屏软件只听得到里面的项
     <li
       role="none"
-      className={cn("sticky bottom-0 bg-popover", !nothingFound && "border-t border-border")}
+      className={cn("sticky bottom-0 bg-popover", results && "border-t border-border")}
     >
       <ul role="none">
         {showDouban && (
@@ -150,7 +192,7 @@ function FooterRows({
   );
 }
 
-/** 联想列表。哪一行出、什么时候出，由 TitlePicker 算好了交进来。 */
+/** 联想列表。哪几块该出在 suggest-model.ts 里算；等新结果时留着上一次的结果，是 TitlePicker 交进来的（见 title-picker.tsx）。 */
 export function SuggestionList({
   template,
   keyword,
@@ -190,15 +232,23 @@ export function SuggestionList({
   onCreateNew?: (keyword: string) => void;
   collapse: () => void;
 }) {
+  const parts = suggestPartsOf({
+    link: link.ok ? "ok" : isLink ? "unsupported" : null,
+    loading,
+    rows: works.length,
+    template,
+    hasEditions,
+  });
   const showDouban = !template || onDouban(template.id);
+  // 一块都没有：要么只是在等结果（等得久才弹出一行“正在找…”），要么真的没有（见 suggest-model.ts）
+  if (!parts.shown) return loading && !isLink ? <LoadingList key={keyword} /> : null;
+  // 等新结果时留着的是上一次的结果（见 title-picker.tsx）：淡淡地显示；有没有同名的要等新结果才知道
+  const stale = loading && works.length > 0;
+
   return (
     // 列表里的按钮用 onMouseDown 响应，这样在输入框失焦之前就已经处理完了。
     // 底下不留 padding：底栏（去豆瓣找、新建）贴着列表底边，下面不会露出别的行
-    <ul
-      role="listbox"
-      aria-label="已经录过的"
-      className={cn(popupListClass, "w-full max-h-80 overflow-y-auto pb-0 sm:max-h-96")}
-    >
+    <ul role="listbox" aria-label="已经录过的" className={listClass}>
       {link.ok && (
         <LinkImportRow link={link.link} state={linkState} onStart={onStartImport} />
       )}
@@ -209,30 +259,26 @@ export function SuggestionList({
         </li>
       ) : null}
 
-      {!isLink && loading && (
-        <li className="flex items-center gap-2 px-2 py-2 text-muted-foreground">
-          <Loader2Icon className="size-4 animate-spin" />
-          正在找…
-        </li>
-      )}
+      {!isLink && loading && <LoadingRow key={keyword} />}
       {!isLink &&
-        !loading &&
         works.map((work) => (
           <WorkRow
             key={work.workId}
             work={work}
             kind={template ? null : work.templateName}
+            dimmed={stale}
             onPickEdition={onPickEdition}
             onPickWork={onPickWork}
           />
         ))}
 
-      {!isLink && !loading && hasEditions && (
+      {!isLink && parts.footer && (
         <FooterRows
           keyword={keyword}
           templateId={template?.id}
           showDouban={showDouban}
-          sameName={sameName}
+          results={works.length > 0}
+          sameName={stale ? undefined : sameName}
           nothingFound={nothingFound}
           inputRef={inputRef}
           onPickWork={onPickWork}

@@ -46,7 +46,11 @@ export function FieldRow({
 }: FieldRowProps) {
   const labelError = error?.label;
   return (
-    <div className="flex flex-col gap-2 rounded-2xl border border-border p-3">
+    // 没填好时记上一笔：交上去以后表单要把第一处没填好的滚到看得见的地方（见 template-dialog.tsx）
+    <div
+      data-invalid={Boolean(error) || undefined}
+      className="flex flex-col gap-2 rounded-2xl border border-border p-3"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="字段的名称"

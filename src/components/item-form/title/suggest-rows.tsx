@@ -31,14 +31,17 @@ export const newRowClass =
  * 已经录过的作品占一行，同一样东西只占一行。只有一个版本的，点一下就选用它；
  * 有好几个版本的，进了表单再挑是哪一个（见 onPickWork）。
  * 按 ISBN 打中的那一行，点的就是对上的那一版，不用再挑（见 WorkLookup 的 isbnEdition）。
+ * dimmed：等新结果时留着的是上一次的结果，淡淡地显示，看得出它们马上要换
  */
 export function WorkRow({
   work,
   kind,
+  dimmed = false,
   onPickEdition,
   onPickWork,
 }: {
   work: WorkLookup;
+  dimmed?: boolean;
   // 跨着所有模板找的时候，每行后面标明是哪一类。只在一个模板里找时不用标
   kind: string | null;
   onPickEdition: (edition: EditionLookup) => void;
@@ -59,7 +62,7 @@ export function WorkRow({
   if (edition) {
     // 只有一个版本：这一行就是它，点一下直接选用
     return (
-      <li role="option" aria-selected={false}>
+      <li role="option" aria-selected={false} className={dimmed ? "opacity-60" : undefined}>
         <button
           type="button"
           onMouseDown={(event) => {
@@ -90,7 +93,7 @@ export function WorkRow({
 
   // 有好几个版本：进了表单再挑是哪一个
   return (
-    <li role="option" aria-selected={false}>
+    <li role="option" aria-selected={false} className={dimmed ? "opacity-60" : undefined}>
       <button
         type="button"
         onMouseDown={(event) => {

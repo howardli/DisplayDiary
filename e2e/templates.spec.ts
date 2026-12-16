@@ -112,7 +112,11 @@ test("自己建的类别三层都能加字段；版本层空着时录入不出�
 
   // 作品和藏品都有自己加的字段。必填的（角色）在明面上，选填的收在“更多信息”里；
   // 版本层是空的，所以“更多信息”里没有“版本”这一组（顶上那一组叫“版本”，只是用它认出录的是哪一个）
+  // 还没有录过这个名字的：自己建的类别字段已经在下面，不用点“新建”，联想列表不弹（查过了、确实没有才不弹）
+  const looked = page.waitForResponse((response) => response.url().includes("/api/lookup"));
   await page.getByLabel("标题").fill(work);
+  await looked;
+  await expect(page.getByRole("listbox", { name: "已经录过的" })).toHaveCount(0);
   await expect(page.getByLabel("角色")).toBeVisible();
   await expect(page.getByLabel("厂商")).toBeHidden();
   await openDetails(page);

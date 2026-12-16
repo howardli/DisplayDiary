@@ -63,6 +63,8 @@ export interface TemplateDraft {
   pending: boolean;
   // 服务器和本地查出来的错误是“第几个字段.哪一项”，这里挑出某一行自己的
   errorsAt: (index: number) => Record<string, string> | undefined;
+  // 交上去没过关了几次。每多一次，表单把第一处没填好的滚到看得见的地方、把焦点挪过去（见 template-dialog.tsx）
+  rejected: number;
   update: (index: number, change: Partial<DraftRow>) => void;
   remove: (index: number) => void;
   add: (layer: Layer) => void;
@@ -84,6 +86,7 @@ export function useTemplateDraft(
   const [suggestedTags, setSuggestedTags] = useState<string[]>(template?.suggestedTags ?? []);
   // 键是“第几个字段.哪一项”，和服务器那边一致
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [rejected, setRejected] = useState(0);
   const { pending, error, setError, run } = useAsyncAction();
 
   const layers = layersOf(template);
@@ -106,24 +109,28 @@ export function useTemplateDraft(
   const canMove = (index: number, direction: -1 | 1) =>
     neighborOf(fields, index, direction) !== undefined;
 
+  // 没过关：哪个字段没填好写在它自己那一行底下；服务器另外说了一句的，写在表单底下，什么都没说的给一句兜底的。
+  // 本地查出来的只有字段自己的错，表单底下不留话。
+  // 那一行可能滚到了看不见的地方（手机上常在按钮后面），所以记一笔，让表单把它滚回来
+  const refuse = (why: { error?: string | null; fieldErrors?: Record<string, string> }) => {
+    setError(why.error === undefined ? "没有保存成功，请稍后再试" : why.error);
+    setFieldErrors(why.fieldErrors ?? {});
+    setRejected((count) => count + 1);
+  };
+
   const submit = async () => {
     setFieldErrors({});
     const input = buildTemplateInput({ builtIn, name, hasFormat, fields, suggestedTags });
     // 先在这里按同一套规则查一遍，错了马上指出来；服务器还会再查一遍
     const local = checkFields(input, { builtIn, previous: template?.fields });
     if (!local.ok) {
-      setError(null);
-      setFieldErrors(local.errors);
+      refuse({ error: null, fieldErrors: local.errors });
       return;
     }
     const part = {
       hasFormat: input.hasFormat,
       fields: input.fields,
       suggestedTags: input.suggestedTags,
-    };
-    const show = (why: { error?: string; fieldErrors?: Record<string, string> }) => {
-      setError(why.error ?? "没有保存成功，请稍后再试");
-      setFieldErrors(why.fieldErrors ?? {});
     };
     // 新建类别时连它的模板一起建；已有的只改它的字段
     if (!template) {
@@ -132,7 +139,7 @@ export function useTemplateDraft(
       });
       if (!result) return;
       if (result.ok) onSaved({ template: result.template, category: result.category });
-      else show(result);
+      else refuse(result);
       return;
     }
     const result = await run(() => saveTemplateAction({ id: template.id, ...part }), {
@@ -140,7 +147,7 @@ export function useTemplateDraft(
     });
     if (!result) return;
     if (result.ok) onSaved({ template: result.template });
-    else show(result);
+    else refuse(result);
   };
 
   return {
@@ -157,6 +164,7 @@ export function useTemplateDraft(
     error,
     pending,
     errorsAt,
+    rejected,
     update,
     remove,
     add,

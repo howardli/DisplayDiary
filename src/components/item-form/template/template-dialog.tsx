@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { Loader2Icon } from "lucide-react";
 import type { TemplateInfo } from "@/lib/templates/model";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,17 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
   } = draft;
   const creating = !template;
 
+  // 中间那一块自己滚（见下面）。交上去没过关时把第一处没填好的那一行滚到看得见的地方，焦点也挪过去：
+  // 不然手机上它常在按钮后面，只看见输入框红了，看不见底下写的原因
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (draft.rejected === 0) return;
+    const row = scroller.current?.querySelector<HTMLElement>("[data-invalid]");
+    if (!row) return;
+    row.scrollIntoView({ block: "nearest" });
+    row.querySelector<HTMLElement>("input, select, button")?.focus({ preventScroll: true });
+  }, [draft.rejected]);
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       {/* 表头和最下面那一排按钮留在原处，中间的内容自己滚：表单再长，“新建”也一伸手就够得着 */}
@@ -73,7 +85,10 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
             void submit();
           }}
         >
-          <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain pr-1">
+          <div
+            ref={scroller}
+            className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain pr-1"
+          >
             {!builtIn && (
               <TemplateBasics
                 creating={creating}
@@ -101,6 +116,12 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
                 placeholder="打标签时点一下就能加上的，回车添加"
                 max={SUGGESTED_TAGS_MAX}
               />
+              {/* 内置的几个常用标签写在代码里（见 built-in.ts），不在这个框里；说一声，免得以为没有、再填一遍 */}
+              {builtIn && builtIn.suggestedTags.length > 0 && (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {builtIn.suggestedTags.join("、")}是自带的，不用加；这里加的是另外的
+                </p>
+              )}
             </div>
 
             {removed > 0 && (
@@ -108,6 +129,13 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
                 删掉了 {removed} 个字段。填过的内容不再显示，那些藏品下次保存时清掉。
               </p>
             )}
+
+            {/* 内容比这一块长时，底边淡出去：看得出下面还有，接着往下滚。
+                滚到头时它落在内容的后面，不遮着什么；内容不长时和底色一样，看不见 */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none sticky bottom-0 -mt-4 h-8 w-full shrink-0 bg-gradient-to-t from-popover to-transparent"
+            />
           </div>
 
           {error && <p className="text-sm text-destructive">{error}</p>}

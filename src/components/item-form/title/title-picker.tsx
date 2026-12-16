@@ -70,6 +70,16 @@ export function TitlePicker({
     template: template?.id,
     enabled: lookupEnabled,
   });
+  // 上一次查到的（按哪个关键词查的、查到了什么）。关键词一变，新结果要停下来 250 毫秒才来（见 use-work-lookup.ts）：
+  // 等的时候先留着它显示，列表不会每敲一个字就缩成一行“正在找…”。
+  // 这是 React 文档里“根据上一次渲染的结果调整状态”的写法，不放在 effect 里
+  const [settled, setSettled] = useState<{ keyword: string; works: WorkLookup[] }>({
+    keyword: "",
+    works: [],
+  });
+  if (!loading && settled.keyword !== keyword) setSettled({ keyword, works });
+  // 清空了以后再打字，不带上一次的
+  const shown = loading && settled.keyword !== "" ? settled.works : works;
 
   const {
     state: linkState,
@@ -126,7 +136,7 @@ export function TitlePicker({
           isLink={isLink}
           linkState={linkState}
           onStartImport={() => void startImport()}
-          works={works}
+          works={shown}
           loading={loading}
           nothingFound={nothingFound}
           sameName={sameName}
