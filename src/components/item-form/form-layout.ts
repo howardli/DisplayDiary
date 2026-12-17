@@ -2,8 +2,8 @@
 // 哪些收在“更多信息”里。纯函数，不碰 React，item-form.tsx 每次渲染时调用。
 import { isFreeCategory, type CategoryInfo } from "@/lib/categories/model";
 import type { FieldDef, Format, Layer, TemplateDef } from "@/lib/templates/definition";
-import { hasEditionFields } from "@/lib/templates/definition";
-import { isBuiltInTemplate, defaultFieldLabel } from "@/lib/templates/built-in";
+import { hasEditionFields, hasFacts } from "@/lib/templates/definition";
+import { defaultFieldLabel } from "@/lib/templates/built-in";
 import { isFormat } from "@/lib/templates/values";
 import { entryFields, hasValue, type FormState } from "./form-state";
 
@@ -14,9 +14,10 @@ const LAYERS: readonly Layer[] = ["work", "edition", "item"];
 export interface FormLayout {
   // 自由添加：没有选类别
   free: boolean;
-  // 自带的模板（书籍、唱片、游戏）一开头只出标题（带联想）：这些东西大都在公共目录里，先从目录里找，搜到点一下选上，
-  // 资料跟着带出来。目录里没有的、或者不想从目录里选的，点联想底下的“新建”自己填，字段那时才出来（见 form-state.ts 的 handEntry）。
-  // 新建的还没选也没点“新建”，编辑时自由添加的（和以前没挂版本的）刚改成这三类也是：这时基本信息、版本、形态都不出，也还不能保存
+  // 录一件新东西，一开头只出标题（带联想）：先看它是不是已经有的，录过的、目录里有的，搜到点一下选上，资料跟着带出来；
+  // 是新的，点联想底下的“新建”自己填，字段那时才出来（见 form-state.ts 的 handEntry）。
+  // 每个类别都这么走，只看它的基本信息或版本上有没有要填的（见 definition.ts 的 hasFacts）：没有的选了也带不出资料，不用先选。
+  // 新建的还没选也没点“新建”，编辑时自由添加的（和以前没挂版本的）刚改成别的类别也是：这时基本信息、版本、形态都不出，也还不能保存
   pickFirst: boolean;
   // 版本层没有任何要填的东西时，保存会自动建一个默认版本，表单里不出“版本”这一步
   editionStep: boolean;
@@ -59,7 +60,7 @@ export interface FormLayout {
 /**
  * 能填的（editable）和带着值只能看的（locked）用同一套字段，只是一个是输入框，一个是带底色的文字。
  * 新建时东西还没定，当然能填；编辑时也是，改的是自己录的那一部分，还没记东西和版本的旧藏品改成标品时新填的也算。
- * 只有自带的模板（书籍、唱片、游戏）在还没选中、也没点“新建”时什么都不出（见 pickFirst）。
+ * 基本信息或版本上有要填的模板，在还没选中、也没点“新建”时什么都不出（见 pickFirst）。
  */
 export function layoutOf(
   form: FormState,
@@ -75,15 +76,16 @@ export function layoutOf(
   const identified =
     form.mode === "existing" || form.mode === "pickVersion" || form.mode === "underWork";
   const choosing = form.mode === "pickVersion";
-  // 藏品还没挂在作品上，也没点“新建”自己填（见 form-transitions.ts 的 newStarted）
+  // 藏品还没挂在作品上，也没点“新建”自己填（见 form-transitions.ts 的 newStarted）。
+  // 基本信息和版本上没有要填的不算：没有什么要选了才出来的
   const pickFirst =
-    isBuiltInTemplate(template.id) && !identified && form.workId === undefined && !form.handEntry;
+    hasFacts(template) && !identified && form.workId === undefined && !form.handEntry;
   const workLocked = editing
     ? form.workSource === "catalog"
     : form.mode !== "new" && form.workSource !== "own";
   const editionLocked =
     (form.mode === "existing" || form.mode === "edit") && form.editionSource === "catalog";
-  // 基本信息和版本都没有可填的：正在挑版本，或者自带的模板还没选中、也没点“新建”
+  // 基本信息和版本都没有可填的：正在挑版本，或者一开头只出标题的还没选中、也没点“新建”（见 pickFirst）
   const bare = choosing || pickFirst;
   const showWork = template.hasEdition && !bare;
   const showEdition = template.hasEdition && editionStep && !bare;

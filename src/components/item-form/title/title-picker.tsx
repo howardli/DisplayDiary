@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { EditionLookup, WorkLookup } from "@/lib/items/types";
 import type { TemplateDef } from "@/lib/templates/definition";
-import { placeholderFor } from "./placeholder";
 import { useLinkImport } from "./use-link-import";
 import { SuggestionList } from "./suggest-list";
 import { useWorkLookup } from "./use-work-lookup";
@@ -113,7 +112,9 @@ export function TitlePicker({
         ref={inputRef}
         id={id}
         value={value}
-        placeholder={placeholderFor(template, hasEditions)}
+        // 灰字只说这一栏要人写什么，所有类别一个样。不列“还能按作者、开发商找”：那是找的时候的本事，不是这一栏要人写的，
+        // 列出来看的人以为这一栏要填作者、开发商。能贴豆瓣链接，由标题框底下那句话说（见 identity-block.tsx）
+        placeholder={hasEditions ? "名字" : "给它起个名字"}
         autoComplete="off"
         required
         className={inputClass}

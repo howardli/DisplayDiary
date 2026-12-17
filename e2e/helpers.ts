@@ -228,6 +228,19 @@ export const visibleMain = (page: Page) => page.locator("main").filter({ visible
 export const nameBox = (page: Page) => page.getByRole("textbox", { name: "名称" });
 export const searchBox = (page: Page) => page.getByRole("textbox", { name: "搜索" });
 
+/**
+ * 在标题框里填上名字，点联想底下的“新建《名字》”，字段才出来，自己填。
+ * 所有类别一个走法，只看它的基本信息或版本上有没有要填的（见 src/components/item-form/form-layout.ts 的 pickFirst）。
+ * 那一行要等查完了才出来，所以这儿等着它
+ */
+export async function startHandFilling(page: Page, title: string) {
+  await page.getByLabel("标题", { exact: true }).fill(title);
+  await page
+    .getByRole("listbox", { name: "已经录过的" })
+    .getByRole("option", { name: `新建《${title}》` })
+    .click();
+}
+
 /** 等表单里的照片都传完：保存按钮可以点了，缩略图换成了服务器上的地址。 */
 export async function waitForUploads(page: Page) {
   await expect(page.getByRole("button", { name: "保存", exact: true })).toBeEnabled();

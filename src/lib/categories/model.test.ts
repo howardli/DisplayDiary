@@ -1,30 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  BUILT_IN_CATEGORY_IDS,
   categoryChangeError,
   categoryForTemplate,
-  isBuiltInCategory,
   isFreeCategory,
   sortCategories,
   type CategoryInfo,
 } from "./model.ts";
 
+// 自己建的类别。预制的（书籍、唱片、游戏、其他）只是 preset 不一样：它由数据库那一行归不归这个空间定（见 queries.ts 的 toInfo），
+// 改名、删除拦不拦只看它，不看编号
 const info = (id: string, templateId: string | null, name = id): CategoryInfo => ({
   id,
   name,
   templateId,
   hidden: false,
-});
-
-describe("内置的类别", () => {
-  it("书、唱片、游戏在前，自由添加在最后，编号就是自带模板的名字", () => {
-    expect(BUILT_IN_CATEGORY_IDS).toEqual(["book", "music", "game", "other"]);
-  });
-
-  it("只有这三个和自由添加是内置的，自己建的随机编号不算", () => {
-    for (const id of ["book", "music", "game", "other"]) expect(isBuiltInCategory(id)).toBe(true);
-    expect(isBuiltInCategory("3f2a1b0c-0000-4000-8000-000000000000")).toBe(false);
-  });
+  preset: false,
 });
 
 describe("类别和模板", () => {

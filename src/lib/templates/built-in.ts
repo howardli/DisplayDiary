@@ -1,6 +1,11 @@
 // 自带的三个模板（书籍、唱片、游戏），连同自由添加用的模板、每个模板都有的四个字段、作品之间的关系类型。
-// 都是不查数据库的常量，服务器、浏览器、脚本都能加载。公共目录里的资料是按这三个模板的字段存的，导入脚本也认它们，
-// 所以自带的字段不能删改，用户只能往上加（见 fields.ts）。候选项在 options.ts，数据结构在 definition.ts。
+// 都是不查数据库的常量，服务器、浏览器、脚本都能加载。
+//
+// 这三个只是预制的模板：和新建类别时自己建的是同一种东西（TemplateDef），字段、卡片的样子、怎么算“同一样东西”
+// 都写在这里，别处的代码只读定义里的数据，不认“这是不是这三个里的一个”。只有一点和别的模板不同，
+// 也写在定义里（closed）：公共目录的资料按它们的字段存着，所以基本信息和版本定死，各个空间只能往藏品上加字段。
+// 这三个不归任何空间（数据库里 templates 表的 owner_space_id 是空的），所以不能删，定好的部分谁也不能改。
+// 候选项在 options.ts，数据结构在 definition.ts。
 import type { TemplateDef } from "./definition.ts";
 import { ALBUM_TYPES, GAME_PLATFORMS, REGIONS } from "./options.ts";
 
@@ -18,6 +23,9 @@ export type BuiltInTemplateId = "book" | "music" | "game";
 
 export const BUILT_IN_TEMPLATE_IDS = ["book", "music", "game"] as const;
 
+// 三个都连着公共目录：目录里的资料按基本信息和版本的字段存着，这两层定死，各个空间只能往藏品上加字段
+const IN_CATALOG = { closed: ["work", "edition"] as const };
+
 export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
   game: {
     id: "game",
@@ -26,6 +34,11 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     hasEdition: true,
     suggestedTags: ["想玩", "在玩", "已通关"],
     preference: ["platform", "region"],
+    ...IN_CATALOG,
+    // 栏位用默认的 3:4：游戏盒有瘦有胖
+    // 只认标题，不比开发商：目录里的游戏本来就是按标题归成一个作品的（见 src/lib/catalog/launchbox/editions.ts 的 groupByTitle）。
+    // 标题里的罗马数字和阿拉伯数字算一样
+    identity: { makers: [], traits: [], numerals: true },
     // 发行商是版本层的字段：同一个游戏在各个平台、各个地区是不同的发行商发的（见 launchbox/editions.ts 的 editionAttributes）。
     // 书的出版社、唱片的厂牌也是版本层的
     work: [
@@ -80,6 +93,11 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     hasEdition: true,
     suggestedTags: ["想听", "常听"],
     preference: ["mediaFormat"],
+    ...IN_CATALOG,
+    // 唱片是方的
+    slot: 1,
+    // 表演者是同一个人就是同一张。专辑类型两边都写了的要一样：自己录的常常不写，没写的不比
+    identity: { makers: ["artist"], traits: ["albumType"], numerals: false },
     // 目录里的唱片，作品层的后三项和版本名都是从条目的资料里算出来的（见 src/lib/catalog/douban/music-release.ts 的 toMusicWork）
     work: [
       { key: "artist", label: "艺术家", kind: "text" },
@@ -146,6 +164,11 @@ export const BUILT_IN: Record<BuiltInTemplateId, TemplateDef> = {
     hasFormat: true,
     hasEdition: true,
     suggestedTags: ["想读", "在读", "已读"],
+    ...IN_CATALOG,
+    // 书多半是这个比例，比如 347x500 的封面
+    slot: 0.7,
+    // 书名一样的太多了，作者也是同一个人才算同一本。别的基本信息不比
+    identity: { makers: ["author"], traits: [], numerals: false },
     work: [
       { key: "author", label: "作者", kind: "text" },
       { key: "originalLanguage", label: "原文语言", kind: "text" },

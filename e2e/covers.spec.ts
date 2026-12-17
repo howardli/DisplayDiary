@@ -42,7 +42,7 @@ const SHAPES = {
 type Shape = (typeof SHAPES)[keyof typeof SHAPES];
 const GAME_LABELS = Object.values(SHAPES).map((entry) => entry.label);
 
-// 和 src/lib/images/layout.ts 里的 SLOT 一致：栏位的宽高比（宽 ÷ 高）
+// 和 src/lib/images/layout.ts 里的 DEFAULT_SLOT 一致：栏位的宽高比（宽 ÷ 高）
 const SLOT_BOOK = 0.7;
 const SLOT_MUSIC = 1;
 const SLOT_DEFAULT = 0.75;

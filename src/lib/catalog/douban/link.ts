@@ -4,18 +4,23 @@
 
 export type DoubanKind = "book" | "music";
 
-/** 哪些模板的作品能从豆瓣收录：只有书和唱片。游戏没有联网的来源。 */
-export const onDouban = (templateId: string | null | undefined): boolean =>
-  templateId === "book" || templateId === "music";
+/**
+ * 豆瓣上能收录的是哪几个模板，各在豆瓣站内搜索里算哪一类（1001 是书籍、1003 是音乐）。
+ * 这是豆瓣这个来源自己认的，只写在这一张表里，键是模板的编号。游戏没有联网的来源，不在表里。
+ */
+const ON_DOUBAN: Record<DoubanKind, string> = { book: "1001", music: "1003" };
+
+/** 这个模板的作品能不能从豆瓣收录：表里有的才能。 */
+export const onDouban = (templateId: string | null | undefined): templateId is DoubanKind =>
+  typeof templateId === "string" && Object.hasOwn(ON_DOUBAN, templateId);
 
 /**
  * 豆瓣站内搜索的地址。目录里没有的书和唱片，去豆瓣找到它的条目页，再把地址贴回来收录（见 parseDoubanLink）。
- * 模板说明是书还是唱片的，就只搜那一类（豆瓣的 1001 是书籍、1003 是音乐）；添加页跨着类别搜，不加模板就搜全部。
+ * 模板说明是书还是唱片的，就只搜那一类；添加页跨着类别搜，不加模板就搜全部。
  */
 export function doubanSearchUrl(query: string, templateId?: string | null): string {
-  const category = templateId === "book" ? "1001" : templateId === "music" ? "1003" : null;
   const search = new URLSearchParams();
-  if (category) search.set("cat", category);
+  if (onDouban(templateId)) search.set("cat", ON_DOUBAN[templateId]);
   search.set("q", query.trim().slice(0, 100));
   return `https://www.douban.com/search?${search}`;
 }

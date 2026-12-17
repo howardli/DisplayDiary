@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SLOT } from "@/lib/images/layout";
+import { DEFAULT_SLOT } from "@/lib/images/layout";
 import type { ItemDetail } from "@/lib/items/types";
 import { FREE_TEMPLATE } from "@/lib/templates/built-in";
 import type { TemplateInfo } from "@/lib/templates/model";
@@ -46,7 +46,7 @@ const detail = (patch: Partial<ItemDetail> = {}): ItemDetail => ({
     createdAt: time,
     updatedAt: time,
   },
-  category: { id: "book", name: "书籍", templateId: "book", hidden: false },
+  category: { id: "book", name: "书籍", templateId: "book", hidden: false, preset: true },
   edition: {
     id: "edition-1",
     workId: "work-1",
@@ -93,7 +93,6 @@ const free = (): ItemDetail =>
 const book: TemplateInfo = {
   id: "book",
   name: "书籍",
-  builtIn: true,
   hasFormat: true,
   fields: [],
   suggestedTags: [],
@@ -103,13 +102,13 @@ describe("一件藏品在详情页上怎么摆", () => {
   it("所在的类别用书籍模板：按它读字段，没有图时那块占位是书的形状", () => {
     const { template, slot } = itemPresentation(detail(), [book]);
     expect(template.id).toBe("book");
-    expect(slot).toBe(SLOT.book);
+    expect(slot).toBe(0.7);
   });
 
   it("自由添加的没有类别和模板：按 FREE_TEMPLATE 走，占位是默认的形状", () => {
     const { template, slot } = itemPresentation(free(), []);
     expect(template).toBe(FREE_TEMPLATE);
-    expect(slot).toBe(SLOT.default);
+    expect(slot).toBe(DEFAULT_SLOT);
   });
 });
 

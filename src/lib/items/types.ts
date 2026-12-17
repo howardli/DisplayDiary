@@ -32,7 +32,7 @@ export interface ItemCard extends WorkNames {
   shared: boolean;
   // 藏品的主图，没有照片时是版本的官方封面，版本没有再用作品的。都没有时是 null
   cover: CardCover | null;
-  // 卡片上栏位的宽高比（宽 ÷ 高），按类别用的模板来定（见 src/lib/images/layout.ts 的 slotRatioFor）。
+  // 卡片上栏位的宽高比（宽 ÷ 高），按类别用的模板来定（见 src/lib/images/layout.ts 的 slotRatioOf）。
   // 一行里的栏位都一样大，图片在里面按比例尽量填满
   slot: number;
   photoCount: number;

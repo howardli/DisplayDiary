@@ -60,6 +60,18 @@ export const FORMAT_FIELD: FieldDef = {
 export type Layer = "work" | "edition" | "item";
 
 /**
+ * 标题之外，判断“同一样东西”还要比基本信息里的哪几项（见 src/lib/works/same-thing.ts）。
+ */
+export interface Identity {
+  /** 谁做的，比如书的作者、唱片的艺术家：都得是同一个人，写法可以不一样（见 src/lib/works/title-keys.ts 的 samePerson）。有一边没写的不算 */
+  makers: readonly string[];
+  /** 还要一样的：两边都写了就必须一样，有一边没写的不比 */
+  traits: readonly string[];
+  /** 标题里的罗马数字和阿拉伯数字算一样，比如 Final Fantasy VII 和 Final Fantasy 7 */
+  numerals: boolean;
+}
+
+/**
  * 一个模板实际用的字段。表单、校验、筛选、展示都只认它。
  * 自带的模板直接就是这里的一份；用户加过字段或者自己建的模板，由 fields.ts 合成出同样的一份。
  */
@@ -94,7 +106,28 @@ export interface TemplateDef {
   preference?: readonly string[];
   /** 打标签时点一下就能加上的几个 */
   suggestedTags: readonly string[];
+  /**
+   * 卡片栏位的宽高比（宽 ÷ 高），列表的卡片和详情页没图时的占位都按它（见 src/lib/images/layout.ts 的 slotRatioOf）。
+   * 不写的按 3:4。
+   */
+  slot?: number;
+  /**
+   * 定死的几层：谁也不能往上加字段，因为公共目录按这几层的字段存着资料，导入脚本也认它们。
+   * 不写的三层都能加（见 fields.ts 的 checkFields）。
+   */
+  closed?: readonly Layer[];
+  /**
+   * 怎么算“同一样东西”。写了就只比写的这几项；不写的，基本信息里的每一项都得一样，两边都没写的算一样。
+   */
+  identity?: Identity;
 }
 
 /** 版本层有没有要填的东西。都没有时保存会自动建一个默认版本，录入时不出“版本”这一步。 */
 export const hasEditionFields = (template: TemplateDef): boolean => template.edition.length > 0;
+
+/**
+ * 基本信息或版本上有没有要填的东西。有的，录一件新东西时一开头只出标题：选了录过的、目录里有的，这些跟着带出来；
+ * 没有的，选了也带不出什么资料，字段本来也都在，不用先选（见 src/components/item-form/form-layout.ts 的 pickFirst）。
+ */
+export const hasFacts = (template: TemplateDef): boolean =>
+  template.work.length > 0 || template.edition.length > 0;

@@ -18,16 +18,13 @@ export interface CategoryInfo {
   // 用哪个模板。一个类别一个自己的模板；自由添加没有模板
   templateId: string | null;
   hidden: boolean;
+  /**
+   * 预制的类别：书籍、唱片、游戏，加上自由添加（数据库迁移 0004_built_in_categories.sql 带进表里）。
+   * 不归任何空间，谁都能用，不能改名、删除，只能藏起来或者挪位置。
+   * 只看归不归这个空间（categories 表的 owner_space_id），不看编号：新建的类别和预制的走同一套，只有这一处不同
+   */
+  preset: boolean;
 }
-
-/**
- * 内置的类别：书籍、唱片、游戏，加上自由添加。编号和自带模板的名字相同，
- * 由数据库迁移带进表里（0004_built_in_categories.sql）。
- */
-export const BUILT_IN_CATEGORY_IDS: readonly string[] = ["book", "music", "game", FREE_CATEGORY_ID];
-
-/** 是不是内置的类别。内置的不能改名、删除，只能藏起来或者挪位置。 */
-export const isBuiltInCategory = (id: string): boolean => BUILT_IN_CATEGORY_IDS.includes(id);
 
 /** 这是不是自由添加，也就是没有选类别、没有模板、只有藏品一层的。 */
 export const isFreeCategory = (

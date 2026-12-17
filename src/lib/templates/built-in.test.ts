@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMAT_KEY, hasEditionFields, type FieldDef, type Layer, type TemplateDef } from "./definition.ts";
+import { FORMAT_KEY, hasEditionFields, hasFacts, type FieldDef, type Layer, type TemplateDef } from "./definition.ts";
 import {
   BUILT_IN,
   BUILT_IN_LIST,
@@ -187,6 +187,43 @@ describe("模板的结构", () => {
         edition: [{ key: "x", label: "版次", kind: "text" }],
       }),
     ).toBe(true);
+  });
+
+  it("基本信息或版本上有没有要填的：自带的三个都有，自由添加和只在藏品上加了字段的类别没有", () => {
+    for (const template of BUILT_IN_LIST) expect(hasFacts(template), template.id).toBe(true);
+    expect(hasFacts(FREE_TEMPLATE)).toBe(false);
+    expect(
+      hasFacts({ ...FREE_TEMPLATE, hasEdition: true, item: [{ key: "x", label: "成色", kind: "text" }] }),
+    ).toBe(false);
+    expect(
+      hasFacts({ ...FREE_TEMPLATE, hasEdition: true, work: [{ key: "x", label: "国家", kind: "text" }] }),
+    ).toBe(true);
+  });
+
+  it("卡片栏位的形状写在自己的定义里：书籍 7:10，唱片是方的；游戏和自由添加没说，各处按默认的来", () => {
+    expect(BUILT_IN.book.slot).toBe(0.7);
+    expect(BUILT_IN.music.slot).toBe(1);
+    expect(BUILT_IN.game.slot).toBeUndefined();
+    expect(FREE_TEMPLATE.slot).toBeUndefined();
+  });
+
+  it("定死的层和“同一样东西”怎么比，也写在定义里：自带的三个基本信息和版本定死，比的几项都是基本信息里真实存在的字段", () => {
+    for (const template of BUILT_IN_LIST) {
+      expect(template.closed, template.id).toEqual(["work", "edition"]);
+      const work = new Set(layerFields(template, "work").map((field) => field.key));
+      for (const key of [...template.identity!.makers, ...template.identity!.traits]) {
+        expect(work.has(key), `${template.id} 的 ${key}`).toBe(true);
+      }
+    }
+    // 书比作者，唱片比表演者和专辑类型，游戏只比标题、罗马数字算一样
+    expect(BUILT_IN_LIST.map((template) => template.identity)).toEqual([
+      { makers: ["author"], traits: [], numerals: false },
+      { makers: ["artist"], traits: ["albumType"], numerals: false },
+      { makers: [], traits: [], numerals: true },
+    ]);
+    // 自由添加什么都不定：三层都能加，基本信息里的每一项都要一样
+    expect(FREE_TEMPLATE.closed).toBeUndefined();
+    expect(FREE_TEMPLATE.identity).toBeUndefined();
   });
 
   it("关系类型的值互不重复，正反两个方向的标签都有", () => {

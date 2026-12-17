@@ -62,7 +62,7 @@ export function IdentityBlock({
           )}
         />
       ) : (
-        // 新建的带联想。编辑一件还没挂着作品的（自由添加的正要改成书、唱片、游戏）也带：
+        // 新建的带联想。编辑一件还没挂着作品的（自由添加的正要改成别的类别）也带：
         // 从联想里选了一个，这一件就改挂在它上面；点“新建”就自己填
         <TitlePicker
           template={template}
@@ -84,9 +84,9 @@ export function IdentityBlock({
         </Hint>
       )}
       {pickFirst && (
-        // 自带的模板一开头只出标题（见 form-layout.ts 的 pickFirst）：交代清楚两条路，从目录里选，或者自己填
+        // 一开头只出标题（见 form-layout.ts 的 pickFirst）：交代清楚两条路，已有的选上，或者自己填
         <Hint>
-          搜到就点一下，资料跟着带出来；目录里没有的，点“新建”自己填
+          搜到就点一下，资料跟着带出来；搜不到的点“新建”自己填
           {onDouban(template.id) && "，或者贴一条豆瓣链接"}。
         </Hint>
       )}

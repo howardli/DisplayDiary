@@ -15,11 +15,7 @@ import {
   renameCategoryAction,
   setCategoryHiddenAction,
 } from "@/lib/categories/actions";
-import {
-  CATEGORY_NAME_MAX,
-  isBuiltInCategory,
-  type CategoryInfo,
-} from "@/lib/categories/model";
+import { CATEGORY_NAME_MAX, type CategoryInfo } from "@/lib/categories/model";
 import type { TemplateInfo } from "@/lib/templates/model";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -127,9 +123,10 @@ export function CategoryRow({
 }) {
   const { busy, renaming, setRenaming, confirming, setConfirming, run, replace, forget } = actions;
   const disabled = busy !== null;
-  const own = !isBuiltInCategory(item.id);
-  // 清单里有自建类别时，内置行右边补两颗等宽空位，让前面几颗按钮整列对齐
-  const hasCustom = categories.some((entry) => !isBuiltInCategory(entry.id));
+  // 预制的类别（书籍、唱片、游戏、其他）不归任何人，不能改名、删除；只看归不归这个人（见 model.ts 的 CategoryInfo）
+  const own = !item.preset;
+  // 清单里有自建类别时，预制的几行右边补两颗等宽空位，让前面几颗按钮整列对齐
+  const hasCustom = categories.some((entry) => !entry.preset);
 
   return (
     <li className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2 transition-colors hover:bg-muted/60">

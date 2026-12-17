@@ -2,15 +2,17 @@
 // 都是不查数据库的纯函数：服务器把它从数据库里读出来交给页面，页面再交给浏览器组件。
 
 import { composeTemplate, type OwnField } from "./fields.ts";
-import { BUILT_IN_TEMPLATE_IDS, builtInTemplate } from "./built-in.ts";
+import { builtInTemplate } from "./built-in.ts";
 import type { TemplateDef } from "./definition.ts";
 
-/** 交给浏览器组件的模板信息，都是可以直接序列化的普通值。 */
+/**
+ * 交给浏览器组件的模板信息，都是可以直接序列化的普通值。
+ * 预制的三个（见 built-in.ts）和自己建的是同一个样子：这个空间加上去的部分都在数据库里，
+ * 预制的那部分定义不在，合成时按编号去 built-in.ts 拿（见 templateOf）。
+ */
 export interface TemplateInfo {
   id: string;
   name: string;
-  /** 自带的三个之一：连着公共目录，自带的字段不能删改，只能往藏品上加 */
-  builtIn: boolean;
   /** 区分实体和数字两种形态 */
   hasFormat: boolean;
   /** 这个空间在它上面自己加的字段。自己建的模板，全部字段都在这里 */
@@ -21,16 +23,18 @@ export interface TemplateInfo {
 
 const composed = new WeakMap<TemplateInfo, TemplateDef>();
 
-/** 这个模板实际用的字段：自带的加上自己加的，合成一份。 */
+/**
+ * 这个模板实际用的字段：预制的定义（有的话）加上这个空间自己加的，合成一份。
+ * 是不是预制的只在这儿认一次，别处只看合成出来的 TemplateDef。
+ */
 export function templateOf(template: TemplateInfo | undefined | null): TemplateDef | undefined {
   if (!template) return undefined;
   let def = composed.get(template);
   if (!def) {
-    // 自带的模板，自带的字段在代码里；自己建的没有这一部分
     def = composeTemplate({
       id: template.id,
       label: template.name,
-      base: template.builtIn ? builtInTemplate(template.id) : undefined,
+      base: builtInTemplate(template.id),
       hasFormat: template.hasFormat,
       fields: template.fields,
       suggestedTags: template.suggestedTags,
@@ -52,18 +56,9 @@ export function withTemplate<T extends TemplateInfo>(list: readonly T[], templat
   );
 }
 
-/** 按先后排好：自带的三个按书、唱片、游戏的顺序在前，自己建的按名字排在后面。 */
-export function sortTemplates<T extends { id: string; name: string; builtIn: boolean }>(
-  list: readonly T[],
-): T[] {
-  const rank = (template: T) => {
-    const index = BUILT_IN_TEMPLATE_IDS.indexOf(template.id as (typeof BUILT_IN_TEMPLATE_IDS)[number]);
-    return index === -1 ? BUILT_IN_TEMPLATE_IDS.length : index;
-  };
-  return [...list].sort(
-    (a, b) =>
-      rank(a) - rank(b) || a.name.localeCompare(b.name, "zh-Hans-CN"),
-  );
+/** 按名字排好。先后只是让清单有个定数，界面上类别的先后另有一份（见 src/lib/categories/model.ts 的 sortCategories）。 */
+export function sortTemplates<T extends { name: string }>(list: readonly T[]): T[] {
+  return [...list].sort((a, b) => a.name.localeCompare(b.name, "zh-Hans-CN"));
 }
 
 /**

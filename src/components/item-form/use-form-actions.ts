@@ -77,7 +77,7 @@ export function useFormActions({
 }): FormActions {
   // 编辑时回到挑版本那一步之前的样子：不换了就原样回来（见 swapVersion、pickWork）
   const beforeSwap = useRef<FormState | null>(null);
-  // 编辑时这件东西还没挂着作品：自由添加的正要改成书、唱片、游戏。也能从联想里选一个挂上去
+  // 编辑时这件东西还没挂着作品：自由添加的正要改成别的类别。也能从联想里选一个挂上去
   const attaching = (state: FormState) => state.id !== undefined && state.workId === undefined;
 
   // 一个类别一个模板，换了类别就是换了一套字段，表单从头来，只留下两边都有的那几样（见 afterCategoryChange）
@@ -95,7 +95,7 @@ export function useFormActions({
    * 选用一个现成的版本：作品和版本的信息都从它那里来，照片重新开始。
    * 它是另一类标品时，先换成它那个模板的类别：自由添加时贴了一个豆瓣链接，或者在“书籍”里贴了一张唱片的。
    * 从联想里点出来的不会是另一类，那里只列当前类别的作品。
-   * 编辑一件还没挂着作品的东西（自由添加的改成书、唱片、游戏）时，是把它改挂到这个版本上，见 editionPickedWhileEditing。
+   * 编辑一件还没挂着作品的东西（自由添加的正要改成别的类别）时，是把它改挂到这个版本上，见 editionPickedWhileEditing。
    */
   const pickEdition = (edition: EditionLookup) => {
     if (edition.templateId !== selected?.templateId) {

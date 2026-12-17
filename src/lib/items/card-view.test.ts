@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SLOT } from "../images/layout.ts";
+import { DEFAULT_SLOT } from "../images/layout.ts";
 import { BUILT_IN_TEMPLATE_IDS } from "../templates/built-in.ts";
 import { TemplateSet, type TemplateInfo } from "../templates/model.ts";
 import { cardCaption, toCard, type CardRow } from "./card-view.ts";
@@ -7,7 +7,6 @@ import { cardCaption, toCard, type CardRow } from "./card-view.ts";
 const builtIns: TemplateInfo[] = BUILT_IN_TEMPLATE_IDS.map((id) => ({
   id,
   name: id,
-  builtIn: true,
   hasFormat: true,
   fields: [],
   suggestedTags: [],
@@ -48,7 +47,7 @@ describe("toCard", () => {
     expect(withoutChinese.aliases).toEqual(["GTA5", "GTA V"]);
   });
 
-  it("按类别所用的模板算出栏位比例、角标和副标题", () => {
+  it("按类别所用的模板算出栏位比例（书籍 7:10）、角标和副标题", () => {
     const book = toCard(
       baseRow({
         title: "三体",
@@ -59,7 +58,7 @@ describe("toCard", () => {
       }),
       templates,
     );
-    expect(book.slot).toBe(SLOT.book);
+    expect(book.slot).toBe(0.7);
     expect(book.badges).toEqual(["精装"]);
     // 署名在副标题的前面：先看到谁写的
     expect(book.byline).toBe("刘慈欣");
@@ -73,7 +72,7 @@ describe("toCard", () => {
     expect(toCard(baseRow({ workAttributes: { series: "GTA" } }), templates).byline).toBe("");
   });
 
-  it("自由添加（没有模板）时用默认栏位比例、不带角标、署名和副标题", () => {
+  it("自由添加（没有模板）时用默认的栏位比例 3:4、不带角标、署名和副标题", () => {
     const free = toCard(
       baseRow({
         category: "other",
@@ -83,7 +82,7 @@ describe("toCard", () => {
       }),
       templates,
     );
-    expect(free.slot).toBe(SLOT.default);
+    expect(free.slot).toBe(DEFAULT_SLOT);
     expect(free.badges).toEqual([]);
     expect(free.byline).toBe("");
     expect(free.subtitle).toBe("");

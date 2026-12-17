@@ -79,7 +79,8 @@ export function useTemplateDraft(
   template: TemplateInfo | undefined,
   onSaved: (saved: SavedFields) => void,
 ): TemplateDraft {
-  const builtIn = template?.builtIn ? builtInTemplate(template.id) : undefined;
+  // 有预制的定义的（见 built-in.ts）：名字、形态和它带的字段是定死的，这个空间只能往上加字段
+  const builtIn = template ? builtInTemplate(template.id) : undefined;
   const [name, setName] = useState(template?.name ?? "");
   const [hasFormat, setHasFormat] = useState(template?.hasFormat ?? false);
   const [fields, setFields] = useState<DraftRow[]>(() => (template?.fields ?? []).map(rowOf));
@@ -89,7 +90,7 @@ export function useTemplateDraft(
   const [rejected, setRejected] = useState(0);
   const { pending, error, setError, run } = useAsyncAction();
 
-  const layers = layersOf(template);
+  const layers = layersOf(builtIn);
   const removed = removedFieldCount(template?.fields, fields);
   const errorsAt = (index: number) => pickRowErrors(fieldErrors, index);
 

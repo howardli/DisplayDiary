@@ -87,7 +87,7 @@ export async function createCategory(spaceId: string, raw: unknown): Promise<Cat
   const lastOrder = existing.reduce((maxOrder, row) => Math.max(maxOrder, row.sortOrder), -1);
 
   const id = randomUUID();
-  const template: TemplateInfo = { id: randomUUID(), name, builtIn: false, ...prepared.value };
+  const template: TemplateInfo = { id: randomUUID(), name, ...prepared.value };
   try {
     // 类别和它的模板要么都建成，要么都不建
     await db.transaction(async (tx) => {
@@ -106,7 +106,11 @@ export async function createCategory(spaceId: string, raw: unknown): Promise<Cat
     console.error("类别没有保存成功", error);
     return fail("没有保存成功，请稍后再试");
   }
-  return { ok: true, category: { id, name, templateId: template.id, hidden: false }, template };
+  return {
+    ok: true,
+    category: { id, name, templateId: template.id, hidden: false, preset: false },
+    template,
+  };
 }
 
 /** 改名。只能改自己建的，内置的不能改。它独占着的模板跟着改名。 */

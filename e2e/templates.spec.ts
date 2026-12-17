@@ -11,6 +11,7 @@ import {
   openSharedBox,
   pickDate,
   runTag,
+  startHandFilling,
 } from "./helpers";
 
 // 每次运行用一个不一样的名字，这样反复跑也不会和上次的数据混在一起。
@@ -112,10 +113,22 @@ test("自己建的类别三层都能加字段；版本层空着时录入不出�
 
   // 作品和藏品都有自己加的字段。必填的（角色）在明面上，选填的收在“更多信息”里；
   // 版本层是空的，所以“更多信息”里没有“版本”这一组（顶上那一组叫“版本”，只是用它认出录的是哪一个）
-  // 还没有录过这个名字的：自己建的类别字段已经在下面，不用点“新建”，联想列表不弹（查过了、确实没有才不弹）
+  // 基本信息上有字段：和书籍、唱片、游戏一个走法，一开头只出标题，一句话交代两条路。
+  // 没点“新建”之前字段不出，也还不能保存（预制的和自己建的只差能不能贴豆瓣链接，这句话里没有那半句）
+  await expect(page.getByText("搜到就点一下，资料跟着带出来；搜不到的点“新建”自己填。")).toBeVisible();
+  await expect(page.getByLabel("角色")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
+  await expect(page.getByText("先选一个，或者点“新建”自己填")).toBeVisible();
+
+  // 还没有录过这个名字的：查完了，联想底下是“新建《名字》”；点了它，列表收起，字段才出来
   const looked = page.waitForResponse((response) => response.url().includes("/api/lookup"));
   await page.getByLabel("标题").fill(work);
   await looked;
+  const create = page
+    .getByRole("listbox", { name: "已经录过的" })
+    .getByRole("option", { name: `新建《${work}》` });
+  await expect(create).toContainText("还没有录过");
+  await create.click();
   await expect(page.getByRole("listbox", { name: "已经录过的" })).toHaveCount(0);
   await expect(page.getByLabel("角色")).toBeVisible();
   await expect(page.getByLabel("厂商")).toBeHidden();
@@ -211,7 +224,7 @@ test("版本层空着的类别后来加了字段，就能在同一个作品下�
   await addField(creating, 0, "品牌", "文本");
   await finishCategory(page, creating, name);
 
-  await page.getByLabel("标题").fill(work);
+  await startHandFilling(page, work);
   await openDetails(page);
   await page.getByLabel("品牌").fill("Nike");
   await page.getByRole("button", { name: "保存", exact: true }).click();
@@ -257,7 +270,7 @@ test("自己建的类别里的日期字段也从面板上选：可以只选到�
   await addField(creating, 1, "发行日期", "日期");
   await finishCategory(page, creating, name);
 
-  await page.getByLabel("标题").fill(`某部电影 ${run}`);
+  await startHandFilling(page, `某部电影 ${run}`);
   // 类别里的日期字段收在“更多信息”里，一样从面板上选。只选到年月
   await openDetails(page);
   const released = page.getByLabel("发行日期", { exact: true });
@@ -304,7 +317,7 @@ test("“更多信息”里写得不对时它自己摊开；收起来之后，�
   await addField(creating, 1, "发行年份", "数字");
   await finishCategory(page, creating, name);
 
-  await page.getByLabel("标题").fill(`某套模型 ${run}`);
+  await startHandFilling(page, `某套模型 ${run}`);
   await openDetails(page);
   await page.getByLabel("发行年份").fill("很久以前");
   // 收起来再保存

@@ -1,6 +1,6 @@
 // 把藏品查询出来的一行整理成界面用的卡片数据（ItemCard）：算好中文名/别名的展示截断、栏位形状、角标、署名和副标题，
 // 以及标题下那一行怎么写（cardCaption）。纯函数，不查数据库，卡片列表（queries/cards.ts）和盒子概览（areas/queries.ts）共用。
-import { slotRatioFor } from "../images/layout.ts";
+import { slotRatioOf } from "../images/layout.ts";
 import type { TemplateSet } from "../templates/model.ts";
 import { badgeLabels, bylineLabel, subtitleLabel } from "../templates/values.ts";
 import { workNames } from "../works/names.ts";
@@ -40,7 +40,7 @@ export function toCard(row: CardRow, templates: TemplateSet): ItemCard {
     // 没有照片的藏品用版本的官方封面，版本没有再用作品的。查询里已经按这个先后取好了
     cover: row.cover ?? null,
     // 栏位的形状跟着类别用的模板走
-    slot: slotRatioFor(template?.id),
+    slot: slotRatioOf(template),
     photoCount: row.photoCount,
     badges: template ? badgeLabels(template, attributes) : [],
     byline: template ? bylineLabel(template, row.workAttributes) : "",

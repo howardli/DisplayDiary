@@ -3,7 +3,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
 import { Skeleton } from "@/components/ui/skeleton";
-import { planRow, SLOT } from "@/lib/images/layout";
+import { DEFAULT_SLOT, planRow } from "@/lib/images/layout";
 import { buildUrl, type SearchParams } from "@/lib/core/url";
 import { TileGrid } from "./card-layouts";
 import { Arriving } from "./arriving";
@@ -121,7 +121,7 @@ function ToolbarSkeleton() {
 /** 列表（陈列架、搜索结果、盒子里的东西）还在读取时显示的占位格子。版式：搜索和筛选一行，然后是卡片。 */
 export function ListSkeleton() {
   // 按六个最常见的 3:4 栏位来占位：排法和真的一样（TileGrid），内容到了高度不会差太远
-  const plan = planRow(Array.from({ length: 6 }, () => ({ slot: SLOT.default })));
+  const plan = planRow(Array.from({ length: 6 }, () => ({ slot: DEFAULT_SLOT })));
   return (
     <div className={pageShellClass} aria-busy="true">
       <ToolbarSkeleton />

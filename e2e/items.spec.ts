@@ -125,9 +125,7 @@ test("游戏先从目录里找：选中之后必填的都填好了，模板里�
 
   // 一开头只出标题，先从目录里找，一句话交代清楚两条路。没选中也没点“新建”时基本信息、版本、形态都不出，也还不能保存
   await expect(page.getByLabel("标题")).toBeVisible();
-  await expect(
-    page.getByText("搜到就点一下，资料跟着带出来；目录里没有的，点“新建”自己填。"),
-  ).toBeVisible();
+  await expect(page.getByText("搜到就点一下，资料跟着带出来；搜不到的点“新建”自己填。")).toBeVisible();
   // 这时页面上能打字的只有标题框和备注（照片和“更多信息”都是想填再填）：没有一整屏等着填的字段
   await expect(typing(page)).toHaveCount(2);
   await expect(typing(page).and(page.getByLabel("标题"))).toHaveCount(1);

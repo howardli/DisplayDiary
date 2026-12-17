@@ -7,40 +7,38 @@ import {
   ROW_CLASS,
   SHELF_HMIN,
   SHELF_ROW_CLASS,
-  SLOT,
+  DEFAULT_SLOT,
   cardSizes,
   frameSizes,
   imageAspect,
   peekSizes,
   planRow,
   rowSlotRatio,
-  slotRatioFor,
+  slotRatioOf,
   type RowPlan,
 } from "./layout.ts";
 
 describe("栏位的形状按类别来定", () => {
-  it("书的模板 7:10，唱片的模板是方的，其余的都是 3:4", () => {
-    expect(slotRatioFor("book")).toBe(0.7);
-    expect(slotRatioFor("music")).toBe(1);
-    expect(slotRatioFor("game")).toBe(0.75);
-    // 自建的模板是随机编号，没选类别时没有模板
-    expect(slotRatioFor("3f2a9c1e")).toBe(0.75);
-    expect(slotRatioFor(null)).toBe(0.75);
-    expect(slotRatioFor(undefined)).toBe(0.75);
+  it("模板说了按它说的（书籍 7:10，唱片是方的）；没说的（游戏、自建的类别）和没有模板时（没选类别）都按 3:4", () => {
+    expect(slotRatioOf({ slot: 0.7 })).toBe(0.7);
+    expect(slotRatioOf({ slot: 1 })).toBe(1);
+    expect(slotRatioOf({})).toBe(DEFAULT_SLOT);
+    expect(slotRatioOf(null)).toBe(DEFAULT_SLOT);
+    expect(slotRatioOf(undefined)).toBe(DEFAULT_SLOT);
   });
 
   it("一行里超过一半是同一种形状就用它", () => {
     expect(rowSlotRatio([0.7, 0.7, 0.7])).toBe(0.7);
     expect(rowSlotRatio([1, 1, 0.75])).toBe(1);
     // 正好一半不算多数
-    expect(rowSlotRatio([1, 0.7])).toBe(SLOT.default);
-    expect(rowSlotRatio([1, 1, 0.75, 0.75])).toBe(SLOT.default);
+    expect(rowSlotRatio([1, 0.7])).toBe(DEFAULT_SLOT);
+    expect(rowSlotRatio([1, 1, 0.75, 0.75])).toBe(DEFAULT_SLOT);
   });
 
   it("混着几类、谁也不占多数，或者什么都没有时，用默认的 3:4", () => {
-    expect(rowSlotRatio([1, 0.7, 0.75])).toBe(SLOT.default);
-    expect(rowSlotRatio([])).toBe(SLOT.default);
-    expect(rowSlotRatio([null, undefined])).toBe(SLOT.default);
+    expect(rowSlotRatio([1, 0.7, 0.75])).toBe(DEFAULT_SLOT);
+    expect(rowSlotRatio([])).toBe(DEFAULT_SLOT);
+    expect(rowSlotRatio([null, undefined])).toBe(DEFAULT_SLOT);
   });
 
   it("一张卡片的那一行用它自己的形状", () => {
@@ -100,7 +98,7 @@ describe("一行卡片的数字", () => {
 
   describe("卡片上的 sizes", () => {
     // 一行 n 张同样形状的卡片
-    const row = (n: number, slot: number = SLOT.default) =>
+    const row = (n: number, slot: number = DEFAULT_SLOT) =>
       planRow(Array.from({ length: n }, () => ({ slot })));
 
     // 把 sizes 拆成“到多宽的屏为止：栏位多宽”，最后一段没有上限
@@ -113,11 +111,11 @@ describe("一行卡片的数字", () => {
     it("一张卡片、卡片少时栏位撑到最大：按各个屏宽下栏位的最大宽度写，最后一段不带条件", () => {
       expect(cardSizes(row(1))).toBe("(max-width: 639px) 195px, (max-width: 1023px) 210px, 225px");
       // 手机上（到 479 为止）两张方卡片撑不满一行，比 260 窄；再宽的屏上就撑到最大了
-      expect(cardSizes(row(2, SLOT.music))).toBe(
+      expect(cardSizes(row(2, 1))).toBe(
         "(max-width: 479px) 235px, (max-width: 639px) 260px, (max-width: 1023px) 280px, 300px",
       );
       // 三张书：到 479 为止撑不满，到 639 为止才撑满
-      expect(cardSizes(row(3, SLOT.book))).toBe(
+      expect(cardSizes(row(3, 0.7))).toBe(
         "(max-width: 479px) 154px, (max-width: 639px) 182px, (max-width: 1023px) 196px, 210px",
       );
     });
@@ -156,8 +154,8 @@ describe("一行卡片的数字", () => {
     it("手机上卡片一多，三倍屏取的是卡片图，不是中图", () => {
       // 3:4 的卡片图是 480 像素宽（长边 640），缩略图是 240：手机上（到 639 为止都按最宽的算）报的宽度乘三要落在两者之间
       const [, phone] = parse(cardSizes(row(60))).at(-2)!;
-      expect(phone * 3).toBeGreaterThan(SIZE_LIMITS.thumb * SLOT.default - 1);
-      expect(phone * 3).toBeLessThanOrEqual(SIZE_LIMITS.card * SLOT.default);
+      expect(phone * 3).toBeGreaterThan(SIZE_LIMITS.thumb * DEFAULT_SLOT - 1);
+      expect(phone * 3).toBeLessThanOrEqual(SIZE_LIMITS.card * DEFAULT_SLOT);
     });
   });
 

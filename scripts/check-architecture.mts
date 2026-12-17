@@ -11,11 +11,13 @@
 //   4. 文件有多长、函数有多长；
 //   5. 一个符号只从定义它的文件导出，不在别的文件再导出一次（lib、db、components）；
 //   6. 写数据库的代码放哪儿：各模块的 mutations.ts、保存藏品的最后一步、公共目录；
-//   7. 脚本要用 node 直接加载的那部分，真的用 node 加载得起来。
+//   7. 脚本要用 node 直接加载的那部分，真的用 node 加载得起来；
+//   8. 预制的模板（书籍、唱片、游戏）不是另一种东西：应用代码里不写死它们的编号。
 //
 // 读源码（导入、指令、函数长度）在 scripts/lib/imports.mts 里，靠 TypeScript 自己的解析，和编译时用的是同一套。
 
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
   isTest,
@@ -111,6 +113,16 @@ const FILE_MAX: Record<string, number> = {
 
 /** 函数最多多少行。没有例外：长了就拆。 */
 const FUNCTION_MAX = 150;
+
+/**
+ * 预制的三个模板的编号，写死在引号里的样子。应用代码（src/ 下）里只许两个地方写它：
+ * 定义它们的 src/lib/templates/built-in.ts，和往公共目录里导资料的 src/lib/catalog/（各个来源认自己写的是哪个模板）。
+ * 别处一律读定义里的数据（TemplateDef），不按编号分支：预制的模板只是定义写在前面、不能删的普通模板，
+ * 自己建的类别和它走同一套。脚本不查：演示数据、导入命令本来就按类别写。
+ */
+const PRESET_ID = /["'](book|music|game)["']/;
+const mayNamePresets = (file: string) =>
+  file === "src/lib/templates/built-in.ts" || file.startsWith("src/lib/catalog/");
 
 /** 写数据库的函数可以放在哪：各模块的 mutations.ts、保存藏品的最后一步、公共目录（脚本往里导资料）。 */
 const canWrite = (file: string) =>
@@ -393,6 +405,31 @@ function checkLoads(files: Map<string, FileInfo>): Problem[] {
   }
   return list;
 }
+
+function checkPresets(files: Map<string, FileInfo>): Problem[] {
+  const { list, fail } = collector();
+  // 8. 预制的模板不是另一种东西：应用代码里不写死它们的编号。
+  // 查的是写法上认得出来的：引号里的 book、music、game（注释里写着的不算）。
+  for (const { file } of files.values()) {
+    if (isTest(file) || !file.startsWith("src/") || mayNamePresets(file)) continue;
+    // 先去掉注释（行号不变）：说的是“编号是 book”这种话不算写死
+    const text = readFileSync(path.join(root, file), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      (block) => block.replace(/[^\n]/g, " "),
+    );
+    text.split("\n").forEach((raw, index) => {
+      const found = PRESET_ID.exec(raw.replace(/\/\/.*$/, ""));
+      if (found) {
+        fail(
+          "预制模板",
+          `${file}:${index + 1}：不写死模板的编号 ${found[0]}。预制的模板只是定义写在 src/lib/templates/built-in.ts 里、不能删的普通模板，` +
+            "和它有关的差别读定义里的数据（TemplateDef），自己建的类别和它走同一套",
+        );
+      }
+    });
+  }
+  return list;
+}
 // ---------- 输出 ----------
 
 const files = sourceFiles(isSkipped);
@@ -404,6 +441,7 @@ const problems = [
   ...checkReexports(files),
   ...checkWrites(files),
   ...checkLoads(files),
+  ...checkPresets(files),
 ];
 if (process.argv.includes("--graph")) {
   const graph = new Map<string, Set<string>>();

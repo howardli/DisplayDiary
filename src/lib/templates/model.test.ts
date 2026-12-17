@@ -3,11 +3,11 @@ import { TemplateSet, sortTemplates, templateOf, withTemplate, type TemplateInfo
 import type { OwnField } from "./fields.ts";
 import { BUILT_IN, FREE_TEMPLATE } from "./built-in.ts";
 
-const info = (id: string, name: string, builtIn = false): TemplateInfo => ({
+// id 用预制的编号时，合成出来的字段带着那一份预制的定义（见 templateOf）
+const info = (id: string, name: string, hasFormat = false): TemplateInfo => ({
   id,
   name,
-  builtIn,
-  hasFormat: builtIn,
+  hasFormat,
   fields: [],
   suggestedTags: [],
 });
@@ -22,33 +22,22 @@ const field: OwnField = {
 };
 
 describe("模板的先后", () => {
-  it("自带的三个按书、唱片、游戏排在前面，自己建的按名字排在后面", () => {
-    const sorted = sortTemplates([
-      info("t-b", "手办"),
-      info("game", "游戏", true),
-      info("t-a", "电影"),
-      info("music", "唱片", true),
-      info("book", "书籍", true),
-    ]);
-    expect(sorted.map((template) => template.id)).toEqual(["book", "music", "game", "t-a", "t-b"]);
-    expect(sorted.map((template) => template.name)).toEqual([
-      "书籍",
-      "唱片",
-      "游戏",
-      "电影",
-      "手办",
-    ]);
+  it("按名字排好：预制的和自己建的不分先后，传进来的那一份不动", () => {
+    const list = [info("t-b", "手办"), info("game", "游戏", true), info("t-a", "电影"), info("music", "唱片", true)];
+    const sorted = sortTemplates(list);
+    expect(sorted.map((template) => template.name)).toEqual(["唱片", "电影", "手办", "游戏"]);
+    expect(list.map((template) => template.name)).toEqual(["手办", "游戏", "电影", "唱片"]);
   });
 });
 
 describe("把一个模板放进清单", () => {
-  it("不在里面的加进去，已经在里面的换成它，先后照 sortTemplates", () => {
-    const book = info("book", "书籍", true);
+  it("不在里面的加进去，已经在里面的换成它，都按名字排好", () => {
+    const music = info("music", "唱片", true);
     const figure = info("t-figure", "手办");
-    expect(withTemplate([book], figure).map((template) => template.id)).toEqual(["book", "t-figure"]);
+    expect(withTemplate([music], figure).map((template) => template.id)).toEqual(["music", "t-figure"]);
     const renamed = { ...figure, name: "公仔" };
-    expect(withTemplate([book, figure], renamed)).toEqual([book, renamed]);
-    // 新加的也按名字排进自己建的那一段
+    expect(withTemplate([music, figure], renamed)).toEqual([music, renamed]);
+    // 新加的也按名字排进去
     expect(withTemplate([figure], info("t-film", "电影")).map((template) => template.id)).toEqual([
       "t-film",
       "t-figure",
@@ -62,7 +51,7 @@ describe("由模板信息算出实际用的字段", () => {
     expect(templateOf(null)).toBeUndefined();
   });
 
-  it("自带的模板：字段来自代码里那一份，往上加的跟在后面", () => {
+  it("预制的模板：字段来自代码里那一份，往上加的跟在后面", () => {
     const template: TemplateInfo = {
       ...info("book", "书籍", true),
       fields: [field],

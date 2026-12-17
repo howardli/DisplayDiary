@@ -62,7 +62,7 @@ export function SaveBar({
 }: {
   // 还在挑版本：保存按钮先收起来，它这时候是灰的，留着会把“先选一个版本”挤出屏幕
   choosing: boolean;
-  // 自带的模板下还没选中、也没点“新建”自己填（见 form-layout.ts 的 pickFirst）：和挑版本一样，先选了才能保存
+  // 一开头只出标题的，还没选中、也没点“新建”自己填（见 form-layout.ts 的 pickFirst）：和挑版本一样，先选了才能保存
   pickFirst: boolean;
   uploading: boolean;
   // 服务器说有字段没填好

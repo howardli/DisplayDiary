@@ -21,7 +21,7 @@ const makeDetail = (overrides: Partial<ItemDetail> = {}): ItemDetail => ({
     createdAt: time,
     updatedAt: time,
   },
-  category: { id: "book", name: "书籍", templateId: "book", hidden: false },
+  category: { id: "book", name: "书籍", templateId: "book", hidden: false, preset: true },
   edition: {
     id: "ed-1",
     workId: "work-1",

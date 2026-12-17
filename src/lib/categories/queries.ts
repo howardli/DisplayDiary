@@ -45,9 +45,11 @@ export const toInfo = (row: Row): CategoryInfo => ({
   name: row.name,
   templateId: row.templateId,
   hidden: row.hidden,
+  // 不归任何空间的就是预制的（见 model.ts 的 CategoryInfo）
+  preset: row.ownerId === null,
 });
 
-// 内置的类别谁都能用；自己建的只有自己的空间能用。
+// 预制的类别谁都能用；自己建的只有自己的空间能用。
 export const visibleToSpace = (spaceId: string) =>
   visibleOwner(categories.ownerSpaceId, spaceId);
 

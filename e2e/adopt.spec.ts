@@ -11,6 +11,7 @@ import {
   openDetails,
   openForm,
   runTag,
+  startHandFilling,
   type LocalServer,
   visibleMain,
   workCard,
@@ -80,11 +81,7 @@ test("目录收录了一本书，自己先录的那本不跟着动；详情页�
   // 目录里还没有这本书：手填录一本。写法和目录里的只差一个连字符，ISBN 记在版本上。
   // 书一开头只出标题：点联想底下的“新建”，字段才出来
   await openForm(page, "category=book");
-  await page.getByLabel("标题").fill(OWN_TITLE);
-  await page
-    .getByRole("listbox", { name: "已经录过的" })
-    .getByRole("option", { name: new RegExp(`^新建《${OWN_TITLE}》`) })
-    .click();
+  await startHandFilling(page, OWN_TITLE);
   await openDetails(page);
   await page.getByLabel("作者").fill(AUTHOR);
   await page.getByLabel("ISBN").fill(ISBN);

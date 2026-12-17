@@ -83,8 +83,8 @@ const saveSchema = templateFieldsSchema.extend({
 /**
  * 改一个类别的字段：各层自己加的字段、常用标签，自己建的类别还有“区分实体和数字”，一次存好。
  *
- * 内置的类别（书籍、唱片、游戏）只能往藏品上加字段，形态是定死的。自己建的三层都能加字段。
- * 已经有按它记的藏品之后，“区分实体和数字”不能再改，不然已有的藏品会对不上。
+ * 内置的类别（书籍、唱片、游戏）的形态是定死的，定死的层不能往上加字段（见 TemplateDef 的 closed）；
+ * 别的类别三层都能加字段。已经有按它记的藏品之后，“区分实体和数字”不能再改，不然已有的藏品会对不上。
  * 存过的字段，类型和所在的层不能变。
  */
 export async function saveTemplate(spaceId: string, raw: unknown): Promise<TemplateResult> {
@@ -94,7 +94,8 @@ export async function saveTemplate(spaceId: string, raw: unknown): Promise<Templ
 
   const existing = await findTemplate(spaceId, id);
   if (!existing) return fail("这个类别不存在了，请刷新页面");
-  const base = existing.builtIn ? builtInTemplate(existing.id) : undefined;
+  // 有预制的定义的（见 built-in.ts）：形态和定死的层由它说了算，不看空间存的那份
+  const base = builtInTemplate(existing.id);
   const hasFormat = base ? base.hasFormat : part.hasFormat;
   if (!base && existing.hasFormat !== hasFormat && (await hasItems(spaceId, existing.id))) {
     return fail("已经有按这个类别记的藏品了，“区分实体和数字”不能再改");

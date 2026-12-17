@@ -6,19 +6,40 @@ import { detailLabels, detailSummary, filledDates, filledDetails, layoutOf, outs
 import { newStarted } from "./form-transitions";
 import { emptyState, type FormState } from "./form-state";
 
-// 自己建的一个模板：字段和游戏的一样，只是一开头就出全部字段，没有“先从目录里找”的那一步（见 form-layout.ts 的 pickFirst）
-const own: TemplateDef = { ...BUILT_IN.game, id: "3f2a1b0c-0000-4000-8000-000000000000", label: "战利品" };
-const game = BUILT_IN.game;
-const ownCategory: CategoryInfo = { id: "own-1", name: "战利品", templateId: own.id, hidden: false };
-const gameCategory: CategoryInfo = { id: "game", name: "游戏", templateId: "game", hidden: false };
-const freeCategory: CategoryInfo = { id: FREE_CATEGORY_ID, name: "自由添加", templateId: null, hidden: false };
-const keys = (fields: readonly FieldDef[]) => fields.map((field) => field.key);
 const text = (key: string, required = false): FieldDef => ({ key, label: key, kind: "text", required });
+const keys = (fields: readonly FieldDef[]) => fields.map((field) => field.key);
+
+// 预制的游戏，和自己建的一个字段和它一样的类别。录的时候两个一个走法，只看模板里有什么（见 form-layout.ts 的 pickFirst）
+const game = BUILT_IN.game;
+const own: TemplateDef = { ...game, id: "3f2a1b0c-0000-4000-8000-000000000000", label: "战利品" };
+// 只在藏品上加了字段的类别：基本信息和版本上没有要填的，选了录过的也带不出资料，不用先从标题开始
+const bare: TemplateDef = {
+  ...FREE_TEMPLATE,
+  id: "c0ffee00-0000-4000-8000-000000000000",
+  label: "明信片",
+  hasEdition: true,
+  item: [text("stamp")],
+};
+
+const ownCategory: CategoryInfo = { id: "own-1", name: "战利品", templateId: own.id, hidden: false, preset: false };
+const gameCategory: CategoryInfo = { id: "game", name: "游戏", templateId: "game", hidden: false, preset: true };
+const bareCategory: CategoryInfo = { id: "bare-1", name: "明信片", templateId: bare.id, hidden: false, preset: false };
+const freeCategory: CategoryInfo = { id: FREE_CATEGORY_ID, name: "自由添加", templateId: null, hidden: false, preset: true };
+
 const withItemFields: TemplateDef = { ...own, item: { physical: [text("cart")], digital: [text("key")] } };
+// 点了联想底下的“新建”以后的状态
+const started = (template: TemplateDef, category: CategoryInfo = ownCategory) =>
+  newStarted(emptyState(category.id, template), "康熙字典");
+
+// 基本信息或版本上有要填的：预制的和自己建的都在里面
+const withFacts = [
+  ["游戏", game, gameCategory],
+  ["自己建的类别", own, ownCategory],
+] as const;
 
 describe("表单上出什么（layoutOf）", () => {
-  it("新建一件东西：模板里各层的字段都出来，都能填，没有只能看的", () => {
-    const layout = layoutOf(emptyState("own-1", own), own, ownCategory);
+  it("点了“新建”自己填：模板里各层的字段都出来，都能填，没有只能看的", () => {
+    const layout = layoutOf(started(own), own, ownCategory);
     expect(layout).toMatchObject({
       free: false,
       pickFirst: false,
@@ -34,8 +55,16 @@ describe("表单上出什么（layoutOf）", () => {
     expect(layout.locked).toEqual({ work: [], edition: [], item: [] });
   });
 
+  it("基本信息和版本上没有要填的类别：不用先选，一开头就出全部字段", () => {
+    const layout = layoutOf(emptyState("bare-1", bare), bare, bareCategory);
+    expect(layout).toMatchObject({ free: false, pickFirst: false, editionStep: false, format: undefined });
+    expect(layout.shown).toEqual({ work: [], edition: [], item: [text("stamp")] });
+    expect(layout.editable).toEqual(layout.shown);
+    expect(layout.inDetails).toEqual({ work: [], edition: [], item: [text("stamp")] });
+  });
+
   it("没有必填的字段的模板：形态收在“更多信息”里，能填的都算选填，明面上没有会出错的东西", () => {
-    const layout = layoutOf(emptyState("own-1", own), own, ownCategory);
+    const layout = layoutOf(started(own), own, ownCategory);
     expect([...own.work, ...own.edition].every((field) => !field.required)).toBe(true);
     expect(layout.required).toEqual({ work: [], edition: [], item: [] });
     expect(layout.optional).toEqual(layout.shown);
@@ -46,12 +75,8 @@ describe("表单上出什么（layoutOf）", () => {
   });
 
   it("选了数字版：形态在藏品层，字段按数字版的那一套出", () => {
-    const physical = layoutOf(emptyState("own-1", withItemFields), withItemFields, ownCategory);
-    const digital = layoutOf(
-      { ...emptyState("own-1", withItemFields), item: { format: "digital" } },
-      withItemFields,
-      ownCategory,
-    );
+    const physical = layoutOf(started(withItemFields), withItemFields, ownCategory);
+    const digital = layoutOf({ ...started(withItemFields), item: { format: "digital" } }, withItemFields, ownCategory);
     expect(keys(physical.shown.item)).toEqual(["cart"]);
     expect(digital).toMatchObject({ format: "digital", digital: true });
     expect(keys(digital.shown.item)).toEqual(["key"]);
@@ -142,6 +167,8 @@ describe("表单上出什么（layoutOf）", () => {
         ...emptyState("own-1", own),
         id: "item-1",
         mode: "edit",
+        workId: "work-1",
+        editionId: "e1",
         workSource: "catalog",
         editionSource: "catalog",
         item: { format: "physical" },
@@ -151,6 +178,7 @@ describe("表单上出什么（layoutOf）", () => {
     );
     expect(layout).toMatchObject({
       editing: true,
+      pickFirst: false,
       workLocked: true,
       editionLocked: true,
       format: "physical",
@@ -160,7 +188,7 @@ describe("表单上出什么（layoutOf）", () => {
 
   it("有必填的字段时形态摆在明面上，它和必填字段的错都算明面上的；不区分形态的模板不会出形态", () => {
     const template: TemplateDef = { ...own, work: [text("developer", true), text("firstReleaseYear")] };
-    const layout = layoutOf(emptyState("own-1", template), template, ownCategory);
+    const layout = layoutOf(started(template), template, ownCategory);
     expect(keys(layout.required.work)).toEqual(["developer"]);
     expect(keys(layout.optional.work)).toEqual(["firstReleaseYear"]);
     expect(layout.formatOnSurface).toBe(true);
@@ -168,44 +196,48 @@ describe("表单上出什么（layoutOf）", () => {
     expect([...outsideErrorKeys(layout)].sort()).toEqual(["item.format", "work.developer"]);
 
     const noFormat: TemplateDef = { ...template, hasFormat: false, item: [] };
-    expect(layoutOf(emptyState("own-1", noFormat), noFormat, ownCategory)).toMatchObject({
+    expect(layoutOf(started(noFormat), noFormat, ownCategory)).toMatchObject({
       formatOnSurface: false,
       formatInDetails: false,
     });
   });
 });
 
-describe("自带的模板先从目录里找（见 form-layout.ts 的 pickFirst）", () => {
+describe("基本信息或版本上有要填的：先从标题开始（见 form-layout.ts 的 pickFirst）", () => {
   it("还没选中、也没点“新建”：只出标题。基本信息、版本、形态都不出，藏品层自己加的字段照常能填，也还不能保存", () => {
-    const template: TemplateDef = { ...game, item: { physical: [text("cart")], digital: [text("key")] } };
-    const layout = layoutOf(emptyState("game", template), template, gameCategory);
-    expect(layout).toMatchObject({ pickFirst: true, showWork: false, showEdition: false, formatOnSurface: false, formatInDetails: false });
-    expect(layout.shown).toEqual({ work: [], edition: [], item: [text("cart")] });
-    expect(layout.inDetails).toEqual({ work: [], edition: [], item: [text("cart")] });
-    // “更多信息”的入口上也就只剩藏品层的字段
-    expect(detailLabels(layout.inDetails, layout.editsRelations, layout.formatInDetails)).toEqual(["cart", "盒子", "标签"]);
+    for (const [name, base, category] of withFacts) {
+      const template: TemplateDef = { ...base, item: { physical: [text("cart")], digital: [text("key")] } };
+      const layout = layoutOf(emptyState(category.id, template), template, category);
+      expect(layout, name).toMatchObject({ pickFirst: true, showWork: false, showEdition: false, formatOnSurface: false, formatInDetails: false });
+      expect(layout.shown, name).toEqual({ work: [], edition: [], item: [text("cart")] });
+      expect(layout.inDetails, name).toEqual({ work: [], edition: [], item: [text("cart")] });
+      // “更多信息”的入口上也就只剩藏品层的字段
+      expect(detailLabels(layout.inDetails, layout.editsRelations, layout.formatInDetails), name).toEqual(["cart", "盒子", "标签"]);
+    }
   });
 
   it("点了联想底下的“新建”：用的还是这个模板的字段，都出来，都能填", () => {
-    const template: TemplateDef = { ...game, item: { physical: [text("cart")], digital: [text("key")] } };
-    const layout = layoutOf(newStarted(emptyState("game", template), "康熙字典"), template, gameCategory);
-    expect(layout).toMatchObject({
-      pickFirst: false,
-      editing: false,
-      format: "physical",
-      showWork: true,
-      showEdition: true,
-      workLocked: false,
-      editionLocked: false,
-    });
-    expect(keys(layout.shown.work)).toEqual(keys(game.work));
-    expect(keys(layout.shown.edition)).toEqual(keys(game.edition));
-    expect(layout.editable).toEqual(layout.shown);
-    expect(layout.locked).toEqual({ work: [], edition: [], item: [] });
-    // 形态默认实体，收在“更多信息”里
-    expect(layout.formatInDetails).toBe(true);
-    // 必填的只有标题
-    expect(layout.required).toEqual({ work: [], edition: [], item: [] });
+    for (const [name, base, category] of withFacts) {
+      const template: TemplateDef = { ...base, item: { physical: [text("cart")], digital: [text("key")] } };
+      const layout = layoutOf(started(template, category), template, category);
+      expect(layout, name).toMatchObject({
+        pickFirst: false,
+        editing: false,
+        format: "physical",
+        showWork: true,
+        showEdition: true,
+        workLocked: false,
+        editionLocked: false,
+      });
+      expect(keys(layout.shown.work), name).toEqual(keys(base.work));
+      expect(keys(layout.shown.edition), name).toEqual(keys(base.edition));
+      expect(layout.editable, name).toEqual(layout.shown);
+      expect(layout.locked, name).toEqual({ work: [], edition: [], item: [] });
+      // 形态默认实体，收在“更多信息”里
+      expect(layout.formatInDetails, name).toBe(true);
+      // 必填的只有标题
+      expect(layout.required, name).toEqual({ work: [], edition: [], item: [] });
+    }
   });
 
   it("选中了目录里的版本、正在挑版本：都是选中了，不是“还没选”", () => {
@@ -243,27 +275,30 @@ describe("自带的模板先从目录里找（见 form-layout.ts 的 pickFirst�
     });
   });
 
-  it("编辑一件自由添加的、正要改成游戏的：也先从标题开始，能从目录里选；点了“新建”就自己填，还是修改这一件", () => {
-    const converting: FormState = { ...emptyState("game", game), id: "item-1", mode: "edit" };
-    expect(layoutOf(converting, game, gameCategory)).toMatchObject({ editing: true, pickFirst: true, showWork: false });
+  it("编辑一件自由添加的、正要改成这个类别的：也先从标题开始，能从联想里选；点了“新建”就自己填，还是修改这一件", () => {
+    for (const [name, base, category] of withFacts) {
+      const converting: FormState = { ...emptyState(category.id, base), id: "item-1", mode: "edit" };
+      expect(layoutOf(converting, base, category), name).toMatchObject({ editing: true, pickFirst: true, showWork: false });
 
-    const started = layoutOf(newStarted(converting, "巫师三"), game, gameCategory);
-    expect(started).toMatchObject({ editing: true, pickFirst: false, showWork: true, showEdition: true, workLocked: false });
-    expect(started.editable).toEqual(started.shown);
-    // 自己填的东西挂上去以后，编辑页上照常能改
-    const attached = layoutOf(
-      { ...converting, workId: "work-1", editionId: "e1", workSource: "own", editionSource: "own" },
-      game,
-      gameCategory,
-    );
-    expect(attached).toMatchObject({ pickFirst: false, workLocked: false, editionLocked: false });
+      const after = layoutOf(newStarted(converting, "巫师三"), base, category);
+      expect(after, name).toMatchObject({ editing: true, pickFirst: false, showWork: true, showEdition: true, workLocked: false });
+      expect(after.editable, name).toEqual(after.shown);
+      // 自己填的东西挂上去以后，编辑页上照常能改
+      const attached = layoutOf(
+        { ...converting, workId: "work-1", editionId: "e1", workSource: "own", editionSource: "own" },
+        base,
+        category,
+      );
+      expect(attached, name).toMatchObject({ pickFirst: false, workLocked: false, editionLocked: false });
+    }
   });
 });
 
 describe("“更多信息”的入口", () => {
   it("数里面已经填了几项：关联和标签算，盒子不算，空着的字段不算", () => {
+    // 点了“新建”自己填，并且填了几项
     const form: FormState = {
-      ...emptyState("own-1", own),
+      ...started(own),
       areaId: "box-1",
       // 形态是默认的实体，不在 optional.item 里，不算填过
       edition: { editionName: "限定版", region: "" },
@@ -288,7 +323,7 @@ describe("“更多信息”的入口", () => {
   });
 
   it("收在里面的日期填了几个：入口上写“已填几项”时算上它", () => {
-    const base = emptyState("own-1", own);
+    const base = started(own);
     expect(filledDates(base)).toBe(0);
     expect(filledDates({ ...base, common: { ...base.common, notes: "随手记的" } })).toBe(0);
     expect(filledDates({ ...base, common: { ...base.common, acquiredAt: "2024-02-29" } })).toBe(1);

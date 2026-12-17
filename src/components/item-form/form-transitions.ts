@@ -110,7 +110,7 @@ export function workPicked(work: WorkLookup): Partial<FormState> {
 }
 
 /**
- * 编辑一件还没挂着作品的东西（自由添加的改成书、唱片、游戏），从联想里选了一个现成的版本：
+ * 编辑一件还没挂着作品的东西（自由添加的正要改成别的类别），从联想里选了一个现成的版本：
  * 藏品改挂着它，标题和基本信息跟着它走，还是修改这一件；照片和形态都留着。
  */
 export function editionPickedWhileEditing(current: FormState, edition: EditionLookup): FormState {
@@ -251,7 +251,7 @@ export function titleChanged(current: FormState, title: string): FormState {
 /**
  * 点了联想底下的“新建《标题》”：名字就是它，其余的自己填。另成一个自己录的，目录里有的也一样；
  * 真是同一样东西的话，存完了详情页上会一直提示，点了“并过去”才并（见 src/lib/items/queries/merge.ts）。
- * 自带的模板（书籍、唱片、游戏）一开头只出标题，点了这一行字段才出来（见 form-layout.ts 的 pickFirst)
+ * 一开头只出标题的类别（见 form-layout.ts 的 pickFirst），点了这一行字段才出来
  */
 export function newStarted(current: FormState, title: string): FormState {
   return { ...titleChanged(current, title), handEntry: true };

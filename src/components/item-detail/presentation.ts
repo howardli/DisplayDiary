@@ -1,7 +1,7 @@
 // 一件藏品在详情页上怎么摆（见 item-body.tsx）：按它所在类别用的模板定用哪一份字段、画框的形状、版本的形态，
 // 相册里从哪一张起。纯函数，不依赖 React。自己的详情页和分享出去的公开页都用它，所以两边看到的是同一个样子。
 import { isFreeCategory } from "@/lib/categories/model";
-import { slotRatioFor } from "@/lib/images/layout";
+import { slotRatioOf } from "@/lib/images/layout";
 import { PREVIEW_SIZE, mediaUrl } from "@/lib/images/url";
 import { variantDims } from "@/lib/images/variants";
 import type { ItemDetail } from "@/lib/items/types";
@@ -17,7 +17,7 @@ export type Viewer = "owner" | "guest";
 interface ItemPresentation {
   // 所在的类别用的模板。自由添加的没有，按 FREE_TEMPLATE 走，这样下面读字段的代码只有一套
   template: TemplateDef;
-  // 没有图时那块占位的形状，跟着类别用的模板走，和列表里这个类别的栏位一个形状（见 layout.ts 的 slotRatioFor）。
+  // 没有图时那块占位的形状，跟着类别用的模板走，和列表里这个类别的栏位一个形状（见 layout.ts 的 slotRatioOf）。
   // 有图时画框按图自己的形状来，不用它
   slot: number;
 }
@@ -26,7 +26,7 @@ interface ItemPresentation {
 export function itemPresentation(detail: ItemDetail, templates: TemplateInfo[]): ItemPresentation {
   const template =
     templateOf(new TemplateSet(templates).forCategory(detail.category)) ?? FREE_TEMPLATE;
-  return { template, slot: slotRatioFor(template.id) };
+  return { template, slot: slotRatioOf(template) };
 }
 
 /** 藏品的一张图（照片或者封面）在库里的一行。界面不从表结构里拿类型，所以从 ItemDetail 上取。 */

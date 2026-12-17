@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BUILT_IN } from "@/lib/templates/built-in";
 import {
   buildTemplateInput,
   errorsAt,
@@ -32,9 +33,12 @@ describe("模板草稿纯计算（draft-model）", () => {
     expect(moveDraftField(fields, 1, 1).map((f) => f.uid)).toEqual(["w1", "i1", "w2"]);
   });
 
-  it("自带模板只允许藏品层，自建模板开放三层", () => {
-    expect(layersOf({ builtIn: true })).toEqual(["item"]);
-    expect(layersOf({ builtIn: false })).toEqual(["work", "edition", "item"]);
+  it("能加字段的是三层，去掉预制的定义里定死的：内置的类别只能往藏品上加，自己建的三层都能加", () => {
+    for (const template of [BUILT_IN.book, BUILT_IN.music, BUILT_IN.game]) {
+      expect(layersOf(template), template.id).toEqual(["item"]);
+    }
+    expect(layersOf({ closed: ["edition"] })).toEqual(["work", "item"]);
+    expect(layersOf({})).toEqual(["work", "edition", "item"]);
     expect(layersOf(undefined)).toEqual(["work", "edition", "item"]);
   });
 

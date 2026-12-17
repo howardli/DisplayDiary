@@ -2,7 +2,6 @@
 // 给 use-template-draft.ts 用，单独配单元测试。
 import type { Layer, TemplateDef } from "@/lib/templates/definition";
 import type { OwnFieldDraft } from "@/lib/templates/fields";
-import type { TemplateInfo } from "@/lib/templates/model";
 
 /** 表单里的一行。uid 只给界面认行用：挪动、删掉别的行之后，输入框里的内容不会串行。 */
 export type DraftRow = OwnFieldDraft & { uid: string };
@@ -43,9 +42,14 @@ export function moveDraftField<T extends Pick<OwnFieldDraft, "layer">>(
   return next;
 }
 
-/** 自带的模板连着公共目录，基本信息和版本不能动，只能往藏品上加字段。 */
-export const layersOf = (template: Pick<TemplateInfo, "builtIn"> | undefined): Layer[] =>
-  template?.builtIn ? ["item"] : ["work", "edition", "item"];
+const ALL_LAYERS: readonly Layer[] = ["work", "edition", "item"];
+
+/**
+ * 这个类别能往哪几层上加字段：三层，去掉预制的定义里定死的（见 TemplateDef 的 closed）。
+ * 内置的类别连着公共目录，基本信息和版本不能动，只能往藏品上加字段；自己建的三层都能加。
+ */
+export const layersOf = (builtIn: Pick<TemplateDef, "closed"> | undefined): Layer[] =>
+  ALL_LAYERS.filter((layer) => !builtIn?.closed?.includes(layer));
 
 /** 这次删掉了几个已经存过的字段：要提醒一声，填过的内容会跟着不见。 */
 export function removedFieldCount(

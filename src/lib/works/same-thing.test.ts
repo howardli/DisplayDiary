@@ -33,10 +33,11 @@ describe("两个标题是不是同一个", () => {
     expect(titleMatches(undefined, "叶惠美", "葉惠美")).toBe(false);
   });
 
-  it("游戏的罗马数字和阿拉伯数字算一样，单个字母的不算；书和唱片的不这么比", () => {
+  it("说了罗马数字算一样的模板（游戏）才这么比，单个字母的不算；没说的（书、唱片、自己建的）不这么比", () => {
     expect(titleMatches("game", "Final Fantasy VII", "Final Fantasy 7")).toBe(true);
     expect(titleMatches("game", "Mega Man X", "Mega Man 10")).toBe(false);
     expect(titleMatches("book", "Final Fantasy VII", "Final Fantasy 7")).toBe(false);
+    expect(titleMatches("t1", "Final Fantasy VII", "Final Fantasy 7")).toBe(false);
   });
 });
 
@@ -87,6 +88,31 @@ describe("两个条目是不是同一样东西", () => {
     // 一边写了一边没写：没法比，不当成同一个
     expect(sameThing(figure, mine, thing("路飞", { maker: "万代", scale: "1-7" }))).toBe(false);
     expect(sameThing(figure, thing("路飞"), thing("路飞"))).toBe(true);
+  });
+
+  // 规矩不是写给书、唱片、游戏的，是写在模板的定义里的：随便一个模板照着说，就照着比
+  it("模板的定义里说了怎么比的（见 TemplateDef 的 identity），只比说的那几项", () => {
+    const film: TemplateDef = {
+      ...FREE_TEMPLATE,
+      id: "t-film",
+      hasEdition: true,
+      work: [
+        { key: "director", label: "导演", kind: "text" },
+        { key: "year", label: "年份", kind: "number" },
+        { key: "country", label: "国家", kind: "text" },
+      ],
+      identity: { makers: ["director"], traits: ["year"], numerals: true },
+    };
+    // 说了罗马数字算一样
+    expect(sameThing(film, thing("Star Wars VI", { director: "George Lucas" }), thing("Star Wars 6", { director: "George Lucas" }))).toBe(true);
+    // “谁做的”得是同一个人
+    expect(sameThing(film, thing("Star Wars", { director: "George Lucas" }), thing("Star Wars", { director: "Irvin Kershner" }))).toBe(false);
+    // 还要比的那一项：两边都写了就必须一样，有一边没写的不比
+    expect(sameThing(film, thing("Star Wars", { director: "George Lucas", year: 1977 }), thing("Star Wars", { director: "George Lucas", year: 1977 }))).toBe(true);
+    expect(sameThing(film, thing("Star Wars", { director: "George Lucas", year: 1977 }), thing("Star Wars", { director: "George Lucas", year: 1981 }))).toBe(false);
+    expect(sameThing(film, thing("Star Wars", { director: "George Lucas", year: 1977 }), thing("Star Wars", { director: "George Lucas" }))).toBe(true);
+    // 没点名要比的不比（按“每一项都要一样”的规矩，下面对不上，也不算）
+    expect(sameThing(film, thing("Star Wars", { director: "George Lucas", country: "美国" }), thing("Star Wars", { director: "George Lucas" }))).toBe(true);
   });
 
   it("手填的名字对得上它别的叫法（中文名、别名）也算对得上：手填的是中文的游戏名，目录里的作品记的是英文原名", () => {

@@ -67,7 +67,7 @@ export interface TemplateFieldsInput {
 
 /** 校验字段时要知道的两件事。 */
 export interface FieldsContext {
-  /** 自带的模板：只能在藏品层加字段，名字也不能和自带的重样 */
+  /** 预制的模板带的那部分定义（见 built-in.ts）：定死的层（closed）不能往上加字段，名字也不能和自带的重样 */
   builtIn?: TemplateDef;
   /** 改动之前存着的字段。存过的字段，类型和所在的层不能再变 */
   previous?: readonly OwnField[];
@@ -82,7 +82,7 @@ const sameLabel = (a: string, b: string) => squash(a).toLowerCase() === squash(b
 
 /**
  * 字段本身合不合规。结构先由 templateFieldsSchema 把关，这里管结构之外的事：
- * 名字不重复、单选多选有候选项、自带的模板只能往藏品上加、存过的字段不改类型和层。
+ * 名字不重复、单选多选有候选项、定死的层不能往上加字段、存过的字段不改类型和层。
  * 通过时给出规范化后的字段；存过的字段带着原来的键，新字段的键由调用方补（见 assignKeys）。
  * 错误的键是“第几个字段.哪一项”，比如 2.label。
  */
@@ -124,7 +124,8 @@ export function checkFields(
       errors[at("label")] ??= `“${label}”已经由“区分实体和数字”自带了，不用再加`;
     }
 
-    if (builtIn && field.layer !== "item") {
+    // 定死的层（公共目录按它的字段存着资料，见 TemplateDef 的 closed）不能往上加字段
+    if (builtIn?.closed?.includes(field.layer)) {
       errors[at("layer")] = "内置的类别连着公共目录，基本信息和版本不能动，只能在藏品上加字段";
     } else if (builtIn) {
       const taken = [
@@ -274,5 +275,12 @@ export function composeTemplate({
       ...onEdition.filter(isChoice).map((field) => field.key),
     ],
     suggestedTags: [...new Set([...(base?.suggestedTags ?? []), ...suggestedTags])],
+    // 栏位的形状、定死的层、怎么算“同一样东西”：都只有预制的定义里写了，照抄过来。
+    // 自己建的模板没有说，各处按默认的来（见 definition.ts 的 TemplateDef）
+    ...(base?.slot !== undefined ? { slot: base.slot } : {}),
+    ...(base?.closed ? { closed: [...base.closed] } : {}),
+    ...(base?.identity
+      ? { identity: { makers: [...base.identity.makers], traits: [...base.identity.traits], numerals: base.identity.numerals } }
+      : {}),
   };
 }

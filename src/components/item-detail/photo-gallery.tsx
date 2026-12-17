@@ -14,7 +14,7 @@ interface PhotoGalleryProps {
   // 相册里从第一张起的图
   photos: GalleryPhoto[];
   title: string;
-  // 没有图时那块占位的形状（宽高比，宽 ÷ 高），按类别来定，和列表里这个类别的栏位一个形状（见 layout.ts 的 slotRatioFor）。
+  // 没有图时那块占位的形状（宽高比，宽 ÷ 高），按类别来定，和列表里这个类别的栏位一个形状（见 layout.ts 的 slotRatioOf）。
   // 有图时画框按图自己的形状来，不用它
   slot: number;
   // 分享链接里的令牌。分享出去的公开页上要带，图片才取得到（见 src/lib/images/url.ts 的 mediaUrl）

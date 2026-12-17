@@ -1,25 +1,18 @@
 // 列表里卡片的栏位。栏位是固定大小的：一行里的栏位都一样，图片在里面按比例缩放，
 // 贴着长边或者宽边尽量填满，不拉伸、不裁切。
-// 栏位的形状按类别用的模板来定；高度按这一行的宽度现算（见 globals.css 的 .cover-row），东西少时撑大，东西多时退回最小高度。
+// 栏位的形状按类别用的模板来定，模板没说的用默认的 3:4；高度按这一行的宽度现算（见 globals.css 的 .cover-row），
+// 东西少时撑大，东西多时退回最小高度。
 
-/** 栏位的宽高比（宽 ÷ 高）。 */
-export const SLOT = {
-  // 书多半是这个比例，比如 347x500 的封面
-  book: 0.7,
-  // 唱片是方的
-  music: 1,
-  // 游戏盒有瘦有胖；自建的类别（手办、乐高这些）和没选类别的多半是照片。都用 3:4
-  default: 0.75,
-} as const;
+/** 模板没说栏位是什么形状时用的宽高比（宽 ÷ 高）。游戏盒有瘦有胖；自建的类别（手办、乐高这些）和没选类别的多半是照片，都是 3:4 */
+export const DEFAULT_SLOT = 0.75;
 
 /**
- * 一个类别里栏位的形状，按它用的模板来定：用书籍模板的（书、画册）是 7:10，
- * 用唱片模板的是方的，其余的（游戏、自建的模板、没选类别的）是 3:4。
+ * 一个类别里栏位的形状：模板说了按它说的（见 src/lib/templates/definition.ts 的 TemplateDef 的 slot，
+ * 书籍是 7:10，唱片是方的），没说的和没选类别的按默认的 3:4。
+ * 这里只看“说了多少”，不认是哪个模板：images 不依赖 templates。
  */
-export function slotRatioFor(templateId: string | null | undefined): number {
-  if (templateId === "book") return SLOT.book;
-  if (templateId === "music") return SLOT.music;
-  return SLOT.default;
+export function slotRatioOf(template: { slot?: number } | null | undefined): number {
+  return template?.slot ?? DEFAULT_SLOT;
 }
 
 /**
@@ -34,7 +27,7 @@ export function rowSlotRatio(
     if (slot !== null && slot !== undefined) counts.set(slot, (counts.get(slot) ?? 0) + 1);
   }
   const [best, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
-  return best !== undefined && count > slots.length / 2 ? best : SLOT.default;
+  return best !== undefined && count > slots.length / 2 ? best : DEFAULT_SLOT;
 }
 
 /** 一行卡片的栏位：什么形状、有几张、宽度一共是多少（以高度为 1）。 */
@@ -44,7 +37,7 @@ export interface RowPlan {
   units: string;
 }
 
-/** 按这一行的卡片定栏位。cards 按卡片的先后，每张带着它那个类别的栏位形状（见 slotRatioFor）。 */
+/** 按这一行的卡片定栏位。cards 按卡片的先后，每张带着它那个类别的栏位形状（见 slotRatioOf）。 */
 export function planRow(cards: ReadonlyArray<{ slot: number } | null | undefined>): RowPlan {
   const ratio = rowSlotRatio(cards.map((card) => card?.slot));
   // 留三位小数就够了：高度上差不到一个像素

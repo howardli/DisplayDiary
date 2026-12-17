@@ -3,7 +3,6 @@
 // 录入表单的三个独立区块装配：类别行、作品/版本区、照片区。
 // 从 item-form.tsx 拆出来，让 item-form.tsx 只管页面顺序编排，减少并行修改时的冲突面。
 import { categoryChangeError } from "@/lib/categories/model";
-import { isBuiltInTemplate } from "@/lib/templates/built-in";
 import { CategoryPicker } from "@/components/item-form/category/category-picker";
 import { PhotoSection } from "@/components/item-form/photo/photo-section";
 import type { FormInitial } from "./form-state";
@@ -13,17 +12,18 @@ import { VersionChoice, VersionLine, WorkCard } from "./work-block";
 
 /** 类别。作品定下来了就不出：那时的类别由选中的作品决定。 */
 export function CategoryRow({ ui }: { ui: ItemFormUi }) {
-  const { form, layout, template } = ui;
+  const { form, layout } = ui;
   return (
     <CategoryPicker
-      // 编辑的时候不用说怎么走：类别在那儿只是让人看见它是哪一类
+      // 编辑的时候不用说怎么走：类别在那儿只是让人看见它是哪一类。
+      // 新建的：一开头只出标题的（见 form-layout.ts 的 pickFirst），两条路写在标题框底下那句话里（见 identity-block.tsx），这儿不重复说
       hint={
         layout.editing
           ? undefined
           : layout.free
             ? "没有合适的类别也没关系，直接起个名字就行"
-            : isBuiltInTemplate(template.id)
-              ? "目录里有的，打名字就能选上，资料都是现成的"
+            : layout.pickFirst
+              ? undefined
               : "下面先填它是什么，录过的可以直接选"
       }
       categories={ui.list}

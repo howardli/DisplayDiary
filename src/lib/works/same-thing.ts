@@ -5,10 +5,11 @@
 // （见 catalog/store/subjects.ts）。只比资料、不连数据库，浏览器里也能加载。
 // 相对路径带着扩展名：目录的脚本要用 node 直接加载这个文件（见 catalog/launchbox/editions.ts）。
 
+import { builtInTemplate } from "../templates/built-in.ts";
+import type { TemplateDef } from "../templates/definition.ts";
 import { normalizeKey, romanDigit, samePerson, titleKey } from "./title-keys.ts";
 import type { Attributes } from "../templates/validation.ts";
 import { layerFields } from "../templates/values.ts";
-import type { TemplateDef } from "../templates/definition.ts";
 
 /**
  * 一样东西：它的标题和基本信息（记在作品层的那些字段）。
@@ -36,52 +37,63 @@ const keysOf = (value: unknown): string[] =>
 const bothEqual = (mine: readonly string[], theirs: readonly string[]): boolean =>
   mine.length > 0 && mine.length === theirs.length && mine.every((key, index) => key === theirs[index]);
 
-/**
- * 两个标题是不是同一个：只差写法（大小写、标点、空白）的一样，游戏的罗马数字和阿拉伯数字也算一样。
- * 空标题不算。templateId 是模板的编号，自己建的模板和书、唱片一样按写法比。
- */
-export function titleMatches(templateId: string | undefined, mine: string, theirs: string): boolean {
-  const key = (title: string) => (templateId === "game" ? titleKey(title) : normalizeKey(title));
+// 标题按哪种写法比：模板说了罗马数字和阿拉伯数字算一样的（见 TemplateDef 的 identity）才把这两种写法当成一样
+const sameTitle = (numerals: boolean, mine: string, theirs: string): boolean => {
+  const key = numerals ? titleKey : normalizeKey;
   const mineKey = key(mine);
   return mineKey !== "" && mineKey === key(theirs);
+};
+
+/**
+ * 两个标题是不是同一个：只差写法（大小写、标点、空白）的一样，说了罗马数字和阿拉伯数字算一样的模板（游戏）这两种写法也算一样。
+ * 空标题不算。
+ * templateId 是模板的编号：调用的地方手上只有编号（联想列表里每一行是哪个模板的不一定），所以按编号去预制的定义里
+ * 查它怎么比（见 built-in.ts）。自己建的模板没说，不认罗马数字。
+ */
+export function titleMatches(templateId: string | undefined, mine: string, theirs: string): boolean {
+  return sameTitle(builtInTemplate(templateId)?.identity?.numerals === true, mine, theirs);
 }
+
+// 每一项都要一样：两边都没写的算一样，只有一边写了的不算
+const allWritten = (template: TemplateDef, mine: ThingLike, theirs: ThingLike): boolean =>
+  layerFields(template, "work").every((field) => {
+    const a = keysOf(mine.attributes[field.key]);
+    const b = keysOf(theirs.attributes[field.key]);
+    return a.length === 0 ? b.length === 0 : bothEqual(a, b);
+  });
 
 /**
  * 两个条目是不是同一样东西，也就是该不该归到同一个作品下。
- * 书：标题和作者都一样，作者是同一个人的就行，写法可以不一样（见 samePerson）；没有作者的不敢并。
- * 唱片：标题和表演者都一样，专辑类型都写了的要一样；没有表演者的不敢并。
- * 游戏：标题一样。
- * 自己建的模板：标题和基本信息里写了的每一项都一样。不知道哪一项能区分，就都要求一样。
+ * 怎么比写在模板的定义里（见 TemplateDef 的 identity）：书比标题和作者，唱片比标题、表演者和专辑类型，游戏只比标题。
+ * - 标题得是同一个；
+ * - “谁做的”那几项都得是同一个人，写法可以不一样（见 samePerson），有一边没写的不算；
+ * - 还要比的那几项，两边都写了就必须一样，有一边没写的不比。
+ * 模板没说怎么比的（自己建的模板）：基本信息里写了的每一项都得一样，两边都没写的算一样。不知道哪一项能区分，就都要求一样。
  * 标题对得上 theirs 的中文名、别名也算对得上，只差写法的规矩同标题。
  */
 export function sameThing(template: TemplateDef, mine: ThingLike, theirs: ThingLike): boolean {
+  const identity = template.identity;
+  const numerals = identity?.numerals === true;
   if (
-    !titleMatches(template.id, mine.title, theirs.title) &&
-    !theirs.names?.some((name) => titleMatches(template.id, mine.title, name))
+    !sameTitle(numerals, mine.title, theirs.title) &&
+    !theirs.names?.some((name) => sameTitle(numerals, mine.title, name))
   ) {
     return false;
   }
+  if (!identity) return allWritten(template, mine, theirs);
+
   const text = (attributes: Record<string, unknown>, key: string): string =>
     typeof attributes[key] === "string" ? (attributes[key] as string) : "";
-  switch (template.id) {
-    case "book":
-      return samePerson(text(mine.attributes, "author"), text(theirs.attributes, "author"));
-    case "music":
-      return (
-        samePerson(text(mine.attributes, "artist"), text(theirs.attributes, "artist")) &&
-        (blank(mine.attributes.albumType) ||
-          blank(theirs.attributes.albumType) ||
-          mine.attributes.albumType === theirs.attributes.albumType)
-      );
-    case "game":
-      return true;
-    default:
-      return layerFields(template, "work").every((field) => {
-        const a = keysOf(mine.attributes[field.key]);
-        const b = keysOf(theirs.attributes[field.key]);
-        return a.length === 0 ? b.length === 0 : bothEqual(a, b);
-      });
-  }
+  const makers = identity.makers.every((key) =>
+    samePerson(text(mine.attributes, key), text(theirs.attributes, key)),
+  );
+  const traits = identity.traits.every((key) => {
+    const a = keysOf(mine.attributes[key]);
+    const b = keysOf(theirs.attributes[key]);
+    // 有一边没写的不比
+    return a.length === 0 || b.length === 0 || bothEqual(a, b);
+  });
+  return makers && traits;
 }
 
 /** 基本信息以已有的为准：只把原来空着的补上新填的。 */

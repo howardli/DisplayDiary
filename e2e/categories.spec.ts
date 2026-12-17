@@ -10,6 +10,7 @@ import {
   openSharedBox,
   runTag,
   sharedBox,
+  startHandFilling,
   workCard,
 } from "./helpers";
 import { catalogAlbum, catalogBook, importCatalog, pickFromCatalog } from "./fixtures";
@@ -24,8 +25,8 @@ const ARTIST = `分类测试歌手 ${run}`;
 
 test.describe.configure({ mode: "serial" });
 
-// 书、唱片先从公共目录里找，找不到再自己填（见 src/components/item-form/form-layout.ts 的 pickFirst）：
-// 用例从目录里选的那几件，先走真实的导入脚本进公共目录
+// 一开头只出标题的类别先看是不是已经有的（录过的、目录里有的），找不到再自己填
+// （见 src/components/item-form/form-layout.ts 的 pickFirst）：用例从目录里选的那几件，先走真实的导入脚本进公共目录
 test.beforeAll(async () => {
   const stamp = Date.now();
   await importCatalog("books", [catalogBook(`${stamp}1`, BOOK, AUTHOR)]);
@@ -33,15 +34,6 @@ test.beforeAll(async () => {
     catalogAlbum(`${stamp}3`, ALBUM, ARTIST, { descriptors: ["专辑", "LP"] }),
   ]);
 });
-
-/** 在标题框里填上名字，点联想底下的“新建《名字》”：书、唱片一开头只出标题，点了它字段才出来，自己填。 */
-async function startHandFilling(page: Page, title: string) {
-  await page.getByLabel("标题", { exact: true }).fill(title);
-  await page
-    .getByRole("listbox", { name: "已经录过的" })
-    .getByRole("option", { name: `新建《${title}》` })
-    .click();
-}
 
 /** 在录入表单里新建一个类别，先不加字段。建好之后它就选上了。 */
 async function createCategory(page: Page, name: string) {
@@ -66,7 +58,7 @@ test("自由添加的藏品，编辑时可以改成标品：从目录里选一�
 
   await open(page, `${new URL(url).pathname}/edit`);
   await page.getByRole("radio", { name: "书籍" }).click();
-  // 书先从目录里找：标题框换成了带联想的，没选中也没点“新建”之前基本信息、版本都不出，也还不能保存
+  // 书籍和别的类别一个走法，一开头只出标题：标题框换成了带联想的，没选中也没点“新建”之前基本信息、版本都不出，也还不能保存
   await expect(page.getByLabel("标题")).toBeVisible();
   await expect(page.getByText("搜到就点一下，资料跟着带出来")).toBeVisible();
   await expect(page.getByLabel("作者")).toHaveCount(0);
@@ -101,7 +93,7 @@ test("自由添加的藏品，编辑时可以改成标品：从目录里选一�
   await expect(page.getByRole("radio", { name: "书籍" })).toBeEnabled();
 });
 
-test("自由添加的藏品，编辑时也能自己填成标品：标题框里点一下，联想底下有“新建”，点了书籍的字段才出来", async ({ page }) => {
+test("自由添加的藏品，编辑时也能自己填成标品：标题框里点一下，联想底下有“新建”，点了字段才出来", async ({ page }) => {
   const name = `碟片 ${run}`;
   await openForm(page);
   await page.getByLabel("名称").fill(name);
@@ -157,7 +149,7 @@ test("管理类别：藏起来、放出来、改名，里面有藏品时不能�
   const title = `某本杂志 ${run}`;
   await openForm(page);
   await createCategory(page, name);
-  // 自己建的类别不连目录：打上名字就能存
+  // 这个类别没有加字段：基本信息和版本上没有要填的，不用先选，打上名字就能存
   await page.getByLabel("标题").fill(title);
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page).toHaveURL(ITEM_URL);
