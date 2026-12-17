@@ -216,42 +216,36 @@
 
 /*
  * 内容到了：页面还在读取时先画着占位块，真正的内容来了换上去的那一下，新内容从下面轻轻浮上来
- * （各页 page.tsx 里 PageContent 包着的 <ViewTransition enter="arrive">）。
- * 浏览器自己会把旧画面（占位块）淡出，这里只管新内容；系统里关了动画的人看到的直接是画好的样子。
- * 动画播完之前页面照常能点：这层盖在页面上的动画不拦点击。
+ * （page-bits.tsx 的 PageContent）。系统里关了动画的人看到的直接是画好的样子。
+ *
+ * 动画加在换上来的 main 上：外面那一层（.arrival）在占位的时候就已经在了，等它下面出现了不是占位的 main
+ * 才对得上这条规则，动画就从那一帧开始播。播完那一层记上 .arrived（见 arriving.tsx），以后对不上，不再播。
+ *
+ * 用普通的 CSS 动画，不用浏览器的页面过渡（ViewTransition）：过渡在跑的那半秒钟里浏览器只放快照，
+ * 真的内容点不着，一来一去每翻一页都有半秒钟点不动。
+ *
+ * 淡入不从全透明开始：占位块和内容是在同一帧里换的，全透明的话那一帧内容区是空的，会闪一下。
+ * 上浮挪的是 top，不是 translate：内容一有位移，贴着屏幕底边的“保存”那一排（item-form/form-footer.tsx，
+ * fixed）就不再贴着屏幕，改贴着内容了。淡入单独成一段：它交给合成器播，主线程再忙内容也照常淡进来。
  */
-::view-transition {
-  pointer-events: none;
+@keyframes arrive-fade {
+  from {
+    opacity: 0.3;
+  }
+}
+
+@keyframes arrive-rise {
+  from {
+    top: 0.75rem;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  ::view-transition-group(.arrive),
-  ::view-transition-image-pair(.arrive) {
-    animation-duration: 0.5s;
-    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  ::view-transition-new(.arrive) {
-    animation: arrive 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  }
-}
-
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateY(0.75rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
+  .arrival:not(.arrived) > main:not([aria-busy="true"]) {
+    position: relative;
+    animation:
+      arrive-fade 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+      arrive-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 

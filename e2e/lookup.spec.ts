@@ -106,6 +106,44 @@ test("位数对、但谁的 ISBN 都不是的号：只按名字找，找不到�
   await expect(rows(page).filter({ hasText: "ISBN 对上了" })).toHaveCount(0);
 });
 
+test("第一次还没查完时先不出“新建”那一行：查到了，连着对得上的作品一起出来，出来就不挪", async ({ page }) => {
+  await openForm(page, "category=book");
+  // 把查询攥在手里：已经发出去了，先不放过去
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/lookup?*", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.getByLabel("标题").fill(AUTHOR);
+
+  // 等得久了，列表里只有一行“正在找…”。没有“新建”可点：查到了对得上的作品，它们排在“新建”上面，
+  // “新建”就得往下挪，正要点它的人会点空，或者点到挪过来的那一行
+  await expect(list(page)).toContainText("正在找");
+  await expect(list(page).getByRole("option")).toHaveCount(0);
+  await expect(list(page).getByRole("button")).toHaveCount(0);
+
+  // 放过去：对得上的作品和“新建”连着一起出来
+  release();
+  await expect(row(page, FIRST)).toBeVisible();
+  await expect(row(page, SECOND)).toBeVisible();
+  await expect(createRow(page, AUTHOR)).toBeVisible();
+});
+
+test("服务器迟迟不答：等一小会儿就当没找到，“新建”那一行照出，不停在“正在找…”", async ({ page }) => {
+  await openForm(page, "category=book");
+  // 请求收下了，永远不答
+  await page.route("**/api/lookup?*", () => {
+    /* 不答 */
+  });
+  const nobody = "9780000000002";
+  await page.getByLabel("标题").fill(nobody);
+  // 最多等 8 秒（见 use-work-lookup.ts 的 LOOKUP_LIMIT），加上停下来才去查的那 250 毫秒
+  await expect(createRow(page, nobody)).toContainText("还没有录过", { timeout: 20_000 });
+});
+
 test("自己填的书也按 ISBN 找得到：填的时候带着连字符，找的时候连着打", async ({ page }) => {
   await openForm(page, "category=book");
   await page.getByLabel("标题").fill(OWN_TITLE);

@@ -1,4 +1,4 @@
-import { Suspense, ViewTransition, type CSSProperties, type ReactNode } from "react";
+import { Suspense, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { planRow, SLOT } from "@/lib/images/layout";
 import { buildUrl, type SearchParams } from "@/lib/core/url";
 import { TileGrid } from "./card-layouts";
+import { Arriving } from "./arriving";
 
 export function Pagination({
   basePath,
@@ -53,16 +54,18 @@ export const pageShellClass =
 
 /**
  * 每一页的内容都放在它里面。还在读取时先显示占位（fallback），内容到了换上去的那一下，新内容从下面轻轻浮上来
- * （globals.css 里 .arrive 那段动画），比一闪换成另一个样子顺眼。各页 page.tsx 都用它，
+ * （globals.css 里 .arrival 那段动画），比一闪换成另一个样子顺眼。各页 page.tsx 都用它，
  * 读登录状态（requestSpace）和读数据的代码照旧放在它里面。表头里读邮箱的那一小块不用它：表头不该动。
+ *
+ * 外面那一层（arriving.tsx）包在 Suspense 外面，动画加在换上来的 main 上，所以每一页交给它的内容要以 main 打头。
+ * 浮上来这一下是普通的 CSS 动画，不用浏览器的页面过渡（ViewTransition）：过渡在跑的那半秒钟里页面点不动，
+ * 内容刚出来就点的人白点一下。
  */
 export function PageContent({ fallback, children }: { fallback: ReactNode; children: ReactNode }) {
   return (
-    <Suspense fallback={fallback}>
-      <ViewTransition enter="arrive" default="none">
-        {children}
-      </ViewTransition>
-    </Suspense>
+    <Arriving>
+      <Suspense fallback={fallback}>{children}</Suspense>
+    </Arriving>
   );
 }
 

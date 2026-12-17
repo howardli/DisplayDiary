@@ -71,7 +71,7 @@ export function TitlePicker({
     enabled: lookupEnabled,
   });
   // 上一次查到的（按哪个关键词查的、查到了什么）。关键词一变，新结果要停下来 250 毫秒才来（见 use-work-lookup.ts）：
-  // 等的时候先留着它显示，列表不会每敲一个字就缩成一行“正在找…”。
+  // 等的时候先留着它显示，列表不会每敲一个字就缩成一行“正在找…”；“新建”那一行也从查完第一次起就一直在（见 suggest-model.ts）。
   // 这是 React 文档里“根据上一次渲染的结果调整状态”的写法，不放在 effect 里
   const [settled, setSettled] = useState<{ keyword: string; works: WorkLookup[] }>({
     keyword: "",
@@ -141,6 +141,7 @@ export function TitlePicker({
           nothingFound={nothingFound}
           sameName={sameName}
           hasEditions={hasEditions}
+          answered={settled.keyword !== ""}
           inputRef={inputRef}
           onPickEdition={onPickEdition}
           onPickWork={onPickWork}

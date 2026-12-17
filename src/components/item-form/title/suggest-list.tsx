@@ -205,6 +205,7 @@ export function SuggestionList({
   nothingFound,
   sameName,
   hasEditions,
+  answered,
   inputRef,
   onPickEdition,
   onPickWork,
@@ -225,6 +226,8 @@ export function SuggestionList({
   nothingFound: boolean;
   sameName: WorkLookup | undefined;
   hasEditions: boolean;
+  // 这一回输入以来查完过没有。第一次还没查完时先不出“新建”那一行（见 suggest-model.ts）
+  answered: boolean;
   // 去豆瓣找的那一行点下去时，把输入框里的关键词选中
   inputRef: RefObject<HTMLInputElement | null>;
   onPickEdition: (edition: EditionLookup) => void;
@@ -238,6 +241,7 @@ export function SuggestionList({
     rows: works.length,
     template,
     hasEditions,
+    answered,
   });
   const showDouban = !template || onDouban(template.id);
   // 一块都没有：要么只是在等结果（等得久才弹出一行“正在找…”），要么真的没有（见 suggest-model.ts）

@@ -90,7 +90,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **页面**（`src/app/**/page.tsx`）只读数据、拼组件。读数据之前先 `const spaceId = await requestSpace();`，读数据的组件包在 `PageContent` 里（`components/shared/page-bits.tsx`：它带着 Suspense 边界，还在读取时先画占位，内容到了换上去的那一下从下面轻轻浮上来）；读数据的函数放领域的 `queries.ts`，不放组件里；页面自己用的服务器组件放它旁边的 `_view/`，几个页面共用的放 `src/app/(app)/_views/`。只要认登录的页面（账号页）直接用 `requireSession()`。唯一不用登录的页面是分享出去的公开页（`src/app/s/[token]/page.tsx`）：靠网址上的令牌找数据，读数据放在它旁边的 `_view/` 里，用 `cache` 包着，页面和它的 `generateMetadata` 共用一次查询。
 - **分享出去的公开页不缓存、不收录。** 每次请求现查（不加 `use cache`），主人关掉分享马上就打不开；带着 `robots: noindex` 和 `referrer: no-referrer`，因为网址本身就是通行证。它和别的页面一样先送外壳、内容放在 `PageContent` 里，所以关掉的链接状态码也是 200，和站里别的“没找到”一样要看页面里有什么。
 - **注释用中文**，写“为什么”和“在哪儿被用”，不把代码念一遍。每个文件开头一两行说它管什么，提到别的文件写清路径。
-- **样子上的几样东西只有一份。** 两套主题的颜色、凸起来的东西上沿那道亮边（`--rim`）、几层阴影（`shadow-cover`、`shadow-lift`、`shadow-pop`、`shadow-float`）、陈列架的墙和搁板（`.shelf-wall`、`.shelf-plank`）、内容到了的动画（`.arrive`）都定义在 `src/app/globals.css`，界面里只引用，不另写一份；卡片、面板、弹窗这些凸起来的东西用 `inset-shadow-[0_1px_0_var(--rim)]` 画上沿的亮边。一块地方空着时用 `EmptyState`，不各写各的。
+- **样子上的几样东西只有一份。** 两套主题的颜色、凸起来的东西上沿那道亮边（`--rim`）、几层阴影（`shadow-cover`、`shadow-lift`、`shadow-pop`、`shadow-float`）、陈列架的墙和搁板（`.shelf-wall`、`.shelf-plank`）、内容到了的动画（`.arrival`）都定义在 `src/app/globals.css`，界面里只引用，不另写一份；卡片、面板、弹窗这些凸起来的东西用 `inset-shadow-[0_1px_0_var(--rim)]` 画上沿的亮边。一块地方空着时用 `EmptyState`，不各写各的。
 - **常量只有一份。** 一条规矩的数字（名字最长多少个字、最多几张照片、密码至少几位、多长时间里最多试几次）定义在领域能被浏览器加载的文件里，输入框和服务器上的检查都用它。
 - **回给界面的几句话要认一认。** 登录、注册、找回密码这些地方，不能让人从回话、状态码或者快慢上试出哪些邮箱注册过：没注册和密码不对是同一句话，邮箱没注册时照样把密码算一遍（`auth/password.ts` 的 `DUMMY_HASH`），邮件发不出去时只记日志。
 

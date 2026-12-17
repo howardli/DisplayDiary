@@ -13,17 +13,17 @@ export type LookupResponse =
  * 打的是一串 ISBN 时，对上的排在最前面。
  * template 是模板的编号：只在按它记的作品里找，一个类别一个模板，也就是只在这个类别录过的东西里找；
  * 不给就在所有模板里找，每行后面标明是哪一类。exclude 是不列出来的那个作品，选关联时不列自己。
- * 没答上来（登录状态过期、断网）时当作没找到。
+ * 没答上来（登录状态过期、断网）时当作没找到；断网时请求走不完，会抛出来，调用的一方自己接住（见 use-work-lookup.ts）。
+ * signal 是调用的一方等不下去了时收回这次请求用的
  */
-export async function fetchWorks(query: {
-  q: string;
-  template?: string;
-  exclude?: string;
-}): Promise<WorkLookup[]> {
+export async function fetchWorks(
+  query: { q: string; template?: string; exclude?: string },
+  signal?: AbortSignal,
+): Promise<WorkLookup[]> {
   const params = new URLSearchParams({ kind: "works", q: query.q });
   if (query.template) params.set("template", query.template);
   if (query.exclude) params.set("exclude", query.exclude);
-  const response = await fetch(`/api/lookup?${params}`);
+  const response = await fetch(`/api/lookup?${params}`, { signal });
   if (!response.ok) return [];
   const data = (await response.json()) as Partial<{ works: WorkLookup[] }>;
   return data.works ?? [];
