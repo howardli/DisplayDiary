@@ -64,11 +64,12 @@ const allWritten = (template: TemplateDef, mine: ThingLike, theirs: ThingLike): 
 
 /**
  * 两个条目是不是同一样东西，也就是该不该归到同一个作品下。
- * 怎么比写在模板的定义里（见 TemplateDef 的 identity）：书比标题和作者，唱片比标题、表演者和专辑类型，游戏只比标题。
+ * 怎么比写在模板的定义里（见 TemplateDef 的 identity）：书比标题和作者，唱片比标题、表演者和专辑类型，游戏只比标题，
+ * 自己建的类别勾了署名的比标题和署名。
  * - 标题得是同一个；
  * - “谁做的”那几项都得是同一个人，写法可以不一样（见 samePerson），有一边没写的不算；
  * - 还要比的那几项，两边都写了就必须一样，有一边没写的不比。
- * 模板没说怎么比的（自己建的模板）：基本信息里写了的每一项都得一样，两边都没写的算一样。不知道哪一项能区分，就都要求一样。
+ * 模板没说怎么比的（自己建的类别没勾署名）：基本信息里写了的每一项都得一样，两边都没写的算一样。不知道哪一项能区分，就都要求一样。
  * 标题对得上 theirs 的中文名、别名也算对得上，只差写法的规矩同标题。
  */
 export function sameThing(template: TemplateDef, mine: ThingLike, theirs: ThingLike): boolean {

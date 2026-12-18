@@ -19,6 +19,8 @@ export interface TemplateInfo {
   fields: OwnField[];
   /** 这个空间在它上面自己加的常用标签 */
   suggestedTags: string[];
+  /** 这个空间给它挑的封面栏位的宽高比。null 是没挑过；预制的类别定死了，不看它 */
+  slot: number | null;
 }
 
 const composed = new WeakMap<TemplateInfo, TemplateDef>();
@@ -38,6 +40,7 @@ export function templateOf(template: TemplateInfo | undefined | null): TemplateD
       hasFormat: template.hasFormat,
       fields: template.fields,
       suggestedTags: template.suggestedTags,
+      slot: template.slot,
     });
     composed.set(template, def);
   }

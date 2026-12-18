@@ -124,7 +124,7 @@ export function subtitleLabel(
 
 /**
  * 卡片上的署名：模板点名的作品层字段（作者、艺术家、开发商，见 definition.ts 的 byline）的取值，用“ · ”连起来。
- * 模板没有点名的（自建的模板）、或者作品上没有这个取值时是空串，卡片上那一行就不写署名。
+ * 模板没有点名的（自己建的类别没勾“署名”）、或者作品上没有这个取值时是空串，卡片上那一行就不写署名。
  */
 export function bylineLabel(
   template: TemplateDef,

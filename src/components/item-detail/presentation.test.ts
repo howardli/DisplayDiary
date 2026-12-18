@@ -96,6 +96,7 @@ const book: TemplateInfo = {
   hasFormat: true,
   fields: [],
   suggestedTags: [],
+  slot: null,
 };
 
 describe("一件藏品在详情页上怎么摆", () => {

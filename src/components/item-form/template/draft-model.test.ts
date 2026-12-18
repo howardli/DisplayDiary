@@ -3,11 +3,13 @@ import { BUILT_IN } from "@/lib/templates/built-in";
 import {
   buildTemplateInput,
   errorsAt,
+  fitKind,
   layersOf,
   moveDraftField,
   neighborOf,
   newRowId,
   removedFieldCount,
+  withByline,
   type DraftRow,
 } from "./draft-model";
 
@@ -51,7 +53,7 @@ describe("模板草稿纯计算（draft-model）", () => {
     expect(errorsAt({ "1.label": "必填" }, 0)).toBeUndefined();
   });
 
-  it("提交前过滤掉全空的新增行并剥离 uid", () => {
+  it("提交前去掉全空的新增行并剥离 uid；填了一点儿的（哪怕只写了提示）照交，好让“请填写字段的名称”指得到它", () => {
     const input = buildTemplateInput({
       builtIn: undefined,
       name: "手办",
@@ -59,12 +61,71 @@ describe("模板草稿纯计算（draft-model）", () => {
       fields: [
         row("u1", "item", { label: "比例" }),
         row("u2", "item", { label: "   " }),
+        row("u3", "item", { label: "", placeholder: "比如 1/7" }),
       ],
       suggestedTags: ["限定"],
+      slot: null,
     });
-    expect(input.fields).toHaveLength(1);
+    expect(input.fields.map((field) => [field.label, field.placeholder])).toEqual([
+      ["比例", undefined],
+      ["", "比如 1/7"],
+    ]);
     expect(input.fields[0]).not.toHaveProperty("uid");
     expect(input.fields[0].label).toBe("比例");
+    // 封面的形状照着交上去
+    expect(input.slot).toBeNull();
+    expect(
+      buildTemplateInput({ builtIn: undefined, name: "画册", hasFormat: false, fields: [], suggestedTags: [], slot: 0.7 }).slot,
+    ).toBe(0.7);
+    // 预制的类别形状定死了：交上去的是空的，服务器也不看
+    expect(
+      buildTemplateInput({ builtIn: BUILT_IN.book, name: "书籍", hasFormat: true, fields: [], suggestedTags: [], slot: 1 }).slot,
+    ).toBeNull();
+  });
+
+  it("署名只有一个：勾上一个，别的行上的就去掉；去掉自己的不动别的", () => {
+    const rows = [row("a", "work"), row("b", "work"), row("c", "edition")];
+    expect(withByline(rows, 0, true).map((field) => field.byline)).toEqual([true, undefined, undefined]);
+    // 再勾另一个：上一个自动去掉
+    expect(withByline(withByline(rows, 0, true), 1, true).map((field) => field.byline)).toEqual([
+      undefined,
+      true,
+      undefined,
+    ]);
+    // 去掉自己的：本来就没有的行保持原样（同一个对象）
+    const marked = withByline(rows, 1, true);
+    const cleared = withByline(marked, 1, false);
+    expect(cleared.every((field) => field.byline === undefined)).toBe(true);
+    expect(cleared[0]).toBe(marked[0]);
+    // 原来那一份不动
+    expect(rows.every((field) => field.byline === undefined)).toBe(true);
+  });
+
+  it("换了类型：新类型用不上的东西跟着去掉，用得上的留着", () => {
+    // 多选：候选项和提示都留着（还没选时的按钮上显示它），单位只给数字，不留
+    expect(
+      fitKind(row("a", "edition", { kind: "multiselect", options: ["A"], placeholder: "可以选多个", unit: "分钟" })),
+    ).toMatchObject({ options: ["A"], placeholder: "可以选多个", unit: undefined });
+    // 数字：提示和单位都留着，候选项不留
+    expect(
+      fitKind(row("a", "edition", { kind: "number", options: ["A"], placeholder: "分钟数", unit: "分钟" })),
+    ).toMatchObject({ options: [], placeholder: "分钟数", unit: "分钟" });
+    // 文本：有提示，没有单位
+    expect(fitKind(row("a", "edition", { placeholder: "如 二版三印", unit: "分钟" }))).toMatchObject({
+      placeholder: "如 二版三印",
+      unit: undefined,
+    });
+    // 单选、日期、是否：没有写提示的地方
+    for (const kind of ["select", "date", "boolean"] as const) {
+      expect(fitKind(row("a", "edition", { kind, placeholder: "没有地方显示", unit: "分钟" })), kind).toMatchObject({
+        placeholder: undefined,
+        unit: undefined,
+      });
+    }
+    // 署名只有基本信息的文本字段能当：换成数字，或者本来就不在基本信息里，都不留
+    expect(fitKind(row("a", "work", { byline: true }))).toMatchObject({ byline: true });
+    expect(fitKind(row("a", "work", { kind: "number", byline: true }))).toMatchObject({ byline: undefined });
+    expect(fitKind(row("a", "edition", { byline: true }))).toMatchObject({ byline: undefined });
   });
 });
 

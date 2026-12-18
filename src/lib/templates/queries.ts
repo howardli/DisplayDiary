@@ -17,6 +17,7 @@ interface Row {
   hasFormat: boolean | null;
   fields: unknown;
   suggestedTags: unknown;
+  slot: number | null;
 }
 
 const columns = {
@@ -25,6 +26,7 @@ const columns = {
   hasFormat: templateFields.hasFormat,
   fields: templateFields.fields,
   suggestedTags: templateFields.suggestedTags,
+  slot: templateFields.slot,
 };
 
 const toInfo = (row: Row): TemplateInfo => {
@@ -36,6 +38,7 @@ const toInfo = (row: Row): TemplateInfo => {
     hasFormat: preset ? preset.hasFormat : (row.hasFormat ?? false),
     fields: (row.fields ?? []) as OwnField[],
     suggestedTags: (row.suggestedTags ?? []) as string[],
+    slot: row.slot ?? null,
   };
 };
 

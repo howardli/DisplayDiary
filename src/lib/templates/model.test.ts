@@ -10,6 +10,7 @@ const info = (id: string, name: string, hasFormat = false): TemplateInfo => ({
   hasFormat,
   fields: [],
   suggestedTags: [],
+  slot: null,
 });
 
 const field: OwnField = {
@@ -63,6 +64,13 @@ describe("由模板信息算出实际用的字段", () => {
     expect(def.suggestedTags).toEqual(["想读", "在读", "已读", "想买"]);
     const item = def.item as { physical: { key: string }[] };
     expect(item.physical[item.physical.length - 1].key).toBe(field.key);
+  });
+
+  it("封面栏位的形状：空间挑了的带着，没挑的（null）不带", () => {
+    expect(templateOf(info("t", "画册"))?.slot).toBeUndefined();
+    expect(templateOf({ ...info("t", "画册"), slot: 0.7 })?.slot).toBe(0.7);
+    // 预制的定死了：空间存了别的也不看
+    expect(templateOf({ ...info("book", "书籍", true), slot: 1 })?.slot).toBe(BUILT_IN.book.slot);
   });
 
   it("同一个模板信息算一次就够了", () => {

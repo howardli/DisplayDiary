@@ -1,7 +1,8 @@
 "use client";
 
 // 模板表单里字段的一行（见 layer-section.tsx）：名称、类型、必不必填；单选多选还有候选项；
-// 区分形态的模板里，藏品层的字段还能只给一种形态用。
+// 基本信息里的文本字段还能勾成署名。底下那一栏（提示、单位、给哪种形态用）在 field-extras.tsx。
+// 换类型以后新类型用不上的会跟着去掉（见 use-template-draft.ts 的 update）。
 import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
 import {
   FIELD_KIND_LABELS,
@@ -10,12 +11,13 @@ import {
   isChoice,
   type OwnFieldDraft,
 } from "@/lib/templates/fields";
-import type { FieldKind, Format } from "@/lib/templates/definition";
+import type { FieldKind } from "@/lib/templates/definition";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ChipsInput } from "@/components/item-form/fields/chips-input";
+import { FieldExtras, hasExtras } from "./field-extras";
 
 const KINDS = Object.keys(FIELD_KIND_LABELS) as FieldKind[];
 
@@ -27,12 +29,12 @@ interface FieldRowProps {
   canUp: boolean;
   canDown: boolean;
   onChange: (change: Partial<OwnFieldDraft>) => void;
+  // 勾成（或者去掉）署名
+  onByline: (on: boolean) => void;
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
 }
 
-
-// 一行一个字段：名称、类型、必不必填；单选多选还有候选项；区分形态的模板里，藏品层的字段还能只给一种形态用。
 export function FieldRow({
   field,
   error,
@@ -41,6 +43,7 @@ export function FieldRow({
   canUp,
   canDown,
   onChange,
+  onByline,
   onMove,
   onRemove,
 }: FieldRowProps) {
@@ -67,11 +70,7 @@ export function FieldRow({
           disabled={lockKind}
           title={lockKind ? "类型存过之后就不能改了，要换就删了重新加" : undefined}
           className="w-auto"
-          onChange={(event) => {
-            const kind = event.target.value as FieldKind;
-            // 候选项只对单选和多选有意义，换成别的类型就丢掉
-            onChange(isChoice({ kind }) ? { kind } : { kind, options: [] });
-          }}
+          onChange={(event) => onChange({ kind: event.target.value as FieldKind })}
         >
           {KINDS.map((kind) => (
             <option key={kind} value={kind}>
@@ -79,13 +78,26 @@ export function FieldRow({
             </option>
           ))}
         </NativeSelect>
-        <label className="flex h-10 cursor-pointer items-center gap-1.5 text-sm">
-          <Checkbox
-            checked={field.required}
-            onCheckedChange={(checked) => onChange({ required: checked === true })}
-          />
-          必填
-        </label>
+        {/* 两个勾选框挨在一起：窄屏上放不下时它们一起换到下一行，不被拆开 */}
+        <div className="flex items-center gap-4">
+          <label className="flex h-10 cursor-pointer items-center gap-1.5 text-sm">
+            <Checkbox
+              checked={field.required}
+              onCheckedChange={(checked) => onChange({ required: checked === true })}
+            />
+            必填
+          </label>
+          {field.layer === "work" && field.kind === "text" && (
+            // 署名：卡片上标题下先写这一项；名字和它都对上才算同一样东西（说明在基本信息那一组的标题下面）
+            <label className="flex h-10 cursor-pointer items-center gap-1.5 text-sm">
+              <Checkbox
+                checked={field.byline === true}
+                onCheckedChange={(checked) => onByline(checked === true)}
+              />
+              署名
+            </label>
+          )}
+        </div>
         <div className="ml-auto flex items-center gap-0.5">
           <Button
             type="button"
@@ -129,25 +141,10 @@ export function FieldRow({
         />
       )}
 
-      {field.layer === "item" && hasFormat && (
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">用于</span>
-          <NativeSelect
-            aria-label="用于哪种形态"
-            value={field.format ?? ""}
-            className="w-auto"
-            onChange={(event) =>
-              onChange({ format: (event.target.value || undefined) as Format | undefined })
-            }
-          >
-            <option value="">实体和数字</option>
-            <option value="physical">只有实体</option>
-            <option value="digital">只有数字</option>
-          </NativeSelect>
-        </div>
-      )}
+      {hasExtras(field, hasFormat) && <FieldExtras field={field} hasFormat={hasFormat} onChange={onChange} />}
 
       {error?.options && <p className="text-xs text-destructive">{error.options}</p>}
+      {error?.byline && <p className="text-xs text-destructive">{error.byline}</p>}
       {error?.label && <p className="text-xs text-destructive">{error.label}</p>}
       {error?.kind && <p className="text-xs text-destructive">{error.kind}</p>}
       {error?.layer && <p className="text-xs text-destructive">{error.layer}</p>}

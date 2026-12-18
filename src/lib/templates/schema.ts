@@ -1,9 +1,11 @@
 // 表单交上来的“类别上自己定的部分”（各层自己加的字段这些）的结构校验。服务器用它把关，浏览器组件不加载这个文件。
-// 结构之外的事（字段的名字重不重复、内置的类别只能往藏品上加）在 fields.ts 的 checkFields 里。
+// 结构之外的事（字段的名字重不重复、内置的类别只能往藏品上加、署名只有一个）在 fields.ts 的 checkFields 里。
 
 import { z } from "zod";
 import {
+  FIELD_HINT_MAX,
   FIELD_LABEL_MAX,
+  FIELD_UNIT_MAX,
   OPTION_MAX,
   OPTIONS_MAX,
   OWN_FIELDS_MAX,
@@ -37,6 +39,17 @@ const ownFieldSchema = z.object({
     )
     .max(OPTIONS_MAX, { error: `候选项最多 ${OPTIONS_MAX} 个` }),
   format: z.enum(["physical", "digital"]).optional(),
+  byline: z.boolean().optional(),
+  placeholder: z
+    .string({ error: "提示要是文字" })
+    .trim()
+    .max(FIELD_HINT_MAX, { error: `提示最多 ${FIELD_HINT_MAX} 个字` })
+    .optional(),
+  unit: z
+    .string({ error: "单位要是文字" })
+    .trim()
+    .max(FIELD_UNIT_MAX, { error: `单位最多 ${FIELD_UNIT_MAX} 个字` })
+    .optional(),
 }) satisfies z.ZodType<OwnFieldInput>;
 
 /** 一个类别上，一个空间自己定的那部分。新建类别和改它的字段都交这个形状。 */
@@ -54,4 +67,11 @@ export const templateFieldsSchema = z.object({
         .max(20, { error: "常用标签太长了" }),
     )
     .max(SUGGESTED_TAGS_MAX, { error: `常用标签最多 ${SUGGESTED_TAGS_MAX} 个` }),
+  // 封面栏位的宽高比。只能是正数、大到离谱的不收：具体是哪几种形状不在这儿查，对不上的按默认的来（见 images/layout.ts）
+  slot: z
+    .number({ error: "封面的形状不对" })
+    .positive({ error: "封面的形状不对" })
+    .max(10, { error: "封面的形状不对" })
+    .nullable()
+    .optional(),
 }) satisfies z.ZodType<TemplateFieldsInput>;

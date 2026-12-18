@@ -7,6 +7,22 @@
 export const DEFAULT_SLOT = 0.75;
 
 /**
+ * 封面栏位的几种形状（宽 ÷ 高），自己建的类别在它的“字段”里挑，挑的数记在 template_fields 的 slot 上。
+ * 预制的类别（书籍、唱片、游戏）的形状写在自己的定义里（src/lib/templates/built-in.ts），用的也是这几个数，
+ * src/lib/items/card-view.test.ts 盯着两处一致。hint 是挑选时旁边的说明。
+ */
+export const SLOT_SHAPES = [
+  { ratio: DEFAULT_SLOT, label: "竖的", size: "3:4", hint: "照片多半是竖的，不挑也是它" },
+  { ratio: 0.7, label: "书", size: "7:10", hint: "书的封面多半是这个形状" },
+  { ratio: 1, label: "方", size: "1:1", hint: "唱片的封面是方的" },
+] as const;
+
+/** 这个宽高比是哪一种形状。对不上的（模板没说）都算第一种，也就是默认的竖的。 */
+export function slotShape(ratio: number | null | undefined): (typeof SLOT_SHAPES)[number] {
+  return SLOT_SHAPES.find((shape) => shape.ratio === ratio) ?? SLOT_SHAPES[0];
+}
+
+/**
  * 一个类别里栏位的形状：模板说了按它说的（见 src/lib/templates/definition.ts 的 TemplateDef 的 slot，
  * 书籍是 7:10，唱片是方的），没说的和没选类别的按默认的 3:4。
  * 这里只看“说了多少”，不认是哪个模板：images 不依赖 templates。

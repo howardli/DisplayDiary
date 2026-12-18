@@ -94,9 +94,9 @@ export interface TemplateDef {
   /** 副标题的字段记在哪一层。版本层没有字段的模板（手办这类）用作品层的 */
   subtitleLayer: Exclude<Layer, "item">;
   /**
-   * 作品层里说明“谁做的”的字段：书的作者、唱片的艺术家、游戏的开发商。
-   * 卡片上排在副标题的前面（见 values.ts 的 bylineLabel）：先看到这是谁的东西，再看是哪一版。
-   * 自建的模板没有说哪个字段是署名，不写。
+   * 作品层里说明“谁做的”的字段：书的作者、唱片的艺术家、游戏的开发商，自己建的是基本信息里勾了“署名”的那个
+   * （见 fields.ts 的 composeTemplate）。卡片上排在副标题的前面（见 values.ts 的 bylineLabel）：先看到这是谁的东西，再看是哪一版。
+   * 没点名的（自己建的类别没勾署名）不写。
    */
   byline?: readonly string[];
   /**

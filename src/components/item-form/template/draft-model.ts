@@ -1,7 +1,7 @@
 // 类别字段表单的草稿的纯计算（不依赖 React）：同层相邻行定位、行移动、删除计数、按行挑错误、拼提交内容、新加的行的编号。
 // 给 use-template-draft.ts 用，单独配单元测试。
 import type { Layer, TemplateDef } from "@/lib/templates/definition";
-import type { OwnFieldDraft } from "@/lib/templates/fields";
+import { isChoice, showsHint, type OwnFieldDraft } from "@/lib/templates/fields";
 
 /** 表单里的一行。uid 只给界面认行用：挪动、删掉别的行之后，输入框里的内容不会串行。 */
 export type DraftRow = OwnFieldDraft & { uid: string };
@@ -51,6 +51,39 @@ const ALL_LAYERS: readonly Layer[] = ["work", "edition", "item"];
 export const layersOf = (builtIn: Pick<TemplateDef, "closed"> | undefined): Layer[] =>
   ALL_LAYERS.filter((layer) => !builtIn?.closed?.includes(layer));
 
+/**
+ * 把第 index 行勾成（或者去掉）署名。署名只有一个：勾上一个，别的行上的就去掉。
+ * 只有基本信息里的文本字段能当，所以 field-row.tsx 只在这样的行上出这个勾选框
+ */
+export function withByline(fields: readonly DraftRow[], index: number, on: boolean): DraftRow[] {
+  return fields.map((field, i) => {
+    if (i === index) return { ...field, byline: on || undefined };
+    return on && field.byline ? { ...field, byline: undefined } : field;
+  });
+}
+
+/**
+ * 一行按它的类型收拾一下：换了类型以后，新类型用不上的东西跟着去掉，不留着看不见、交上去又被丢掉的内容。
+ * 候选项只有单选多选用，提示只有文本、数字、多选有地方显示（见 fields.ts 的 showsHint），
+ * 单位只有数字用，署名只有基本信息的文本字段能当
+ */
+export function fitKind(row: DraftRow): DraftRow {
+  return {
+    ...row,
+    options: isChoice(row) ? row.options : [],
+    placeholder: showsHint(row) ? row.placeholder : undefined,
+    unit: row.kind === "number" ? row.unit : undefined,
+    byline: row.kind === "text" && row.layer === "work" ? row.byline : undefined,
+  };
+}
+
+// 还没存过的行，名字、候选项、提示、单位一个都没填的算全空
+const blankRow = (row: DraftRow) =>
+  row.label.trim() === "" &&
+  row.options.length === 0 &&
+  !row.placeholder?.trim() &&
+  !row.unit?.trim();
+
 /** 这次删掉了几个已经存过的字段：要提醒一声，填过的内容会跟着不见。 */
 export function removedFieldCount(
   previous: readonly Pick<OwnFieldDraft, "key">[] | undefined,
@@ -80,18 +113,23 @@ export function buildTemplateInput({
   hasFormat,
   fields,
   suggestedTags,
+  slot,
 }: {
   builtIn: TemplateDef | undefined;
   name: string;
   hasFormat: boolean;
   fields: readonly DraftRow[];
   suggestedTags: string[];
+  slot: number | null;
 }) {
   return {
     name,
     hasFormat: builtIn ? builtIn.hasFormat : hasFormat,
+    // 封面栏位的形状只有自己建的类别能挑，预制的定死了
+    slot: builtIn ? null : slot,
+    // 全空的新增行不交上去。填了一点儿的照交，让“请填写字段的名称”能指到那一行
     fields: fields
-      .filter((row) => row.key || row.label.trim() !== "" || row.options.length > 0)
+      .filter((row) => row.key || !blankRow(row))
       // eslint-disable-next-line @typescript-eslint/no-unused-vars -- uid 只是界面认行用的，不交给服务器
       .map(({ uid, ...field }) => field),
     suggestedTags,

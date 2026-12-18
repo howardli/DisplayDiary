@@ -11,13 +11,13 @@ import type { TemplateDraft } from "./use-template-draft";
 
 // 每一组上面的一句说明
 const LAYER_HINTS: Record<Layer, string> = {
-  work: "这样东西本身的资料，它的各个版本共用",
+  work: "这样东西本身的资料，各个版本共用。文本字段能勾一个“署名”（导演、厂商这类）：卡片上先写它，名字和它都对上才算同一样东西",
   edition: "同一样东西的不同发行，比如再版、复刻",
   item: "你手里的这一个",
 };
 
 export function LayerSection({ layer, draft }: { layer: Layer; draft: TemplateDraft }) {
-  const { fields, hasFormat, errorsAt, update, move, remove, canMove, add } = draft;
+  const { fields, hasFormat, errorsAt, update, markByline, move, remove, canMove, add } = draft;
   const rows = fields.flatMap((field, index) => (field.layer === layer ? [index] : []));
   const hint =
     layer === "edition" && fields.every((field) => field.layer !== "edition")
@@ -46,6 +46,7 @@ export function LayerSection({ layer, draft }: { layer: Layer; draft: TemplateDr
           canUp={canMove(index, -1)}
           canDown={canMove(index, 1)}
           onChange={(change) => update(index, change)}
+          onByline={(on) => markByline(index, on)}
           onMove={(direction) => move(index, direction)}
           onRemove={() => remove(index)}
         />

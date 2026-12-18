@@ -10,6 +10,7 @@ import {
 } from "./same-thing.ts";
 import { BUILT_IN, FREE_TEMPLATE } from "../templates/built-in.ts";
 import type { TemplateDef } from "../templates/definition.ts";
+import { composeTemplate, type OwnField } from "../templates/fields.ts";
 
 const thing = (title: string, attributes: Record<string, unknown> = {}) => ({ title, attributes });
 
@@ -88,6 +89,37 @@ describe("两个条目是不是同一样东西", () => {
     // 一边写了一边没写：没法比，不当成同一个
     expect(sameThing(figure, mine, thing("路飞", { maker: "万代", scale: "1-7" }))).toBe(false);
     expect(sameThing(figure, thing("路飞"), thing("路飞"))).toBe(true);
+  });
+
+  it("自己建的类别勾了署名：和书一个规矩，名字和署名（同一个人）都对上才算同一样东西，别的基本信息不比", () => {
+    const own = (byline: boolean): TemplateDef =>
+      composeTemplate({
+        id: "t-film",
+        label: "电影",
+        hasFormat: false,
+        fields: [
+          { key: "f_year", layer: "work", label: "年份", kind: "number", required: false, options: [] } satisfies OwnField,
+          {
+            key: "f_director",
+            layer: "work",
+            label: "导演",
+            kind: "text",
+            required: false,
+            options: [],
+            ...(byline ? { byline: true } : {}),
+          } satisfies OwnField,
+        ],
+        suggestedTags: [],
+      });
+    const mine = thing("盗梦空间", { f_director: "Christopher Nolan", f_year: 2010 });
+    const theirs = thing("盗梦空间", { f_director: "克里斯托弗·诺兰（Christopher Nolan）" });
+    // 没勾署名：年份一边写了一边没写，不当成同一个
+    expect(sameThing(own(false), mine, theirs)).toBe(false);
+    // 勾了署名：导演是同一个人就是同一部，年份不比
+    expect(sameThing(own(true), mine, theirs)).toBe(true);
+    expect(sameThing(own(true), mine, thing("盗梦空间", { f_director: "别人", f_year: 2010 }))).toBe(false);
+    // 没写导演的不敢并
+    expect(sameThing(own(true), thing("盗梦空间"), thing("盗梦空间"))).toBe(false);
   });
 
   // 规矩不是写给书、唱片、游戏的，是写在模板的定义里的：随便一个模板照着说，就照着比

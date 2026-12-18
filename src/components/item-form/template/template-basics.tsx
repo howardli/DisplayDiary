@@ -1,15 +1,17 @@
 "use client";
 
-// 类别字段表单最上面的两块：新建类别时才有名字（以后改名在“管理类别”里）；自己建的类别才有“区分实体和数字”；
-// 再往下是每个类别都有的默认字段的说明。
+// 类别字段表单最上面的几块：新建类别时才有名字（以后改名在“管理类别”里）；自己建的类别才有“区分实体和数字”和“封面的形状”；
+// 再往下是每个类别都有的默认字段的说明。预制的类别（书籍、唱片、游戏）这几样都定死了，不在这儿出。
 import { CATEGORY_NAME_MAX } from "@/lib/categories/model";
+import { SLOT_SHAPES, slotShape } from "@/lib/images/layout";
 import { DEFAULT_FIELDS } from "@/lib/templates/built-in";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 
 /**
- * 自己建的类别才有的两项。creating 说的是这次是不是新建类别：新建时先给名字，
+ * 自己建的类别才有的几项。creating 说的是这次是不是新建类别：新建时先给名字，
  * 已有的类别名字不在这儿改，名字和它的模板始终一样。
  */
 export function TemplateBasics({
@@ -18,13 +20,19 @@ export function TemplateBasics({
   setName,
   hasFormat,
   setHasFormat,
+  slot,
+  setSlot,
 }: {
   creating: boolean;
   name: string;
   setName: (name: string) => void;
   hasFormat: boolean;
   setHasFormat: (on: boolean) => void;
+  // 封面栏位的宽高比，null 是没挑过
+  slot: number | null;
+  setSlot: (ratio: number) => void;
 }) {
+  const picked = slotShape(slot);
   return (
     <>
       {creating && (
@@ -56,6 +64,24 @@ export function TemplateBasics({
           onCheckedChange={setHasFormat}
         />
       </label>
+
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="category-slot">封面的形状</Label>
+        <NativeSelect
+          id="category-slot"
+          value={String(picked.ratio)}
+          onChange={(event) => setSlot(Number(event.target.value))}
+        >
+          {SLOT_SHAPES.map((shape) => (
+            <option key={shape.ratio} value={String(shape.ratio)}>
+              {shape.label}（{shape.size}）
+            </option>
+          ))}
+        </NativeSelect>
+        <span className="text-xs leading-relaxed text-muted-foreground">
+          列表里的卡片按它排。{picked.hint}
+        </span>
+      </div>
     </>
   );
 }

@@ -225,6 +225,13 @@
       "when": 1797150899056,
       "tag": "0031_media_card_key",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797529403487,
+      "tag": "0032_template_slot",
+      "breakpoints": true
     }
   ]
 }

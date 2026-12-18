@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { slotShape } from "@/lib/images/layout";
 import { FORMAT_FIELD, type FieldDef, type TemplateDef } from "@/lib/templates/definition";
 import { SUGGESTED_TAGS_MAX } from "@/lib/templates/fields";
 import { ChipsInput } from "@/components/item-form/fields/chips-input";
@@ -42,6 +43,8 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
     setName,
     hasFormat,
     setHasFormat,
+    slot,
+    setSlot,
     suggestedTags,
     setSuggestedTags,
     removed,
@@ -96,6 +99,8 @@ export function TemplateDialog({ template, onClose, onSaved }: TemplateDialogPro
                 setName={setName}
                 hasFormat={hasFormat}
                 setHasFormat={setHasFormat}
+                slot={slot}
+                setSlot={setSlot}
               />
             )}
 
@@ -173,6 +178,10 @@ function BuiltInFields({ template }: { template: TemplateDef }) {
     ...item,
   ] as [string, FieldDef[]][]).filter(([, fields]) => fields.length > 0);
   const count = groups.reduce((sum, [, fields]) => sum + fields.length, 0);
+  const byline = template.byline
+    ?.map((key) => template.work.find((field) => field.key === key)?.label)
+    .filter(Boolean)
+    .join("、");
   return (
     <details className="rounded-2xl border border-border px-4 py-3">
       <summary className="cursor-pointer text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
@@ -188,6 +197,11 @@ function BuiltInFields({ template }: { template: TemplateDef }) {
       </dl>
       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
         自己录的时候这些都是选填的。从目录里选中时，它们带着值出现，只能看，不能改。
+      </p>
+      {/* 自己建的类别能在对话框里挑的两样，预制的写在自己的定义里：说一声是怎么定的，省得以为没有 */}
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        封面的形状是 {slotShape(template.slot).size}
+        {byline && `，卡片上标题下先写“${byline}”`}，也是定死的。
       </p>
     </details>
   );

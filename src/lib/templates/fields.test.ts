@@ -10,7 +10,7 @@ import {
 } from "./fields.ts";
 import { parseLayer } from "./validation.ts";
 import { BUILT_IN } from "./built-in.ts";
-import { findField, editionSummary, layerFields, subtitleLabel } from "./values.ts";
+import { bylineLabel, editionSummary, findField, layerFields, subtitleLabel, valueLabel } from "./values.ts";
 import { type Layer, type TemplateDef, hasEditionFields } from "./definition.ts";
 
 // 表单交上来的一个字段，默认是最普通的文本
@@ -215,6 +215,72 @@ describe("字段合不合规", () => {
     );
     expect(result).toEqual({ ok: false, errors: { "1.label": "这个字段重复了" } });
   });
+
+  it("署名只有基本信息里的文本字段能当，而且最多一个", () => {
+    const ok = checkFields(input([field({ layer: "work", label: "导演", byline: true })]));
+    expect(ok).toEqual({ ok: true, value: [expect.objectContaining({ label: "导演", byline: true })] });
+    // 没勾的不带这一项
+    expect(checkFields(input([field({ layer: "work", label: "编剧" })]))).toMatchObject({
+      ok: true,
+      value: [{ byline: undefined }],
+    });
+
+    // 基本信息的单选、版本层的文本、藏品层的文本都不行
+    const wrong = checkFields(
+      input([
+        field({ layer: "work", label: "厂商", kind: "select", options: ["A"], byline: true }),
+        field({ layer: "edition", label: "版本名", byline: true }),
+        field({ layer: "item", label: "签名", byline: true }),
+      ]),
+    );
+    expect(wrong).toEqual({
+      ok: false,
+      errors: {
+        "0.byline": "只有基本信息里的文本字段能当署名",
+        "1.byline": "只有基本信息里的文本字段能当署名",
+        "2.byline": "只有基本信息里的文本字段能当署名",
+      },
+    });
+
+    // 勾了两个：第一个留着，第二个报错
+    expect(
+      checkFields(input([field({ layer: "work", label: "导演", byline: true }), field({ layer: "work", label: "编剧", byline: true })])),
+    ).toEqual({ ok: false, errors: { "1.byline": "署名只能有一个，把另一个的署名去掉" } });
+
+    // 类型不对的那个已经报了错，就不算勾了署名：不会再连累后面合规的那个说“只能有一个”
+    expect(
+      checkFields(input([field({ layer: "edition", label: "版本名", byline: true }), field({ layer: "work", label: "导演", byline: true })])),
+    ).toEqual({ ok: false, errors: { "0.byline": "只有基本信息里的文本字段能当署名" } });
+    // 改完以后：类型不对的那个勾选框去掉了
+    expect(
+      checkFields(input([field({ layer: "edition", label: "版本名", byline: true }), field({ layer: "work", label: "导演" })])),
+    ).toMatchObject({ ok: false, errors: { "0.byline": "只有基本信息里的文本字段能当署名" } });
+  });
+
+  it("提示只留给文本、数字、多选，单位只留给数字：别的类型交上来了也不留；留着的首尾空白去掉，空的算没写", () => {
+    const result = checkFields(
+      input([
+        field({ layer: "work", label: "版次", placeholder: "  如 二版三印  " }),
+        field({ layer: "edition", label: "片长", kind: "number", placeholder: " 分钟数 ", unit: " 分钟 " }),
+        field({ layer: "edition", label: "平台", kind: "multiselect", options: ["Switch"], placeholder: "可以选多个" }),
+        // 单选、日期没有写提示的地方
+        field({ layer: "edition", label: "介质", kind: "select", options: ["蓝光"], placeholder: "没有地方显示" }),
+        field({ layer: "item", label: "买于", kind: "date", placeholder: "没有地方显示", unit: "张" }),
+        field({ layer: "item", label: "重量", kind: "number", placeholder: "  ", unit: "" }),
+      ]),
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      value: [
+        { label: "版次", placeholder: "如 二版三印", unit: undefined },
+        { label: "片长", placeholder: "分钟数", unit: "分钟" },
+        { label: "平台", placeholder: "可以选多个", unit: undefined },
+        { label: "介质", placeholder: undefined, unit: undefined },
+        { label: "买于", placeholder: undefined, unit: undefined },
+        { label: "重量", placeholder: undefined, unit: undefined },
+      ],
+    });
+  });
 });
 
 describe("给字段配键", () => {
@@ -265,9 +331,60 @@ describe("自带字段和自己加的字段合成一个模板", () => {
     expect(def.subtitle).toEqual([KEYS[0], KEYS[1]]);
     expect(def.badges).toEqual([]);
     expect(def.preference).toEqual([]);
-    // 自己建的模板没有说哪个字段是“谁做的”，卡片上没有署名
+    // 自己建的模板没有说哪个字段是“谁做的”，卡片上没有署名，也不说怎么算同一样东西（基本信息每一项都要一样）
     expect(def.byline).toBeUndefined();
+    expect(def.identity).toBeUndefined();
     expect(hasEditionFields(def)).toBe(false);
+  });
+
+  it("自己建的模板勾了署名（基本信息里的文本字段）：卡片上先写它，副标题里不再重复；名字和署名都对上才算同一样东西", () => {
+    const fields: OwnField[] = [
+      stored(KEYS[0], { layer: "work", label: "角色", kind: "text" }),
+      stored(KEYS[1], { layer: "work", label: "厂商", kind: "select", options: ["Good Smile", "ALTER"], byline: false }),
+      // 版本层空着，副标题本来用基本信息的所有字段
+      stored(KEYS[2], { layer: "work", label: "系列", kind: "text", byline: true }),
+    ];
+    const def = composeTemplate({ id: "t-figure", label: "手办", hasFormat: false, fields, suggestedTags: [] });
+    expect(def.byline).toEqual([KEYS[2]]);
+    // 当署名的那个不重复进副标题
+    expect(def.subtitle).toEqual([KEYS[0], KEYS[1]]);
+    // 和书一个规矩：名字和“谁做的”都对上才算同一样东西，别的基本信息不比
+    expect(def.identity).toEqual({ makers: [KEYS[2]], traits: [], numerals: false });
+    expect(bylineLabel(def, { [KEYS[2]]: "刀剑乱舞" })).toBe("刀剑乱舞");
+
+    // 版本层有字段时副标题用版本层的，署名照旧是基本信息的
+    const withEdition = composeTemplate({
+      id: "t-film",
+      label: "电影",
+      hasFormat: false,
+      fields: [
+        stored(KEYS[0], { layer: "work", label: "导演", kind: "text", byline: true }),
+        stored(KEYS[1], { layer: "edition", label: "介质", kind: "select", options: ["蓝光"] }),
+      ],
+      suggestedTags: [],
+    });
+    expect(withEdition.byline).toEqual([KEYS[0]]);
+    expect(withEdition.subtitle).toEqual([]);
+    expect(withEdition.identity?.makers).toEqual([KEYS[0]]);
+  });
+
+  it("封面栏位的形状：自己建的用它挑的那个，没挑（null）就按默认的来；预制的定死了，不看挑的那个", () => {
+    const own = (slot?: number | null) =>
+      composeTemplate({ id: "t", label: "T", hasFormat: false, fields: [], suggestedTags: [], slot });
+    expect(own().slot).toBeUndefined();
+    expect(own(null).slot).toBeUndefined();
+    expect(own(0.7).slot).toBe(0.7);
+
+    const preset = composeTemplate({
+      id: "book",
+      label: "书籍",
+      base: BUILT_IN.book,
+      hasFormat: true,
+      fields: [],
+      suggestedTags: [],
+      slot: 1,
+    });
+    expect(preset.slot).toBe(BUILT_IN.book.slot);
   });
 
   it("版本层有字段的：第一个单选或多选当角标，其余的进副标题，“是否”不进；单选多选还给版本排序用", () => {
@@ -394,5 +511,27 @@ describe("合成出来的字段能直接交给表单和校验", () => {
     const result = parseLayer({}, def, "work");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors[KEYS[2]]).toContain("角色是必填的");
+  });
+
+  it("提示和单位照着带到合成出来的字段上：录的时候输入框读提示，数字写成文字的时候后面跟着单位", () => {
+    const withHint = composeTemplate({
+      id: "t",
+      label: "测试",
+      hasFormat: false,
+      fields: [
+        stored(KEYS[0], { layer: "edition", label: "片长", kind: "number", placeholder: "分钟数", unit: "分钟" }),
+        stored(KEYS[1], { layer: "edition", label: "平台", kind: "multiselect", options: ["Switch"], placeholder: "可以选多个" }),
+        stored(KEYS[2], { layer: "edition", label: "版次" }),
+      ],
+      suggestedTags: [],
+    });
+    expect(findField(withHint, "edition", KEYS[0])).toMatchObject({ placeholder: "分钟数", unit: "分钟" });
+    expect(findField(withHint, "edition", KEYS[1])?.placeholder).toBe("可以选多个");
+    // 没写的字段上没有这两项，和预制的字段一个样子
+    expect(findField(withHint, "edition", KEYS[2])).toMatchObject({ placeholder: undefined, unit: undefined });
+
+    expect(valueLabel(findField(withHint, "edition", KEYS[0])!, 2017)).toBe("2017 分钟");
+    // 没写单位的只有数字
+    expect(valueLabel(findField(withHint, "edition", KEYS[2])!, "二版")).toBe("二版");
   });
 });

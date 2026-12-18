@@ -14,11 +14,13 @@ import type { TemplateInfo } from "@/lib/templates/model";
 import {
   buildTemplateInput,
   errorsAt as pickRowErrors,
+  fitKind,
   layersOf,
   moveDraftField,
   neighborOf,
   newRowId,
   removedFieldCount,
+  withByline,
   type DraftRow,
 } from "./draft-model";
 
@@ -54,6 +56,9 @@ export interface TemplateDraft {
   setName: (name: string) => void;
   hasFormat: boolean;
   setHasFormat: (on: boolean) => void;
+  // 封面栏位的形状（宽高比）。null 是没挑过，按默认的来。只有自己建的类别能挑
+  slot: number | null;
+  setSlot: (ratio: number) => void;
   fields: DraftRow[];
   suggestedTags: string[];
   setSuggestedTags: (tags: string[]) => void;
@@ -66,6 +71,8 @@ export interface TemplateDraft {
   // 交上去没过关了几次。每多一次，表单把第一处没填好的滚到看得见的地方、把焦点挪过去（见 template-dialog.tsx）
   rejected: number;
   update: (index: number, change: Partial<DraftRow>) => void;
+  // 把第 index 行勾成（或者去掉）署名。署名只有一个，勾上别的就去掉
+  markByline: (index: number, on: boolean) => void;
   remove: (index: number) => void;
   add: (layer: Layer) => void;
   // 只在同一层里面挪
@@ -83,6 +90,7 @@ export function useTemplateDraft(
   const builtIn = template ? builtInTemplate(template.id) : undefined;
   const [name, setName] = useState(template?.name ?? "");
   const [hasFormat, setHasFormat] = useState(template?.hasFormat ?? false);
+  const [slot, setSlot] = useState<number | null>(template?.slot ?? null);
   const [fields, setFields] = useState<DraftRow[]>(() => (template?.fields ?? []).map(rowOf));
   const [suggestedTags, setSuggestedTags] = useState<string[]>(template?.suggestedTags ?? []);
   // 键是“第几个字段.哪一项”，和服务器那边一致
@@ -96,7 +104,14 @@ export function useTemplateDraft(
 
   const update = (index: number, change: Partial<DraftRow>) => {
     setFieldErrors({});
-    setFields((list) => list.map((field, i) => (i === index ? { ...field, ...change } : field)));
+    // 改了类型的话，新类型用不上的东西跟着去掉（候选项、提示、单位、署名）
+    setFields((list) =>
+      list.map((field, i) => (i === index ? fitKind({ ...field, ...change }) : field)),
+    );
+  };
+  const markByline = (index: number, on: boolean) => {
+    setFieldErrors({});
+    setFields((list) => withByline(list, index, on));
   };
   const remove = (index: number) => {
     setFieldErrors({});
@@ -121,7 +136,7 @@ export function useTemplateDraft(
 
   const submit = async () => {
     setFieldErrors({});
-    const input = buildTemplateInput({ builtIn, name, hasFormat, fields, suggestedTags });
+    const input = buildTemplateInput({ builtIn, name, hasFormat, fields, suggestedTags, slot });
     // 先在这里按同一套规则查一遍，错了马上指出来；服务器还会再查一遍
     const local = checkFields(input, { builtIn, previous: template?.fields });
     if (!local.ok) {
@@ -132,6 +147,7 @@ export function useTemplateDraft(
       hasFormat: input.hasFormat,
       fields: input.fields,
       suggestedTags: input.suggestedTags,
+      slot: input.slot,
     };
     // 新建类别时连它的模板一起建；已有的只改它的字段
     if (!template) {
@@ -158,6 +174,8 @@ export function useTemplateDraft(
     setName,
     hasFormat,
     setHasFormat,
+    slot,
+    setSlot,
     fields,
     suggestedTags,
     setSuggestedTags,
@@ -167,6 +185,7 @@ export function useTemplateDraft(
     errorsAt,
     rejected,
     update,
+    markByline,
     remove,
     add,
     move,

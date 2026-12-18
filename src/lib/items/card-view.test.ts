@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SLOT } from "../images/layout.ts";
-import { BUILT_IN_TEMPLATE_IDS } from "../templates/built-in.ts";
+import { DEFAULT_SLOT, SLOT_SHAPES, slotRatioOf } from "../images/layout.ts";
+import { BUILT_IN, BUILT_IN_TEMPLATE_IDS } from "../templates/built-in.ts";
 import { TemplateSet, type TemplateInfo } from "../templates/model.ts";
 import { cardCaption, toCard, type CardRow } from "./card-view.ts";
 
@@ -10,6 +10,7 @@ const builtIns: TemplateInfo[] = BUILT_IN_TEMPLATE_IDS.map((id) => ({
   hasFormat: true,
   fields: [],
   suggestedTags: [],
+  slot: null,
 }));
 const templates = new TemplateSet(builtIns);
 
@@ -86,6 +87,43 @@ describe("toCard", () => {
     expect(free.badges).toEqual([]);
     expect(free.byline).toBe("");
     expect(free.subtitle).toBe("");
+  });
+
+  it("自己建的类别：勾了署名的先写在标题下，封面按它挑的形状排", () => {
+    const film: TemplateInfo = {
+      id: "t-film",
+      name: "电影",
+      hasFormat: false,
+      fields: [
+        { key: "f_director", layer: "work", label: "导演", kind: "text", required: false, options: [], byline: true },
+        { key: "f_year", layer: "work", label: "年份", kind: "number", required: false, options: [] },
+      ],
+      suggestedTags: [],
+      slot: 0.7,
+    };
+    const card = toCard(
+      baseRow({
+        title: "盗梦空间",
+        category: "电影",
+        categoryTemplateId: "t-film",
+        editionAttributes: null,
+        workAttributes: { f_director: "诺兰", f_year: 2010 },
+      }),
+      new TemplateSet([film]),
+    );
+    expect(card.slot).toBe(0.7);
+    expect(card.byline).toBe("诺兰");
+    // 署名不重复进副标题
+    expect(card.subtitle).toBe("2010");
+    expect(cardCaption(card)).toEqual({ text: "诺兰", wideTail: "2010" });
+  });
+
+  it("能挑的封面形状（SLOT_SHAPES）和预制的三个对得上：书 7:10，唱片方，游戏和没挑的一样是竖的", () => {
+    expect(SLOT_SHAPES.map((shape) => shape.ratio)).toEqual([DEFAULT_SLOT, 0.7, 1]);
+    expect(BUILT_IN.book.slot).toBe(SLOT_SHAPES[1].ratio);
+    expect(BUILT_IN.music.slot).toBe(SLOT_SHAPES[2].ratio);
+    expect(BUILT_IN.game.slot).toBeUndefined();
+    expect(slotRatioOf(BUILT_IN.game)).toBe(slotRatioOf(undefined));
   });
 });
 

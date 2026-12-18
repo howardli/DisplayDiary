@@ -2,6 +2,7 @@ import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "./test";
 import {
   closeFilters,
+  createBox,
   existingVersion,
   fact,
   open,
@@ -107,8 +108,23 @@ test("自己建的类别三层都能加字段；版本层空着时录入不出�
   const editor = await startCategory(page, name);
   await addField(editor, 0, "角色", "文本", { required: true });
   await addField(editor, 0, "厂商", "单选", { choices: ["Good Smile", "ALTER"] });
-  // 版本层不加字段
+  // 提示是录的时候淡淡地写在框里的一句。文本、数字、多选有地方显示，所以只有这几种字段能写：
+  // 角色是文本，有；厂商是单选，没有。换成多选就有了，写一句再换回单选就不带了，再换成多选也不会冒出来
+  const basic = layerOf(editor, 0);
+  await basic.getByLabel("提示").fill("比如 雷姆");
+  await basic.getByLabel("字段的类型").nth(1).selectOption("多选");
+  await basic.getByLabel("提示").nth(1).fill("可以选多个");
+  await basic.getByLabel("字段的类型").nth(1).selectOption("单选");
+  await expect(basic.getByLabel("提示")).toHaveCount(1);
+  await basic.getByLabel("字段的类型").nth(1).selectOption("多选");
+  await expect(basic.getByLabel("提示").nth(1)).toHaveValue("");
+  // 单选、多选之间换，候选项还在（每一项后面有它自己的“去掉”）
+  await basic.getByLabel("字段的类型").nth(1).selectOption("单选");
+  await expect(basic.getByRole("button", { name: "去掉“Good Smile”" })).toBeVisible();
+  await expect(basic.getByRole("button", { name: "去掉“ALTER”" })).toBeVisible();
+  // 版本层不加字段。“是否”没有写提示的地方
   await addField(editor, 2, "开盒了吗", "是否");
+  await expect(layerOf(editor, 2).getByLabel("提示")).toHaveCount(0);
   await finishCategory(page, editor, name);
 
   // 作品和藏品都有自己加的字段。必填的（角色）在明面上，选填的收在“更多信息”里；
@@ -131,6 +147,8 @@ test("自己建的类别三层都能加字段；版本层空着时录入不出�
   await create.click();
   await expect(page.getByRole("listbox", { name: "已经录过的" })).toHaveCount(0);
   await expect(page.getByLabel("角色")).toBeVisible();
+  // 写的提示淡淡地写在框里
+  await expect(page.getByLabel("角色")).toHaveAttribute("placeholder", "比如 雷姆");
   await expect(page.getByLabel("厂商")).toBeHidden();
   await openDetails(page);
   await expect(page.getByLabel("厂商")).toBeVisible();
@@ -343,6 +361,80 @@ test("“更多信息”里写得不对时它自己摊开；收起来之后，�
   await expect(fact(page, "2023")).toBeVisible();
 });
 
+test("自己建的类别能挑封面的形状、勾署名、给字段写提示和单位：卡片按挑的形状排、标题下先写署名；名字和署名都对上才算同一样东西", async ({
+  page,
+}) => {
+  const name = `画册 ${run}`;
+  const title = `某本画册 ${run}`;
+  // 单独用一个盒子：里面只有这个类别的东西，那一行卡片的形状就是它挑的那个
+  const box = await createBox(page, `画册架 ${run}`);
+  const boxId = box.split("/").pop()!;
+
+  const editor = await startCategory(page, name);
+  const shape = editor.getByLabel("封面的形状");
+  await expect(shape.locator("option")).toHaveText(["竖的（3:4）", "书（7:10）", "方（1:1）"]);
+  await shape.selectOption({ label: "书（7:10）" });
+  await addField(editor, 0, "导演", "文本");
+  await addField(editor, 0, "年份", "数字");
+  // 署名的勾选框只出在基本信息的文本字段上：导演有，年份（数字）没有
+  const byline = layerOf(editor, 0).getByRole("checkbox", { name: "署名" });
+  await expect(byline).toHaveCount(1);
+  await byline.check();
+  // 文本和数字的字段各能写一句提示，数字的还能写单位
+  const basic = layerOf(editor, 0);
+  const hints = basic.getByLabel("提示");
+  await expect(hints).toHaveCount(2);
+  await hints.nth(0).fill("比如 宫崎骏");
+  await hints.nth(1).fill("出品的那一年");
+  await basic.getByLabel("单位").fill("年");
+  await finishCategory(page, editor, name);
+
+  await openForm(page, "", boxId);
+  await page.getByRole("radio", { name }).click();
+  await startHandFilling(page, title);
+  await openDetails(page);
+  await expect(page.getByLabel("导演")).toHaveAttribute("placeholder", "比如 宫崎骏");
+  await expect(page.getByLabel("年份")).toHaveAttribute("placeholder", "出品的那一年");
+  // 单位写在数字框的右边
+  await expect(page.getByLabel("年份").locator("..")).toHaveText("年");
+  await page.getByLabel("导演").fill("某人");
+  await page.getByLabel("年份").fill("2010");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  // 详情页上数字后面跟着单位
+  await expect(fact(page, "2010 年")).toBeVisible();
+
+  // 盒子里：卡片按书排（宽高比 0.7），标题下先写导演，再是带单位的年份
+  await open(page, box);
+  await expect(page.getByRole("link", { name: title })).toContainText("某人");
+  await expect(page.getByRole("link", { name: title })).toContainText("2010 年");
+  await expect(page.locator("main ul.cover-row").first()).toHaveCSS("--ratio", "0.7");
+
+  // 再录一件：名字和导演一样，年份没填。名字和署名都对上就是同一样东西，详情页上提示可能就是已经有的那一样
+  await openForm(page, "", boxId);
+  await page.getByRole("radio", { name }).click();
+  await page.getByLabel("标题").fill(title);
+  await page
+    .getByRole("listbox", { name: "已经录过的" })
+    .getByRole("button", { name: new RegExp(`^(不是它？)?新建《${title}》`) })
+    .click();
+  await openDetails(page);
+  await page.getByLabel("导演").fill("某人");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page).toHaveURL(ITEM_URL);
+  const offer = page.locator('section[aria-label="可能是已经有的东西"]');
+  await expect(offer).toContainText(`你录的《${title}》，可能就是已经有的这样东西`);
+
+  // 回头改字段：挑的形状、勾的署名、写的提示和单位都还在
+  const again = await openFields(page, name);
+  await expect(again.getByLabel("封面的形状")).toHaveValue("0.7");
+  await expect(layerOf(again, 0).getByRole("checkbox", { name: "署名" })).toBeChecked();
+  const kept = layerOf(again, 0).getByLabel("提示");
+  await expect(kept.nth(0)).toHaveValue("比如 宫崎骏");
+  await expect(kept.nth(1)).toHaveValue("出品的那一年");
+  await expect(layerOf(again, 0).getByLabel("单位")).toHaveValue("年");
+});
+
 test("内置的类别只能往藏品上加字段，自带的字段不能动", async ({ page }) => {
   const editor = await openFields(page, "书籍");
 
@@ -357,6 +449,10 @@ test("内置的类别只能往藏品上加字段，自带的字段不能动", as
   // 说明这些字段自己录的时候都是选填的，从目录里选中时带出来、只能看
   await expect(editor.getByText("自己录的时候这些都是选填的", { exact: false })).toBeVisible();
   await expect(editor.getByText("它们带着值出现，只能看，不能改", { exact: false })).toBeVisible();
+  // 自己建的类别能挑的封面形状、能勾的署名，预制的写在自己的定义里：这儿只说一声是怎么定的
+  await expect(editor.getByText("封面的形状是 7:10，卡片上标题下先写“作者”，也是定死的。")).toBeVisible();
+  // 预制的类别不出挑形状的地方
+  await expect(editor.getByLabel("封面的形状")).toHaveCount(0);
 
   // 这四个是默认字段，自己再加一个同名的会被拦下
   await addField(editor, 0, "入手日期", "文本");

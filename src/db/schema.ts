@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   boolean,
   check,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -60,6 +61,10 @@ export const templateFields = pgTable(
       .references(() => spaces.id, { onDelete: "cascade" }),
     // 区分实体和数字两种形态。自带的三个都区分
     hasFormat: boolean("has_format").notNull().default(false),
+    // 封面栏位的宽高比（宽 ÷ 高）：自己建的类别在它的“字段”里挑的，几种形状见 src/lib/images/layout.ts 的 SLOT_SHAPES。
+    // 空的是没挑过，按默认的来。预制的类别定死了（写在代码里），不看这里。
+    // 用双精度不用单精度：单精度存一圈回来 0.7 会变成 0.699999988，和挑的那个对不上
+    slot: doublePrecision("slot"),
     // 自己加的字段，每个记着在哪一层
     fields: jsonb("fields")
       .$type<unknown[]>()

@@ -6,8 +6,8 @@ import { BUILT_IN_TEMPLATE_IDS } from "../templates/built-in.ts";
 import { changeUrl, isFiltered, parseFilters } from "./filters.ts";
 
 // 这个空间能用的：自带的三个类别各用自己的模板，另有一个自己建的、不区分形态的“手办”
-const info = (id: string): TemplateInfo => ({ id, name: id, hasFormat: true, fields: [], suggestedTags: [] });
-const figure: TemplateInfo = { id: "figure", name: "手办", hasFormat: false, fields: [], suggestedTags: [] };
+const info = (id: string): TemplateInfo => ({ id, name: id, hasFormat: true, fields: [], suggestedTags: [], slot: null });
+const figure: TemplateInfo = { id: "figure", name: "手办", hasFormat: false, fields: [], suggestedTags: [], slot: null };
 const templates = new TemplateSet([...BUILT_IN_TEMPLATE_IDS.map(info), figure]);
 const categories = [...BUILT_IN_TEMPLATE_IDS.map((id) => ({ id, templateId: id })), { id: "figure", templateId: "figure" }];
 const parse = (params: SearchParams) => parseFilters(params, categories, templates);

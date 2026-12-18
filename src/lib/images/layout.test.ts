@@ -15,6 +15,8 @@ import {
   planRow,
   rowSlotRatio,
   slotRatioOf,
+  slotShape,
+  SLOT_SHAPES,
   type RowPlan,
 } from "./layout.ts";
 
@@ -25,6 +27,15 @@ describe("栏位的形状按类别来定", () => {
     expect(slotRatioOf({})).toBe(DEFAULT_SLOT);
     expect(slotRatioOf(null)).toBe(DEFAULT_SLOT);
     expect(slotRatioOf(undefined)).toBe(DEFAULT_SLOT);
+  });
+
+  it("给人挑的几种形状：竖的 3:4、书 7:10、方 1:1，第一种就是默认的；对不上的都算默认的", () => {
+    expect(SLOT_SHAPES.map((shape) => `${shape.label} ${shape.size}`)).toEqual(["竖的 3:4", "书 7:10", "方 1:1"]);
+    expect(slotShape(0.7)).toBe(SLOT_SHAPES[1]);
+    expect(slotShape(1)).toBe(SLOT_SHAPES[2]);
+    expect(slotShape(DEFAULT_SLOT)).toBe(SLOT_SHAPES[0]);
+    expect(slotShape(null)).toBe(SLOT_SHAPES[0]);
+    expect(slotShape(undefined)).toBe(SLOT_SHAPES[0]);
   });
 
   it("一行里超过一半是同一种形状就用它", () => {

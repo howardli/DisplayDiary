@@ -47,7 +47,10 @@ export function FieldInput({ field, value, error, onChange }: FieldProps) {
             value={text}
             placeholder={field.placeholder}
             aria-invalid={Boolean(error)}
-            className={field.unit ? "pr-10" : undefined}
+            // 右边给单位留出地方，单位有几个字就留多宽（单位是小一号的字）：长的，比如“分钟”，不压着填的数字
+            style={
+              field.unit ? { paddingRight: `calc(0.875rem + ${field.unit.length} * 0.75rem)` } : undefined
+            }
             onChange={(event) => onChange(event.target.value.trim() || undefined)}
           />
           {field.unit && (

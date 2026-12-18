@@ -21,11 +21,13 @@ export type TemplateResult =
   | { ok: true; template: TemplateInfo }
   | { ok: false; error?: string; fieldErrors?: Record<string, string> };
 
-/** 一个类别上，这个空间自己定的那部分：区分不区分形态、各层自己加的字段、常用标签。存进 template_fields 的就是它。 */
+/** 一个类别上，这个空间自己定的那部分：区分不区分形态、各层自己加的字段、常用标签、封面栏位的形状。存进 template_fields 的就是它。 */
 export interface OwnPart {
   hasFormat: boolean;
   fields: OwnField[];
   suggestedTags: string[];
+  /** 封面栏位的宽高比。null 是没挑过，按默认的来 */
+  slot: number | null;
 }
 
 /** 自己定的那部分没过关：要么整体不对（一句说明），要么是某个字段没填好（交回每个字段自己的错）。 */
@@ -60,6 +62,7 @@ export function prepareOwnPart(raw: unknown, context: FieldsContext = {}): OwnPa
       hasFormat: parsed.data.hasFormat,
       fields: assignKeys(checked.value, () => randomBytes(4).toString("hex")),
       suggestedTags: uniqueTags(parsed.data.suggestedTags),
+      slot: parsed.data.slot ?? null,
     },
   };
 }
@@ -81,7 +84,7 @@ const saveSchema = templateFieldsSchema.extend({
 });
 
 /**
- * 改一个类别的字段：各层自己加的字段、常用标签，自己建的类别还有“区分实体和数字”，一次存好。
+ * 改一个类别的字段：各层自己加的字段、常用标签，自己建的类别还有“区分实体和数字”和封面栏位的形状，一次存好。
  *
  * 内置的类别（书籍、唱片、游戏）的形态是定死的，定死的层不能往上加字段（见 TemplateDef 的 closed）；
  * 别的类别三层都能加字段。已经有按它记的藏品之后，“区分实体和数字”不能再改，不然已有的藏品会对不上。
@@ -101,7 +104,11 @@ export async function saveTemplate(spaceId: string, raw: unknown): Promise<Templ
     return fail("已经有按这个类别记的藏品了，“区分实体和数字”不能再改");
   }
 
-  const prepared = prepareOwnPart({ ...part, hasFormat }, { builtIn: base, previous: existing.fields });
+  // 预制的类别封面栏位的形状是定死的，不看空间存的那份
+  const prepared = prepareOwnPart(
+    { ...part, hasFormat, slot: base ? null : part.slot },
+    { builtIn: base, previous: existing.fields },
+  );
   if (!prepared.ok) return prepared;
   const value = prepared.value;
 
@@ -140,6 +147,7 @@ export async function insertTemplate(
     hasFormat: template.hasFormat,
     fields: template.fields,
     suggestedTags: template.suggestedTags,
+    slot: template.slot,
   });
 }
 
