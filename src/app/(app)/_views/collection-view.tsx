@@ -35,7 +35,11 @@ export async function CollectionView({
         <CollectionTop
           title="陈列架"
           toolbar={
+            // 这个 key 不是为了排序：这一行是服务器组件建的元素，交给客户端组件（CollectionTop）夹在别的孩子中间去画。
+            // 开发模式下 React 会把它裹成两层延迟加载的外壳，认不出它占的是写死的一个位置，会在控制台误报“列表项缺少 key”。
+            // 给它一个 key 就不报了，画法不受影响。盒子的页面那一行（boxes/[id]/page.tsx）也是这样
             <FilterBar
+              key="toolbar"
               view={view}
               viewMode="pages"
               filters={filters}
@@ -76,10 +80,10 @@ export async function CollectionView({
         boxSort={overview?.boxSort}
         unassigned={overview?.unassigned ?? { count: 0, preview: [] }}
         categories={categories.map((category) => ({ id: category.id, label: category.name }))}
-        // 一件藏品都没有、也没在搜索筛选时，没什么可搜的，搜索和筛选就不放
+        // 一件藏品都没有、也没在搜索筛选时，没什么可搜的，搜索和筛选就不放。key 的来由见上面陈列架那一处
         toolbar={
           filtered || total > 0 ? (
-            <FilterBar view="grid" viewMode="pages" filters={filters} total={total} {...options} />
+            <FilterBar key="toolbar" view="grid" viewMode="pages" filters={filters} total={total} {...options} />
           ) : null
         }
         flat={

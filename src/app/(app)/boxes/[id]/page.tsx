@@ -93,7 +93,9 @@ async function BoxContent({
       cards={cards}
       view={view}
       toolbar={
+        // key 不是为了排序，是免得开发模式下 React 误报“列表项缺少 key”：来由见 src/app/(app)/_views/collection-view.tsx
         <FilterBar
+          key="toolbar"
           view={view}
           viewMode="inPlace"
           filters={filters}
